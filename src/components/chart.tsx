@@ -26,7 +26,7 @@ export function ServiceDot({ code, className }: { code: string; className?: stri
 /** The banner every screen of a person's record sits under. */
 export function PatientBanner({ name, avatar, facts, chips, actions }: { name: string; avatar: ReactNode; facts: ReactNode; chips?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-1 shrink-0 rounded-xl border border-line bg-card px-4 py-2.5">
+    <div className="mb-3 shrink-0 rounded-2xl bg-sidebar px-4 py-3">
       {/* Name, since-date and the status pills read as one line in the reference, with the owning
           organisation pushed hard right. */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -73,14 +73,16 @@ export function ChartSection({ label, action, children }: { label: string; actio
  * 2026-09-19). No card: sections are divided by a single rule.
  */
 export function MarginSection({ label, labelAfter, action, note, children }: { label: string; labelAfter?: ReactNode; action?: ReactNode; note?: ReactNode; children: ReactNode }) {
+  // A soft rounded card with its title on top (Dec 6, 2026, the user asked for the record to feel
+  // like Aside's start page). The name stays for the call sites; there is no margin any more.
   return (
-    <section className="grid gap-y-3 border-t border-line py-5 first:border-t-0 first:pt-1 md:grid-cols-[200px_minmax(0,1fr)] md:gap-x-8">
-      <div className="md:pt-2">
-        <div className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{label}{labelAfter}</div>
-        {action && <div className="mt-2 text-[13.5px] font-medium text-primary">{action}</div>}
-        {note && <div className="mt-2 text-[13px] leading-snug text-muted-foreground">{note}</div>}
+    <section className="mb-3 rounded-2xl border border-line bg-card px-5 pb-4 pt-4 shadow-[0_1px_2px_rgba(0,0,0,.03)] last:mb-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex items-center gap-2 text-[15.5px] font-semibold text-text-strong">{label}{labelAfter}</div>
+        {action && <div className="ml-auto text-[13.5px] font-medium text-muted-foreground [&_a:hover]:text-text-strong [&_button:hover]:text-text-strong">{action}</div>}
       </div>
-      <div className="min-w-0">{children}</div>
+      {note && <div className="mt-1 max-w-[70ch] text-[13px] leading-snug text-muted-foreground">{note}</div>}
+      <div className="mt-3 min-w-0">{children}</div>
     </section>
   );
 }

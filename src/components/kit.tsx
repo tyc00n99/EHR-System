@@ -278,13 +278,17 @@ export function RecordHeader({ avatar, title, subtitle, chips, actions, crumbs }
 }
 
 export function Tabs({ tabs, current, base }: { tabs: { key: string; label: string; count?: number }[]; current: string; base: string }) {
+  // A segmented pill, Aside's Tasks / Routines control (Dec 6, 2026, user's request): a grey track,
+  // the open tab a white pill with a soft shadow.
   return (
-    <div className="-mx-4 mb-5 flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line-soft bg-page px-4 pt-1 md:-mx-8 md:px-8">
-      {tabs.map((t) => (
-        <Link key={t.key} aria-current={current === t.key ? "page" : undefined} href={t.key === tabs[0].key ? base : `${base}?tab=${t.key}`} className={cx("tab-line relative flex h-10 shrink-0 items-center gap-1.5 rounded-t-md px-3.5 text-[17.5px] font-medium transition-colors hover:bg-tab-hover", current === t.key ? "text-text-strong" : "text-muted-foreground hover:text-text-strong")}>
-          {t.label}{t.count != null && <span className={cx("rounded-full px-1.5 text-[13px] leading-[18px]", current === t.key ? "bg-panel text-text-strong" : "bg-panel text-muted-foreground")}>{t.count}</span>}
-        </Link>
-      ))}
+    <div className="mb-5 flex shrink-0 overflow-x-auto">
+      <div className="inline-flex items-center gap-0.5 rounded-full bg-panel p-1">
+        {tabs.map((t) => (
+          <Link key={t.key} aria-current={current === t.key ? "page" : undefined} href={t.key === tabs[0].key ? base : `${base}?tab=${t.key}`} className={cx("flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium transition-colors", current === t.key ? "bg-card text-text-strong shadow-[0_1px_3px_rgba(0,0,0,.08)]" : "text-muted-foreground hover:text-text-strong")}>
+            {t.label}{t.count != null && <span className={cx("rounded-full px-1.5 text-[13px] leading-[18px]", current === t.key ? "bg-panel text-text-strong" : "bg-card/70 text-muted-foreground")}>{t.count}</span>}
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
