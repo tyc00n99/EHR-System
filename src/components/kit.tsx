@@ -298,6 +298,23 @@ export function Tabs({ tabs, current, base }: { tabs: { key: string; label: stri
  * Aside's sidebar): a soft grey column on the left, one row per tab with its icon and count, the open
  * tab a white pill. Below lg it lies down as a scrolling row above the content.
  */
+/**
+ * The head of a record tab: its name, one sentence on what it holds, and the tab's own actions on the
+ * right. Every client tab opens with one so the tabs read as one product (Dec 6, 2026). A <div>, not
+ * <h2>: unlayered heading rules in globals.css would override the size.
+ */
+export function TabHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <div className="text-[22px] font-semibold leading-7 tracking-[-0.01em] text-text-strong">{title}</div>
+        {description && <div className="mt-1 text-[14px] text-muted-foreground">{description}</div>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
 export function VerticalTabs({ tabs, current, base }: { tabs: { key: string; label: string; count?: number; icon?: ReactNode }[]; current: string; base: string }) {
   return (
     <nav aria-label="Record sections" className="shrink-0 lg:sticky lg:top-0 lg:w-[220px] lg:self-start">

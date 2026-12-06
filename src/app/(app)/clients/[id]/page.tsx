@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { Icon } from "@/components/icons";
 import { FileText, LayoutGrid, NotebookPen, Pill, Target, UserRound } from "lucide-react";
-import { Badge, Card, Empty, LinkButton, Table, VerticalTabs, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
+import { Badge, Card, Empty, LinkButton, Table, TabHeader, VerticalTabs, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
 import { MarginSection, PatientBanner, UnitBar } from "@/components/chart";
 import { ClientProfile, type Entity, type Field, type Section } from "./client-profile";
 import { ClientPhoto } from "./client-photo";
@@ -131,6 +131,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   ];
   const profileOutstanding = profileSections.filter((s) => !s.done && s.key !== "history").length;
 
+  const callName = person.preferredName || person.firstName;
   const tabs = [
     { key: "overview", label: "Overview", icon: <LayoutGrid className="size-[18px]" /> },
     { key: "lifeplan", label: "Programming", icon: <Target className="size-[18px]" />, count: goals.filter((g) => g.goal.status === "active").length },
@@ -168,6 +169,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       {tab === "overview" && (
         <div>
+          <TabHeader title="Overview" description={`What ${callName} is authorized for, who supports ${callName}, and how notes get signed.`} />
           <AuthorizationsPanel personId={id} manage={manage} defaultCounty={person.county} aiReady={aiReady} items={active.map(({ agreement: a, unitsUsed }) => authItem(a, unitsUsed))} />
           <MarginSection label="Care team" action={<Link href={`/clients/${id}?tab=profile&section=careteam`} className="hover:underline">All →</Link>}>
             {activeTeam.length === 0 ? <p className="py-2 text-[14px] text-muted-foreground">No caregivers assigned yet.</p> : (
@@ -209,12 +211,14 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       {tab === "notes" && vt && (
         <div>
+          <TabHeader title="Sessions" description={`Every note written for ${callName}, newest first. Open a row to read the note.`} />
           <VisitsTable search={false} rows={vt.rows} filters={vt.filters} options={vt.options} presets={vt.presets} base={{ path: `/clients/${id}`, keep: { tab: "notes" } }} showClient={false} exportPdf={`/clients/${id}/notes.pdf?from=${vt.range.from}&to=${vt.range.to}${vt.single.staff ? `&staff=${vt.single.staff}` : ""}${vt.single.service ? `&code=${vt.single.service}` : ""}`} />
         </div>
       )}
 
       {tab === "files" && (
-        <DocumentsTab personId={id} items={checklist} types={docTypes} others={liveDocuments.filter((d) => !requiredTypeIds.has(typeIdOf(d, docTypes) ?? ""))} archived={documents.map((d) => d.doc).filter((d) => Boolean(d.archivedAt))} summary={checklistSummary(checklist)} manage={manage} canEditTypes={user.abilities.includes("settings")} orgName={org.name} aiReady={aiReady} />
+        <><TabHeader title="Documents" description="The paperwork the record must hold, what is due for renewal, and everything else on file." />
+        <DocumentsTab personId={id} items={checklist} types={docTypes} others={liveDocuments.filter((d) => !requiredTypeIds.has(typeIdOf(d, docTypes) ?? ""))} archived={documents.map((d) => d.doc).filter((d) => Boolean(d.archivedAt))} summary={checklistSummary(checklist)} manage={manage} canEditTypes={user.abilities.includes("settings")} orgName={org.name} aiReady={aiReady} /></>
       )}
 
 
@@ -223,13 +227,14 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       )}
 
       {tab === "medical" && (
-        <><div className="mb-3"><MedicationSupportToggle personId={id} on={person.medicationSupport} manage={manage} /></div>
+        <><TabHeader title="Medication" description={person.medicationSupport ? "The week's administration record. Click a dose to record it." : `${callName} does not receive medication support.`} actions={<MedicationSupportToggle personId={id} on={person.medicationSupport} manage={manage} />} />
         {person.medicationSupport && <Medical personId={id} week={week} weekLabel={weekLabel} month={month} monthLabel={monthLabel} prevHref={`/clients/${id}?tab=medical&week=${addDays(week, -7)}`} nextHref={`/clients/${id}?tab=medical&week=${addDays(week, 7)}`} thisWeekHref={week === mondayOf(todayIso) ? null : `/clients/${id}?tab=medical`} manage={manage} canRecord={Boolean(user.staffId) || manage} today={todayIso}
           meds={meds.map((m) => ({ id: m.id, name: m.name, dose: m.dose, route: m.route, frequency: m.frequency, times: m.times, instructions: m.instructions, prescriber: m.prescriber, startDate: m.startDate, endDate: m.endDate, active: m.active }))}
           admins={admins.map((a) => ({ medicationId: a.medicationId, date: a.scheduledDate, time: a.scheduledTime, status: a.status, note: a.note, by: a.by, byName: a.byName }))} />}</>
       )}
 
       {tab === "profile" && (
+        <><TabHeader title="Profile" description="Contacts, care team, funding and the rest of the administrative record." />
         <ClientProfile
           personId={id}
           manage={manage}
@@ -377,7 +382,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               <ProfileHistory rows={history.map((h) => ({ id: h.id, at: fmtHistoryAt(h.at), sortAt: h.at.getTime(), actor: h.actor, event: h.event }))} />
             ) : null,
           }}
-        />
+        /></>
       )}
 
       </div>

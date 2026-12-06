@@ -10,14 +10,18 @@ import { cx } from "@/components/kit";
  */
 export function MarginFold({ label, note, summary, children, defaultOpen = false }: { label: string; note?: ReactNode; summary: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  // A card like MarginSection (Dec 6, 2026): title and one-line summary on the closed row, the
+  // chevron on the right, the body under a hairline when open.
   return (
-    <section className="border-t border-line py-5 md:grid md:grid-cols-[200px_minmax(0,1fr)_32px] md:gap-x-8">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="contents text-left">
-        <span className="block md:pt-0.5"><span className="block text-[13px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{label}</span>{note && <span className="mt-2 block text-[13px] leading-snug text-muted-foreground">{note}</span>}</span>
-        <span className="mt-2 block min-w-0 truncate text-[14px] text-muted-foreground md:mt-0 md:pt-0.5">{summary}</span>
-        <Icon.chevron size={18} className={cx("mt-2 text-muted-foreground transition-transform md:mt-0 md:justify-self-end", open && "rotate-180")} />
+    <section className="mb-3 rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(0,0,0,.03)] last:mb-0">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left transition-colors hover:bg-sidebar">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15.5px] font-semibold text-text-strong">{label}</span>
+          <span className="mt-0.5 block truncate text-[13.5px] text-muted-foreground">{note ? <>{note}{" · "}</> : null}{summary}</span>
+        </span>
+        <Icon.chevron size={18} className={cx("shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
-      {open && <div className="min-w-0 md:col-span-2 md:col-start-2">{children}</div>}
+      {open && <div className="min-w-0 border-t border-line-soft px-5 pb-4 pt-3">{children}</div>}
     </section>
   );
 }

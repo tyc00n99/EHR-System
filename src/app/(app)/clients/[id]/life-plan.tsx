@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { MarginSection } from "@/components/chart";
 import { MarginFold } from "@/components/margin-fold";
 import { toast } from "sonner";
-import { Badge, Button, Field, FormError, Input, Select, Textarea, cx } from "@/components/kit";
+import { Badge, Button, Field, FormError, Input, Select, TabHeader, Textarea, cx } from "@/components/kit";
 import { fmtDate } from "@/lib/format";
 import type { ActionState } from "@/lib/validation";
 import { addGoalEntry, addGoalQuestion, addGoalReview, createGoal, reinstateGoalQuestion, retireGoalQuestion, setGoalStatus, updateGoal } from "../goal-actions";
@@ -73,7 +73,8 @@ export function LifePlan({ personId, goals, manage, rangeLabel, days, library }:
   );
   return (
     <div>
-      <MarginSection label="Outcomes" note={<div className="grid gap-2"><span>From the support plan addendum</span>{picker}</div>} action={manage && <button type="button" onClick={() => setSelected("new")} className="hover:underline">+ New outcome</button>}>
+      <TabHeader title="Programming" description="Outcomes from the support plan addendum, and how each one is going." actions={<>{picker}{manage && <Button variant="primary" type="button" onClick={() => setSelected("new")}>New outcome</Button>}</>} />
+      <MarginSection label="Outcomes" labelAfter={<span className="text-[14px] font-normal text-muted-foreground">{active.length} active</span>}>
         {goals.length === 0 ? (
           <p className="py-2 text-[14px] text-muted-foreground">{manage ? "No outcomes yet. Add them from the support plan addendum." : "A supervisor adds outcomes from the support plan."}</p>
         ) : active.length === 0 ? (
@@ -108,7 +109,7 @@ export function LifePlan({ personId, goals, manage, rangeLabel, days, library }:
   );
 }
 
-const ROW = "grid grid-cols-[4px_minmax(0,1fr)_140px] items-start gap-x-5 xl:grid-cols-[4px_minmax(0,1fr)_200px_150px_130px]";
+const ROW = "grid grid-cols-[4px_minmax(0,1fr)_150px] items-start gap-x-5 xl:grid-cols-[4px_minmax(0,1fr)_170px_150px_150px]";
 const WIDE = "hidden xl:block";
 
 const sinceDays = (days: number) => Date.now() - days * 86_400_000;
@@ -133,13 +134,13 @@ function GoalRow({ g, days, onOpen, muted }: { g: GoalView; days: number; onOpen
         {g.outcome && <span className="mt-0.5 line-clamp-2 block text-[13px] leading-[1.45] text-muted-foreground">{g.outcome}</span>}
       </span>
       <span className={cx(WIDE, "pt-0.5 text-[13.5px] text-muted-foreground")}>
-        {recent.length === 0 ? "No entries" : <>
+        {recent.length === 0 ? <span className="text-hint">—</span> : <>
           <span className="block">{visits ? `${visits} note${visits === 1 ? "" : "s"}` : ""}{visits && recent.length - visits ? " · " : ""}{recent.length - visits ? `${recent.length - visits} ${recent.length - visits === 1 ? "entry" : "entries"}` : ""}</span>
           <span className="block text-[12.5px] text-hint">last {fmtDate(recent[0].at)}</span>
         </>}
       </span>
-      <span className={cx(WIDE, "pt-0.5 text-[13.5px] text-muted-foreground")}><span className="block">{latest ? fmtDate(latest.reviewedAt) : "Not reviewed yet"}</span>{g.targetDate && <span className="block text-[12.5px] text-hint">target {fmtDate(g.targetDate)}</span>}</span>
-      <span className={cx("pt-0.5 text-right text-[14px]", attention ? "font-semibold text-warn" : "text-muted-foreground")}>{st.label}</span>
+      <span className={cx(WIDE, "pt-0.5 text-[13.5px] text-muted-foreground")}><span className="block">{latest ? fmtDate(latest.reviewedAt) : <span className="text-hint">—</span>}</span>{g.targetDate && <span className="block text-[12.5px] text-hint">target {fmtDate(g.targetDate)}</span>}</span>
+      <span className="pt-0.5 text-right"><Badge tone={st.tone}>{st.label}</Badge></span>
     </button>
   );
 }
