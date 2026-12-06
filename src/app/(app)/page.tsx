@@ -11,7 +11,7 @@ import { labelForCode } from "@/lib/hcpcs";
 import { requireUser } from "@/lib/auth";
 import type { Ability } from "@/lib/abilities";
 import { evaluateCompliance } from "@/lib/credentials";
-import { fmtDate, fmtDateTime, fullName } from "@/lib/format";
+import { fmtDate, fmtDateTime, fullName, nowMs } from "@/lib/format";
 import { currentPayPeriod } from "@/lib/pay-period";
 import { getPayRules } from "@/db/pay-queries";
 import { VisitSheet } from "./visits/record/visit-sheet";
@@ -264,5 +264,5 @@ function OfficeHome({ user, abilities }: { user: { staffName: string | null; ema
       <p className="text-[32px] font-bold tracking-tight text-primary">Welcome, {firstName}</p>
     </div>
   );
-  return <HomeAssistant abilities={abilities} name={firstName} />;
+  return <HomeAssistant abilities={abilities} name={firstName} now={nowMs()} />;
 }
