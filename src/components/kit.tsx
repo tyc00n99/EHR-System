@@ -278,14 +278,59 @@ export function RecordHeader({ avatar, title, subtitle, chips, actions, crumbs }
 }
 
 export function Tabs({ tabs, current, base }: { tabs: { key: string; label: string; count?: number }[]; current: string; base: string }) {
+  // A segmented pill, Aside's Tasks / Routines control (Dec 6, 2026, user's request): a grey track,
+  // the open tab a white pill with a soft shadow.
   return (
-    <div className="-mx-4 mb-5 flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line-soft bg-page px-4 pt-1 md:-mx-8 md:px-8">
-      {tabs.map((t) => (
-        <Link key={t.key} aria-current={current === t.key ? "page" : undefined} href={t.key === tabs[0].key ? base : `${base}?tab=${t.key}`} className={cx("tab-line relative flex h-10 shrink-0 items-center gap-1.5 rounded-t-md px-3.5 text-[17.5px] font-medium transition-colors hover:bg-tab-hover", current === t.key ? "text-text-strong" : "text-muted-foreground hover:text-text-strong")}>
-          {t.label}{t.count != null && <span className={cx("rounded-full px-1.5 text-[13px] leading-[18px]", current === t.key ? "bg-panel text-text-strong" : "bg-panel text-muted-foreground")}>{t.count}</span>}
-        </Link>
-      ))}
+    <div className="mb-5 flex shrink-0 overflow-x-auto">
+      <div className="inline-flex items-center gap-0.5 rounded-full bg-panel p-1">
+        {tabs.map((t) => (
+          <Link key={t.key} aria-current={current === t.key ? "page" : undefined} href={t.key === tabs[0].key ? base : `${base}?tab=${t.key}`} className={cx("flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium transition-colors", current === t.key ? "bg-card text-text-strong shadow-[0_1px_3px_rgba(0,0,0,.08)]" : "text-muted-foreground hover:text-text-strong")}>
+            {t.label}{t.count != null && <span className={cx("rounded-full px-1.5 text-[13px] leading-[18px]", current === t.key ? "bg-panel text-text-strong" : "bg-card/70 text-muted-foreground")}>{t.count}</span>}
+          </Link>
+        ))}
+      </div>
     </div>
+  );
+}
+
+/**
+ * Record tabs as a vertical list (Dec 6, 2026, user: "I want to implement the vertical tabs", after
+ * Aside's sidebar): a soft grey column on the left, one row per tab with its icon and count, the open
+ * tab a white pill. Below lg it lies down as a scrolling row above the content.
+ */
+/**
+ * The head of a record tab: its name, one sentence on what it holds, and the tab's own actions on the
+ * right. Every client tab opens with one so the tabs read as one product (Dec 6, 2026). A <div>, not
+ * <h2>: unlayered heading rules in globals.css would override the size.
+ */
+export function TabHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="mb-4 flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <div className="text-[22px] font-semibold leading-7 tracking-[-0.01em] text-text-strong">{title}</div>
+        {description && <div className="mt-1 text-[14px] text-muted-foreground">{description}</div>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function VerticalTabs({ tabs, current, base }: { tabs: { key: string; label: string; count?: number; icon?: ReactNode }[]; current: string; base: string }) {
+  return (
+    <nav aria-label="Record sections" className="shrink-0 lg:sticky lg:top-0 lg:w-[220px] lg:self-start">
+      <div className="flex gap-1 overflow-x-auto rounded-2xl bg-sidebar p-1.5 lg:flex-col">
+        {tabs.map((t) => {
+          const on = current === t.key;
+          return (
+            <Link key={t.key} aria-current={on ? "page" : undefined} href={t.key === tabs[0].key ? base : `${base}?tab=${t.key}`} className={cx("flex h-10 shrink-0 items-center gap-2.5 rounded-xl px-3 text-[15px] font-medium transition-colors", on ? "bg-card text-text-strong shadow-[0_1px_3px_rgba(0,0,0,.08)]" : "text-muted-foreground hover:bg-hover hover:text-text-strong")}>
+              {t.icon && <span className={cx("flex size-5 shrink-0 items-center justify-center", on ? "text-text-strong" : "text-muted-foreground")}>{t.icon}</span>}
+              <span className="flex-1 whitespace-nowrap">{t.label}</span>
+              {t.count != null && <span className={cx("rounded-full px-1.5 text-[13px] leading-[18px]", on ? "bg-panel text-text-strong" : "text-muted-foreground")}>{t.count}</span>}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 

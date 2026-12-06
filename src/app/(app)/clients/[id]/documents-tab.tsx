@@ -56,11 +56,11 @@ export function DocumentsTab({ personId, items, others, archived, types, summary
         note={summary.total === 0 ? `${orgName} has not set a required list yet.` : (summary.dueSoon > 0 || summary.overdue > 0) && (
           <span className="block font-medium text-warn">{[summary.overdue > 0 && `${summary.overdue} overdue`, summary.dueSoon > 0 && `${summary.dueSoon} renew${summary.dueSoon === 1 ? "s" : ""} soon`].filter(Boolean).join(" · ")}</span>
         )}
-        action={(manage || canEditTypes) && (<>
-          {manage && <button type="button" onClick={() => open(items[0]?.type.id ?? fallbackType)} className="block hover:underline">+ Upload</button>}
+        action={(manage || canEditTypes) && (<span className="flex items-center gap-2">
           {/* The required list is agency policy; editing it is a real action, not a phrase in a sentence (user, Sept 21). */}
-          {canEditTypes && <button type="button" onClick={() => setEditingList(true)} className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 text-[13px] font-medium text-text hover:bg-tab-hover"><Icon.settings size={13} /> Edit required list</button>}
-        </>)}
+          {canEditTypes && <button type="button" onClick={() => setEditingList(true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 text-[13px] font-medium text-text hover:bg-tab-hover"><Icon.settings size={13} /> Edit required list</button>}
+          {manage && <button type="button" onClick={() => open(items[0]?.type.id ?? fallbackType)} className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover">Upload</button>}
+        </span>)}
       >
         {items.length === 0 ? (
           <p className="py-2 text-[14px] text-muted-foreground">Nothing is required yet. An administrator sets the list under Settings.</p>
@@ -68,7 +68,7 @@ export function DocumentsTab({ personId, items, others, archived, types, summary
           const onFile = it.status !== "missing";
           const due = it.status === "due_soon" || it.status === "overdue";
           return (
-            <div key={it.type.id} className="grid grid-cols-[22px_minmax(0,1fr)_auto] items-start gap-x-4 border-t border-line-soft py-3.5 first:border-t-0">
+            <div key={it.type.id} className="group grid grid-cols-[22px_minmax(0,1fr)_auto] items-start gap-x-4 border-t border-line-soft py-3.5 first:border-t-0">
               <span className={cx("mt-0.5 inline-flex size-[22px] items-center justify-center rounded-md border-[1.5px]", onFile ? "border-text-strong bg-text-strong" : "border-line")} aria-label={onFile ? "On file" : "Nothing on file"}>{onFile && <Icon.check size={14} className="text-white" />}</span>
               <div className="min-w-0">
                 <div className="text-[15px] font-medium leading-snug text-text-strong">{it.type.label}</div>
@@ -79,7 +79,7 @@ export function DocumentsTab({ personId, items, others, archived, types, summary
                     {i === 0 && it.renewBy && <span className={cx(due && "font-medium text-warn")}>· {it.status === "overdue" ? "was due" : due ? "renew by" : "next by"} {fmtDate(it.renewBy)}</span>}
                     {d.note && <span>· {d.note}</span>}
                     {manage && <DocumentTextChip kind="client" id={d.id} ownerId={personId} hasText={Boolean(d.extractedText)} summary={d.extractionSummary} aiReady={aiReady} />}
-                    {manage && <span className="ml-1 inline-flex gap-1"><ArchiveDocument id={d.id} personId={personId} archived={false} icon /><DeleteDocument id={d.id} personId={personId} icon /></span>}
+                    {manage && <span className="ml-1 inline-flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><ArchiveDocument id={d.id} personId={personId} archived={false} icon /><DeleteDocument id={d.id} personId={personId} icon /></span>}
                   </div>
                 ))}
               </div>
