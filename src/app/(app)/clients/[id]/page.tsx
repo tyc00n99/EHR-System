@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Icon } from "@/components/icons";
-import { Badge, Card, Empty, LinkButton, Table, Tabs, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
+import { FileText, LayoutGrid, NotebookPen, Pill, Target, UserRound } from "lucide-react";
+import { Badge, Card, Empty, LinkButton, Table, VerticalTabs, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
 import { MarginSection, PatientBanner, UnitBar } from "@/components/chart";
 import { ClientProfile, type Entity, type Field, type Section } from "./client-profile";
 import { ClientPhoto } from "./client-photo";
@@ -131,12 +132,12 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const profileOutstanding = profileSections.filter((s) => !s.done && s.key !== "history").length;
 
   const tabs = [
-    { key: "overview", label: "Overview" },
-    { key: "lifeplan", label: "Programming", count: goals.filter((g) => g.goal.status === "active").length },
-    ...(seesNotes ? [{ key: "notes", label: "Sessions", count: noteCount }] : []),
-    { key: "files", label: "Documents", count: liveDocuments.length },
-    { key: "medical", label: "Medication", count: person.medicationSupport ? meds.filter((m) => m.active).length || undefined : undefined },
-    { key: "profile", label: "Profile", count: profileOutstanding || undefined },
+    { key: "overview", label: "Overview", icon: <LayoutGrid className="size-[18px]" /> },
+    { key: "lifeplan", label: "Programming", icon: <Target className="size-[18px]" />, count: goals.filter((g) => g.goal.status === "active").length },
+    ...(seesNotes ? [{ key: "notes", label: "Sessions", icon: <NotebookPen className="size-[18px]" />, count: noteCount }] : []),
+    { key: "files", label: "Documents", icon: <FileText className="size-[18px]" />, count: liveDocuments.length },
+    { key: "medical", label: "Medication", icon: <Pill className="size-[18px]" />, count: person.medicationSupport ? meds.filter((m) => m.active).length || undefined : undefined },
+    { key: "profile", label: "Profile", icon: <UserRound className="size-[18px]" />, count: profileOutstanding || undefined },
   ];
 
   return (
@@ -161,7 +162,9 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
         </>}
         actions={<span className="inline-flex h-[26px] items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[13.5px] text-muted-foreground"><Icon.building size={14} />{org.name}</span>}
       />
-      <Tabs tabs={tabs} current={tab} base={`/clients/${id}`} />
+      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-6">
+      <VerticalTabs tabs={tabs} current={tab} base={`/clients/${id}`} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
 
       {tab === "overview" && (
         <div>
@@ -377,6 +380,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
         />
       )}
 
+      </div>
+      </div>
     </div>
   );
 }

@@ -293,6 +293,30 @@ export function Tabs({ tabs, current, base }: { tabs: { key: string; label: stri
   );
 }
 
+/**
+ * Record tabs as a vertical list (Dec 6, 2026, user: "I want to implement the vertical tabs", after
+ * Aside's sidebar): a soft grey column on the left, one row per tab with its icon and count, the open
+ * tab a white pill. Below lg it lies down as a scrolling row above the content.
+ */
+export function VerticalTabs({ tabs, current, base }: { tabs: { key: string; label: string; count?: number; icon?: ReactNode }[]; current: string; base: string }) {
+  return (
+    <nav aria-label="Record sections" className="shrink-0 lg:sticky lg:top-0 lg:w-[220px] lg:self-start">
+      <div className="flex gap-1 overflow-x-auto rounded-2xl bg-sidebar p-1.5 lg:flex-col">
+        {tabs.map((t) => {
+          const on = current === t.key;
+          return (
+            <Link key={t.key} aria-current={on ? "page" : undefined} href={t.key === tabs[0].key ? base : `${base}?tab=${t.key}`} className={cx("flex h-10 shrink-0 items-center gap-2.5 rounded-xl px-3 text-[15px] font-medium transition-colors", on ? "bg-card text-text-strong shadow-[0_1px_3px_rgba(0,0,0,.08)]" : "text-muted-foreground hover:bg-hover hover:text-text-strong")}>
+              {t.icon && <span className={cx("flex size-5 shrink-0 items-center justify-center", on ? "text-text-strong" : "text-muted-foreground")}>{t.icon}</span>}
+              <span className="flex-1 whitespace-nowrap">{t.label}</span>
+              {t.count != null && <span className={cx("rounded-full px-1.5 text-[13px] leading-[18px]", on ? "bg-panel text-text-strong" : "text-muted-foreground")}>{t.count}</span>}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 /** Table toolbar: search box (GET form), filter chips, count, right-side actions. */
 export function Toolbar({ action, q, placeholder, chips, count, children, hidden }: { action: string; q?: string; placeholder: string; chips?: { key: string; label: string; href: string; active: boolean; tone?: Tone }[]; count?: ReactNode; children?: ReactNode; hidden?: Record<string, string> }) {
   return (
