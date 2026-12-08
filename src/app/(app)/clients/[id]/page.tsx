@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 
 import { Icon } from "@/components/icons";
 import { FileText, LayoutGrid, NotebookPen, Pill, Target, UserRound } from "lucide-react";
-import { Badge, Card, Empty, LinkButton, Table, TabHeader, VerticalTabs, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
-import { MarginSection, PatientBanner, UnitBar } from "@/components/chart";
+import { FileText as KeylineFileText, Mail, Phone, Plus, SquarePen, Users } from "@keyline-icons/react";
+import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
+import { InspectorAction, InspectorRail, InspectorRow, InspectorSection, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
+import { MarginSection, UnitBar } from "@/components/chart";
 import { ClientProfile, type Entity, type Field, type Section } from "./client-profile";
 import { ClientPhoto } from "./client-photo";
 import { ProfileHistory } from "./profile-history";
@@ -53,6 +55,12 @@ function Ring({ used, total, size = 40 }: { used: number; total: number; size?: 
 }
 
 
+export async function generateMetadata({ params }: PageProps<"/clients/[id]">) {
+  const { id } = await params;
+  const person = await getPerson(id);
+  return { title: person ? `${fullName(person)} · Clients` : "Client" };
+}
+
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
   const user = await requireUser();
   const { id } = await params;
@@ -89,7 +97,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     listMedications(id),
     listMedAdmins(id, `${month}-01` < week ? `${month}-01` : week, monthEnd > weekEnd ? monthEnd : weekEnd),
     listDocumentTypes(),
-    tab === "profile" ? listStaff(true) : Promise.resolve([]),
+    manage && user.abilities.includes("view_team") ? listStaff(true) : Promise.resolve([]),
   ]);
   const liveDocuments = documents.map((d) => d.doc).filter((d) => !d.archivedAt);
   const checklist = buildDocumentChecklist(liveDocuments, docTypes);
@@ -141,31 +149,66 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     { key: "profile", label: "Profile", icon: <UserRound className="size-[18px]" />, count: profileOutstanding || undefined },
   ];
 
+  const candidates = staffList
+    .filter((s) => !activeTeam.some((t) => t.staff.id === s.id))
+    .map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}` }));
+  const teamMembers = activeTeam.map((t) => ({
+    assignmentId: t.assignment.id,
+    staffId: t.staff.id,
+    name: `${t.staff.firstName} ${t.staff.lastName}`,
+    title: t.staff.title,
+    orientedOn: t.assignment.orientedOn,
+  }));
+  const primaryContact = profile.contacts.find((c) => c.isPrimary) ?? profile.contacts[0] ?? null;
+  const primaryFunding = profile.funding.find((f) => f.priority === "primary") ?? profile.funding[0] ?? null;
+  const missingCode = person.status === "active" && !person.signatureCodeHash;
+  const missingAuth = person.status === "active" && active.length === 0;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="ux-scope ux-canvas">
       {openVisit && <VisitSheet id={openVisit} />}
       {newCode && (newCode === "texted" ? (
         <Notice tone="ok">Signing code texted to {person.firstName}. Staff never see it.</Notice>
       ) : (
         <Notice tone="warn"><span className="font-medium text-text-strong">Signing code {newCode}</span><span className="text-muted-foreground"> · read it to {person.firstName} now, it is not shown again. {person.phone ? "Texting is off, so codes cannot be sent yet." : "Add a mobile number and future codes can be texted instead."}</span></Notice>
       ))}
-      <PatientBanner
+      <StickyDetailHeader
+        crumbs={<><Crumb href="/clients">Clients</Crumb><CrumbSep /><Crumb>{fullName(person)}</Crumb></>}
+        avatar={<ClientPhoto personId={id} name={fullName(person)} initials={`${person.firstName[0]}${person.lastName[0]}`} src={photoSrc} manage={manage} size={40} />}
         name={fullName(person)}
-        avatar={<ClientPhoto personId={id} name={fullName(person)} initials={`${person.firstName[0]}${person.lastName[0]}`} src={photoSrc} manage={manage} size={36} />}
+        badges={<>
+          {manage ? <StatusControl personId={id} status={person.status} /> : <StatusPill tone={statusTone[person.status]} dot>{person.status}</StatusPill>}
+          {missingCode && <StatusPill tone="danger" dot>No signing code</StatusPill>}
+          {missingAuth && <StatusPill tone="danger" dot>No active auth</StatusPill>}
+        </>}
         facts={<>
-          <span>PMI <span className="ident text-text-strong">{person.pmi}</span></span>
-          {/* The reference prints this date in the sans face, not the mono one identifiers use. */}
-          {person.serviceStartDate && <span>Client since {fmtDate(person.serviceStartDate)}</span>}
+          <span>PMI <span className="font-mono font-medium text-[#0f172a] tabular-nums">{person.pmi}</span></span>
+          <span aria-hidden="true">·</span>
+          <span>{person.waiverProgram}</span>
+          <span aria-hidden="true">·</span>
+          <span>{person.county} County</span>
+          {person.serviceStartDate && <><span aria-hidden="true">·</span><span>Client since {fmtDate(person.serviceStartDate)}</span></>}
         </>}
-        chips={<>
-          {manage ? <StatusControl personId={id} status={person.status} /> : <Badge tone={statusTone[person.status]}>{person.status}</Badge>}
-          {person.status === "active" && !person.signatureCodeHash && <Badge tone="danger">no signing code</Badge>}
+        actions={<>
+          {seesNotes && (
+            <Link href={`/clients/${id}?tab=notes`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#e5e7eb] bg-white px-3 text-[13px] font-medium text-[#334155] hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <KeylineFileText className="size-3.5" aria-hidden="true" />
+              <span>Sessions</span>
+            </Link>
+          )}
+          {manage && (
+            <Link href={`/clients/${id}/edit`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <SquarePen className="size-3.5" aria-hidden="true" />
+              <span>Edit</span>
+            </Link>
+          )}
         </>}
-        actions={<span className="inline-flex h-[26px] items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[13.5px] text-muted-foreground"><Icon.building size={14} />{org.name}</span>}
+        tabs={tabs}
+        currentTab={tab}
+        tabBase={`/clients/${id}`}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-6">
-      <VerticalTabs tabs={tabs} current={tab} base={`/clients/${id}`} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
+      <div className="min-w-0 flex-1">
 
       {tab === "overview" && (
         <div>
@@ -386,6 +429,105 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       )}
 
       </div>
+
+      <InspectorRail>
+        <InspectorSection title="Actions">
+          <div className="space-y-0.5">
+            {manage && user.abilities.includes("view_team") && (
+              <CareTeamManager
+                personId={id}
+                personName={fullName(person)}
+                team={teamMembers}
+                candidates={candidates}
+                triggerClassName="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#0f172a] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Users className="size-4 shrink-0 text-[#64748b]" aria-hidden="true" />
+                  <span className="truncate">Manage care team</span>
+                </span>
+                <span className="ux-subtle shrink-0 text-[12.5px] font-normal tabular-nums">{activeTeam.length}</span>
+              </CareTeamManager>
+            )}
+            {manage && (
+              <AuthorizationOpener
+                personId={id}
+                defaultCounty={person.county}
+                aiReady={aiReady}
+                className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#0f172a] no-underline transition-colors hover:bg-[#f1f5f9] hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Plus className="size-4 shrink-0 text-[#64748b]" aria-hidden="true" />
+                  <span className="truncate">Add authorization</span>
+                </span>
+                <span className="ux-subtle shrink-0 text-[12.5px] font-normal tabular-nums">{active.length}</span>
+              </AuthorizationOpener>
+            )}
+            <InspectorAction
+              href={`/clients/${id}?tab=files`}
+              icon={<KeylineFileText className="size-4" aria-hidden="true" />}
+              label="Documents"
+              meta={liveDocuments.length}
+            />
+            {manage && (
+              <InspectorAction
+                href={`/clients/${id}/edit`}
+                icon={<SquarePen className="size-4" aria-hidden="true" />}
+                label="Edit record"
+              />
+            )}
+          </div>
+        </InspectorSection>
+
+        <InspectorSection title="Details" action={<Link href={`/clients/${id}?tab=profile`} className="text-primary hover:underline">Profile</Link>}>
+          <dl>
+            <InspectorRow label="DOB"><span className="tabular-nums">{fmtDate(person.dob)}</span></InspectorRow>
+            <InspectorRow label="Phone">
+              {person.phone ? (
+                <a href={`tel:${person.phone}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                  <Phone className="size-3" aria-hidden="true" />
+                  <span>{person.phone}</span>
+                </a>
+              ) : (
+                <span className="ux-muted">—</span>
+              )}
+            </InspectorRow>
+            <InspectorRow label="Address">{address || <span className="ux-muted">—</span>}</InspectorRow>
+            <InspectorRow label="Emergency">
+              {primaryContact ? (
+                <span>
+                  {primaryContact.name}
+                  {primaryContact.phone && (
+                    <>
+                      {" · "}
+                      <a href={`tel:${primaryContact.phone}`} className="text-primary hover:underline">{primaryContact.phone}</a>
+                    </>
+                  )}
+                </span>
+              ) : (
+                <span className="ux-muted">—</span>
+              )}
+            </InspectorRow>
+            <InspectorRow label="Case mgr">
+              {person.caseManagerName ? (
+                <span>
+                  {person.caseManagerName}
+                  {person.caseManagerEmail && (
+                    <a href={`mailto:${person.caseManagerEmail}`} className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] text-primary hover:underline">
+                      <Mail className="size-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{person.caseManagerEmail}</span>
+                    </a>
+                  )}
+                </span>
+              ) : (
+                <span className="ux-muted">—</span>
+              )}
+            </InspectorRow>
+            <InspectorRow label="Funding">
+              {primaryFunding ? `${primaryFunding.payer}${primaryFunding.waiver ? ` · ${primaryFunding.waiver}` : ""}` : person.waiverProgram}
+            </InspectorRow>
+          </dl>
+        </InspectorSection>
+      </InspectorRail>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Rule } from "@/components/rule";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -13,11 +13,21 @@ type PanelProps = Parameters<typeof AssignmentPanel>[0];
  * the record instead of on a tab of its own, so assigning someone never takes you off the page
  * you were reading. Same drawer shape as the availability editor.
  */
-export function ManageAssignments(props: PanelProps) {
+export function ManageAssignments({
+  triggerClassName,
+  children,
+  ...props
+}: PanelProps & { triggerClassName?: string; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-[13px] font-medium text-primary hover:underline">Manage</button>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={triggerClassName ?? "text-[13px] font-medium text-primary hover:underline"}
+      >
+        {children ?? "Manage"}
+      </button>
       {open && (
         <Sheet open onOpenChange={(o) => { if (!o) setOpen(false); }}>
           <SheetContent side="right" showCloseButton={false} className="w-full overflow-y-auto p-0 data-[side=right]:sm:max-w-[640px]">

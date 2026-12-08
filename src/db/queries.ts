@@ -141,6 +141,26 @@ export async function listAssignmentsForPerson(personId: string) {
     .orderBy(staff.lastName);
 }
 
+/** Active caregiver-client assignments with names for list-page caseload and facepile summaries. */
+export async function listActiveAssignmentsSummary() {
+  const db = await getDb();
+  return db
+    .select({
+      staffId: assignments.staffId,
+      staffFirst: staff.firstName,
+      staffLast: staff.lastName,
+      personId: assignments.personId,
+      personFirst: people.firstName,
+      personPreferred: people.preferredName,
+      personLast: people.lastName,
+      orientedOn: assignments.orientedOn,
+    })
+    .from(assignments)
+    .innerJoin(staff, eq(assignments.staffId, staff.id))
+    .innerJoin(people, eq(assignments.personId, people.id))
+    .where(eq(assignments.active, true));
+}
+
 export async function listCredentials(staffId: string) {
   const db = await getDb();
   return db.select().from(staffCredentials).where(eq(staffCredentials.staffId, staffId)).orderBy(desc(staffCredentials.completedOn));
@@ -150,6 +170,15 @@ export async function listCredentials(staffId: string) {
 export async function listAllCredentials() {
   const db = await getDb();
   const rows = await db.select().from(staffCredentials);
+  const map = new Map<string, typeof rows>();
+  for (const r of rows) map.set(r.staffId, [...(map.get(r.staffId) ?? []), r]);
+  return map;
+}
+
+/** All staff documents keyed by staff id, for personnel-file compliance counts on the Team list. */
+export async function listAllStaffDocuments() {
+  const db = await getDb();
+  const rows = await db.select().from(schema.staffDocuments);
   const map = new Map<string, typeof rows>();
   for (const r of rows) map.set(r.staffId, [...(map.get(r.staffId) ?? []), r]);
   return map;

@@ -342,9 +342,9 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
 
-  --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
+  --font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-serif: var(--font-sans);
-  --font-mono: var(--font-sans);
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
 
   --radius-app: var(--radius);
   --radius-btn: var(--radius-btn);
@@ -422,6 +422,7 @@ html {
   font-family: var(--font-sans);
   /* The reference runs a 15px interface; ours was 14 and read noticeably tighter. */
   font-size: 15px;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   font-synthesis-weight: none;
   line-height: 20px;
   color: var(--text);
@@ -439,7 +440,6 @@ h1, h2 {
   color: var(--text-strong);
   font-family: var(--font-display);
   font-weight: 500;
-  font-variation-settings: "SOFT" 50;
 }
 /* Headings are medium weight, not bold (Sept 20, 2026, "Direction 2": one face, one texture;
    the tighter tracking is what keeps a 26px medium heading from looking loose). */

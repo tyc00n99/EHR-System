@@ -1,30 +1,68 @@
-import { PageHeader } from "@/components/kit";
-import { listAllCredentials, listStaff } from "@/db/queries";
+import { listActiveAssignmentsSummary, listAllCredentials, listAllStaffDocuments, listStaff } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
-import { complianceSummary, evaluateCompliance } from "@/lib/credentials";
+import { fmtDate } from "@/lib/format";
+import { buildPersonnelFile, personnelSummary } from "@/lib/personnel-file";
 import { TeamTable, type TeamRow } from "./team-table";
 
 export const metadata = { title: "Team" };
 
-/**
- * The roster as a table (Sept 20, 2026), with the sidebar's panel gone. The personnel-file column
- * is the same overdue count the roster's red dot carried; the full file is on the record and on
- * /compliance.
- */
 export default async function StaffPage() {
   const user = await requireAbility("view_team");
-  const [all, creds] = await Promise.all([listStaff(), listAllCredentials()]);
-  const rows: TeamRow[] = all.map((s) => ({
-    id: s.id,
-    name: `${s.firstName} ${s.lastName}`,
-    title: s.title,
-    active: s.active,
-    overdue: complianceSummary(evaluateCompliance(s.hireDate, creds.get(s.id) ?? [])).overdue,
-  }));
-  return (
-    <div>
-      <PageHeader title="Team" meta={<span><span className="font-medium text-text-strong">{rows.length}</span> {rows.length === 1 ? "team member" : "team members"}</span>} />
-      <TeamTable rows={rows} canAdd={user.abilities.includes("manage_staff")} />
-    </div>
-  );
+  const [all, creds, docs, assignments] = await Promise.all([
+    listStaff(),
+    listAllCredentials(),
+    listAllStaffDocuments(),
+    listActiveAssignmentsSummary(),
+  ]);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const caseloadByStaff = new Map<
+    string,
+    { clients: { id: string; name: string; oriented: boolean }[]; unoriented: number }
+  >();
+  for (const a of assignments) {
+    const cur = caseloadByStaff.get(a.staffId) ?? { clients: [], unoriented: 0 };
+    cur.clients.push({
+      id: a.personId,
+      name: `${a.personPreferred || a.personFirst} ${a.personLast}`,
+      oriented: Boolean(a.orientedOn),
+    });
+    if (!a.orientedOn) cur.unoriented += 1;
+    caseloadByStaff.set(a.staffId, cur);
+  }
+
+  const rows: TeamRow[] = all.map((s) => {
+    const personnel = buildPersonnelFile(s.hireDate, creds.get(s.id) ?? [], docs.get(s.id) ?? [], todayIso);
+    const ps = personnelSummary(personnel);
+    const openItems = personnel.filter((i) => i.required && i.status !== "ok" && i.status !== "due_soon");
+    const dueSoonItems = personnel
+      .filter((i) => i.status === "due_soon")
+      .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+    const firstIssue = openItems[0] ?? dueSoonItems[0] ?? null;
+    const caseload = caseloadByStaff.get(s.id) ?? { clients: [], unoriented: 0 };
+
+    return {
+      id: s.id,
+      name: `${s.firstName} ${s.lastName}`,
+      title: s.title,
+      email: s.email ?? null,
+      active: s.active,
+      overdue: ps.open,
+      dueSoon: dueSoonItems.length,
+      compliantCount: ps.satisfied,
+      totalRequired: ps.total,
+      nextIssue: firstIssue
+        ? {
+            label: firstIssue.label,
+            due: firstIssue.due ? fmtDate(firstIssue.due) : null,
+            status: firstIssue.status,
+          }
+        : null,
+      assignedClients: caseload.clients,
+      unorientedCount: caseload.unoriented,
+    };
+  });
+
+  return <TeamTable rows={rows} canAdd={user.abilities.includes("manage_staff")} />;
 }

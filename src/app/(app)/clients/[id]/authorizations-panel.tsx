@@ -30,7 +30,7 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
 
   // The service column is capped so Units left sits beside it (user, Sept 27, 2026; widened to 420px Oct 20 when the page cap went). Each row is its own grid, so the cap must be a fixed width, not fit-content, or rows would not line up.
   // On a phone the service name takes its own line; the end date shows only where there is room for it (xl), so nothing is squeezed or clipped.
-  const cols = "grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-5 gap-y-1 md:grid-cols-[minmax(0,1fr)_110px_250px] xl:grid-cols-[minmax(0,420px)_110px_250px_minmax(0,1fr)]";
+  const cols = "grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_104px_220px] xl:grid-cols-[minmax(0,1fr)_104px_220px_92px]";
   const row = (a: AuthorizationItem) => (
     <>
       <span className="col-span-2 truncate text-[14px] font-medium text-text-strong md:col-span-1">{labelForCode(a.serviceCode, a.modifiers)}</span>

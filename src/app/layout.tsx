@@ -1,16 +1,23 @@
 import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { DEFAULT_THEME, THEME_BOOT } from "@/components/theme-switcher";
 import { cn } from "@/lib/utils";
 
-// Geist (OFL, Vercel; Sept 20, 2026): the user's pick of two directions compared side by side on
-// the real screens — one face for everything, headings at medium weight, no monospace. One
-// variable file per style covers 100–900; bundled locally so no font request leaves the app.
-const geist = localFont({ variable: "--font-geist", src: [
-  { path: "../fonts/Geist-variable.woff2", weight: "100 900", style: "normal" },
-  { path: "../fonts/Geist-variable-italic.woff2", weight: "100 900", style: "italic" },
-] });
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const ibmPlexMono = localFont({
+  variable: "--font-plex-mono",
+  src: [
+    { path: "../fonts/IBMPlexMono-400.woff2", weight: "400", style: "normal" },
+    { path: "../fonts/IBMPlexMono-500.woff2", weight: "500", style: "normal" },
+  ],
+});
 
 export const metadata: Metadata = {
   title: { default: "EVVora", template: "%s · EVVora" },
@@ -28,7 +35,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning data-theme={DEFAULT_THEME} className={cn("h-full", geist.variable)}>
+    <html lang="en" suppressHydrationWarning data-theme={DEFAULT_THEME} className={cn("h-full", inter.variable, ibmPlexMono.variable)}>
       <body className="min-h-full">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {children}

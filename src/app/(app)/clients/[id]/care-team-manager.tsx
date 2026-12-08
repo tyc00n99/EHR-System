@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Badge, Button, Field, Select } from "@/components/kit";
@@ -18,7 +18,7 @@ export interface TeamMember { assignmentId: string; staffId: string; name: strin
  * add a caregiver, record orientation, end an assignment — in a centred window over a blurred page.
  * Every write is the staff record's own audited action.
  */
-export function CareTeamManager({ personId, personName, team, candidates }: { personId: string; personName: string; team: TeamMember[]; candidates: { id: string; name: string }[] }) {
+export function CareTeamManager({ personId, personName, team, candidates, triggerClassName, children }: { personId: string; personName: string; team: TeamMember[]; candidates: { id: string; name: string }[]; triggerClassName?: string; children?: ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
@@ -28,7 +28,7 @@ export function CareTeamManager({ personId, personName, team, candidates }: { pe
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="text-[13px] font-medium text-primary hover:underline">Manage care team →</button>
+      <button type="button" onClick={() => setOpen(true)} className={triggerClassName ?? "text-[13px] font-medium text-primary hover:underline"}>{children ?? "Manage care team →"}</button>
       {open && (
         <Dialog open onOpenChange={(o) => { if (!o) setOpen(false); }}>
           <DialogContent showCloseButton={false} overlayClassName="bg-black/20 supports-backdrop-filter:backdrop-blur-sm" className="block max-h-[calc(100vh-3rem)] w-[calc(100%-2rem)] overflow-y-auto p-0 sm:max-w-[680px]">

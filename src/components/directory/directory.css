@@ -1,0 +1,106 @@
+/* Scoped visual hierarchy & interaction rules for Clients and Team only.
+   Leaves all other pages and global tokens untouched. */
+
+.ux-scope {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  --ux-ink: #0f172a;
+  --ux-ink-muted: #526071;
+  --ux-ink-subtle: #64748b;
+  --ux-border: #eaecf0;
+  --ux-divider: #f1f5f9;
+}
+
+.ux-canvas {
+  min-height: 100%;
+  background-color: #ffffff;
+  padding-bottom: 5rem;
+}
+
+/* Restore intentional ink contrast inside Clients & Team without altering globals.css */
+.ux-scope .text-muted-foreground {
+  color: var(--ux-ink-muted);
+}
+
+.ux-scope .text-hint {
+  color: var(--ux-ink-subtle);
+}
+
+.ux-scope .ux-muted {
+  color: var(--ux-ink-muted) !important;
+}
+
+.ux-scope .ux-subtle {
+  color: var(--ux-ink-subtle) !important;
+}
+
+.ux-scope .ux-section-label {
+  font-size: 12px !important;
+  line-height: 16px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  color: var(--ux-ink-subtle) !important;
+}
+
+.ux-scope .ux-page-title {
+  font-size: 22px !important;
+  line-height: 28px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.025em !important;
+  color: var(--ux-ink) !important;
+}
+
+.ux-scope .ux-detail-title {
+  font-size: 19px !important;
+  line-height: 25px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
+  color: var(--ux-ink) !important;
+}
+
+.ux-scope .ux-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 9999px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ux-scope .ux-row {
+  transition: background-color 120ms ease;
+}
+
+.ux-scope .ux-row:hover {
+  background-color: #f8fafc;
+}
+
+.ux-scope .ux-row-warn {
+  background-color: rgba(255, 251, 235, 0.45);
+  transition: background-color 120ms ease;
+}
+
+.ux-scope .ux-row-warn:hover {
+  background-color: rgba(255, 251, 235, 0.8);
+}
+
+.ux-scope .ux-row-flagged {
+  background-color: rgba(254, 242, 242, 0.45);
+  transition: background-color 120ms ease;
+}
+
+.ux-scope .ux-row-flagged:hover {
+  background-color: rgba(254, 242, 242, 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ux-scope .ux-row,
+  .ux-scope .ux-row-warn,
+  .ux-scope .ux-row-flagged {
+    transition: none;
+  }
+}
