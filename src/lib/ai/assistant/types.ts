@@ -56,6 +56,8 @@ export type AssistantEvent =
   | { type: "sources"; sources: AssistantSource[] }
   | { type: "draft"; draft: AssistantDraft }
   | { type: "error"; message: string }
+  /** The model that actually answered (it differs from the one asked for when the API fell back). */
+  | { type: "model"; model: string }
   | { type: "done" };
 
 /** What the client keeps between turns. Only text goes back to the server. */
