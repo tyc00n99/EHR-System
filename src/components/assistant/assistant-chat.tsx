@@ -6,6 +6,8 @@ import { ArrowUp, Check, ChevronDown, Copy, FileText, Loader2, Sparkles, Square,
 import { toast } from "sonner";
 import { Badge, Button, Textarea, cx } from "@/components/kit";
 import { saveDraftToDocuments } from "@/app/(app)/assistant/actions";
+import { DEFAULT_ASSISTANT_MODEL, modelLabel } from "@/lib/ai/assistant/models";
+import { ModelPicker } from "./model-picker";
 import { DRAFT_LABEL, REF_PATTERN, type AssistantContext, type AssistantDraft, type AssistantEvent, type AssistantSource, type NoteDraftFacts } from "@/lib/ai/assistant/types";
 
 /**
@@ -36,9 +38,11 @@ interface Turn {
   drafts: AssistantDraft[];
   error?: string;
   pending?: boolean;
+  /** The model that answered, as the API reported it. */
+  model?: string;
 }
 
-export function AssistantChat({ context, suggestions, target, canSave, heading = "What should we work on?", contextLabel, compact = false, autoAsk, onAutoAsked }: {
+export function AssistantChat({ context, suggestions, target, canSave, heading = "What should we work on?", contextLabel, compact = false, autoAsk, onAutoAsked, model: modelProp, onModelChange }: {
   context: AssistantContext;
   suggestions: Suggestion[];
   target?: DraftTarget;
@@ -50,7 +54,13 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
   /** A question to ask as soon as the chat is on screen (from `openAssistant(prompt)`). */
   autoAsk?: string | null;
   onAutoAsked?: () => void;
+  /** The Claude model to ask; kept here when the parent does not hold it. */
+  model?: string;
+  onModelChange?: (id: string) => void;
 }) {
+  const [ownModel, setOwnModel] = useState(DEFAULT_ASSISTANT_MODEL);
+  const model = modelProp ?? ownModel;
+  const setModel = (id: string) => { setOwnModel(id); onModelChange?.(id); };
   const [turns, setTurns] = useState<Turn[]>([]);
   const [sources, setSources] = useState<Record<string, AssistantSource>>({});
   const [input, setInput] = useState("");
@@ -88,7 +98,7 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
       const res = await fetch("/assistant/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ turns: history, context: { ...context, noteDraft: target?.facts() } }),
+        body: JSON.stringify({ model, turns: history, context: { ...context, noteDraft: target?.facts() } }),
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) {
@@ -114,6 +124,7 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
           else if (e.type === "sources") setSources((cur) => ({ ...cur, ...Object.fromEntries(e.sources.map((s) => [s.ref, s])) }));
           else if (e.type === "draft") patch(answer.id, (t) => ({ ...t, drafts: [...t.drafts, e.draft] }));
           else if (e.type === "error") patch(answer.id, (t) => ({ ...t, error: e.message }));
+          else if (e.type === "model") patch(answer.id, (t) => ({ ...t, model: e.model }));
         }
       }
     } catch (err) {
@@ -157,7 +168,7 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
         {/* A div, not a form: this chat also sits inside the service record's own form. */}
         {/* own-focus: the global :focus-visible outline would draw a hard rectangle around the inner
             textarea; the wrapper's border change is the focus cue instead. */}
-        <div className="own-focus rounded-2xl border border-line bg-card px-3 pb-2 pt-2.5 transition-colors focus-within:border-gray-400">
+        <div className="own-focus rounded-[10px] border border-line bg-card transition-colors focus-within:border-text-strong">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -165,14 +176,15 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
             rows={compact ? 1 : 2}
             placeholder={contextLabel ? `Ask about ${contextLabel}, or ask for a draft…` : "Ask a question or ask for a draft…"}
             aria-label="Message the assistant"
-            className="block max-h-40 w-full resize-none bg-transparent text-[14px] leading-6 text-text-strong placeholder:text-hint focus:outline-none"
+            className="block max-h-40 w-full resize-none bg-transparent px-3.5 pt-3 text-[14.5px] leading-6 text-text-strong placeholder:text-hint focus:outline-none"
           />
-          <div className="mt-1 flex items-center gap-2">
-            {contextLabel && <span className="inline-flex h-6 min-w-0 items-center gap-1 rounded-full bg-panel px-2 text-[13px] text-text"><span className="size-1.5 shrink-0 rounded-full bg-brand" /><span className="truncate">{contextLabel}</span></span>}
+          <div className="flex items-center gap-2 px-2 pb-2 pt-1">
+            {contextLabel && <span className="inline-flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-[13px] text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full bg-brand" /><span className="truncate">{contextLabel}</span></span>}
             <span className="flex-1" />
+            <ModelPicker value={model} onChange={setModel} disabled={busy} />
             {busy
-              ? <button type="button" onClick={() => abort.current?.abort()} aria-label="Stop" className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary-hover"><Square className="size-3 fill-current" /></button>
-              : <button type="button" onClick={() => ask(input)} disabled={!input.trim()} aria-label="Send" className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-30"><ArrowUp className="size-4" /></button>}
+              ? <button type="button" onClick={() => abort.current?.abort()} aria-label="Stop" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85"><Square className="size-3 fill-current" /></button>
+              : <button type="button" onClick={() => ask(input)} disabled={!input.trim()} aria-label="Send" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85 disabled:opacity-20"><ArrowUp className="size-4" /></button>}
           </div>
         </div>
       </div>
@@ -193,6 +205,7 @@ function AnswerTurn({ turn, sources, target, canSave, context }: { turn: Turn; s
       {turn.drafts.map((d) => <DraftCard key={d.id} draft={d} sources={sources} target={target} canSave={canSave} context={context} />)}
       {turn.error && <div className="flex items-start gap-2 rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" />{turn.error}</div>}
       {!turn.pending && cited.length > 0 && <SourceList refs={cited} sources={sources} />}
+      {!turn.pending && turn.model && <div className="text-[13px] text-muted-foreground">Answered by {modelLabel(turn.model)}</div>}
     </div>
   );
 }
