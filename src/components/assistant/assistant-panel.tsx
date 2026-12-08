@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUp, ArrowUpRight, Building2, FileWarning, Gauge, ListChecks, ShieldCheck, TrendingUp } from "lucide-react";
+import { ArrowRight, ArrowUp } from "lucide-react";
+import { DEFAULT_ASSISTANT_MODEL } from "@/lib/ai/assistant/models";
+import { ModelPicker } from "./model-picker";
 import type { Ability } from "@/lib/abilities";
 import { AssistantChat, type Suggestion } from "./assistant-chat";
 
@@ -30,24 +32,28 @@ export function HomeAssistant({ abilities, name, now }: { abilities: readonly Ab
   const [draft, setDraft] = useState("");
   const [opener, setOpener] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
+  const [model, setModel] = useState(DEFAULT_ASSISTANT_MODEL);
   const suggestions = homeSuggestions(abilities);
   const start = (q: string) => { if (!q.trim()) return; setOpener(q.trim()); setStarted(true); };
 
   if (started) return (
     <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col text-left">
-      <AssistantChat context={{ path: "/" }} canSave={false} suggestions={suggestions} autoAsk={opener} onAutoAsked={() => setOpener(null)} />
+      <AssistantChat context={{ path: "/" }} canSave={false} suggestions={suggestions} autoAsk={opener} onAutoAsked={() => setOpener(null)} model={model} onModelChange={setModel} />
     </div>
   );
 
+  // Dec 7, 2026 (user: "the grey background, the formatting… I want it to seem like something a
+  // senior software designer would create"): no shadows, no grey fills, no icon tiles. One white
+  // plane, hairline rules, a left-aligned column, and type doing the work.
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-6 pb-[8vh]">
-      <div className="w-full max-w-[720px]">
-        <p className="text-[14px] font-medium text-muted-foreground">{todayLabel(now)}</p>
-        <p className="mt-1 text-[34px] font-medium leading-[40px] tracking-[-0.02em] text-text-strong">{greeting(now)}, {name}</p>
+      <div className="w-full max-w-[760px]">
+        <p className="text-[13px] font-medium uppercase tracking-[0.14em] text-muted-foreground tabular-nums">{todayLabel(now)}</p>
+        <p className="mt-3 text-[40px] font-medium leading-[44px] tracking-[-0.035em] text-text-strong">{greeting(now)}, {name}.</p>
 
-        {/* own-focus: the wrapper's border is the focus cue, not the global outline. */}
+        {/* own-focus: the field's border is the focus cue, not the global outline. */}
         <form
-          className="own-focus mt-6 rounded-[22px] border border-line bg-card p-2 shadow-[0_1px_2px_rgba(0,0,0,.04),0_8px_28px_rgba(0,0,0,.06)] transition-colors focus-within:border-gray-400"
+          className="own-focus mt-8 rounded-[10px] border border-line bg-page transition-colors focus-within:border-text-strong"
           onSubmit={(e) => { e.preventDefault(); start(draft); }}
         >
           <textarea
@@ -56,46 +62,39 @@ export function HomeAssistant({ abilities, name, now }: { abilities: readonly Ab
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start(draft); } }}
             rows={3}
             autoFocus
-            placeholder="Ask anything about your agency, or ask for a draft…"
+            placeholder="Ask about your agency, or ask for a draft"
             aria-label="Message the assistant"
-            className="block w-full resize-none bg-transparent px-3 pt-2.5 text-[16px] leading-6 text-text-strong placeholder:text-hint focus:outline-none"
+            className="block w-full resize-none bg-transparent px-4 pt-3.5 text-[16px] leading-6 text-text-strong placeholder:text-hint focus:outline-none"
           />
-          <div className="flex items-center gap-2 px-1.5 pb-0.5 pt-1">
-            <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-text">
-              <Building2 className="size-3.5 text-muted-foreground" />Your agency&apos;s records
-            </span>
+          <div className="flex items-center gap-2 border-t border-line px-2 py-1.5">
+            <span className="px-2 text-[13px] text-muted-foreground">Reads your agency&apos;s records</span>
             <span className="flex-1" />
-            <span className="hidden items-center gap-1.5 text-[13px] text-muted-foreground sm:inline-flex" title="Answers come from Claude, under the agency's HIPAA agreement with Anthropic">
-              <ShieldCheck className="size-3.5" />Claude
-            </span>
-            <button type="submit" disabled={!draft.trim()} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gray-800 text-gray-100 hover:bg-gray-900 disabled:opacity-25">
+            <ModelPicker value={model} onChange={setModel} />
+            <button type="submit" disabled={!draft.trim()} aria-label="Send" className="flex size-8 shrink-0 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85 disabled:opacity-20">
               <ArrowUp className="size-4" />
             </button>
           </div>
         </form>
 
-        <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {suggestions.map((s, i) => {
-            const Icon = ICONS[i % ICONS.length];
-            return (
-              <button key={s.label} type="button" onClick={() => start(s.prompt)} className="group flex items-start gap-3 rounded-2xl border border-line bg-card px-4 py-3.5 text-left transition-colors hover:border-gray-300 hover:bg-hover">
-                <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-panel text-text-strong"><Icon className="size-4" /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14.5px] font-medium text-text-strong">{s.label}</span>
-                  {s.detail && <span className="mt-0.5 block text-[13px] leading-5 text-muted-foreground">{s.detail}</span>}
+        <ol className="mt-10 border-t border-line">
+          {suggestions.map((s, i) => (
+            <li key={s.label} className="border-b border-line">
+              <button type="button" onClick={() => start(s.prompt)} className="group grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-3.5 text-left">
+                <span className="text-[13px] font-medium text-muted-foreground tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+                <span className="min-w-0 sm:flex sm:items-baseline sm:gap-4">
+                  <span className="block text-[15px] font-medium text-text-strong group-hover:underline group-hover:underline-offset-4">{s.label}</span>
+                  {s.detail && <span className="block text-[13px] text-muted-foreground">{s.detail}</span>}
                 </span>
-                <ArrowUpRight className="mt-1 size-4 shrink-0 text-hint opacity-0 transition-opacity group-hover:opacity-100" />
+                <ArrowRight className="size-4 self-center text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-text-strong" />
               </button>
-            );
-          })}
-        </div>
-        <p className="mt-5 text-center text-[13px] text-muted-foreground">Answers link to the records they come from. Nothing is saved until you review it.</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-5 text-[13px] text-muted-foreground">Answers link to the records they come from. Nothing is saved until you review it.</p>
       </div>
     </div>
   );
 }
-
-const ICONS = [ListChecks, FileWarning, Gauge, TrendingUp];
 
 function greeting(now: number) {
   const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/Chicago" }).format(now));

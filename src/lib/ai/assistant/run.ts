@@ -6,6 +6,7 @@ import { getOrganization } from "@/db/queries";
 import type { CurrentUser } from "@/lib/auth";
 import { explainAiError } from "@/lib/ai/extract-agreement";
 import { describeContext, runTool, toolsFor, type ToolScope } from "./tools";
+import { assistantModel } from "./models";
 import type { AssistantContext, AssistantEvent, ChatTurn } from "./types";
 
 /**
@@ -15,9 +16,9 @@ import type { AssistantContext, AssistantEvent, ChatTurn } from "./types";
  * lookups used and the clients whose records were read.
  */
 
-// Sonnet at low effort (Oct 18, 2026): the user wanted answers that feel instant. Every lookup is a
-// round trip, so the prompt also asks for all lookups in one turn rather than one after another.
-export const ASSISTANT_MODEL = "claude-sonnet-5-5";
+// Sonnet at low effort by default (Oct 18, 2026): the user wanted answers that feel instant. Every
+// lookup is a round trip, so the prompt also asks for all lookups in one turn. The person can pick
+// another model from `models.ts` (Dec 7, 2026); effort stays low on all of them.
 const MAX_STEPS = 10;
 
 const SYSTEM = `You are the EVVora assistant, built into an electronic health record for Minnesota 245D home and community-based services providers. You help caregivers (direct support professionals) write service notes, and help supervisors and managers prepare reports, review documentation and understand how the people they support are doing.
@@ -45,7 +46,8 @@ function client() {
   return new Anthropic({ defaultHeaders: workspace ? { "anthropic-workspace-id": workspace } : undefined });
 }
 
-export async function runAssistant(user: CurrentUser, history: ChatTurn[], context: AssistantContext, emit: (e: AssistantEvent) => void): Promise<void> {
+export async function runAssistant(user: CurrentUser, history: ChatTurn[], context: AssistantContext, emit: (e: AssistantEvent) => void, modelId?: string): Promise<void> {
+  const model = assistantModel(modelId);
   const scope: ToolScope = { user, context, sources: new Map(), drafts: [], people: new Set(), ids: new Map() };
   const { defs, byName } = toolsFor(user);
   const org = await getOrganization();
@@ -73,19 +75,20 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
   const used = new Set<string>();
   const ai = client();
   let wroteText = false;
+  let answeredBy = "";
 
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       const stream = ai.beta.messages.stream({
-        model: ASSISTANT_MODEL,
+        model: model.id,
         max_tokens: 16000,
         thinking: { type: "adaptive" },
         output_config: { effort: "low" },
         system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
         tools: defs,
         messages,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        // A refusal is re-run on a fallback model where the API offers one (Haiku has none).
+        ...(model.fallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       });
       let first = true;
       stream.on("text", (delta) => {
@@ -95,6 +98,7 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
         emit({ type: "text", delta });
       });
       const message = await stream.finalMessage();
+      if (message.model && message.model !== answeredBy) { answeredBy = message.model; emit({ type: "model", model: message.model }); }
 
       if (message.stop_reason === "refusal") {
         emit({ type: "error", message: "The assistant declined this request. Try rephrasing it, or write this part by hand." });
@@ -131,7 +135,7 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
     if (used.size) {
       // Reads are logged the way a reveal is: who asked, which lookups ran, whose records they touched.
       const db = await getDb();
-      await audited(db, { userId: user.id }).event("reveal", null, "ai_assistant", { tools: [...used], people: [...scope.people], context: { personId: context.personId ?? null, staffId: context.staffId ?? null, visitId: context.visitId ?? null } }).catch(() => undefined);
+      await audited(db, { userId: user.id }).event("reveal", null, "ai_assistant", { model: answeredBy || model.id, tools: [...used], people: [...scope.people], context: { personId: context.personId ?? null, staffId: context.staffId ?? null, visitId: context.visitId ?? null } }).catch(() => undefined);
     }
     emit({ type: "done" });
   }
