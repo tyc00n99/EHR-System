@@ -3,262 +3,248 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EVVora — The EHR and EVV built for Minnesota 245D providers</title>
+<title>EVVora: one record for running a Minnesota 245D agency</title>
 <meta name="description" content="EVVora is the record and visit verification system built for Minnesota 245D home and community-based services: notes, EVV, authorizations and billing in one place.">
 <link rel="icon" href="/site/icon-192.png">
 <link rel="stylesheet" href="/site/site.css">
 <link rel="stylesheet" href="/site/theme.css">
 </head>
-<body>
+<body class="home">
 
 <nav class="top" id="top">
   <div class="wrap">
     <a class="logo" href="/"><img src="/site/evvora-wordmark.svg" alt="EVVora"></a>
-    <div class="links"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">Questions</a></div>
-    <div class="right"><button class="menubtn" type="button" aria-label="Menu" aria-expanded="false">☰</button><a class="login" href="/login">Log in</a><a class="navcta" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo</a></div>
+    <div class="links"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a></div>
+    <div class="right"><button class="menubtn" type="button" aria-label="Menu" aria-expanded="false">☰</button><a class="login" href="/login">Log in</a><a class="navcta" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a></div>
   </div>
 </nav>
-<div class="mnav"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">Questions</a><a href="/login">Log in</a></div>
-
-<header class="m-hero" id="hero">
-  <div class="m-bars l" aria-hidden="true"><i style="--w:150px;background:var(--s)"></i><i style="--w:118px;background:var(--p)"></i><i style="--w:136px;background:var(--b)"></i><i style="--w:122px;background:var(--y)"></i><i style="--w:142px;background:var(--o)"></i></div>
-  <div class="m-bars r" aria-hidden="true"><i style="--w:136px;background:var(--o)"></i><i style="--w:122px;background:var(--y)"></i><i style="--w:144px;background:var(--b)"></i><i style="--w:126px;background:var(--p)"></i><i style="--w:150px;background:var(--s)"></i></div>
-  <div class="wrap">
-    <div class="m-badge rv"><i>245D</i>Built for Minnesota home and community-based services</div>
-    <h1 class="rv">Every visit verified.<br>Every note audit-ready.</h1>
-    <p class="lead rv">Caregivers clock in, write the note and collect the client's signature on one phone. Your office reviews one queue, and every visit leaves ready to bill.</p>
-    <div class="m-ctas rv">
-      <a class="tb" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo <span class="ar" aria-hidden="true"></span></a>
-      <a class="tb w" href="#how">See how it works</a>
-    </div>
+<div class="mnav"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a><a href="/login">Log in</a></div>
+<header class="x-hero" id="hero">
+  <div class="x-scene" aria-hidden="true">
+    <svg viewBox="0 0 900 700" preserveAspectRatio="xMaxYMid slice">
+      <defs>
+        <linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2eff7"/><stop offset=".6" stop-color="#f4f8fb"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+        <linearGradient id="wa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#cfe8f3"/><stop offset="1" stop-color="#a9d5e8"/></linearGradient>
+        <linearGradient id="wl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef3f7"/></linearGradient>
+        <linearGradient id="gl" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9ebf4"/><stop offset=".5" stop-color="#f5fafc"/><stop offset="1" stop-color="#c7e1ee"/></linearGradient>
+        <filter id="bl"><feGaussianBlur stdDeviation="6"/></filter>
+        <filter id="bl2"><feGaussianBlur stdDeviation="18"/></filter>
+      </defs>
+      <rect width="900" height="700" fill="url(#sk)"/>
+      <ellipse cx="420" cy="230" rx="240" ry="70" fill="#fff" opacity=".8" filter="url(#bl2)"/>
+      <ellipse cx="700" cy="140" rx="200" ry="60" fill="#fff" opacity=".7" filter="url(#bl2)"/>
+      <!-- a curving glass wall on the right -->
+      <path d="M760 0 C 690 140, 680 300, 720 440 L 900 440 L 900 0 Z" fill="url(#gl)" opacity=".95"/>
+      <g stroke="#ffffff" stroke-width="3" opacity=".9" fill="none">
+        <path d="M790 0 C 735 140, 728 300, 760 440"/><path d="M830 0 C 790 140, 785 300, 808 440"/><path d="M870 0 C 845 140, 842 300, 856 440"/>
+      </g>
+      <path d="M740 0 C 670 140, 660 300, 700 440" stroke="#fff" stroke-width="14" fill="none"/>
+      <!-- an arch -->
+      <path d="M480 0 C 560 60, 610 170, 612 320" stroke="#fff" stroke-width="34" fill="none" opacity=".95"/>
+      <path d="M480 0 C 560 60, 610 170, 612 320" stroke="#e8eef3" stroke-width="2" fill="none" transform="translate(18 0)"/>
+      <!-- terraces stepping down to the water -->
+      <path d="M180 420 C 360 360, 600 380, 900 430 L 900 470 C 600 420, 360 405, 180 455 Z" fill="url(#wl)"/>
+      <path d="M120 470 C 340 420, 620 440, 900 490 L 900 520 C 620 480, 340 462, 120 505 Z" fill="#fff"/>
+      <path d="M120 505 C 340 462, 620 480, 900 520 L 900 528 C 620 490, 340 472, 120 513 Z" fill="#dfe8ee"/>
+      <path d="M60 530 C 300 485, 600 505, 900 560 L 900 700 L 60 700 Z" fill="url(#wa)" opacity=".85"/>
+      <path d="M60 530 C 300 485, 600 505, 900 560" stroke="#fff" stroke-width="10" fill="none"/>
+      <path d="M200 600 C 420 560, 640 580, 900 625" stroke="#fff" stroke-width="2" fill="none" opacity=".7"/>
+      <path d="M260 640 C 460 610, 680 625, 900 660" stroke="#fff" stroke-width="2" fill="none" opacity=".55"/>
+      <ellipse cx="560" cy="700" rx="380" ry="60" fill="#fff" filter="url(#bl2)"/>
+    </svg>
   </div>
-  <div class="m-frame rv">
-    <div class="shot" aria-label="Reviewing a note in EVVora, shown with fictional sample data">
-      <div class="capbar"><span class="back">&larr;</span><span class="crumb">Notes &rsaquo; <b>Kevin Nguyen</b> &rsaquo; Sep 30 &middot; Individualized home supports <i class="created">submitted by Emma Johnson &middot; 12:17 PM</i></span><span class="capbtns"><span class="cb ghost">Return note</span><span class="cb pri">&#10003; Accept note</span></span></div>
-      <div class="capbody">
-        <div class="canvas">
-          <div class="vsb" aria-hidden><i></i></div>
-          <div class="sheet">
-            <div class="nt">Daily service note</div>
-            <div class="nhead">
-              <div class="nhr"><span>Client</span><b>Kevin Nguyen &middot; PMI 12345678</b></div>
-              <div class="nhr"><span>Date</span><b>09/30/2026, 8:02 AM &ndash; 12:17 PM</b></div>
-              <div class="nhr"><span>Hours &middot; units</span><b>4.25 h &middot; 17 units</b></div>
-              <div class="nhr"><span>Setting</span><b>Home</b></div>
-              <div class="nhr"><span>Service</span><b>Individualized home supports (S5135&nbsp;UC)</b></div>
-              <div class="nhr"><span>Caregiver</span><b>Emma Johnson &middot; UMPI A100000003</b></div>
-            </div>
-            <div class="nsec2">Narrative</div>
-            <p class="nbody2">Kevin followed his morning routine with one verbal prompt. Breakfast and fluids finished. We walked to the corner and back before lunch. No incidents.</p>
-            <div class="nsec2">Supports provided</div>
-            <div class="nchips"><span>Verbal prompting</span><span>Meal preparation</span><span>Community walk</span></div>
-            <div class="nsec2">Support plan outcomes</div>
-            <p class="nbody2">&bull; Morning routine with cueing. Worked on during this visit.</p>
-            <div class="nsec2">Medication administration</div>
-            <p class="nbody2">Lisinopril 10 mg &middot; Given, 8:30 AM (EJ)</p>
-            <div class="nver">VISIT VERIFICATION &nbsp; in 8:02 AM &middot; 44.9992, -93.2983 &nbsp; out 12:17 PM &middot; 45.0004, -93.2871</div>
-            <div class="nsig">
-              <div class="nsg"><em>Emma Johnson</em><span>Caregiver &middot; signed 12:17 PM</span></div>
-              <div class="nsg miss2"><em>&nbsp;</em><span>Client &middot; awaiting signature</span></div>
-            </div>
-          </div>
-        </div>
-        <div class="capdoc">
-          <div class="cdt"><b>Review</b><span class="cdedit">2 need attention</span></div>
-          <div class="chk warn2"><div class="chkh"><span class="chip w">EVV &middot; NOT CONFIRMED</span></div><b>Clock-out location didn&rsquo;t match</b><span>The GPS point at clock-out was 410 ft from the address on file. Confirm the visit or record what happened.</span><i>Review location &rarr;</i></div>
-          <div class="chk bad2"><div class="chkh"><span class="chip r">SIGNATURE &middot; MISSING</span></div><b>Kevin hasn&rsquo;t signed yet</b><span>The client co-signs with his own code. Nobody can enter it for him.</span><i>See the note &rarr;</i></div>
-          <div class="chk ok2"><div class="chkh"><span class="chip g">UNITS &middot; OK</span></div><b>17 units, inside the authorization</b><span>Checked against agreement 230180457 &middot; 4,200 units at $5.95.</span></div>
-          <div class="chkfoot">Nothing bills and nobody is paid until these clear.</div>
-        </div>
-      </div>
-      <div class="hub" aria-hidden><span class="hubc">&#9998;</span><em>4</em></div>
+  <div class="wrap">
+    <div class="inner">
+      <h1 class="rv"><span class="hl">One record</span><br>for running your<br>245D agency.</h1>
+      <p class="lead rv">EVVora keeps your agency's visits, notes and authorizations in one place, so every visit is verified and every note is ready to bill.</p>
+      <div class="ctas rv"><a class="tb" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a><a class="tb w" href="#product">See the product</a></div>
     </div>
-    <div class="m-chap" aria-hidden="true"><span class="on">Clock in</span><span>GPS check</span><span>Note</span><span>Signatures</span><span>Review</span><span>Claim line</span></div>
   </div>
 </header>
 
-<section id="results">
-  <div class="wrap">
-    <div class="m-head center">
-      <span class="mk rv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>What changes</span>
-      <h2 class="rv">Every visit leaves the house finished.</h2>
-    </div>
-    <div class="m-stats">
-      <div class="m-stat rv"><div class="top"><span class="m-ico" style="background:var(--o)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg></span><b class="n" data-count="15">15</b></div><h3>Minute units, never rounded by hand</h3><p>Units are worked out from clock-in and clock-out, then checked against the authorization.</p></div>
-      <div class="m-stat rv"><div class="top"><span class="m-ico" style="background:var(--y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/></svg></span><b class="n" data-count="13">13</b></div><h3>Personnel file items, tracked</h3><p>The licensor's checklist, in the licensor's order, with the paper attached to each line.</p></div>
-      <div class="m-stat rv"><div class="top"><span class="m-ico" style="background:var(--b)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0112 2.5a7 7 0 017 7C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span><b class="n" data-count="87">87</b></div><h3>Minnesota counties, one way of working</h3><p>County, case manager and authorization live on every client record, wherever they are served.</p></div>
-    </div>
-    <p class="m-big" id="big">Live in days, not months.</p>
+<div class="x-names" aria-label="Systems EVVora works with">
+  <div class="lab">Built around the systems Minnesota providers already answer to</div>
+  <div class="x-track">
+    <span><i style="background:#2463a8">HHA</i>HHAeXchange</span><span><i style="background:#e4572e">WS</i>Waystar</span><span><i style="background:#0b6e4f">MN</i>MNITS</span><span><i style="background:#3d4a5c">DHS</i>Minnesota DHS</span><span><i style="background:#0098c0">245D</i>Chapter 245D</span><span><i style="background:#4285f4">G</i>Google sign-in</span><span><i style="background:#5e5e5e">MS</i>Microsoft sign-in</span>
+    <span aria-hidden="true"><i style="background:#2463a8">HHA</i>HHAeXchange</span><span aria-hidden="true"><i style="background:#e4572e">WS</i>Waystar</span><span aria-hidden="true"><i style="background:#0b6e4f">MN</i>MNITS</span><span aria-hidden="true"><i style="background:#3d4a5c">DHS</i>Minnesota DHS</span><span aria-hidden="true"><i style="background:#0098c0">245D</i>Chapter 245D</span><span aria-hidden="true"><i style="background:#4285f4">G</i>Google sign-in</span><span aria-hidden="true"><i style="background:#5e5e5e">MS</i>Microsoft sign-in</span>
   </div>
-</section>
+</div>
 
-<section class="m-field o" id="handles">
+<section class="x-app" id="product">
   <div class="wrap">
-    <div class="m-head">
-      <span class="mk rv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/></svg>What EVVora handles</span>
-      <h2 class="rv">From clock-in to claim, in one record</h2>
-    </div>
-    <div class="m-cards">
-      <div class="m-c rv"><div class="m-st" style="--c:var(--o)"><i class="ln"></i><div class="bb"><span>Clock in with Kevin at 8:02 AM</span><b class="av">EJ</b></div><span class="ch"><em>&#128205;</em>38 ft from the address on file</span><span class="ch"><em>&#10003;</em>Location matched &middot; EVV</span></div>
-        <h3>Visit verification</h3><p>GPS at clock-in and clock-out, checked against the client's address, and shaped for the HHAeXchange aggregator.</p></div>
-      <div class="m-c t1 rv"><div class="m-st" style="--c:var(--b)"><i class="ln"></i><div class="bb lt"><span>Draft Kevin's note from what I marked</span><b class="av" style="--c2:#cfe6fb">EJ</b></div><span class="ch"><em>&#10022;</em>Drafted from 6 marked facts</span><span class="ch"><em>&#9997;</em>Signed by Kevin and Emma</span></div>
-        <h3>Daily service notes</h3><p>Supports, outcomes and activities are marked as they happen. The client co-signs with a code only they know.</p></div>
-      <div class="m-c t1 rv"><div class="m-st" style="--c:var(--y)"><i class="ln"></i><div class="bb"><span>Lisinopril 10 mg is due at 8:30</span><b class="av" style="--c2:#fde3bd">EJ</b></div><span class="ch"><em>G</em>Given 8:30 AM &middot; EJ</span><span class="ch"><em>&#128203;</em>Medication record updated</span></div>
-        <h3>Medication record</h3><p>A paper MAR kept live: given, refused, held or missed, with who recorded it and nothing ever erased.</p></div>
-      <div class="m-c rv"><div class="m-st" style="--c:var(--p)"><i class="ln"></i><div class="bb lt"><span>Kevin's authorization is at 78%</span><b class="av" style="--c2:#e4d0fc">E</b></div><span class="ch"><em>#</em>3,276 of 4,200 units used</span><span class="ch"><em>&#8599;</em>Time to ask the county for more</span></div>
-        <h3>Authorizations</h3><p>Every note draws down its units. You hear about an authorization at 75%, not at billing.</p></div>
-      <div class="m-c t2 rv"><div class="m-st" style="--c:var(--b)"><i class="ln"></i><div class="bb lt"><span>Is Marcus cleared to work with Kevin?</span><b class="av" style="--c2:#cfe6fb">MT</b></div><span class="ch"><em>&#128193;</em>13 of 13 items on file</span><span class="ch"><em>&#10003;</em>Assigned and oriented</span></div>
-        <h3>Personnel file</h3><p>Orientation, training and background study tracked per person, and nobody clocks in with a client they aren't cleared for.</p></div>
-      <div class="m-c t3 rv"><div class="m-st" style="--c:var(--ink)"><i class="ln"></i><div class="bb lt"><span>Send this week's clean claim lines</span><b class="av" style="--c2:#ffd9cc">E</b></div><span class="ch"><em>&#10003;</em>Checked against every authorization</span><span class="ch"><em>&#8594;</em>Through Waystar to MNITS</span></div>
-        <h3>Billing</h3><p>A signed note already carries its claim line. Send it through Waystar, or export and bill it yourself.</p></div>
-      <div class="m-plus rv"><div class="art"><img src="/site/icon-192.png" alt=""></div>
-        <div><h3>Plus everything else 245D asks of you</h3><p style="margin:8px 0 0;color:var(--ink2)">One record for the office and the caregiver's phone, so nothing gets typed twice.</p>
-          <div class="m-tags"><span>Scheduling</span><span>Support plan outcomes</span><span>Review queue</span><span>Messages</span><span>Hours for payroll</span><span>Client documents</span><span>Reports</span><span>Audit log</span></div></div></div>
-    </div>
-  </div>
-</section>
-
-<section class="m-diff" id="how">
-  <div class="m-rails" aria-hidden="true"><i style="background:var(--o)"></i><i style="background:var(--y)"></i><i style="background:var(--b)"></i><i style="background:var(--p)"></i><i style="background:var(--s)"></i></div>
-  <div class="wrap">
-    <div class="m-head">
-      <span class="mk rv">How EVVora is different</span>
-      <h2 class="rv">Less paperwork for the office.<br>More time with clients.</h2>
-    </div>
-    <div class="m-rows">
-      <div class="m-row rv">
-        <div><div class="m-num"><b style="background:var(--o)">01</b><span>The visit</span></div><h3>Starts at the door.</h3><p>The caregiver taps clock in. GPS is checked against the address on file, and the visit starts against the right authorization.</p></div>
-        <div class="m-card" style="--c:var(--o)"><div class="ui"><div class="ui-h"><img src="/site/icon-192.png" alt="">On shift with Kevin<span class="st">Live</span></div>
-          <div class="ui-r"><span class="dot">&#128205;</span><div><b>Location matched</b><small>44.9992, -93.2983 &middot; 38 ft from home address</small></div><span class="chipx g">EVV</span></div>
-          <div class="ui-r"><span class="dot">&#128203;</span><div><b>Individualized home supports</b><small>S5135 UC &middot; 2,680 of 4,200 units left</small></div></div>
-          <div class="ui-r"><span class="dot">&#9201;</span><div><b>Running</b><small>Started 8:02 AM</small></div><span class="t">00:14:32</span></div>
-        </div></div>
-      </div>
-      <div class="m-row rv" id="row-note">
-        <div><div class="m-num"><b style="background:var(--y)">02</b><span>The note</span></div><h3>Writes up as care happens.</h3><p>Medications, supports and outcomes are marked during the visit. The progress note drafts itself from only what was marked.</p></div>
-        <div class="m-card" style="--c:var(--y)"><div class="ui"><div class="ui-h"><img src="/site/icon-192.png" alt="">Progress review<span class="st">Drafting</span></div>
-          <div class="ui-r"><span class="dot">&#128138;</span><div><b>Lisinopril 10 mg</b><small>Given 8:30 AM &middot; EJ</small></div><span class="chipx g">G</span></div>
-          <div class="ui-r"><span class="dot">&#9989;</span><div><b>Morning routine with cueing</b><small>Outcome worked on</small></div><span class="chipx k">Yes</span></div>
-          <div class="ui-note" id="typed"></div>
-        </div></div>
-      </div>
-      <div class="m-row rv">
-        <div><div class="m-num"><b style="background:var(--b)">03</b><span>The review</span></div><h3>Signed by both. Ready to bill.</h3><p>The client co-signs with a code only they know. The visit lands in your queue verified, and its claim line is ready to send.</p></div>
-        <div class="m-card" style="--c:var(--b)"><div class="ui"><div class="ui-h"><img src="/site/icon-192.png" alt="">Kevin signs the note</div>
-          <div class="ui-sign"><span>&bull;</span><span>&bull;</span><span>&bull;</span><span>&bull;</span><span>&bull;</span><span>&bull;</span></div>
-          <div class="ui-r"><span class="dot">&#9997;</span><div><b>Signed by Kevin and Emma</b><small>Note accepted at 12:17 PM</small></div><span class="chipx g">Signed</span></div>
-          <div class="ui-r"><span class="dot">&#128228;</span><div><b>Claim line ready</b><small>17 units &times; $5.95 &middot; inside the authorization</small></div><span class="chipx k">Ready</span></div>
-          <div class="ui-foot"><span>Sent to the state aggregator after your review</span><b>$101.15</b></div>
-        </div></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="m-field p" id="paper">
-  <div class="wrap">
-    <div class="m-head">
-      <span class="mk rv">Paper vs EVVora</span>
-      <h2 class="rv">Can't we keep doing it on paper?</h2>
-      <p class="lead rv">The licensor doesn't read your spreadsheet. They read the record, and on paper it gets rebuilt the week before a review.</p>
-    </div>
-    <div class="m-pair">
-      <div class="m-side rv"><span class="mk">Paper and spreadsheets</span><h3>Rebuilt the week before a review</h3>
-        <div class="m-mess">
-          <div class="m1"><b>timesheets_NOV_final(3).xlsx</b><table><tr><td>Kevin N.</td><td>17 units?</td><td>no signature</td></tr><tr><td>Ruth C.</td><td>12 units</td><td>who has this?</td></tr><tr><td>Sam N.</td><td>&mdash;</td><td>to do</td></tr></table></div>
-          <div class="m2"><b>Re: still need Kevin's sign-off</b><small>Can you swing by Monday? The county asked again.</small></div>
-          <div class="m3"><b>Binder &middot; personnel files</b><small>Marcus's orientation sheet is&hellip; somewhere</small></div>
-          <div class="m4"><b>Billing</b><small><s>Fri</s> moved to Mon, again</small></div>
+    <div class="x-win rv" aria-label="EVVora's office view, shown with fictional sample data">
+      <aside class="x-side">
+        <div class="x-org"><img src="/site/icon-192.png" alt="">Northstar Home Supports<span>&#8693;</span></div>
+        <div class="x-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Search<kbd>&#8984;K</kbd></div>
+        <div class="x-nav">
+          <a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg>Overview</a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/></svg>Messages<em>3</em></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>Clients</a>
+          <div class="h">Areas</div>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg>Notes<em>4</em></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6z"/></svg>EVV<em>2</em></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg>Authorizations<em>1</em></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Billing<em>2</em></a>
+          <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M21.5 20a6.5 6.5 0 00-4-6"/></svg>Team<em>3</em></a>
+        </div>
+        <div class="x-new">+ Book a shift</div>
+      </aside>
+      <div class="x-main">
+        <div class="x-bar"><span class="crumb">Overview / <b>This pay period</b></span><span class="sp"></span><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Nov 29 &ndash; Dec 12</span><span class="bell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 16V11a6 6 0 00-12 0v5l-2 2h16zM10 21h4"/></svg></span></div>
+        <div class="x-body">
+          <div class="x-title">This pay period <small>24 clients &middot; 11 caregivers</small></div>
+          <div class="x-cards x-fade">
+            <div class="x-card"><div class="hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg>Notes<a>View</a></div>
+              <div class="kp"><div>Signed<b>212</b></div><div>Unsigned<b>3<sup>+1</sup></b></div></div>
+              <div class="row"><div><b>Nguyen, Kevin</b><small>S5135 UC &middot; awaiting client signature</small></div><span class="tag r">Unsigned</span></div>
+              <div class="row"><div><b>Carlson, Ruth</b><small>Manual entry &middot; phone died at clock-out</small></div><span class="tag a">Review</span></div></div>
+            <div class="x-card"><div class="hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6z"/></svg>EVV<a>View</a></div>
+              <div class="kp"><div>Verified<b>198</b></div><div>Not confirmed<b>2<sup class="ok">&minus;1</sup></b></div></div>
+              <div class="row"><div><b>Nguyen, Kevin</b><small>Clock-out 410 ft from the address on file</small></div><span class="tag a">Check</span></div>
+              <div class="row"><div><b>Accepted by HHAeXchange</b><small>196 visits this period</small></div><span class="tag g">Accepted</span></div></div>
+            <div class="x-card"><div class="hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg>Authorizations<a>View</a></div>
+              <div class="kp"><div>Active<b>27</b></div><div>Over 75% used<b>1</b></div></div>
+              <div class="row"><div><b>Nguyen, Kevin</b><small>3,276 of 4,200 units &middot; ask the county</small></div><span class="tag b">78%</span></div></div>
+            <div class="x-card"><div class="hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Billing<a>View</a></div>
+              <div class="kp"><div>Claim lines ready<b>38</b></div><div>Held<b>2</b></div></div>
+              <div class="row"><div><b>Nguyen, Kevin</b><small>17 units &times; $5.95, inside the authorization</small></div><span class="money">$101.15</span></div></div>
+          </div>
         </div>
       </div>
-      <div class="m-side rv"><span class="mk">EVVora</span><h3>Kept the moment care happens</h3>
-        <div class="ui"><div class="ui-h"><img src="/site/icon-192.png" alt="">This pay period<span class="st">Up to date</span></div>
-          <div class="ui-r"><span class="dot">&#9989;</span><div><b>42 notes signed</b><small>Both signatures, GPS at both ends</small></div><span class="chipx g">Clean</span></div>
-          <div class="ui-r"><span class="dot">&#128228;</span><div><b>38 claim lines ready</b><small>Checked against every authorization</small></div><span class="chipx k">Ready</span></div>
-          <div class="ui-r"><span class="dot">&#128269;</span><div><b>2 in your review queue</b><small>A manual entry and one late signature</small></div><span class="chipx a">Review</span></div>
-          <div class="ui-r"><span class="dot">&#128193;</span><div><b>Personnel files</b><small>12 of 13 items on file for everyone</small></div></div>
+      <span class="x-hub" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/></svg></span>
+    </div>
+  </div>
+</section>
+
+<section class="x-one" id="one">
+  <div class="stick">
+    <div class="wrap">
+      <h2>EVVora replaces the binders, portals and spreadsheets with one system.</h2>
+      <div class="x-tabs" role="tablist">
+        <button class="on" type="button" data-i="0">One login<i></i></button><button type="button" data-i="1">One record<i></i></button><button type="button" data-i="2">One claim line<i></i></button><button type="button" data-i="3">The next visit<i></i></button>
+      </div>
+      <div class="x-pair">
+        <div>
+          <div class="lab">Before</div>
+          <div class="x-bw">
+            <div class="x-tabsrow" id="b-tabs"><span><i style="background:#e9a5a0"></i>Your EVV portal</span><span><i style="background:#e8cf8f"></i>Your timesheets</span><span><i style="background:#a6d5b8"></i>Your billing portal</span><span><i style="background:#b9b1e6"></i>Your training binder</span><span><i style="background:#a9c6ea"></i>Your scheduling app</span><span><i style="background:#e6b0d4"></i>Your shared inbox</span></div>
+            <div class="x-url"><span class="d"><i></i><i></i><i></i></span><span id="b-url">/login</span></div>
+            <div class="x-login"><div class="f" id="b-form"><b id="b-name">Your EVV portal</b><label>Username</label><div class="in"></div><label>Password</label><div class="in"></div><div class="sb">Sign in</div></div><div class="n">Sign-in <b id="b-n">1</b> of 6</div></div>
+          </div>
+        </div>
+        <div>
+          <div class="lab">With EVVora</div>
+          <div class="x-bw with">
+            <div class="x-tabsrow one"><span><img src="/site/icon-192.png" alt="">EVVora</span></div>
+            <div class="x-url"><span class="d"><i></i><i></i><i></i></span><span id="w-url">evvorahealth.com/attention</span></div>
+            <div class="x-with">
+              <div class="l" id="w-nav"><a class="on">Review<em class="r">3</em></a><a>Clients<em>24</em></a><a>Billing<em>38</em></a><a>Schedule<em>9</em></a><div class="nx">+ Book a shift</div></div>
+              <div class="r">
+                <div class="x-pane on"><h4>Review queue</h4><div class="s">Everything that stands between a visit and a claim</div>
+                  <div class="x-k"><div>Unsigned notes<b class="red">3</b></div><div>Manual entries<b>2</b></div><div>Missed shifts<b>0</b></div></div>
+                  <div class="x-list"><div><i></i><b>K. Nguyen</b>&nbsp;Client signature</div><div><i></i><b>R. Carlson</b>&nbsp;Manual clock-out</div><div><i class="k"></i><b>A. Osei</b>&nbsp;Returned for detail</div></div></div>
+                <div class="x-pane"><h4>Kevin Nguyen</h4><div class="s">PMI 12345678 &middot; Hennepin County</div>
+                  <div class="x-k"><div>Units left<b>924</b></div><div>Care team<b>3</b></div><div>Signing code<b>Set</b></div></div>
+                  <div class="x-list"><div><i class="g"></i><b>S5135 UC</b>&nbsp;78% used, through Jun 30</div><div><i class="g"></i><b>Emma Johnson</b>&nbsp;Assigned and oriented</div><div><i class="k"></i><b>Support plan</b>&nbsp;Renews in 41 days</div></div></div>
+                <div class="x-pane"><h4>Claim lines</h4><div class="s">Checked against every authorization</div>
+                  <div class="x-k"><div>Ready<b>38</b></div><div>Held<b class="red">2</b></div><div>Total<b>$4,212</b></div></div>
+                  <div class="x-list"><div><i class="g"></i><b>K. Nguyen</b>&nbsp;17 units &middot; $101.15</div><div><i></i><b>R. Carlson</b>&nbsp;Held until signed</div><div><i class="g"></i><b>A. Osei</b>&nbsp;12 units &middot; $71.40</div></div></div>
+                <div class="x-pane"><h4>Today</h4><div class="s">Who is where, and who is late</div>
+                  <div class="x-k"><div>Shifts<b>9</b></div><div>Clocked in<b>4</b></div><div>Late<b class="red">1</b></div></div>
+                  <div class="x-list"><div><i class="g"></i><b>8:00</b>&nbsp;Emma J. with Kevin N.</div><div><i></i><b>9:30</b>&nbsp;Marcus T. with Ruth C. &middot; late</div><div><i class="k"></i><b>1:00</b>&nbsp;Sam N. with Amara O.</div></div></div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 </section>
 
-<section id="with">
-  <div class="wrap m-with">
-    <div class="m-head">
-      <span class="mk rv">Connects to</span>
-      <h2 class="rv">Built around the systems you already answer to</h2>
-      <p class="lead rv">Visits are shaped for the HHAeXchange aggregator, claim lines go out through Waystar to MNITS, and service codes come straight from the DHS list.</p>
-    </div>
-    <div class="m-tiles rv" aria-label="Systems EVVora works with">
-      <div class="m-tile c1"><span><b>HHAX</b>HHAeXchange</span></div>
-      <div class="m-tile fill"><span><b>245D</b>Chapter 245D</span></div>
-      <div class="m-tile c3"><span><b>MNITS</b>MN DHS</span></div>
-      <div class="m-tile c4"><span><b>WS</b>Waystar</span></div>
-      <div class="m-tile c2"><span><b>DHS</b>Service codes</span></div>
-      <div class="m-tile c3"><span><b>G</b>Google sign-in</span></div>
-      <div class="m-tile c4"><span><b>MS</b>Microsoft sign-in</span></div>
-      <div class="m-tile c1"><span><b>PDF</b>Printed notes</span></div>
-    </div>
-  </div>
-</section>
-
-<section id="trust" style="padding-top:20px">
-  <div class="wrap m-trust">
-    <div class="m-head">
-      <span class="mk rv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>Trust &amp; security</span>
-      <h2 class="rv">Your clients' records, kept like they matter.</h2>
-      <p class="lead rv">Nobody signs for anyone, and everything anyone changes leaves a trail you can read back.</p>
-      <div class="m-pills rv"><span><i>&#10003;</i>SSNs and signing codes encrypted</span><span><i>&#10003;</i>Every change in the audit log</span><span><i>&#10003;</i>Access set by role</span><span><i>&#10003;</i>Sign-in locks after repeated failures</span><span><i>&#10003;</i>Files never stored in a shared cache</span></div>
-    </div>
-    <div class="m-dots rv" id="dots" aria-hidden="true"></div>
-  </div>
-</section>
-
-<section class="m-faq" id="faq">
-  <div class="wrap grid">
-    <div><span class="mk rv">Questions</span><h2 class="rv" style="margin-top:18px">What agencies ask before they switch.</h2><a class="tb w more rv" href="/questions">All questions <span class="ar" aria-hidden="true"></span></a></div>
-    <div class="rv">
-      <details><summary>We run on paper and spreadsheets today. Why change?</summary><p>Because the licensor does not read your spreadsheet, they read the record. On paper, the week before a review means rebuilding notes, chasing signatures and hunting training certificates. In EVVora the record is kept the moment care happens: the note writes itself during the visit, both signatures are collected on the spot, and the personnel file tells you what is missing months before anyone asks for it.</p></details>
-      <details><summary>Is EVVora actually built for 245D, or adapted from some other state's software?</summary><p>Built for 245D from the first line of code. Clients are identified by PMI, units are 15 minutes, service codes and modifiers come straight from the DHS list, outcomes follow the coordinated service and support plan, and the personnel file tracks the thirteen items a Minnesota licensor checks, in the licensor's own order. Nothing had to be bent into shape, because it never fit another shape first.</p></details>
-      <details><summary>How does the EVV part work?</summary><p>The caregiver clocks in and out on their phone, and EVVora records GPS at both ends and checks it against the address on file. Every visit is checked against the state's EVV rules as it happens, not at month end, and visits are shaped for the HHAeXchange aggregator. Submission turns on once your agency's aggregator connection is set up, and until then nothing is sent without you knowing.</p></details>
-      <details><summary>Can the office sign a note for a client or a caregiver?</summary><p>No, and that is deliberate. The client signs with a code only they know, and the caregiver signs their own note. If a reviewer ever asks whether your signatures are real, you want a system where faking one is impossible, not just discouraged. Until both people have signed, the note is marked unsigned and the hours it carries are held out of pay.</p></details>
-      <details><summary>How do claims actually reach MNITS?</summary><p>Every signed note already carries its claim line: the service code, modifiers and units, checked against the authorization before anything leaves. From there you choose. Send claims electronically through Waystar at $0.75 per clean claim line, or export and bill manually at no charge. Remittances come back onto the claim either way, so you always know what is paid, pending or denied.</p></details>
-    </div>
-  </div>
-</section>
-
-<section class="m-close">
+<section class="x-dark" id="why">
   <div class="wrap">
-    <h2 class="rv">Every visit verified.<br>Every note ready for the county.</h2>
-    <div class="m-rings rv" id="rings"><div class="m-ring s"><div class="m-ring p"><div class="m-ring b"><div class="m-ring y"><div class="m-ring o"><a class="m-big-btn" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo</a></div></div></div></div></div></div>
-    <p class="sub rv">$0 implementation &middot; live in days &middot; <a href="/login">Already a customer? Log in</a></p>
+    <p class="x-say" id="say">Every visit should leave the house finished: clocked in at the door, written up while care happens, signed by the client with a code only they know, and <em class="c">ready to bill before the caregiver drives away</em>. The licensor reads the record, not your spreadsheet.</p>
+    <div class="x-facts">
+      <div class="rv"><b>15 min</b><h3>Units worked out from clock times, never rounded by hand</h3></div>
+      <div class="rv"><b>13</b><h3>Personnel file items tracked, in the licensor's own order</h3></div>
+      <div class="rv"><b>2</b><h3>Signatures on every note, the caregiver's and the client's</h3></div>
+    </div>
+    <a class="go rv" href="/pricing">See pricing</a>
   </div>
 </section>
 
-<footer class="f2">
-  <div class="wrap f2top">
-    <div class="f2left">
-      <b class="f2h">Get EVVora product updates</b>
-      <p class="f2p">Occasional notes on new features and what we&rsquo;re building for 245D providers.</p>
-      <form class="f2mail" onsubmit="location.href='mailto:demo@evvora.com?subject=EVVora%20updates&body='+encodeURIComponent('Please send product updates to: '+this.em.value);return false;">
-        <input name="em" type="email" required placeholder="Email address" aria-label="Email address">
-        <button type="submit" aria-label="Sign up">&rarr;</button>
-      </form>
-      <div class="fchips"><span><svg viewBox="0 0 24 24" fill="none" stroke="#0098c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6l7.4-3z"/><path d="M8.6 12.4l2.3 2.3 4.5-5"/></svg>HIPAA compliant</span><span><svg viewBox="0 0 24 24" fill="none" stroke="#0098c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6l7.4-3z"/><path d="M8.6 12.4l2.3 2.3 4.5-5"/></svg>Chapter 245D</span><span><svg viewBox="0 0 24 24" fill="none" stroke="#0098c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6l7.4-3z"/><path d="M8.6 12.4l2.3 2.3 4.5-5"/></svg>Audit ready</span></div>
-    </div>
-    <div class="f2cols">
-      <div class="fcol"><h4>Platform</h4><a href="/clinical">Daily service notes</a><a href="/clinical">Visit verification &middot; EVV</a><a href="/clinical">Medication record</a><a href="/practice">Scheduling</a><a href="/practice">The personnel file</a><a href="/practice">Hours for payroll</a></div>
-      <div class="fcol"><h4>Product</h4><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">Questions</a></div>
-      <div class="fcol"><h4>Company</h4><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo</a><a href="mailto:demo@evvora.com">Contact</a><a class="go" href="/login">Staff sign in &#8599;</a></div>
+<section class="x-how" id="how">
+  <div class="wrap">
+    <div class="top"><h2>How it works</h2><p class="lead">The caregiver does the visit, and EVVora does the paperwork around it.</p></div>
+    <div class="x-steps">
+      <div class="x-step rv" id="st1"><div class="n"><b>1</b>The caregiver writes</div><h3>Notes are written on the phone, while care happens.</h3>
+        <div class="x-mini"><div class="tt"><i></i><i></i><i></i>&nbsp;Service record</div><div class="bd">
+          <div class="x-who"><span class="av">EJ</span><div style="flex:1"><small>Emma Johnson, caregiver</small><div class="msg" id="type1"></div></div></div>
+          <div class="x-who ev" style="margin-top:12px"><span class="av">E</span><div style="flex:1"><small>EVVora</small><div class="msg">Lisinopril marked given at 8:30. Morning routine with cueing marked worked on. Ready for Kevin's signature.</div></div></div>
+        </div></div></div>
+      <div class="x-step rv" id="st2"><div class="n"><b>2</b>EVVora checks it</div><h3>Every visit is checked against the rules before it reaches you.</h3>
+        <div class="x-mini"><div class="tt"><i></i><i></i><i></i>&nbsp;Visit check</div><div class="bd">
+          <div class="x-flow" id="flow">
+            <div class="it"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.1-7-11.5a7 7 0 0114 0C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span><div><b>Location</b><small>GPS at clock-in and clock-out, against the address on file</small></div><span class="st">Waiting</span></div>
+            <div class="it"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg></span><div><b>Authorization</b><small>17 units against S5135 UC, 4,200 authorized</small></div><span class="st">Waiting</span></div>
+            <div class="it"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 11l2 2 4-4"/></svg></span><div><b>Caregiver</b><small>Assigned, oriented and in compliance</small></div><span class="st">Waiting</span></div>
+            <div class="it"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17c3 0 4-6 7-6s3 6 6 6 3-3 5-3"/></svg></span><div><b>Signatures</b><small>Caregiver signed, client signed with their own code</small></div><span class="st">Waiting</span></div>
+            <div class="it"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg></span><div><b>EVV and claim line</b><small>Shaped for HHAeXchange, priced for Waystar</small></div><span class="st">Waiting</span></div>
+          </div>
+        </div></div></div>
+      <div class="x-step rv" id="st3"><div class="n"><b>3</b>You review</div><h3>Only what needs you lands in your queue.</h3>
+        <div class="x-mini"><div class="tt"><i></i><i></i><i></i>&nbsp;Review queue</div><div class="bd">
+          <div class="x-k" style="margin-top:0"><div>Unsigned<b class="red">1</b></div><div>Manual entries<b>1</b></div><div>Ready to bill<b>38</b></div></div>
+          <div class="x-list"><div><i></i><b>K. Nguyen</b>&nbsp;Clock-out 410 ft from home &middot; confirm the visit</div><div><i class="k"></i><b>R. Carlson</b>&nbsp;Manual entry &middot; reason recorded</div><div><i class="g"></i><b>36 visits</b>&nbsp;Verified and signed, nothing to do</div></div>
+        </div></div></div>
     </div>
   </div>
-  <div class="wrap f2base">
-    <span>Made for Minnesota 245D providers</span>
-    <span>&copy; 2026 EVVora</span>
+</section>
+
+<section class="x-sys" id="systems">
+  <div class="wrap">
+    <div class="x-panel rv">
+      <h2>On top of the systems you already answer to</h2>
+      <p class="lead">Visits are shaped for the state's EVV aggregator, and claim lines go out through Waystar to MNITS.</p>
+      <div class="x-logos4">
+        <div><div class="t"><em style="background:#2463a8">HHAX</em></div>EVV aggregator</div>
+        <div><div class="t"><em style="background:#e4572e">WS</em></div>Clearinghouse partner</div>
+        <div><div class="t"><em style="background:#0b6e4f">MNITS</em></div>Through Waystar</div>
+        <div><div class="t"><em style="background:#3d4a5c">DHS</em></div>Service codes</div>
+      </div>
+      <div class="x-checks"><span>SSNs and signing codes encrypted</span><span>Every change in the audit log</span><span>Access set by role</span><span>Nobody signs for a client</span><span>Sign-in locks after repeated failures</span></div>
+      <a class="go" href="/practice">Billing and EVV</a>
+    </div>
+  </div>
+</section>
+
+<section class="x-cta" id="demo">
+  <div class="wrap">
+    <div class="x-panel rv">
+      <h2>See how it works</h2>
+      <p class="lead">We'll walk through a week of visits, notes and claims on an agency like yours, in thirty minutes.</p>
+      <form class="x-form" id="demo-form"><input type="email" name="em" placeholder="Enter your work email" aria-label="Work email" required><button class="tb" type="submit">Book a Demo</button></form>
+      <a id="demo-link" href="mailto:demo@evvora.com?subject=EVVora%20demo" hidden>Book a Demo</a>
+      <p class="x-or">Or write to <a href="mailto:demo@evvora.com">demo@evvora.com</a>.</p>
+    </div>
+  </div>
+</section>
+<footer class="x-foot">
+  <div class="wrap">
+    <div class="grid">
+      <div>
+        <a class="logo" href="/"><img src="/site/evvora-wordmark.svg" alt="EVVora"></a>
+        <p class="tag2">One record for running a Minnesota 245D agency, from clock-in to claim.</p>
+        <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6l7.4-3z"/><path d="M8.6 12.4l2.3 2.3 4.5-5"/></svg>Built for Chapter 245D</div>
+        <div class="rnd"><a href="mailto:demo@evvora.com" aria-label="Email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a><a href="/login" aria-label="Log in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg></a></div>
+        <p class="note">Product screens show sample data.</p>
+      </div>
+      <div class="col"><h4>Pages</h4><a href="/">Home</a><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a></div>
+      <div class="col"><h4>Information</h4><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a><a href="mailto:demo@evvora.com">demo@evvora.com</a><a href="/login">Staff sign in</a></div>
+    </div>
+    <div class="base">&copy; 2026 EVVora. All rights reserved.</div>
   </div>
 </footer>
-
 <script>
 // Opened straight from disk (file://) the /site/ paths point at the root of the drive; rewrite them only then.
 if (location.protocol === "file:") {
@@ -274,75 +260,107 @@ var q = new URLSearchParams(location.search);
 var still = q.has("static") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (q.has("static")) document.documentElement.classList.add("static");
 
-// Mobile menu and the header's hairline once scrolled.
+// Mobile menu, and the header turning white once the page moves.
 (function () {
-  var mb = document.querySelector(".menubtn"), mn = document.querySelector(".mnav");
+  var mb = document.querySelector(".menubtn"), mn = document.querySelector(".mnav"), top = document.getElementById("top");
   if (mb && mn) {
     mb.addEventListener("click", function () { var open = mn.classList.toggle("open"); mb.setAttribute("aria-expanded", String(open)); });
     mn.addEventListener("click", function (e) { if (e.target.tagName === "A") { mn.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); } });
   }
-  addEventListener("scroll", function () { document.getElementById("top").classList.toggle("scrolled", scrollY > 8); }, { passive: true });
+  function f() { top.classList.toggle("scrolled", scrollY > 8); }
+  addEventListener("scroll", f, { passive: true }); f();
 })();
 
-// The stone field of dots beside Trust: a hill of circles with a few in the stripe colours.
-(function () {
-  var d = document.getElementById("dots"), cols = 12, rows = 9, h = "";
-  for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
-    var top = Math.round(4 - 3.6 * Math.sin((c + .5) / cols * Math.PI));
-    var cls = r < top ? "x" : "";
-    if (!cls && (r * 7 + c * 5) % 23 === 0) cls = ["o", "y", "b", "p"][(r + c) % 4];
-    h += '<i class="' + cls + '" style="transition-delay:' + ((c + r) * 35) + 'ms"></i>';
-  }
-  d.innerHTML = h;
-})();
-
-// Typing the drafted note once its row arrives.
-var typed = document.getElementById("typed"), text = "Kevin followed his morning routine with one verbal prompt, finished breakfast and fluids, and took his 8:30 Lisinopril. No incidents.";
-function typeNote() {
-  if (still) { typed.textContent = text; return; }
-  var i = 0; (function go() { i++; typed.innerHTML = text.slice(0, i) + '<span class="caret"></span>'; if (i < text.length) setTimeout(go, 20); })();
-}
-
-// Count-up on the result numbers.
-function countUp(el) {
-  var to = +el.getAttribute("data-count"); if (still) { el.textContent = to; return; }
-  var t0 = performance.now(); (function f(t) { var p = Math.min(1, (t - t0) / 1300); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(f); })(t0);
-}
-
-// Entrances: everything marked .rv arrives once; some carry a scene that plays as they do.
-function arrive(el) {
-  el.classList.add("in");
-  if (el.id === "row-note") typeNote();
-  var n = el.querySelector && el.querySelector("[data-count]"); if (n) countUp(n);
-}
-if (still || !("IntersectionObserver" in window)) document.querySelectorAll(".rv").forEach(arrive);
-else {
-  document.querySelectorAll("[data-count]").forEach(function (n) { n.textContent = "0"; });
+// Arrivals, once each.
+var arrivals = {};
+function arrive(el) { el.classList.add("in"); if (arrivals[el.id]) arrivals[el.id](); }
+function watch() {
+  if (still || !("IntersectionObserver" in window)) { document.querySelectorAll(".rv").forEach(arrive); return; }
   var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { arrive(e.target); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -12% 0px" });
   document.querySelectorAll(".rv").forEach(function (el) { io.observe(el); });
 }
+</script>
+<script>
+// The marker under the first words of the hero.
+requestAnimationFrame(function () { setTimeout(function () { document.getElementById("hero").classList.add("x-on"); }, still ? 0 : 120); });
 
-// Hero: the side bars slide in; the steps under the product light one after another.
+// Step 1: the caregiver's note types itself.
+var note = "Kevin followed his morning routine with one verbal prompt and finished breakfast and fluids. We walked to the corner and back before lunch. No incidents.";
+arrivals.st1 = function () {
+  var el = document.getElementById("type1");
+  if (still) { el.textContent = note; return; }
+  var i = 0; (function go() { i += 1; el.innerHTML = note.slice(0, i) + '<span style="display:inline-block;width:1.5px;height:1em;background:#1f2937;vertical-align:-2px;margin-left:1px"></span>'; if (i < note.length) setTimeout(go, 22); else el.textContent = note; })();
+};
+// Step 2: each check runs in turn.
+arrivals.st2 = function () {
+  var its = document.querySelectorAll("#flow .it");
+  function set(k) { its.forEach(function (it, n) { it.classList.toggle("done", n < k); it.classList.toggle("now", n === k); it.classList.toggle("wait", n > k); it.querySelector(".st").textContent = n < k ? "Passed" : n === k ? "Checking" : "Waiting"; }); }
+  if (still) { set(its.length); return; }
+  var k = 0; set(0); (function go() { k += 1; set(k); if (k < its.length) setTimeout(go, 700); })();
+};
+
+// The before side: one sign-in screen after another.
 (function () {
-  var hero = document.getElementById("hero");
-  requestAnimationFrame(function () { setTimeout(function () { hero.classList.add("go"); }, still ? 0 : 150); });
-  var ch = document.querySelectorAll(".m-chap span"), k = 0;
-  if (!still) setInterval(function () { ch[k].classList.remove("on"); k = (k + 1) % ch.length; ch[k].classList.add("on"); }, 1700);
+  var tabs = document.querySelectorAll("#b-tabs span"), name = document.getElementById("b-name"), n = document.getElementById("b-n"), url = document.getElementById("b-url"), form = document.getElementById("b-form");
+  var paths = ["/login", "/timesheets/login", "/billing/signin", "/training", "/schedule/login", "/mail"], k = 0;
+  function show(i) { tabs.forEach(function (t, j) { t.classList.toggle("on", j === i); }); name.textContent = tabs[i].textContent; n.textContent = i + 1; url.textContent = paths[i]; }
+  show(0);
+  if (!still) setInterval(function () { form.classList.add("out"); setTimeout(function () { k = (k + 1) % tabs.length; show(k); form.classList.remove("out"); }, 350); }, 2200);
 })();
 
-// Scroll-driven: the coloured shadow under the big line grows, and the rails run down beside the steps.
+// One system: the page's scroll through the tall section picks the tab; the line under it fills.
 (function () {
-  var big = document.getElementById("big"), diff = document.getElementById("how"), rails = document.querySelectorAll(".m-rails i");
-  function clamp(x) { return Math.max(0, Math.min(1, x)); }
+  var sec = document.getElementById("one"), btns = document.querySelectorAll(".x-tabs button"), panes = document.querySelectorAll(".x-pane"), nav = document.querySelectorAll("#w-nav a"), url = document.getElementById("w-url");
+  var urls = ["evvorahealth.com/attention", "evvorahealth.com/clients/kevin", "evvorahealth.com/billing", "evvorahealth.com/scheduling"], cur = -1;
+  function pick(i, p) {
+    if (i !== cur) { cur = i; btns.forEach(function (b, j) { b.classList.toggle("on", j === i); }); panes.forEach(function (x, j) { x.classList.toggle("on", j === i); }); nav.forEach(function (a, j) { a.classList.toggle("on", j === i); }); url.textContent = urls[i]; }
+    btns[i].style.setProperty("--p", p.toFixed(3));
+  }
+  btns.forEach(function (b, j) { b.addEventListener("click", function () {
+    if (getComputedStyle(sec.querySelector(".stick")).position !== "sticky") { pick(j, 1); return; }
+    var r = sec.getBoundingClientRect(), span = sec.offsetHeight - innerHeight;
+    scrollTo({ top: scrollY + r.top + span * (j + .02) / 4, behavior: "smooth" });
+  }); });
   function tick() {
-    var vh = innerHeight;
-    var r = big.getBoundingClientRect(), p = still ? 1 : clamp((vh - r.top) / (vh * .55));
-    big.style.setProperty("--d", (parseFloat(getComputedStyle(big).fontSize) * .065 * p).toFixed(2) + "px");
-    var d = diff.getBoundingClientRect(), dp = still ? 1 : clamp((vh * .7 - d.top) / d.height);
-    rails.forEach(function (i, n) { i.style.setProperty("--k", clamp(dp * 1.25 - n * .05).toFixed(3)); });
+    if (getComputedStyle(sec.querySelector(".stick")).position !== "sticky") return;
+    var r = sec.getBoundingClientRect(), span = sec.offsetHeight - innerHeight, t = Math.max(0, Math.min(.9999, -r.top / span)) * 4;
+    pick(Math.floor(t), still ? 1 : t - Math.floor(t));
+  }
+  pick(0, still ? 1 : 0);
+  addEventListener("scroll", tick, { passive: true }); addEventListener("resize", tick); tick();
+})();
+
+// The dark statement lights word by word as it rises through the window.
+(function () {
+  var say = document.getElementById("say"), words = [];
+  function split(node, c) {
+    Array.prototype.slice.call(node.childNodes).forEach(function (ch) {
+      if (ch.nodeType === 3) {
+        var frag = document.createDocumentFragment();
+        ch.textContent.split(/(\s+)/).forEach(function (w) { if (!w) return; if (/^\s+$/.test(w)) { frag.appendChild(document.createTextNode(w)); return; } var s = document.createElement("span"); s.textContent = w; if (c) s.className = "c"; words.push(s); frag.appendChild(s); });
+        node.replaceChild(frag, ch);
+      } else if (ch.nodeType === 1) { split(ch, c || ch.classList.contains("c")); }
+    });
+  }
+  split(say, false);
+  say.querySelectorAll("em").forEach(function (e) { e.style.fontStyle = "normal"; });
+  function tick() {
+    var r = say.getBoundingClientRect(), p = still ? 1 : Math.max(0, Math.min(1, (innerHeight * .85 - r.top) / (innerHeight * .55)));
+    var lit = Math.round(p * words.length);
+    words.forEach(function (w, i) { w.classList.toggle("lit", i < lit); });
   }
   addEventListener("scroll", tick, { passive: true }); addEventListener("resize", tick); tick();
 })();
+
+// The demo form opens the booking card with the email kept for the message.
+document.getElementById("demo-form").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var a = document.getElementById("demo-link"), em = this.em.value;
+  a.href = "mailto:demo@evvora.com?subject=EVVora%20demo&body=" + encodeURIComponent("Work email: " + em);
+  a.hidden = false; a.click(); a.hidden = true;
+});
+
+watch();
 </script>
 <script src="/site/book.js?v=2"></script>
 </body>
