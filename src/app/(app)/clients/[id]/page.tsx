@@ -23,7 +23,7 @@ import { StatusControl } from "./status-control";
 import { MedicationSupportToggle } from "./med-toggle";
 import { Medical } from "./medical";
 import { can, requireUser } from "@/lib/auth";
-import { buildDocumentChecklist, checklistSummary, typeIdOf } from "@/lib/client-documents";
+import { buildDocumentChecklist, typeIdOf } from "@/lib/client-documents";
 import { fmtDate, fmtHistoryAt, fmtLongDate, fmtMoney, fullName, isoDay, nowMs } from "@/lib/format";
 import { labelForCode } from "@/lib/hcpcs";
 import { AgreementArchiveButton, AgreementStatusButton } from "./agreement-status";
@@ -265,8 +265,9 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       )}
 
       {tab === "files" && (
-        <><TabHeader title="Documents" />
-        <DocumentsTab personId={id} items={checklist} types={docTypes} others={liveDocuments.filter((d) => !requiredTypeIds.has(typeIdOf(d, docTypes) ?? ""))} archived={documents.map((d) => d.doc).filter((d) => Boolean(d.archivedAt))} summary={checklistSummary(checklist)} manage={manage} canEditTypes={user.abilities.includes("settings")} orgName={org.name} aiReady={aiReady} /></>
+        // No tab heading and no rail here (user, Dec 9, 2026): the toolbar carries Upload, and the
+        // preview sheet needs the width the rail would take.
+        <DocumentsTab personId={id} items={checklist} types={docTypes} others={liveDocuments.filter((d) => !requiredTypeIds.has(typeIdOf(d, docTypes) ?? ""))} archived={documents.map((d) => d.doc).filter((d) => Boolean(d.archivedAt))} uploaders={Object.fromEntries(documents.map((d) => [d.doc.id, d.uploaderFirst ? `${d.uploaderFirst} ${d.uploaderLast ?? ""}`.trim() : d.uploaderEmail]))} manage={manage} canEditTypes={user.abilities.includes("settings")} orgName={org.name} today={todayIso} />
       )}
 
 
@@ -435,8 +436,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       </div>
 
-      {/* Programming draws its own rail; Sessions gives the width to its table and note sheet. */}
-      {tab !== "lifeplan" && tab !== "notes" && <InspectorRail>
+      {/* Programming draws its own rail; Sessions and Documents give the width to their table and preview sheet. */}
+      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && <InspectorRail>
         <InspectorSection title="Quick actions">
           <div className="space-y-0.5">
             {user.abilities.includes("schedule") && (

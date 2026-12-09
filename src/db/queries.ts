@@ -327,9 +327,10 @@ export async function listDocumentTypes() {
 export async function listClientDocuments(personId: string) {
   const db = await getDb();
   return db
-    .select({ doc: clientDocuments, uploaderEmail: users.email })
+    .select({ doc: clientDocuments, uploaderEmail: users.email, uploaderFirst: staff.firstName, uploaderLast: staff.lastName })
     .from(clientDocuments)
     .innerJoin(users, eq(clientDocuments.uploadedBy, users.id))
+    .leftJoin(staff, eq(users.staffId, staff.id))
     .where(eq(clientDocuments.personId, personId))
     .orderBy(clientDocuments.category, desc(clientDocuments.effectiveOn), desc(clientDocuments.createdAt));
 }
