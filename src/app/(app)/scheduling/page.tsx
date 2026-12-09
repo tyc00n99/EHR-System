@@ -1,10 +1,11 @@
 import { listAllAvailability } from "@/db/profile-queries";
 import { getOrganization, listAgreementsWithUsage, listAllStaffAvailability, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
+import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { fmtDayTime, fromLocalInput } from "@/lib/format";
-import { labelForCode } from "@/lib/hcpcs";
+import { serviceShort } from "@/lib/note-fields";
 import { chicagoDate } from "@/lib/pay-period";
-import { ActionItems, type ActionGroup } from "./action-items";
+import type { ActionGroup } from "./action-items";
 import { MonthGrid } from "./month-grid";
 import { ScheduleGrid, type GridDay, type GridEvent, type GridRow } from "./schedule-grid";
 import { ScheduleToolbar, type ToolbarState } from "./schedule-toolbar";
@@ -18,7 +19,9 @@ const weekStart = (iso: string) => addDays(iso, -new Date(iso + "T12:00:00Z").ge
 const monthStart = (iso: string) => iso.slice(0, 8) + "01";
 const dayOfWeek = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...o, timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z"));
-const shortTime = (d: Date) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(d).replace(" AM", "a").replace(" PM", "p");
+const shortTime = (d: Date) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(d).replace(":00", "").replace(" AM", "a").replace(" PM", "p");
+/** "8a–12p", "1:30–3p": the first meridiem goes when both ends share it. */
+const timeRange = (a: Date, b: Date) => { const x = shortTime(a), y = shortTime(b); return x.slice(-1) === y.slice(-1) ? `${x.slice(0, -1)}–${y}` : `${x}–${y}`; };
 
 export default async function SchedulingPage({ searchParams }: PageProps<"/scheduling">) {
   const user = await requireUser();
@@ -27,7 +30,9 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
 
   const today = chicagoDate(new Date());
   const mode = one("mode") === "team" ? "team" : "clients";
-  const view = one("view") === "daily" ? "daily" : one("view") === "monthly" ? "monthly" : "weekly";
+  const saved = (await cookies()).get("ehr.schedule.view")?.value ?? "";
+  const wanted = one("view") || saved;
+  const view = wanted === "daily" ? "daily" : wanted === "monthly" ? "monthly" : "weekly";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(one("date")) ? one("date") : today;
   const dept = one("dept");
   const qRaw = one("q").trim();
@@ -70,9 +75,9 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     id: r.shift.id,
     date: chicagoDate(r.shift.startAt),
     rowId: mode === "team" ? r.shift.staffId : r.shift.personId,
-    time: `${shortTime(r.shift.startAt)} – ${shortTime(r.shift.endAt)}`,
+    time: timeRange(r.shift.startAt, r.shift.endAt),
     title: mode === "team" ? `${r.personFirst} ${r.personLast}` : `${r.staffFirst} ${r.staffLast}`,
-    service: labelForCode(r.serviceCode, r.modifiers),
+    service: serviceShort(r.serviceCode, r.modifiers),
     code: r.serviceCode,
     status: r.shift.status,
     visitId: r.visitId,
@@ -95,6 +100,11 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     return days.filter((d) => !set.has(dayOfWeek(d.date))).map((d) => d.date);
   };
 
+  const activeServices = new Map<string, Set<string>>();
+  for (const a of agreements) if (a.agreement.status === "active") {
+    if (!activeServices.has(a.agreement.personId)) activeServices.set(a.agreement.personId, new Set());
+    activeServices.get(a.agreement.personId)!.add(a.agreement.serviceCode + a.agreement.modifiers.join(""));
+  }
   const matches = (name: string) => !q || name.toLowerCase().includes(q);
   const gridRows: GridRow[] = mode === "team"
     ? staffRows
@@ -103,7 +113,10 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     : people
         .filter((p) => p.status !== "discharged")
         .filter((p) => matches(`${p.firstName} ${p.lastName}`))
-        .map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`, href: `/clients/${p.id}`, unavailable: offDays(p.id) }));
+        .map((p) => {
+          const n = activeServices.get(p.id)?.size ?? 0;
+          return { id: p.id, name: `${p.firstName} ${p.lastName}`, meta: `${p.waiverProgram}, ${n} service${n === 1 ? "" : "s"}`, href: `/clients/${p.id}`, unavailable: offDays(p.id) };
+        });
 
   // Action items. Four fixed categories, as in the reference, filled from what we actually hold.
   const cancelled = rows.filter((r) => r.shift.status === "cancelled");
@@ -122,25 +135,25 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
       key: "cancellations",
       label: "Cancellations",
       empty: "There are no cancellations in the current timeframe and filters",
-      items: cancelled.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)} · ${r.staffFirst} ${r.staffLast}`, href: `/scheduling?shift=${r.shift.id}` })),
+      items: cancelled.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)}, ${r.staffFirst} ${r.staffLast}`, href: `/scheduling?shift=${r.shift.id}` })),
     },
     {
       key: "unassigned",
       label: "Unassigned",
       empty: "There are no unassigned events in the current timeframe and filters",
-      items: notEligible.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)} · the caregiver is no longer active`, href: `/scheduling?shift=${r.shift.id}` })),
+      items: notEligible.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)}, the caregiver is no longer active`, href: `/scheduling?shift=${r.shift.id}` })),
     },
     {
       key: "authIssues",
       label: "Authorization issues",
       empty: "There are no authorization issues in the current timeframe and filters",
-      items: authTrouble.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)} · outside the authorization dates`, href: `/clients/${r.shift.personId}?tab=profile&section=authorizations` })),
+      items: authTrouble.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)}, outside the authorization dates`, href: `/clients/${r.shift.personId}?tab=overview` })),
     },
     {
       key: "authUtilisation",
       label: "Authorization utilization",
       empty: "There are no authorizations near their limit in the current timeframe and filters",
-      items: heavy.map((a) => ({ id: a.agreement.id, title: `${a.personFirst} ${a.personLast}`, detail: `${Math.round((a.unitsUsed / a.agreement.authorizedUnits) * 100)}% of ${a.agreement.serviceCode} units used`, href: `/clients/${a.agreement.personId}?tab=profile&section=authorizations` })),
+      items: heavy.map((a) => ({ id: a.agreement.id, title: `${a.personFirst} ${a.personLast}`, detail: `${Math.round((a.unitsUsed / a.agreement.authorizedUnits) * 100)}% of ${a.agreement.serviceCode} units used`, href: `/clients/${a.agreement.personId}?tab=overview` })),
     },
   ];
 
@@ -153,7 +166,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     ? fmt(from, { weekday: "short", month: "short", day: "numeric" })
     : view === "monthly"
       ? fmt(from, { month: "long", year: "numeric" })
-      : `${fmt(from, { month: "short", day: "numeric" })} - ${fmt(to, { month: "short", day: "numeric" })}`;
+      : `${fmt(from, { month: "short", day: "numeric" })} – ${fmt(to, { month: "short", day: "numeric" })}`;
 
   const state: ToolbarState = {
     mode, view, date,
@@ -163,14 +176,11 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     today: href({ date: today }),
     dept, q: qRaw, code: codeF, status: statusF, staff: staffF,
   };
-  // The reference's "departments" list holds the organisation itself; ours is one agency.
-  const departments = org ? [{ id: org.id, name: org.name }] : [];
   const seen = new Set<string>();
   const services = rows
-    .map((r) => ({ code: r.serviceCode, label: labelForCode(r.serviceCode, r.modifiers) }))
+    .map((r) => ({ code: r.serviceCode, label: serviceShort(r.serviceCode, r.modifiers) }))
     .filter((x) => !seen.has(x.code) && seen.add(x.code))
     .sort((a, b) => a.label.localeCompare(b.label));
-  const teamList = staffRows.map((st) => ({ id: st.id, name: `${st.firstName} ${st.lastName}` }));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -182,28 +192,16 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
             note: openShift.shift.note, seriesId: openShift.shift.seriesId,
             client: `${openShift.person.firstName} ${openShift.person.lastName}`, personId: openShift.person.id,
             staff: `${openShift.staff.firstName} ${openShift.staff.lastName}`, staffId: openShift.staff.id,
-            service: labelForCode(openShift.agreement.serviceCode, openShift.agreement.modifiers),
+            service: serviceShort(openShift.agreement.serviceCode, openShift.agreement.modifiers, { ratio: true }),
             agreementNumber: openShift.agreement.agreementNumber, visitId: openShift.visit?.id ?? null,
           }}
           office={manage}
         />
       )}
 
-      <ScheduleToolbar
-        state={state}
-        departments={departments}
-        participants={{
-          clients: people.filter((pp) => pp.status !== "discharged").map((pp) => ({ id: pp.id, name: `${pp.firstName} ${pp.lastName}` })),
-          team: teamList,
-        }}
-        services={services}
-        careTeam={teamList}
-        canManage={manage}
-        alerts={groups.reduce((n, g) => n + g.items.length, 0)}
-      />
+      <ScheduleToolbar state={state} services={services} canManage={manage} groups={groups} periodLabel={rangeLabel} />
 
       <div className="flex min-h-0 flex-1">
-        <ActionItems label={rangeLabel} groups={groups} />
         {view === "monthly" ? (
           <MonthGrid from={from} today={today} events={events} baseHref={href({})} />
         ) : (
@@ -211,7 +209,6 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
             rows={gridRows}
             days={days}
             events={events}
-            axisLabel={mode === "team" ? "Team" : "Clients"}
             emptyLabel={mode === "team" ? "No caregivers match these filters." : "No clients match these filters."}
             canCreate={manage}
           />

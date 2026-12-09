@@ -1,50 +1,83 @@
 "use client";
 
-import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/icons";
 import { cx, Select } from "@/components/kit";
 import { serviceColor } from "@/components/chart";
-import { deleteCancellationReason, saveCalendarSettings, saveCancellationReason } from "../actions";
+import { saveCalendarSettings, saveCancellationReason, setCancellationReasonActive } from "../actions";
 
-/**
- * Schedule settings, in the reference's three tabs. Event types is the one that differs on purpose:
- * theirs is a free list of session types, ours is the DHS service list, because a 245D event has to
- * carry a billable service code and inventing our own would make the claim wrong.
- */
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const SOFT = "bg-[#f8fafc]";
+const hourLabel = (h: number) => (h === 24 ? "Midnight" : `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`);
 
-const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const field = "h-10 rounded-lg border border-line bg-card px-3 text-[14.5px] text-text outline-none focus:border-primary";
-
-export function EventTypes({ services }: { services: { code: string; label: string; modifiers: string; clients: number }[] }) {
+/** One group of the sheet: title and a line of explanation on the left, the controls on the right. */
+export function SettingsRow({ title, hint, last, children }: { title: string; hint: string; last?: boolean; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-line">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
-        <div className="mr-auto">
-          <h2 className="text-[21px] leading-none">Sessions</h2>
-          <p className="mt-1.5 text-[14px] text-muted-foreground">
-            The session types used on the schedule. Billing codes come from the DHS service list in{" "}
-            <Link href="/services" className="font-medium text-primary hover:underline">245D services</Link>.
-          </p>
-        </div>
+    <section className={cx("grid gap-4 py-6 md:grid-cols-[300px_minmax(0,1fr)]", !last && "border-b border-line-soft")}>
+      <div>
+        <div className="text-[16.5px] font-semibold text-text-strong">{title}</div>
+        <p className="mt-1 text-[14.5px] text-muted-foreground">{hint}</p>
       </div>
-      <div className="grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-3">
-        {services.length === 0 && <p className="text-[14px] text-muted-foreground">No authorized services yet. They appear here once a client has an authorization.</p>}
-        {services.map((s) => (
-          <div key={s.code + s.modifiers} className="rounded-lg border border-line p-3">
-            <div className="flex items-center gap-2">
-              <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: serviceColor(s.code) }} />
-              <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-text-strong">{s.label}</span>
-            </div>
-            <div className="mt-2 flex items-center gap-2">
-              <span className="ident rounded bg-primary-soft px-1.5 py-0.5 text-[13px] font-medium text-primary">{s.code}{s.modifiers && ` ${s.modifiers}`}</span>
-              <span className="text-[13px] text-muted-foreground">{s.clients} client{s.clients === 1 ? "" : "s"}</span>
-            </div>
-          </div>
-        ))}
-      </div>
+      <div>{children}</div>
     </section>
+  );
+}
+
+export function CalendarSettings({ startHour, endHour, days, defaultView }: { startHour: number; endHour: number; days: number[]; defaultView: "daily" | "weekly" | "monthly" }) {
+  const [state, action] = useActionState(saveCalendarSettings, {});
+  const [on, setOn] = useState<number[]>(days);
+  const [view, setView] = useState(defaultView);
+
+  useEffect(() => {
+    if (!state.message) return;
+    if (state.ok) toast.success(state.message);
+    else toast.error(state.message);
+  }, [state]);
+
+  return (
+    <form id="calendar-settings" action={action} className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label className="sr-only" htmlFor="from-hour">Start</label>
+        <Select id="from-hour" name="scheduleStartHour" defaultValue={startHour} className="w-[170px]">
+          {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>Start: {hourLabel(h)}</option>)}
+        </Select>
+        <label className="sr-only" htmlFor="to-hour">End</label>
+        <Select id="to-hour" name="scheduleEndHour" defaultValue={endHour} className="w-[170px]">
+          {Array.from({ length: 25 }, (_, h) => <option key={h} value={h}>End: {hourLabel(h)}</option>)}
+        </Select>
+      </div>
+      {state.errors?.scheduleEndHour && <p className="-mt-2 text-[13px] text-danger">{state.errors.scheduleEndHour}</p>}
+
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Days shown">
+        {DOW.map((d, i) => {
+          const set = on.includes(i);
+          return (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={set}
+              onClick={() => setOn((v) => (set ? v.filter((x) => x !== i) : [...v, i]))}
+              className={cx("h-10 rounded-lg px-3.5 text-[14.5px] font-medium transition-colors", set ? "bg-primary-soft text-primary" : cx(SOFT, "text-hint line-through"))}
+            >
+              {d}
+            </button>
+          );
+        })}
+      </div>
+      {on.map((d) => <input key={d} type="hidden" name="days[]" value={d} />)}
+      {state.errors?.days && <p className="-mt-2 text-[13px] text-danger">{state.errors.days}</p>}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-[14.5px] text-muted-foreground">Default view on this device</span>
+        <div className={cx("flex h-10 items-center rounded-lg p-1", SOFT)} role="group" aria-label="Default view">
+          {([["daily", "Day"], ["weekly", "Week"], ["monthly", "Month"]] as const).map(([v, label]) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cx("flex h-8 items-center rounded-md px-3.5 text-[14.5px] font-medium", view === v ? "bg-card text-text-strong shadow-sm" : "text-muted-foreground hover:text-text-strong")}>{label}</button>
+          ))}
+        </div>
+        <input type="hidden" name="defaultView" value={view} />
+      </div>
+    </form>
   );
 }
 
@@ -52,6 +85,7 @@ export function CancellationReasons({ reasons }: { reasons: { id: string; label:
   const [state, action, pending] = useActionState(saveCancellationReason, {});
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [switching, startSwitch] = useTransition();
 
   useEffect(() => {
     if (!state.message) return;
@@ -59,128 +93,71 @@ export function CancellationReasons({ reasons }: { reasons: { id: string; label:
     else toast.error(state.message);
   }, [state]);
 
-  // Closing the editor belongs to the submit event, not to an effect watching the result.
   const close = () => { setEditing(null); setAdding(false); };
+  const field = "h-9 min-w-0 flex-1 rounded-lg border border-line bg-card px-3 text-[14.5px] text-text outline-none focus:border-primary";
 
-  const row = (r: { id: string; label: string; active: boolean }) => (
-    <div key={r.id} className="flex items-center gap-2 rounded-lg border border-line p-3">
-      {editing === r.id ? (
-        <form action={action} onSubmit={close} className="flex flex-1 items-center gap-2">
-          <input type="hidden" name="id" value={r.id} />
-          <input name="label" defaultValue={r.label} autoFocus className={cx(field, "min-w-0 flex-1")} />
-          <button disabled={pending} className="h-9 rounded-lg bg-primary px-3 text-[14px] font-medium text-primary-foreground">Save</button>
-          <button type="button" onClick={() => setEditing(null)} className="h-9 px-2 text-[14px] text-muted-foreground hover:text-text-strong">Cancel</button>
-        </form>
-      ) : (
-        <>
-          <span className={cx("min-w-0 flex-1 text-[14.5px]", r.active ? "text-text-strong" : "text-hint line-through")}>{r.label}</span>
-          {!r.active && <span className="rounded bg-panel px-1.5 text-[13px] text-muted-foreground">retired</span>}
-          <button type="button" onClick={() => setEditing(r.id)} aria-label={`Rename ${r.label}`} className="flex size-9 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong">
-            <Icon.edit size={16} />
-          </button>
-          <button
-            type="button"
-            aria-label={`Delete ${r.label}`}
-            onClick={async () => {
-              if (!confirm(`Delete "${r.label}"?`)) return;
-              const res = await deleteCancellationReason(r.id);
-              if (res.message) toast.message(res.message);
-            }}
-            className="flex size-9 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-danger-soft hover:text-danger"
-          >
-            <Icon.trash size={16} />
-          </button>
-        </>
+  return (
+    <div>
+      <ul className="grid gap-1.5">
+        {reasons.map((r) => (
+          <li key={r.id} className={cx("flex items-center gap-3 rounded-lg px-3.5 py-2", SOFT)}>
+            {editing === r.id ? (
+              <form action={action} onSubmit={close} className="flex flex-1 items-center gap-2">
+                <input type="hidden" name="id" value={r.id} />
+                <input name="label" defaultValue={r.label} autoFocus aria-label="Reason" className={field} />
+                <button disabled={pending} className="h-9 rounded-lg bg-primary px-3 text-[14px] font-medium text-primary-foreground">Save</button>
+                <button type="button" onClick={() => setEditing(null)} className="h-9 px-2 text-[14px] text-muted-foreground hover:text-text-strong">Cancel</button>
+              </form>
+            ) : (
+              <>
+                <button type="button" onClick={() => setEditing(r.id)} className={cx("min-w-0 flex-1 truncate text-left text-[15px]", r.active ? "text-text-strong" : "text-hint")} title="Rename">{r.label}</button>
+                <span className="text-[13px] text-muted-foreground">{r.active ? "Active" : "Off"}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={r.active}
+                  aria-label={`${r.label} active`}
+                  disabled={switching}
+                  onClick={() => startSwitch(async () => { const res = await setCancellationReasonActive(r.id, !r.active); if (res.message) toast.message(res.message); })}
+                  className={cx("relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60", r.active ? "bg-primary" : "bg-gray-300")}
+                >
+                  <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow-sm transition-all", r.active ? "left-[22px]" : "left-0.5")} />
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+        {adding && (
+          <li className="flex items-center gap-2 rounded-lg border border-primary px-3.5 py-2">
+            <form action={action} onSubmit={close} className="flex flex-1 items-center gap-2">
+              <input name="label" placeholder="Reason" autoFocus aria-label="New reason" className={field} />
+              <button disabled={pending} className="h-9 rounded-lg bg-primary px-3 text-[14px] font-medium text-primary-foreground">Add</button>
+              <button type="button" onClick={() => setAdding(false)} className="h-9 px-2 text-[14px] text-muted-foreground hover:text-text-strong">Cancel</button>
+            </form>
+          </li>
+        )}
+      </ul>
+      {!adding && (
+        <button type="button" onClick={() => setAdding(true)} className="mt-3 flex items-center gap-1 text-[14.5px] font-medium text-primary hover:underline">
+          <Icon.plus size={14} />Add reason
+        </button>
       )}
     </div>
   );
-
-  return (
-    <section className="rounded-xl border border-line">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
-        <div className="mr-auto">
-          <h2 className="text-[21px] leading-none">Cancellation reasons</h2>
-          <p className="mt-1.5 text-[14px] text-muted-foreground">The reasons offered when events are cancelled in bulk.</p>
-        </div>
-        <button type="button" onClick={() => setAdding(true)} className="flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-[14.5px] font-medium text-primary-foreground hover:bg-primary-hover">
-          <Icon.plus size={15} />Add cancellation reason
-        </button>
-      </div>
-      <div className="grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-3">
-        {adding && (
-          <form action={action} onSubmit={close} className="flex items-center gap-2 rounded-lg border border-primary p-3">
-            <input name="label" placeholder="Reason" autoFocus className={cx(field, "min-w-0 flex-1")} />
-            <button disabled={pending} className="h-9 rounded-lg bg-primary px-3 text-[14px] font-medium text-primary-foreground">Add</button>
-            <button type="button" onClick={() => setAdding(false)} className="h-9 px-2 text-[14px] text-muted-foreground hover:text-text-strong">Cancel</button>
-          </form>
-        )}
-        {reasons.map(row)}
-      </div>
-    </section>
-  );
 }
 
-export function CalendarSettings({ startHour, endHour, days }: { startHour: number; endHour: number; days: number[] }) {
-  const [state, action, pending] = useActionState(saveCalendarSettings, {});
-  const [on, setOn] = useState<number[]>(days);
-
-  useEffect(() => {
-    if (!state.message) return;
-    if (state.ok) toast.success(state.message);
-    else toast.error(state.message);
-  }, [state]);
-
+export function EventTypes({ services }: { services: { code: string; key: string; label: string; clients: number }[] }) {
+  if (services.length === 0) return <p className="text-[14.5px] text-muted-foreground">No active service agreements yet. Event types appear here once a client has one.</p>;
   return (
-    <form action={action} className="rounded-xl border border-line">
-      <div className="border-b border-line px-5 py-4">
-        <h2 className="text-[21px] leading-none">Calendar settings</h2>
-        <p className="mt-1.5 text-[14px] text-muted-foreground">These settings apply to everyone in the agency.</p>
-      </div>
-      <div className="grid gap-6 p-5 md:grid-cols-2">
-        <div>
-          <h3 className="mb-1 text-[17px]">Displayed days</h3>
-          <p className="mb-3 text-[14px] text-muted-foreground">The days the schedule shows.</p>
-          <div className="flex flex-wrap gap-1.5">
-            {DOW.map((d, i) => {
-              const set = on.includes(i);
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={set}
-                  onClick={() => setOn((v) => (set ? v.filter((x) => x !== i) : [...v, i]))}
-                  className={cx("h-9 rounded-lg border px-3 text-[14px] font-medium", set ? "border-primary bg-primary-soft text-primary" : "border-line text-muted-foreground hover:bg-hover")}
-                >
-                  {d.slice(0, 3)}
-                </button>
-              );
-            })}
-          </div>
-          {on.map((d) => <input key={d} type="hidden" name="days[]" value={d} />)}
-          {state.errors?.days && <p className="mt-1 text-[13px] text-danger">{state.errors.days}</p>}
-        </div>
-
-        <div>
-          <h3 className="mb-1 text-[17px]">Displayed hours</h3>
-          <p className="mb-3 text-[14px] text-muted-foreground">The window of the day the schedule draws, in Central time.</p>
-          <div className="flex items-center gap-2">
-            <label className="text-[14px] text-muted-foreground" htmlFor="from-hour">From</label>
-            <Select id="from-hour" name="scheduleStartHour" defaultValue={startHour}>
-              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h % 12 === 0 ? 12 : h % 12}:00 {h < 12 ? "AM" : "PM"}</option>)}
-            </Select>
-            <label className="text-[14px] text-muted-foreground" htmlFor="to-hour">To</label>
-            <Select id="to-hour" name="scheduleEndHour" defaultValue={endHour}>
-              {Array.from({ length: 25 }, (_, h) => <option key={h} value={h}>{h === 24 ? "Midnight" : `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`}</option>)}
-            </Select>
-          </div>
-          {state.errors?.scheduleEndHour && <p className="mt-1 text-[13px] text-danger">{state.errors.scheduleEndHour}</p>}
-        </div>
-      </div>
-      <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-        <button disabled={pending} className="h-10 rounded-lg bg-primary px-4 text-[14.5px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-60">
-          {pending ? "Saving…" : "Save"}
-        </button>
-      </div>
-    </form>
+    <ul className="grid gap-1.5">
+      {services.map((s) => (
+        <li key={s.key} className={cx("flex items-center gap-3 rounded-lg px-4 py-3", SOFT)}>
+          <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: serviceColor(s.code) }} />
+          <span className="text-[15px] font-semibold text-text-strong">{s.label}</span>
+          <span className="font-[family-name:var(--font-plex-mono)] text-[14px] text-muted-foreground">{s.key}</span>
+          <span className="ml-auto text-[14px] text-muted-foreground">{s.clients} active client{s.clients === 1 ? "" : "s"}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

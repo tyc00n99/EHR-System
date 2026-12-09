@@ -3,6 +3,7 @@
 import { and, eq, gt, gte, lt, lte, ne, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
 import { getAgreement } from "@/db/queries";
@@ -137,6 +138,16 @@ export async function deleteCancellationReason(id: string): Promise<{ message?: 
   return { message: used ? "That reason is on past cancellations, so it was retired rather than deleted." : "Reason deleted." };
 }
 
+/** Schedule settings: retire a reason or bring it back, without deleting anything (Dec 9, 2026). */
+export async function setCancellationReasonActive(id: string, active: boolean): Promise<{ message?: string }> {
+  const user = await requireAbility("settings");
+  const db = await getDb();
+  await audited(db, { userId: user.id }).update(schema.cancellationReasons, id, { active });
+  revalidatePath("/scheduling/settings");
+  revalidatePath("/scheduling");
+  return { message: active ? "Reason turned on." : "Reason turned off. Past cancellations keep it." };
+}
+
 /** Schedule settings: which days and hours the calendar draws. */
 export async function saveCalendarSettings(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAbility("settings");
@@ -153,6 +164,10 @@ export async function saveCalendarSettings(_prev: ActionState, fd: FormData): Pr
   await audited(db, { userId: user.id }).update(schema.organizations, org.id, {
     scheduleStartHour: start, scheduleEndHour: end, scheduleDays: [...new Set(days)].sort((a, b) => a - b),
   });
+  // The default view is a per-device choice (no schema change in this pass): a cookie the schedule
+  // reads when the URL names no view.
+  const view = String(fd.get("defaultView") ?? "");
+  if (["daily", "weekly", "monthly"].includes(view)) (await cookies()).set("ehr.schedule.view", view, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
   revalidatePath("/scheduling");
   revalidatePath("/scheduling/settings");
   return { ok: true, message: "Calendar settings saved." };

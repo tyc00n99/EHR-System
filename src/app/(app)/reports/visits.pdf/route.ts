@@ -19,8 +19,14 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const range = resolveVisitRange(sp, await getPayRules());
   const ids = new Set((sp.get("ids") ?? "").split(",").filter((s) => /^[0-9a-f-]{36}$/.test(s)));
-  const rows = await listVisits({ from: range.start, to: range.end, limit: 5000 });
-  const picked = ids.size ? rows.filter((r) => ids.has(r.visit.id)) : rows;
+  const rows = await listVisits({ from: range.start, to: range.end, personId: sp.get("person") || undefined, limit: 5000 });
+  // "Export filtered PDF" on the Notes reader (Dec 9, 2026) passes the same filters the list shows.
+  const service = sp.get("service") ?? "", staffId = sp.get("staff") ?? "", state = sp.get("state") ?? "";
+  const key = (v: { serviceCode: string; modifiers: string[] }) => `${v.serviceCode}${v.modifiers.length ? " " + v.modifiers.join(" ") : ""}`;
+  const filtered = rows.filter(({ visit: v }) =>
+    (!service || service.split(",").includes(key(v))) && (!staffId || staffId.split(",").includes(v.staffId)) &&
+    (state === "unsigned" ? v.status === "completed" && !v.clientSignedAt : state === "returned" ? Boolean(v.returnedAt) : state === "manual" ? v.manualEntry : true));
+  const picked = ids.size ? rows.filter((r) => ids.has(r.visit.id)) : filtered;
   // Ticked rows are named by the notes they hold; a whole range by the range that was chosen.
   const built = await buildNotesPdfForVisits(picked, ids.size ? undefined : { from: range.from, to: range.to });
   if (!built) return new Response("No finished notes in this selection.", { status: 404 });
