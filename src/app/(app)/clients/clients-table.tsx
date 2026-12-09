@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowRight, ChevronRight, Plus, SquarePen } from "@keyline-icons/react";
-import { serviceColor } from "@/components/chart";
 import {
   type DirectoryColumnMeta,
   DirectoryHeader,
@@ -19,15 +18,6 @@ import { cn } from "@/lib/utils";
 
 export type ClientStatus = "intake" | "active" | "discharged";
 
-export interface ClientAuthRingItem {
-  id: string;
-  code: string;
-  serviceCode: string;
-  remainingUnits: number;
-  authorizedUnits: number;
-  remainingPct: number;
-}
-
 export interface ClientRow {
   id: string;
   name: string;
@@ -39,39 +29,14 @@ export interface ClientRow {
   hasSigningCode: boolean;
   activeAuthCount: number;
   earliestAuthEnd: string | null;
-  activeAuths: ClientAuthRingItem[];
-  lowestAuth: ClientAuthRingItem | null;
+  lowestAuth: {
+    code: string;
+    remainingUnits: number;
+    authorizedUnits: number;
+    remainingPct: number;
+  } | null;
   caregivers: { id: string; name: string; oriented: boolean }[];
   unorientedCount: number;
-}
-
-function AuthRing({ item }: { item: ClientAuthRingItem }) {
-  const size = 20;
-  const r = 7.5;
-  const c = 2 * Math.PI * r;
-  const pct = Math.max(0, Math.min(100, item.remainingPct));
-  const color = serviceColor(item.serviceCode);
-  return (
-    <span
-      title={`${item.code} · ${item.remainingUnits.toLocaleString()} of ${item.authorizedUnits.toLocaleString()} left (${pct}%)`}
-      className="inline-flex shrink-0 items-center"
-    >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#eef2f6" strokeWidth="2.6" />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth="2.6"
-          strokeDasharray={`${(c * pct) / 100} ${c}`}
-          strokeLinecap="round"
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </svg>
-    </span>
-  );
 }
 
 type FilterKey = "active" | "discharged" | "all";
@@ -186,27 +151,15 @@ export function ClientsTable({
                 ? "font-medium text-[#92400e]"
                 : "ux-subtle";
           return (
-            <div className="flex items-center gap-3">
-              <div className="flex shrink-0 items-center gap-1">
-                {r.activeAuths.slice(0, 4).map((auth) => (
-                  <AuthRing key={auth.id} item={auth} />
-                ))}
-                {r.activeAuths.length > 4 && (
-                  <span className="ux-subtle text-[11px] font-medium tabular-nums">
-                    +{r.activeAuths.length - 4}
-                  </span>
-                )}
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-[13px] tabular-nums">
+                <span className="font-medium text-[#0f172a]">{r.activeAuthCount} active</span>
+                {r.earliestAuthEnd && <span className="ux-subtle"> · Thru {r.earliestAuthEnd}</span>}
               </div>
-              <div className="min-w-0 space-y-0.5">
-                <div className="text-[13px] tabular-nums">
-                  <span className="font-medium text-[#0f172a]">{r.activeAuthCount} active</span>
-                  {r.earliestAuthEnd && <span className="ux-subtle"> · Thru {r.earliestAuthEnd}</span>}
-                </div>
-                <div className={cn("text-[12.5px] tabular-nums", lowTone)}>
-                  {r.activeAuthCount > 1 ? "Lowest " : ""}
-                  <span className="font-mono">{r.lowestAuth.code}</span> ·{" "}
-                  {r.lowestAuth.remainingUnits.toLocaleString()} / {r.lowestAuth.authorizedUnits.toLocaleString()} left ({r.lowestAuth.remainingPct}%)
-                </div>
+              <div className={cn("text-[12.5px] tabular-nums", lowTone)}>
+                {r.activeAuthCount > 1 ? "Lowest " : ""}
+                <span className="font-mono">{r.lowestAuth.code}</span> ·{" "}
+                {r.lowestAuth.remainingUnits.toLocaleString()} / {r.lowestAuth.authorizedUnits.toLocaleString()} left ({r.lowestAuth.remainingPct}%)
               </div>
             </div>
           );

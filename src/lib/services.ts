@@ -129,7 +129,7 @@ export const SERVICE_TYPES: ServiceType[] = [
   {
     id: "ihs-without-training",
     code: "IHS (no training)",
-    name: "Individualized home supports without training",
+    name: "IHS without training",
     category: "basic",
     group: "in-home",
     planningTrack: "245D.07",
@@ -182,7 +182,7 @@ export const SERVICE_TYPES: ServiceType[] = [
   {
     id: "ihs-with-training",
     code: "IHS (training)",
-    name: "Individualized home supports with training",
+    name: "IHS with training",
     category: "intensive",
     group: "in-home",
     planningTrack: "245D.07",
@@ -193,7 +193,7 @@ export const SERVICE_TYPES: ServiceType[] = [
   {
     id: "ihs-family-training",
     code: "IHS (family training)",
-    name: "Individualized home supports with family training",
+    name: "IHS with family training",
     category: "intensive",
     group: "in-home",
     planningTrack: "245D.071",

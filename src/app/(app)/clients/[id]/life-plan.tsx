@@ -73,7 +73,7 @@ export function LifePlan({ personId, goals, manage, rangeLabel, days, library }:
   );
   return (
     <div>
-      <TabHeader title="Programming" description="Outcomes from the support plan addendum, and how each one is going." actions={<>{picker}{manage && <Button variant="primary" type="button" onClick={() => setSelected("new")}>New outcome</Button>}</>} />
+      <TabHeader title="Programming" actions={<>{picker}{manage && <Button variant="primary" type="button" onClick={() => setSelected("new")}>New outcome</Button>}</>} />
       <MarginSection label="Outcomes" labelAfter={<span className="text-[14px] font-normal text-muted-foreground">{active.length} active</span>}>
         {goals.length === 0 ? (
           <p className="py-2 text-[14px] text-muted-foreground">{manage ? "No outcomes yet. Add them from the support plan addendum." : "A supervisor adds outcomes from the support plan."}</p>

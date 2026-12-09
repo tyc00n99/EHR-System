@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Icon } from "@/components/icons";
-import { FileText, LayoutGrid, NotebookPen, Pill, Target, UserRound } from "lucide-react";
+import { FileText, LayoutGrid, ListChecks, NotebookPen, Pill, UserRound } from "lucide-react";
 import { FileText as KeylineFileText, Mail, Phone, Plus, SquarePen, Users } from "@keyline-icons/react";
 import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
 import { InspectorAction, InspectorRail, InspectorRow, InspectorSection, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
@@ -142,7 +142,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const callName = person.preferredName || person.firstName;
   const tabs = [
     { key: "overview", label: "Overview", icon: <LayoutGrid className="size-[18px]" /> },
-    { key: "lifeplan", label: "Programming", icon: <Target className="size-[18px]" />, count: goals.filter((g) => g.goal.status === "active").length },
+    { key: "lifeplan", label: "Programming", icon: <ListChecks className="size-[18px]" />, count: goals.filter((g) => g.goal.status === "active").length },
     ...(seesNotes ? [{ key: "notes", label: "Sessions", icon: <NotebookPen className="size-[18px]" />, count: noteCount }] : []),
     { key: "files", label: "Documents", icon: <FileText className="size-[18px]" />, count: liveDocuments.length },
     { key: "medical", label: "Medication", icon: <Pill className="size-[18px]" />, count: person.medicationSupport ? meds.filter((m) => m.active).length || undefined : undefined },
@@ -212,7 +212,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       {tab === "overview" && (
         <div>
-          <TabHeader title="Overview" description={`What ${callName} is authorized for, who supports ${callName}, and how notes get signed.`} />
+          <TabHeader title="Overview" />
           <AuthorizationsPanel personId={id} manage={manage} defaultCounty={person.county} aiReady={aiReady} items={active.map(({ agreement: a, unitsUsed }) => authItem(a, unitsUsed))} />
           <MarginSection label="Care team" action={<Link href={`/clients/${id}?tab=profile&section=careteam`} className="hover:underline">All →</Link>}>
             {activeTeam.length === 0 ? <p className="py-2 text-[14px] text-muted-foreground">No caregivers assigned yet.</p> : (
@@ -254,13 +254,13 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       {tab === "notes" && vt && (
         <div>
-          <TabHeader title="Sessions" description={`Every note written for ${callName}, newest first. Open a row to read the note.`} />
+          <TabHeader title="Sessions" />
           <VisitsTable search={false} rows={vt.rows} filters={vt.filters} options={vt.options} presets={vt.presets} base={{ path: `/clients/${id}`, keep: { tab: "notes" } }} showClient={false} exportPdf={`/clients/${id}/notes.pdf?from=${vt.range.from}&to=${vt.range.to}${vt.single.staff ? `&staff=${vt.single.staff}` : ""}${vt.single.service ? `&code=${vt.single.service}` : ""}`} />
         </div>
       )}
 
       {tab === "files" && (
-        <><TabHeader title="Documents" description="The paperwork the record must hold, what is due for renewal, and everything else on file." />
+        <><TabHeader title="Documents" />
         <DocumentsTab personId={id} items={checklist} types={docTypes} others={liveDocuments.filter((d) => !requiredTypeIds.has(typeIdOf(d, docTypes) ?? ""))} archived={documents.map((d) => d.doc).filter((d) => Boolean(d.archivedAt))} summary={checklistSummary(checklist)} manage={manage} canEditTypes={user.abilities.includes("settings")} orgName={org.name} aiReady={aiReady} /></>
       )}
 
@@ -270,14 +270,14 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       )}
 
       {tab === "medical" && (
-        <><TabHeader title="Medication" description={person.medicationSupport ? "The week's administration record. Click a dose to record it." : `${callName} does not receive medication support.`} actions={<MedicationSupportToggle personId={id} on={person.medicationSupport} manage={manage} />} />
+        <><TabHeader title="Medication" description={person.medicationSupport ? undefined : `${callName} does not receive medication support.`} actions={<MedicationSupportToggle personId={id} on={person.medicationSupport} manage={manage} />} />
         {person.medicationSupport && <Medical personId={id} week={week} weekLabel={weekLabel} month={month} monthLabel={monthLabel} prevHref={`/clients/${id}?tab=medical&week=${addDays(week, -7)}`} nextHref={`/clients/${id}?tab=medical&week=${addDays(week, 7)}`} thisWeekHref={week === mondayOf(todayIso) ? null : `/clients/${id}?tab=medical`} manage={manage} canRecord={Boolean(user.staffId) || manage} today={todayIso}
           meds={meds.map((m) => ({ id: m.id, name: m.name, dose: m.dose, route: m.route, frequency: m.frequency, times: m.times, instructions: m.instructions, prescriber: m.prescriber, startDate: m.startDate, endDate: m.endDate, active: m.active }))}
           admins={admins.map((a) => ({ medicationId: a.medicationId, date: a.scheduledDate, time: a.scheduledTime, status: a.status, note: a.note, by: a.by, byName: a.byName }))} />}</>
       )}
 
       {tab === "profile" && (
-        <><TabHeader title="Profile" description="Contacts, care team, funding and the rest of the administrative record." />
+        <><TabHeader title="Profile" />
         <ClientProfile
           personId={id}
           manage={manage}

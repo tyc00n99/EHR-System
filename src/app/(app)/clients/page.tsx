@@ -72,16 +72,10 @@ export default async function ClientsPage() {
 
   const rows: ClientRow[] = people.map((p) => {
     const auth = authByPerson.get(p.id) ?? { earliestEnd: null, items: [] };
-    const activeAuths = [...auth.items]
-      .sort((a, b) => a.remainingPct - b.remainingPct || a.endDate.localeCompare(b.endDate))
-      .map((a) => ({
-        id: a.id,
-        code: a.code,
-        serviceCode: a.serviceCode,
-        remainingUnits: a.remainingUnits,
-        authorizedUnits: a.authorizedUnits,
-        remainingPct: a.remainingPct,
-      }));
+    const sortedAuths = [...auth.items].sort(
+      (a, b) => a.remainingPct - b.remainingPct || a.endDate.localeCompare(b.endDate),
+    );
+    const lowest = sortedAuths[0] ?? null;
     const team = teamByPerson.get(p.id) ?? { caregivers: [], unoriented: 0 };
     const hasSigningCode = Boolean(p.signatureCodeHash);
 
@@ -94,10 +88,16 @@ export default async function ClientsPage() {
       county: p.county,
       waiverProgram: p.waiverProgram,
       hasSigningCode,
-      activeAuthCount: activeAuths.length,
+      activeAuthCount: sortedAuths.length,
       earliestAuthEnd: auth.earliestEnd ? fmtDate(auth.earliestEnd) : null,
-      activeAuths,
-      lowestAuth: activeAuths[0] ?? null,
+      lowestAuth: lowest
+        ? {
+            code: lowest.code,
+            remainingUnits: lowest.remainingUnits,
+            authorizedUnits: lowest.authorizedUnits,
+            remainingPct: lowest.remainingPct,
+          }
+        : null,
       caregivers: team.caregivers,
       unorientedCount: team.unoriented,
     };

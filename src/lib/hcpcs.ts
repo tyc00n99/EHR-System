@@ -15,12 +15,12 @@ export interface ServiceCode {
 }
 
 export const SERVICE_CODES: ServiceCode[] = [
-  { code: "H2014", modifiers: ["UC", "U3"], label: "Individualized home supports with training, 1:1", serviceTypeId: "ihs-with-training" },
-  { code: "H2014", modifiers: ["UC", "UN", "U3"], label: "Individualized home supports with training, 1:2", serviceTypeId: "ihs-with-training" },
-  { code: "S5135", modifiers: ["UC"], label: "Individualized home supports without training, 1:1", serviceTypeId: "ihs-without-training" },
-  { code: "S5135", modifiers: ["UC", "UN"], label: "Individualized home supports without training, 1:2", serviceTypeId: "ihs-without-training" },
-  { code: "S5125", modifiers: ["UC"], label: "Individualized home supports with family training, 1:1", serviceTypeId: "ihs-family-training" },
-  { code: "S5125", modifiers: ["UC", "UN"], label: "Individualized home supports with family training, 1:2", serviceTypeId: "ihs-family-training" },
+  { code: "H2014", modifiers: ["UC", "U3"], label: "IHS with training, 1:1", serviceTypeId: "ihs-with-training" },
+  { code: "H2014", modifiers: ["UC", "UN", "U3"], label: "IHS with training, 1:2", serviceTypeId: "ihs-with-training" },
+  { code: "S5135", modifiers: ["UC"], label: "IHS without training, 1:1", serviceTypeId: "ihs-without-training" },
+  { code: "S5135", modifiers: ["UC", "UN"], label: "IHS without training, 1:2", serviceTypeId: "ihs-without-training" },
+  { code: "S5125", modifiers: ["UC"], label: "IHS with family training, 1:1", serviceTypeId: "ihs-family-training" },
+  { code: "S5125", modifiers: ["UC", "UN"], label: "IHS with family training, 1:2", serviceTypeId: "ihs-family-training" },
   { code: "S5150", modifiers: [], label: "Respite care, in home", serviceTypeId: "respite-in-home" },
   { code: "S5150", modifiers: ["UB"], label: "Respite care, out of home", serviceTypeId: "respite-out-of-home" },
   { code: "T1005", modifiers: [], label: "Crisis respite", serviceTypeId: "crisis-respite" },
