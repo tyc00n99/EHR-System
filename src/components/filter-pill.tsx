@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { cx } from "@/components/kit";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
@@ -123,7 +123,11 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext }: { ym: str
  * the pill needs no knowledge of pay periods; the calendar only ever emits `from=…&to=…`. No
  * native date input and no OS calendar anywhere in it.
  */
-export function DateRangePill({ label, presets, current, onApply }: { label: string; presets: DatePreset[]; current: { param: string; from: string; to: string }; onApply: (param: string) => void }) {
+export function DateRangePill({ label, presets, current, onApply, trigger, triggerClassName }: { label: string; presets: DatePreset[]; current: { param: string; from: string; to: string }; onApply: (param: string) => void;
+  /** Replaces the trigger's text (the label and chevron); the button keeps its aria-label. */
+  trigger?: ReactNode;
+  /** Replaces the trigger button's classes, for pages with their own toolbar look. */
+  triggerClassName?: string }) {
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState(current.from);
   const [to, setTo] = useState(current.to);
@@ -145,8 +149,8 @@ export function DateRangePill({ label, presets, current, onApply }: { label: str
     {/* The page blurs behind the picker (user, Sept 21) so the dates are the only thing in focus. */}
     {open && <div aria-hidden className="fixed inset-0 z-40 bg-white/30 backdrop-blur-[2px]" />}
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) reset(); }}>
-      <PopoverTrigger render={<button type="button" aria-label={`Dates: ${label}`} className={cx("inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30", open ? "border-primary bg-primary-soft text-primary" : "border-line bg-card text-text hover:bg-tab-hover")} />}>
-        <span className="truncate">{label}</span><ChevronDown size={14} aria-hidden className="shrink-0 opacity-70" />
+      <PopoverTrigger render={<button type="button" aria-label={`Dates: ${label}`} className={triggerClassName ?? cx("inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30", open ? "border-primary bg-primary-soft text-primary" : "border-line bg-card text-text hover:bg-tab-hover")} />}>
+        {trigger ?? <><span className="truncate">{label}</span><ChevronDown size={14} aria-hidden className="shrink-0 opacity-70" /></>}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[780px] max-w-[calc(100vw-24px)] gap-0 p-0">
         <div className="flex">
