@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, cx } from "@/components/kit";
-import { MarginSection, UnitsLeft } from "@/components/chart";
+import Link from "next/link";
+import { MarginSection } from "@/components/chart";
+import { authorizationPace } from "@/lib/auth-pace";
 import { Icon } from "@/components/icons";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { labelForCode } from "@/lib/hcpcs";
@@ -20,37 +22,53 @@ export interface AuthorizationItem {
 
 /**
  * The Overview's authorizations card. Everything happens on this page (user, 2026-09-18): a row opens
- * the agreement in a side panel for editing, and "Add" opens the new-agreement form the same way.
+ * the agreement in a centred window for editing, and "Add" opens the new-agreement form the same way.
+ *
+ * Each row says whether the hours will last (Dec 9, 2026): a thin bar of units used with a tick at
+ * today, the hours left, and a pace label. Only a row that will run out before its end date turns
+ * red; hours going unused are said in grey (user, Dec 9: "I don't want too much colors").
  */
-export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, items }: { personId: string; manage: boolean; defaultCounty: string; aiReady: boolean; items: AuthorizationItem[] }) {
+export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, items, today }: { personId: string; manage: boolean; defaultCounty: string; aiReady: boolean; items: AuthorizationItem[]; today: string }) {
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const done = () => { setOpen(null); router.refresh(); };
   const current = items.find((a) => a.id === open);
+  const ends = [...new Set(items.map((a) => a.endDate))];
 
-  // The service column is capped so Units left sits beside it (user, Sept 27, 2026; widened to 420px Oct 20 when the page cap went). Each row is its own grid, so the cap must be a fixed width, not fit-content, or rows would not line up.
-  // On a phone the service name takes its own line; the end date shows only where there is room for it (xl), so nothing is squeezed or clipped.
-  const cols = "grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_104px_220px] xl:grid-cols-[minmax(0,1fr)_104px_220px_92px]";
-  const row = (a: AuthorizationItem) => (
-    <>
-      <span className="col-span-2 truncate text-[14px] font-medium text-text-strong md:col-span-1">{labelForCode(a.serviceCode, a.modifiers)}</span>
-      <span className="ident text-[14px] text-muted-foreground">{a.serviceCode}{a.modifiers.length ? " " + a.modifiers.join(" ") : ""}</span>
-      <UnitsLeft used={a.unitsUsed} total={a.authorizedUnits} code={a.serviceCode} />
-      <span className="ident hidden text-[14px] text-muted-foreground xl:block">{fmtDateNum(a.endDate)}</span>
-    </>
-  );
-  const rowCls = cx(cols, "w-full border-t border-line-soft py-2.5 text-left first:border-t-0");
+  const cols = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(160px,240px)_84px_150px]";
+  const row = (a: AuthorizationItem) => {
+    const pace = authorizationPace(a, today);
+    const fill = pace.tone === "hot" ? "bg-danger" : "bg-gray-400";
+    return (
+      <>
+        <span className="min-w-0">
+          <span className="block truncate text-[14px] font-medium text-text-strong">{labelForCode(a.serviceCode, a.modifiers)}</span>
+          <span className="ident block text-[12.5px] text-muted-foreground">{a.serviceCode}{a.modifiers.length ? " " + a.modifiers.join(" ") : ""}{ends.length > 1 ? ` · through ${fmtDateNum(a.endDate)}` : ""}</span>
+        </span>
+        <span className="col-span-2 row-start-2 md:col-span-1 md:row-start-auto">
+          <span className="relative block h-1.5 rounded-full bg-panel" aria-label={`${Math.round(pace.used * 100)}% of units used, ${Math.round(pace.elapsed * 100)}% of the time passed`}>
+            <span className={cx("absolute inset-y-0 left-0 rounded-full", fill)} style={{ width: `${Math.min(100, pace.used * 100)}%` }} />
+            {pace.elapsed > 0 && pace.elapsed < 1 && <span className="absolute -top-1 h-3.5 w-0.5 rounded-sm bg-text-strong" style={{ left: `${pace.elapsed * 100}%` }} />}
+          </span>
+          <span className="ident mt-1.5 flex justify-between text-[12.5px] text-muted-foreground"><span>{a.unitsUsed.toLocaleString()} of {a.authorizedUnits.toLocaleString()} used</span><span>{Math.round(pace.used * 100)}%</span></span>
+        </span>
+        <span className="ident hidden text-[14px] font-medium text-text-strong md:block">{Math.round(pace.hoursLeft).toLocaleString()} h</span>
+        <span className={cx("col-start-2 row-start-1 text-right text-[13.5px] font-medium md:col-start-auto md:row-start-auto", pace.tone === "hot" ? "text-danger" : pace.tone === "ok" ? "text-text-strong" : "text-muted-foreground")}>{pace.label}</span>
+      </>
+    );
+  };
+  const rowCls = cx(cols, "w-full border-t border-line-soft py-3 text-left first:border-t-0");
 
   return (
     <>
-      <MarginSection label="Authorizations" action={manage && <button type="button" onClick={() => setOpen("new")} className="hover:underline">Manage →</button>}>
+      <MarginSection label="Authorizations" action={manage && <span className="flex gap-4"><button type="button" onClick={() => setOpen("new")} className="hover:underline">+ Add</button><Link href={`/clients/${personId}?tab=profile&section=authorizations`} className="hover:underline">Manage →</Link></span>}>
         {items.length === 0 ? (
           <p className="py-2 text-[14px] text-muted-foreground">No active authorization. Notes cannot be recorded until one exists.</p>
         ) : (
           <div>
-            <div className={cx(cols, "hidden pb-1.5 text-[12.5px] text-muted-foreground md:grid")}><span>Service</span><span>Service code</span><span>Units left</span><span className="hidden xl:block">Through</span></div>
+            <div className={cx(cols, "hidden border-b border-line pb-2 text-[12.5px] text-muted-foreground md:grid")}><span>Service</span><span>{ends.length === 1 ? `Used · through ${fmtDate(ends[0])}` : "Used"}</span><span>Left</span><span className="text-right">At this pace</span></div>
             {items.map((a) => manage
-              ? <button key={a.id} type="button" onClick={() => setOpen(a.id)} className={cx(rowCls, "hover:bg-sidebar")}>{row(a)}</button>
+              ? <button key={a.id} type="button" onClick={() => setOpen(a.id)} className={cx(rowCls, "cursor-pointer hover:bg-sidebar")}>{row(a)}</button>
               : <div key={a.id} className={rowCls}>{row(a)}</div>)}
           </div>
         )}

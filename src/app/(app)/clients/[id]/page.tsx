@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 
 import { Icon } from "@/components/icons";
 import { FileText, LayoutGrid, ListChecks, NotebookPen, Pill, UserRound } from "lucide-react";
-import { FileText as KeylineFileText, Mail, Phone, Plus, SquarePen, Users } from "@keyline-icons/react";
+import { Mail, Phone, SquarePen } from "@keyline-icons/react";
 import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
-import { InspectorAction, InspectorRail, InspectorRow, InspectorSection, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
-import { MarginSection, UnitBar } from "@/components/chart";
+import { InspectorRail, InspectorRow, InspectorSection, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
+import { UnitBar } from "@/components/chart";
 import { ClientProfile, type Entity, type Field, type Section } from "./client-profile";
 import { ClientPhoto } from "./client-photo";
 import { ProfileHistory } from "./profile-history";
@@ -27,11 +27,13 @@ import { fmtDate, fmtHistoryAt, fmtLongDate, fmtMoney, fullName, isoDay } from "
 import { labelForCode } from "@/lib/hcpcs";
 import { AgreementArchiveButton, AgreementStatusButton } from "./agreement-status";
 import { ClientCodePanel } from "./client-code";
-import { CODE_ROTATION_DAYS } from "@/lib/client-code";
+import { nextCodeRotation } from "@/lib/code-rotation";
+import { smsConfigured } from "@/lib/sms";
+import { ClientOverview } from "./overview";
 import { DocumentsTab } from "./documents-tab";
 import { CareTeamManager } from "./care-team-manager";
 import { ArchiveDiagnosisButton, ArchivedDiagnoses } from "./diagnosis-archive";
-import { AuthorizationOpener, AuthorizationsPanel, type AuthorizationItem } from "./authorizations-panel";
+import { AuthorizationOpener, type AuthorizationItem } from "./authorizations-panel";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { VisitSheet } from "../../visits/record/visit-sheet";
 
@@ -163,6 +165,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const primaryFunding = profile.funding.find((f) => f.priority === "primary") ?? profile.funding[0] ?? null;
   const missingCode = person.status === "active" && !person.signatureCodeHash;
   const missingAuth = person.status === "active" && active.length === 0;
+  // When the weekly job will really replace the code, or why it will not (Dec 9, 2026: the record used to print set date + 7 days even when nothing would ever rotate it).
+  const rotation = nextCodeRotation({ setAt: person.signatureCodeSetAt, active: person.status === "active", phone: person.phone, smsConsent: person.smsConsent }, smsConfigured());
 
   return (
     <div className="ux-scope ux-canvas">
@@ -190,12 +194,6 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           {person.serviceStartDate && <><span aria-hidden="true">·</span><span>Client since {fmtDate(person.serviceStartDate)}</span></>}
         </>}
         actions={<>
-          {seesNotes && (
-            <Link href={`/clients/${id}?tab=notes`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#e5e7eb] bg-white px-3 text-[13px] font-medium text-[#334155] hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-              <KeylineFileText className="size-3.5" aria-hidden="true" />
-              <span>Sessions</span>
-            </Link>
-          )}
           {manage && (
             <Link href={`/clients/${id}/edit`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <SquarePen className="size-3.5" aria-hidden="true" />
@@ -212,21 +210,15 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       {tab === "overview" && (
         <div>
-          <TabHeader title="Overview" />
-          <AuthorizationsPanel personId={id} manage={manage} defaultCounty={person.county} aiReady={aiReady} items={active.map(({ agreement: a, unitsUsed }) => authItem(a, unitsUsed))} />
-          <MarginSection label="Care team" action={<Link href={`/clients/${id}?tab=profile&section=careteam`} className="hover:underline">All →</Link>}>
-            {activeTeam.length === 0 ? <p className="py-2 text-[14px] text-muted-foreground">No caregivers assigned yet.</p> : (
-              <div className="grid gap-x-10 md:grid-cols-2">
-                {activeTeam.map((t) => (
-                  <div key={t.assignment.id} className="flex items-center justify-between gap-3 border-b border-line-soft py-2 text-[14px]">
-                    <Link href={`/staff/${t.staff.id}`} className="min-w-0 truncate font-medium text-text-strong hover:underline">{t.staff.firstName} {t.staff.lastName}</Link>
-                    <span className="shrink-0 text-[13px] text-muted-foreground">{t.staff.title}{!t.assignment.orientedOn && <span className="text-warn"> · orientation due</span>}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </MarginSection>
-          {manage && <ClientCodePanel layout="line" personId={id} manage={manage} hasCode={Boolean(person.signatureCodeHash)} setAt={person.signatureCodeSetAt ? fmtDate(person.signatureCodeSetAt) : null} rotatesOn={person.signatureCodeSetAt ? fmtDate(new Date(person.signatureCodeSetAt.getTime() + CODE_ROTATION_DAYS * 86_400_000)) : null} sentAt={person.signatureCodeSentAt ? fmtDate(person.signatureCodeSentAt) : null} sentTo={person.signatureCodeSentTo} phone={person.phone} consent={person.smsConsent} />}
+          <ClientOverview
+            personId={id} name={fullName(person)} callName={callName} status={person.status} hasCode={Boolean(person.signatureCodeHash)} manage={manage}
+            defaultCounty={person.county} aiReady={aiReady} today={todayIso}
+            agreements={active.map(({ agreement: a, unitsUsed }) => authItem(a, unitsUsed))}
+            team={teamMembers} checklist={checklist}
+            teamManager={manage && user.abilities.includes("view_team") ? (
+              <CareTeamManager personId={id} personName={fullName(person)} team={teamMembers} candidates={candidates} triggerClassName="hover:underline">Manage →</CareTeamManager>
+            ) : undefined}
+          />
           {manage && !person.medicationSupport && meds.length === 0 && <div className="mt-4"><MedicationSupportToggle personId={id} on={false} manage /></div>}
         </div>
       )}
@@ -431,53 +423,6 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       </div>
 
       <InspectorRail>
-        <InspectorSection title="Actions">
-          <div className="space-y-0.5">
-            {manage && user.abilities.includes("view_team") && (
-              <CareTeamManager
-                personId={id}
-                personName={fullName(person)}
-                team={teamMembers}
-                candidates={candidates}
-                triggerClassName="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#0f172a] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Users className="size-4 shrink-0 text-[#64748b]" aria-hidden="true" />
-                  <span className="truncate">Manage care team</span>
-                </span>
-                <span className="ux-subtle shrink-0 text-[12.5px] font-normal tabular-nums">{activeTeam.length}</span>
-              </CareTeamManager>
-            )}
-            {manage && (
-              <AuthorizationOpener
-                personId={id}
-                defaultCounty={person.county}
-                aiReady={aiReady}
-                className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#0f172a] no-underline transition-colors hover:bg-[#f1f5f9] hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Plus className="size-4 shrink-0 text-[#64748b]" aria-hidden="true" />
-                  <span className="truncate">Add authorization</span>
-                </span>
-                <span className="ux-subtle shrink-0 text-[12.5px] font-normal tabular-nums">{active.length}</span>
-              </AuthorizationOpener>
-            )}
-            <InspectorAction
-              href={`/clients/${id}?tab=files`}
-              icon={<KeylineFileText className="size-4" aria-hidden="true" />}
-              label="Documents"
-              meta={liveDocuments.length}
-            />
-            {manage && (
-              <InspectorAction
-                href={`/clients/${id}/edit`}
-                icon={<SquarePen className="size-4" aria-hidden="true" />}
-                label="Edit record"
-              />
-            )}
-          </div>
-        </InspectorSection>
-
         <InspectorSection title="Details" action={<Link href={`/clients/${id}?tab=profile`} className="text-primary hover:underline">Profile</Link>}>
           <dl>
             <InspectorRow label="DOB"><span className="tabular-nums">{fmtDate(person.dob)}</span></InspectorRow>
@@ -525,6 +470,11 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             <InspectorRow label="Funding">
               {primaryFunding ? `${primaryFunding.payer}${primaryFunding.waiver ? ` · ${primaryFunding.waiver}` : ""}` : person.waiverProgram}
             </InspectorRow>
+            {manage && (
+              <InspectorRow label="Code">
+                <ClientCodePanel layout="row" personId={id} manage={manage} hasCode={Boolean(person.signatureCodeHash)} setAt={person.signatureCodeSetAt ? fmtDate(person.signatureCodeSetAt) : null} rotatesOn={rotation.on ? fmtDate(rotation.on) : null} notRotating={rotation.on ? null : rotation.reason} sentAt={person.signatureCodeSentAt ? fmtDate(person.signatureCodeSentAt) : null} sentTo={person.signatureCodeSentTo} phone={person.phone} consent={person.smsConsent} />
+              </InspectorRow>
+            )}
           </dl>
         </InspectorSection>
       </InspectorRail>

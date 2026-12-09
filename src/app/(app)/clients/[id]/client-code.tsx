@@ -16,12 +16,14 @@ import { revealClientCode, setClientCode } from "../actions";
  * read it out — but every look is written to the audit log, so "who saw this code" is answerable.
  */
 export function ClientCodePanel({
-  personId, hasCode, setAt, rotatesOn, sentAt, sentTo, phone, consent, manage, layout,
+  personId, hasCode, setAt, rotatesOn, notRotating, sentAt, sentTo, phone, consent, manage, layout,
 }: {
   personId: string; hasCode: boolean; setAt: string | null; rotatesOn: string | null;
+  /** Why the weekly job will not replace this code (texting off, no phone, no consent), when it will not. */
+  notRotating?: string | null;
   sentAt: string | null; sentTo: string | null; phone: string | null; consent: boolean; manage: boolean;
-  /** "line": the Overview's margin-labelled row (code, Show, dates on one line; the action and delivery note in the margin). */
-  layout?: "line";
+  /** "line": the margin-labelled row. "row": one compact row for the Overview's Details list (Dec 9, 2026). */
+  layout?: "line" | "row";
 }) {
   const [code, setCode] = useState<string>();
   const [fresh, setFresh] = useState(false);
@@ -58,6 +60,28 @@ export function ClientCodePanel({
   const generateBtn = manage && (
     <button type="button" onClick={generate} disabled={pending} className="hover:underline disabled:opacity-60">{pending ? "Generating…" : hasCode ? "Generate a new code" : "Generate a code"}</button>
   );
+  if (layout === "row") {
+    if (!hasCode) {
+      return (
+        <div className="text-[13px]">
+          <span className="text-danger">No code yet</span>
+          {manage && <button type="button" onClick={generate} disabled={pending} className="ml-2 font-medium text-primary hover:underline disabled:opacity-60">{pending ? "Generating…" : "Generate"}</button>}
+        </div>
+      );
+    }
+    return (
+      <div className="text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className={cx("ident tracking-[0.2em]", code ? "font-medium text-primary" : "text-text-strong")}>{code ?? "••••••"}</span>
+          {manage && <button type="button" onClick={reveal} disabled={pending} className="font-medium text-primary hover:underline disabled:opacity-60">{code ? "Hide" : "Show"}</button>}
+          {manage && <button type="button" onClick={generate} disabled={pending} className="font-medium text-primary hover:underline disabled:opacity-60">{pending ? "Generating…" : "New code"}</button>}
+        </div>
+        <div className="mt-0.5 text-muted-foreground" title={notRotating ? `${notRotating}. ${delivery.text}` : delivery.text}>Set {setAt}{rotatesOn ? ` · rotates ${rotatesOn}` : notRotating ? " · not rotating" : ""}</div>
+        {fresh && <div className="mt-0.5 text-ok">New code. Give it to the person now.</div>}
+      </div>
+    );
+  }
+
   if (layout === "line") {
     return (
       <MarginSection label="Signing code" labelAfter={<Rule name="code" />} action={generateBtn} note={hasCode ? <span className={delivery.tone === "ok" ? undefined : "text-warn"}>{delivery.text}</span> : undefined}>
@@ -67,7 +91,7 @@ export function ClientCodePanel({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-1.5">
             <span className={cx("ident inline-flex h-8 items-center rounded-md border px-3 text-[16px] tracking-[0.22em]", code ? "border-primary bg-primary-soft text-primary" : "border-line bg-panel text-text-strong")}>{code ?? "••••••"}</span>
             {manage && <button type="button" onClick={reveal} disabled={pending} className="inline-flex h-8 items-center rounded-md border border-line bg-card px-3 text-[13.5px] font-medium hover:bg-hover disabled:opacity-60">{code ? "Hide" : "Show"}</button>}
-            <span className="ident text-[14px] text-muted-foreground">Set {setAt}{rotatesOn && ` · rotates ${rotatesOn}`}</span>
+            <span className="ident text-[14px] text-muted-foreground">Set {setAt}{rotatesOn ? ` · rotates ${rotatesOn}` : notRotating ? ` · ${notRotating.toLowerCase()}` : ""}</span>
             {fresh && <span className="text-[13px] text-ok">New code. Give it to the person now.</span>}
           </div>
         )}
@@ -112,9 +136,9 @@ export function ClientCodePanel({
       <dl className="mt-2.5 grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 gap-y-1 text-[13px]">
         <dt className="text-muted-foreground">Set</dt>
         <dd className="ident m-0 text-text-strong">{setAt}</dd>
-        {rotatesOn && (<>
+        {(rotatesOn || notRotating) && (<>
           <dt className="text-muted-foreground">Rotates</dt>
-          <dd className="ident m-0 text-text-strong">{rotatesOn}</dd>
+          <dd className="ident m-0 text-text-strong">{rotatesOn ?? notRotating}</dd>
         </>)}
       </dl>
 
