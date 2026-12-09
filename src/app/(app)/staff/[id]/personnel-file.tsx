@@ -1,88 +1,126 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useState, useTransition } from "react";
+import { startTransition, useActionState, useCallback, useEffect, useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Icon } from "@/components/icons";
+import { Download, FileText, Loader2, X } from "lucide-react";
 import { cx, Select } from "@/components/kit";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { PdfPages } from "@/components/pdf-pages";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { credentialLabel } from "@/lib/credentials";
-import { fmtDate } from "@/lib/format";
 import type { PersonnelItem, PersonnelStatus } from "@/lib/personnel-file";
 import { addCredential, deleteCredential } from "../actions";
 import { attachToCredential, readCredentialFile } from "../document-actions";
 import { DateInput } from "@/components/date-input";
+import { PreviewButton } from "../../clients/[id]/doc-preview";
+import { DeleteDocument, DocumentForm } from "./panels";
+import { BTN_PRIMARY, BTN_QUIET, CHIP_ROW, Dot, MONO, Tag, dateIso, type DotTone } from "./ui";
 
 /**
- * The personnel file as two panes: the licensor's list down the left, ticked as it is satisfied,
- * and the evidence for the chosen item on the right — dates, hours, the trainer, the documents,
- * the history of earlier years. The shape is the client Profile tab's, so it reads as one app.
+ * The Compliance tab (Dec 9, 2026, Tycoon's spec): a line of counts, the next twelve months of
+ * renewals as tiles, then two soft ledgers — what renews, and what is done once plus the other
+ * personnel files. Any row or tile opens a 420px sheet on the right with the real document drawn
+ * by the app's PDF viewer (the site's security headers refuse an iframe), its dates, and the
+ * controls to record a renewal, attach paper or remove a record.
  *
  * Nothing here is satisfied without paper: "Record" always asks for the document, and a row that
  * was recorded before that rule shows as undocumented until one is attached.
  */
 
-const TONE: Record<PersonnelStatus, { mark: string; ring: string; pill: string; label: string }> = {
-  ok: { mark: "✓", ring: "bg-ok-soft text-ok", pill: "bg-ok-soft text-ok", label: "Satisfied" },
-  due_soon: { mark: "✓", ring: "bg-ok-soft text-ok", pill: "bg-warn-soft text-warn", label: "Due soon" },
-  overdue: { mark: "!", ring: "bg-danger-soft text-danger", pill: "bg-danger-soft text-danger", label: "Overdue" },
-  missing: { mark: "!", ring: "bg-danger-soft text-danger", pill: "bg-danger-soft text-danger", label: "Missing" },
-  undocumented: { mark: "!", ring: "bg-danger-soft text-danger", pill: "bg-danger-soft text-danger", label: "No document" },
-  pending: { mark: "…", ring: "bg-warn-soft text-warn", pill: "bg-warn-soft text-warn", label: "Pending" },
-  optional: { mark: "–", ring: "bg-panel text-hint", pill: "bg-panel text-muted-foreground", label: "Not recorded" },
-};
+export interface OtherDoc { id: string; title: string; category: string; mime: string; createdAt: string; note: string | null }
 
 const field = "h-10 w-full rounded-lg border border-line bg-card px-3 text-[14.5px] text-text outline-none focus:border-primary focus:ring-4 focus:ring-primary-soft";
 const fileField = "h-10 w-full rounded-lg border border-line bg-card px-2 pt-1.5 text-[13px] file:mr-2 file:rounded file:border-0 file:bg-panel file:px-2 file:py-0.5 file:text-[13px]";
+const LEDGER = "rounded-[12px] bg-[#f8fafc] p-3 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]";
 
 function Label({ children, required }: { children: React.ReactNode; required?: boolean }) {
   return <div className="mb-1.5 text-[14.5px] text-text-strong">{children}{required && <span className="text-danger"> *</span>}</div>;
 }
 
-export function PersonnelFile({ staffId, items, aiReady, staffName }: { staffId: string; items: PersonnelItem[]; aiReady: boolean; staffName: string; documents: { id: string; title: string; fileName: string; credentialId: string | null; createdAt: string }[] }) {
-  const [key, setKey] = useState(items.find((i) => i.status !== "ok")?.key ?? items[0].key);
-  const current = items.find((i) => i.key === key) ?? items[0];
-  const required = items.filter((i) => i.required);
-  const satisfied = required.filter((i) => i.status === "ok" || i.status === "due_soon").length;
+const BAD = (st: PersonnelStatus) => st === "overdue" || st === "missing" || st === "undocumented";
+const STATUS: Record<PersonnelStatus, { tone: DotTone; label: string }> = {
+  ok: { tone: "ok", label: "On file" }, due_soon: { tone: "warn", label: "Due soon" }, overdue: { tone: "danger", label: "Overdue" }, missing: { tone: "danger", label: "Missing" },
+  undocumented: { tone: "danger", label: "No document" }, pending: { tone: "warn", label: "Pending" }, optional: { tone: "muted", label: "Not recorded" },
+};
+const shortLabel = (l: string) => l.replace(/ training$/i, "").replace(/^Maltreatment reporting$/i, "Maltreat.").replace(/^Annual performance evaluation$|^Performance evaluation$/i, "Eval").replace(/^Minnesota /i, "").replace(/'s license$/i, "'s lic.");
+const fileKind = (mime: string) => mime === "application/pdf" ? "PDF" : mime.startsWith("image/") ? "Image" : mime.includes("word") ? "Word document" : "File";
 
-  const [open, setOpen] = useState(false);
+type Open = { kind: "item"; key: string; record?: boolean } | { kind: "doc"; id: string } | null;
+
+export function PersonnelFile({ staffId, items, aiReady, staffName, mimeOf, otherDocs, categories }: {
+  staffId: string; items: PersonnelItem[]; aiReady: boolean; staffName: string;
+  mimeOf: Record<string, string>; otherDocs: OtherDoc[]; categories: { value: string; label: string }[];
+}) {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const [open, setOpen] = useState<Open>(() => {
+    const k = sp.get("item");
+    return k && items.some((i) => i.key === k) ? { kind: "item", key: k, record: sp.get("record") === "1" } : null;
+  });
+  const [uploading, setUploading] = useState(false);
+  const close = useCallback(() => {
+    setOpen(null);
+    if (sp.get("item")) { const p = new URLSearchParams(sp); p.delete("item"); p.delete("record"); router.replace(`/staff/${staffId}?${p}`, { scroll: false }); }
+  }, [sp, router, staffId]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, close]);
+
   const today = new Date().toISOString().slice(0, 10);
   const inDays = (iso: string) => Math.round((Date.parse(iso + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86_400_000);
-  const overdue = required.filter((i) => i.status === "overdue" || i.status === "missing" || i.status === "undocumented");
-  const dueSoon = required.filter((i) => i.due && i.status !== "overdue" && inDays(i.due) >= 0 && inDays(i.due) <= 90);
-  const dueYear = required.filter((i) => i.due && i.status !== "overdue" && inDays(i.due) >= 0 && inDays(i.due) <= 365);
-  const renewing = items.filter((i) => i.renews !== "never");
+  const required = items.filter((i) => i.required);
+  const satisfied = required.filter((i) => i.status === "ok" || i.status === "due_soon").length;
+  const bad = required.filter((i) => BAD(i.status));
+  const soon = items.filter((i) => i.status === "due_soon");
+  const later = items.filter((i) => i.status === "ok" && i.due && inDays(i.due) > 30 && inDays(i.due) <= 365);
+  const renewing = items.filter((i) => i.renews !== "never" && (i.required || i.status !== "optional"));
+  const notRecordedExtras = items.filter((i) => i.renews !== "never" && !i.required && i.status === "optional");
   const once = items.filter((i) => i.renews === "never");
-  const pick = (k: string) => { setKey(k); setOpen(true); };
-  // The renewals strip: twelve months from today, a tag per item due inside it.
-  const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 + i, 1)); return { key: d.toISOString().slice(0, 7), label: d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + (d.getUTCMonth() === 0 ? " ’" + String(d.getUTCFullYear()).slice(2) : "") }; });
-  // Each of the next twelve months is a cell; the items due in that month are listed inside it,
-  // so nothing is drawn over anything else.
-  const ym = (iso: string) => iso.slice(0, 7);
+
+  // Twelve month tiles from this month; each lists the items due inside it.
+  const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 + i, 1)); return { key: d.toISOString().slice(0, 7), label: d.toLocaleString("en-US", { month: "short", timeZone: "UTC" }) + (d.getUTCMonth() === 0 && i > 0 ? " ’" + String(d.getUTCFullYear()).slice(2) : "") }; });
   const byMonth = new Map<string, PersonnelItem[]>();
-  for (const i of items) if (i.due && inDays(i.due) >= 0 && inDays(i.due) < 365) byMonth.set(ym(i.due), [...(byMonth.get(ym(i.due)) ?? []), i]);
-  const tone = (st: PersonnelStatus) => (st === "overdue" || st === "missing" || st === "undocumented" ? "bg-danger-soft text-danger" : st === "due_soon" ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok");
-  const last = (it: PersonnelItem) => it.records[0]?.completedOn;
-  const doc = (it: PersonnelItem) => it.records.flatMap((r) => r.documents)[0];
+  for (const i of items) if (i.due) { const k = inDays(i.due) < 0 ? months[0].key : i.due.slice(0, 7); if (inDays(i.due) < 365) byMonth.set(k, [...(byMonth.get(k) ?? []), i]); }
+
+  const openItem = open?.kind === "item" ? items.find((i) => i.key === open.key) ?? null : null;
+  const openDoc = open?.kind === "doc" ? otherDocs.find((d) => d.id === open.id) ?? null : null;
+  const pick = (key: string, record?: boolean) => setOpen({ kind: "item", key, record });
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-4 text-[14.5px]">
-        <span><b className={overdue.length ? "text-danger" : "text-text-strong"}>{overdue.length}</b> <span className="text-muted-foreground">{overdue.length === 1 ? "needs attention" : "need attention"}</span></span><span className="text-hint">·</span>
-        <span><b className="text-text-strong">{dueSoon.length}</b> <span className="text-muted-foreground">due within 90 days</span></span><span className="text-hint">·</span>
-        <span><b className="text-text-strong">{dueYear.length}</b> <span className="text-muted-foreground">due within 12 months</span></span>
-        <span className="ml-auto text-[13.5px] text-muted-foreground">{satisfied} of {required.length} on file</span>
+      <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-[15px]">
+          <span className="text-[#334155]"><b className={cx("font-semibold", bad.length ? "text-[#b91c1c]" : "text-[#0f172a]")}>{satisfied} of {required.length}</b> required on file</span>
+          {bad.length > 0 && <span className="font-medium text-[#b91c1c]">{bad.length} overdue or missing</span>}
+          {soon.length > 0 && <span className="font-medium text-[#b45309]">{soon.length} due within 30 days</span>}
+          <span className="text-[#64748b]">{later.length} renewing later this year</span>
+        </div>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button type="button" onClick={() => setUploading(true)} className={BTN_QUIET}>+ Upload other document</button>
+          <button type="button" onClick={() => pick("annual_training", true)} className={BTN_PRIMARY}>+ Record training</button>
+        </div>
       </div>
 
-      <div className="mb-5">
-        <div className="mb-1 text-[11.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Renewals · next 12 months</div>
-        <div className="grid grid-cols-12 overflow-hidden rounded-lg border border-line-soft">
-          {months.map((m, i) => {
+      <div className="mb-7">
+        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+          <div className="text-[16px] font-semibold text-[#0f172a]">Upcoming 12-month renewals</div>
+          <div className="text-[13.5px] text-[#64748b]">Click any renewal to open and update</div>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-12">
+          {months.map((m) => {
             const due = byMonth.get(m.key) ?? [];
+            const urgent = due.some((i) => i.status === "due_soon" || BAD(i.status));
             return (
-              <div key={m.key} className={cx("min-h-14 px-1.5 py-1.5", i > 0 && "border-l border-line-soft", due.length > 0 && "bg-sidebar")}>
-                <div className="text-[11px] text-hint">{m.label}</div>
+              <div key={m.key} className={cx("min-h-[84px] min-w-0 rounded-[8px] px-2 py-2", urgent ? "bg-[#fffbeb]" : "bg-[#f8fafc]")}>
+                <div className={cx("text-[12.5px]", MONO, urgent ? "font-medium text-[#b45309]" : "text-[#94a3b8]")}>{m.label}</div>
                 {due.map((it) => (
-                  <button key={it.key} type="button" onClick={() => pick(it.key)} title={`${it.label} · ${fmtDate(it.due!)}`} className={cx("mt-1 block w-full truncate rounded px-1 text-left text-[11px] leading-[18px] hover:brightness-95", tone(it.status))}>{it.label.replace(" training", "").replace(" reporting", "")}</button>
+                  <button key={it.key} type="button" onClick={() => pick(it.key)} title={`${it.label} · ${dateIso(it.due)}`}
+                    className={cx("mt-1.5 block w-full truncate rounded-[6px] px-1.5 py-0.5 text-left text-[13px] font-medium hover:brightness-95", BAD(it.status) ? "bg-[#fef2f2] text-[#b91c1c]" : it.status === "due_soon" ? "bg-[#fef3c7] text-[#b45309]" : "bg-[#ecfdf5] text-[#047857]")}>
+                    {shortLabel(it.label)}
+                  </button>
                 ))}
               </div>
             );
@@ -90,115 +128,210 @@ export function PersonnelFile({ staffId, items, aiReady, staffName }: { staffId:
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-line">
-          <div className="border-b border-line-soft px-4 py-2.5 text-[14.5px] font-semibold text-text-strong">Renews</div>
-          {renewing.map((it) => (
-            <button key={it.key} type="button" onClick={() => pick(it.key)} className="flex w-full items-center gap-3 border-b border-line-soft px-4 py-2.5 text-left text-[14.5px] last:border-b-0 hover:bg-tab-hover">
-              <span className="min-w-0 flex-1 truncate">{it.label}</span>
-              <span className="w-28 shrink-0 text-muted-foreground">{last(it) ? fmtDate(last(it)) : "—"}</span>
-              <span className={cx("w-36 shrink-0 text-right", it.status === "overdue" ? "text-danger" : it.status === "due_soon" ? "text-warn" : "")}>{it.due ? (it.renews === "expiry" ? "Expires " : "Due ") + fmtDate(it.due) : it.status === "optional" ? <span className="text-muted-foreground">Not recorded</span> : <span className="text-danger">Missing</span>}</span>
-            </button>
-          ))}
-        </div>
-        <div className="rounded-xl border border-line">
-          <div className="border-b border-line-soft px-4 py-2.5 text-[14.5px] font-semibold text-text-strong">Done once · on file</div>
-          {once.map((it) => (
-            <button key={it.key} type="button" onClick={() => pick(it.key)} className="flex w-full items-center gap-3 border-b border-line-soft px-4 py-2.5 text-left text-[14.5px] last:border-b-0 hover:bg-tab-hover">
-              <span className="min-w-0 flex-1 truncate">{it.label}</span>
-              {it.key === "hire" ? <span className="text-muted-foreground">{it.detail.replace(/\..*$/, "")}</span>
-                : it.type?.startsWith("first_") && it.status === "ok" ? <span className="text-muted-foreground">{it.records[0]?.completedOn ? fmtDate(it.records[0].completedOn) : "Recorded"}</span>
-                : it.status === "ok" ? (doc(it) ? <span className="text-[13px] font-medium text-primary">{doc(it)!.fileName.toLowerCase().endsWith(".pdf") ? "PDF" : "File"}</span> : <span className="text-[13px] text-muted-foreground">On file</span>)
-                : it.status === "pending" ? <span className="text-[13px] text-muted-foreground">Pending</span>
-                : <span className="rounded bg-danger-soft px-1.5 text-[12.5px] font-medium text-danger">{it.status === "undocumented" ? "No document" : "Missing"}</span>}
-            </button>
-          ))}
-        </div>
+      <div className="grid items-start gap-[26px] lg:grid-cols-2">
+        <section className={LEDGER}>
+          <div className="flex items-baseline justify-between px-2 pb-2.5 pt-1"><div className="text-[16px] font-semibold text-[#0f172a]">Annual &amp; expiring</div><span className="text-[13.5px] text-[#64748b]">{renewing.length} item{renewing.length === 1 ? "" : "s"}</span></div>
+          <ul className="space-y-1.5">
+            {renewing.map((it) => {
+              const last = it.records[0]?.completedOn;
+              return (
+                <li key={it.key}>
+                  <button type="button" onClick={() => pick(it.key)} className={cx(CHIP_ROW, "flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-[#f1f5f9]", openItem?.key === it.key && "bg-[#eff9fc] shadow-[inset_3px_0_0_#0098c0]")}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] font-medium text-[#0f172a]">{it.label}</span>
+                      <span className="block text-[13.5px] text-[#64748b]">{last ? `Last ${dateIso(last)}` : it.status === "optional" ? "Not recorded" : "Never recorded"}</span>
+                    </span>
+                    {BAD(it.status) ? <Tag tone="danger">{it.due ? `Overdue ${dateIso(it.due)}` : STATUS[it.status].label}</Tag>
+                      : it.status === "due_soon" ? <Tag tone="warn">Due {dateIso(it.due)}</Tag>
+                      : it.due ? <span className={cx("text-[14px] text-[#334155]", MONO)}>{dateIso(it.due)}</span>
+                      : <span className="text-[13.5px] text-[#94a3b8]">{STATUS[it.status].label}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {notRecordedExtras.length > 0 && (
+            <div className="px-2 pt-3 text-[13.5px] text-[#64748b]">
+              Not tracked: {notRecordedExtras.map((it, i) => <span key={it.key}>{i > 0 && ", "}<button type="button" onClick={() => pick(it.key)} className="font-medium text-[#0098c0] hover:underline">{it.label}</button></span>)}
+            </div>
+          )}
+        </section>
+
+        <section className={LEDGER}>
+          <div className="flex items-baseline justify-between px-2 pb-2.5 pt-1"><div className="text-[16px] font-semibold text-[#0f172a]">One-time &amp; other files</div><span className="text-[13.5px] text-[#64748b]">{once.filter((i) => i.required).length} required{otherDocs.length ? `, ${otherDocs.length} other` : ""}</span></div>
+          <ul className="space-y-1.5">
+            {once.map((it) => {
+              const st = it.type?.startsWith("first_") && it.status === "ok" ? { tone: "ok" as DotTone, label: "Recorded" } : STATUS[it.status];
+              return (
+                <li key={it.key}>
+                  <button type="button" onClick={() => pick(it.key)} className={cx(CHIP_ROW, "flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-[#f1f5f9]", openItem?.key === it.key && "bg-[#eff9fc] shadow-[inset_3px_0_0_#0098c0]")}>
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-[#0f172a]">{it.label}</span>
+                    <span className="hidden text-[13.5px] text-[#94a3b8] sm:inline">One-time</span>
+                    <Dot tone={st.tone} className="w-[104px] justify-end">{st.label}</Dot>
+                  </button>
+                </li>
+              );
+            })}
+            {otherDocs.map((d) => (
+              <li key={d.id}>
+                <button type="button" onClick={() => setOpen({ kind: "doc", id: d.id })} className={cx(CHIP_ROW, "flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-[#f1f5f9]", openDoc?.id === d.id && "bg-[#eff9fc] shadow-[inset_3px_0_0_#0098c0]")}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-medium text-[#0f172a]">{d.title}</span>
+                    <span className="block text-[13.5px] text-[#64748b]">{d.category}</span>
+                  </span>
+                  <span className="hidden text-[13.5px] text-[#94a3b8] sm:inline">As needed</span>
+                  <span className="w-[104px] text-right text-[13.5px] font-medium text-[#0098c0]">Preview ›</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" showCloseButton={false} className="w-full overflow-y-auto p-0 data-[side=right]:sm:max-w-[760px]">
-          <SheetTitle className="sr-only">{current.label}</SheetTitle>
-          <div className="flex items-center gap-3 border-b border-line px-5 py-3"><div className="text-[15px] font-semibold text-text-strong">{current.label}</div><button type="button" onClick={() => setOpen(false)} aria-label="Close" className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong"><Icon.plus size={16} className="rotate-45" /></button></div>
-          <Detail key={current.key} staffId={staffId} item={current} aiReady={aiReady} staffName={staffName} />
-        </SheetContent>
-      </Sheet>
+      {(openItem || openDoc) && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-40 bg-black/10 lg:bg-transparent" onClick={close} />
+          <aside aria-label="Document preview" className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[420px] flex-col overflow-y-auto bg-[#f8fafc] p-5 shadow-[-12px_0_32px_rgba(15,23,42,0.10),0_0_0_1px_rgba(15,23,42,0.05)] animate-in slide-in-from-right duration-200">
+            {openItem && <ItemSheet key={`${openItem.key}-${open?.kind === "item" && open.record ? 1 : 0}`} staffId={staffId} item={openItem} aiReady={aiReady} staffName={staffName} mimeOf={mimeOf} startRecording={open?.kind === "item" && Boolean(open.record)} onClose={close} today={today} />}
+            {openDoc && <DocSheet key={openDoc.id} staffId={staffId} doc={openDoc} onClose={close} />}
+          </aside>
+        </>
+      )}
+
+      <Dialog open={uploading} onOpenChange={setUploading}>
+        <DialogContent overlayClassName="bg-black/20 supports-backdrop-filter:backdrop-blur-sm" className="w-[calc(100%-2rem)] p-0 sm:max-w-[720px]">
+          <DialogTitle className="border-b border-line px-6 py-4 text-[17px] font-semibold text-text-strong">Upload other document</DialogTitle>
+          <div className="px-6 py-5">
+            <p className="mb-4 text-[14px] text-[#64748b]">Employment and tax forms, policy acknowledgments, anything not tied to one item in the file.</p>
+            <DocumentForm staffId={staffId} categories={categories} onDone={() => setUploading(false)} />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-function Detail({ staffId, item, aiReady, staffName }: { staffId: string; item: PersonnelItem; aiReady: boolean; staffName: string }) {
-  const t = TONE[item.status];
-  const [recording, setRecording] = useState(false);
-  const latest = item.records[0];
-
+/** The mat the real file is drawn on: pdf.js for PDFs, an <img> for photos, a download for the rest. */
+function Preview({ href, title, mime }: { href: string; title: string; mime: string }) {
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const isPdf = mime === "application/pdf", isImage = mime.startsWith("image/");
   return (
-    <div className="p-6">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[21px] leading-tight">{item.label}</h2>
-          {item.renews !== "never" && <div className="mt-1 text-[13.5px] text-hint">{item.renews === "annual" ? "Renews annually" : "Tracked by expiry"}</div>}
-        </div>
-        {item.type && !recording && (
-          <button type="button" onClick={() => setRecording(true)} className="flex h-9 shrink-0 items-center rounded-lg bg-primary px-4 text-[14.5px] font-medium text-primary-foreground hover:bg-primary-hover">
-            {item.records.length ? (item.renews === "never" ? "Record again" : "Record this year's") : "Record"}
-          </button>
+    <div className="mt-4 overflow-hidden rounded-[10px] bg-[#e9eef4]">
+      <div className="flex h-9 items-center justify-between px-3 text-[13px] text-[#64748b]">
+        <span className={MONO}>{fileKind(mime)}</span>
+        {(isPdf || isImage) && <PreviewButton variant="fullscreen" href={href} title={title} mime={mime} />}
+      </div>
+      <div className="relative h-[320px] px-1 pb-1">
+        {isPdf ? (
+          <>
+            {!ready && <div className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] text-[#64748b]"><Loader2 className="size-4 animate-spin" aria-hidden /> Opening…</div>}
+            <PdfPages src={href} fit="width" onFirstPage={() => setReady(true)} />
+          </>
+        ) : isImage && !failed ? (
+          // eslint-disable-next-line @next/next/no-img-element -- private, auth-gated file
+          <img src={href} alt={title} onError={() => setFailed(true)} className="size-full rounded-[8px] object-contain" />
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+            <FileText className="size-7 text-[#94a3b8]" aria-hidden />
+            <p className="text-[13.5px] text-[#475569]">{failed ? "This file could not be shown here." : `A ${fileKind(mime).toLowerCase()} cannot be previewed in the browser.`}</p>
+            <a href={href} download className={BTN_QUIET}><Download className="size-3.5" aria-hidden /> Download</a>
+          </div>
         )}
       </div>
+    </div>
+  );
+}
 
-      <dl className="mt-5 grid grid-cols-[190px_minmax(0,1fr)] gap-y-3 text-[15px]">
-        <dt className="text-muted-foreground">Status</dt>
-        <dd className="m-0 flex flex-wrap items-center gap-2"><span className={cx("rounded-full px-2.5 py-0.5 text-[13px] font-semibold", t.pill)}>{t.label}</span><span className="text-[14px] text-muted-foreground">{item.detail}</span></dd>
-        {latest && (<>
-          <dt className="text-muted-foreground">{item.type === "background_study" ? "Date submitted" : item.type === "background_study_results" ? "Results received" : "Date"}</dt>
-          <dd className="ident m-0 font-medium text-text-strong">{fmtDate(latest.completedOn)}{latest.expiresOn && <span className="text-muted-foreground"> · expires {fmtDate(latest.expiresOn)}</span>}</dd>
-          {latest.hours && (<><dt className="text-muted-foreground">Hours</dt><dd className="ident m-0 font-medium text-text-strong">{latest.hours}</dd></>)}
-          {(item.needsInstructor || latest.instructor) && (<>
-            <dt className="text-muted-foreground">Trainer or instructor</dt>
-            <dd className={cx("m-0 font-medium", latest.instructor ? "text-text-strong" : "text-danger")}>{latest.instructor ?? "Not named — the licensor requires it"}</dd>
-          </>)}
-          <dt className="text-muted-foreground">Documents</dt>
-          <dd className="m-0">
-            {latest.documents.length === 0 ? (
-              <AttachForm staffId={staffId} credentialId={latest.id} compact={item.status === "ok" || item.status === "due_soon"} />
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {latest.documents.map((d) => (
-                  <a key={d.id} href={`/staff/${staffId}/documents/${d.id}`} target="_blank" rel="noopener" className="inline-flex items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-[14px] font-medium text-text-strong hover:border-primary hover:bg-primary-soft">
-                    <Icon.doc size={14} className="text-muted-foreground" />{d.fileName}
-                  </a>
-                ))}
-                <AttachForm staffId={staffId} credentialId={latest.id} compact />
-              </div>
-            )}
-          </dd>
-          {latest.renewMonths && (<><dt className="text-muted-foreground">Frequency</dt><dd className="m-0 text-text">{latest.renewMonths === 3 ? "Quarterly" : "Annually"}</dd></>)}
-          {latest.note && (<><dt className="text-muted-foreground">{item.type === "position_requirements" ? "Source" : "Note"}</dt><dd className="m-0 text-text">{latest.note}</dd></>)}
-          <dt className="text-muted-foreground">Recorded</dt>
-          <dd className="m-0 text-muted-foreground">{fmtDate(latest.createdAt)} <RemoveRecord id={latest.id} staffId={staffId} /></dd>
-        </>)}
-        {!item.type && (<><dt className="text-muted-foreground">Source</dt><dd className="m-0 text-text">The staff record. Change it under Edit.</dd></>)}
-      </dl>
+function SheetHead({ title, status, subtitle, onClose }: { title: string; status?: React.ReactNode; subtitle?: string; onClose: () => void }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5"><span className="text-[17px] font-semibold text-[#0f172a]">{title}</span>{status}</div>
+        {subtitle && <div className="mt-0.5 text-[13.5px] text-[#64748b]">{subtitle}</div>}
+      </div>
+      <button type="button" onClick={onClose} aria-label="Close (Esc)" className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#64748b] hover:bg-[#eef2f6] hover:text-[#0f172a]"><X className="size-4" /></button>
+    </div>
+  );
+}
 
-      {recording && item.type && <RecordForm staffId={staffId} item={item} aiReady={aiReady} staffName={staffName} onDone={() => setRecording(false)} />}
+function ItemSheet({ staffId, item, aiReady, staffName, mimeOf, startRecording, onClose, today }: { staffId: string; item: PersonnelItem; aiReady: boolean; staffName: string; mimeOf: Record<string, string>; startRecording: boolean; onClose: () => void; today: string }) {
+  const [recording, setRecording] = useState(startRecording && Boolean(item.type));
+  const [history, setHistory] = useState(false);
+  const latest = item.records[0];
+  const doc = latest?.documents[0];
+  const href = doc ? `/staff/${staffId}/documents/${doc.id}` : null;
+  const mime = doc ? mimeOf[doc.id] ?? "application/pdf" : "";
+  const st = item.type?.startsWith("first_") && item.status === "ok" ? { tone: "ok" as DotTone, label: "Recorded" } : STATUS[item.status];
+  const left = item.due ? Math.round((Date.parse(item.due + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86_400_000) : null;
+  const subtitle = [doc ? fileKind(mime) : null, item.due ? `${item.renews === "expiry" ? "Expires" : "Renews"} ${dateIso(item.due)}` : item.renews === "never" ? "One-time" : null].filter(Boolean).join(" · ");
+  const actionLabel = !item.records.length ? "Record" : item.renews === "never" ? "Replace" : "Record renewal";
 
-      {item.records.length > 1 && (
-        <div className="mt-7">
-          <div className="text-[13px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">History</div>
-          <ul className="mt-2 border-t border-line">
+  return (
+    <div className="flex min-h-full flex-col">
+      <SheetHead title={item.label} status={<Dot tone={st.tone}>{st.label}</Dot>} subtitle={subtitle || undefined} onClose={onClose} />
+
+      {!item.type ? (
+        <p className="mt-5 text-[14px] text-[#334155]">{item.detail} This comes from the staff record; change it with Edit at the top.</p>
+      ) : recording ? (
+        <RecordForm staffId={staffId} item={item} aiReady={aiReady} staffName={staffName} onDone={() => setRecording(false)} />
+      ) : (<>
+        {href ? <Preview href={href} title={item.label} mime={mime} />
+          : latest ? <div className="mt-4 rounded-[10px] bg-[#e9eef4] p-4"><p className="mb-3 text-[13.5px] text-[#475569]">{item.type?.startsWith("first_") ? "The date is what counts. An observation note can be attached." : "No document is attached, so this does not count as on file yet."}</p><AttachForm staffId={staffId} credentialId={latest.id} /></div>
+          : <div className="mt-4 rounded-[10px] bg-[#e9eef4] px-4 py-8 text-center text-[13.5px] text-[#475569]">Nothing recorded yet.</div>}
+
+        {latest && (
+          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-[14px]">
+            <div><dt className="text-[#64748b]">{item.type === "background_study" ? "Submitted" : item.type === "background_study_results" ? "Received" : item.type?.startsWith("first_") ? "Contact date" : "Completed"}</dt><dd className={cx("mt-0.5 text-[#0f172a]", MONO)}>{dateIso(latest.completedOn)}</dd></div>
+            <div><dt className="text-[#64748b]">{item.renews === "expiry" ? "Expires" : "Next due"}</dt><dd className={cx("mt-0.5", item.due ? MONO : "", item.status === "due_soon" ? "text-[#b45309]" : BAD(item.status) ? "text-[#b91c1c]" : "text-[#0f172a]")}>{item.due ? <>{dateIso(item.due)}{left != null && left >= 0 && left <= 90 ? ` (${left}d)` : left != null && left < 0 ? ` (${-left}d over)` : ""}</> : <span className="text-[#64748b]">One-time</span>}</dd></div>
+            {latest.hours && <div><dt className="text-[#64748b]">Hours</dt><dd className={cx("mt-0.5 text-[#0f172a]", MONO)}>{Number(latest.hours).toFixed(1)} hrs</dd></div>}
+            {(item.needsInstructor || latest.instructor) && <div><dt className="text-[#64748b]">Trainer</dt><dd className={cx("mt-0.5", latest.instructor ? "text-[#0f172a]" : "text-[#b91c1c]")}>{latest.instructor ?? "Not named"}</dd></div>}
+            {latest.note && <div className="col-span-2"><dt className="text-[#64748b]">{item.type === "position_requirements" ? "Source" : "Note"}</dt><dd className="mt-0.5 text-[#334155]">{latest.note}</dd></div>}
+          </dl>
+        )}
+
+        {history && item.records.length > 1 && (
+          <ul className="mt-5 space-y-1.5">
             {item.records.slice(1).map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2.5 text-[14px] text-muted-foreground">
-                <span className="ident text-text-strong">{fmtDate(r.completedOn)}</span>
-                {r.hours && <span>{r.hours} h</span>}
+              <li key={r.id} className={cx(CHIP_ROW, "flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[13.5px] text-[#64748b]")}>
+                <span className={cx("text-[#0f172a]", MONO)}>{dateIso(r.completedOn)}</span>
+                {r.hours && <span className={MONO}>{r.hours} h</span>}
                 {r.instructor && <span>{r.instructor}</span>}
-                {r.documents.map((d) => <a key={d.id} href={`/staff/${staffId}/documents/${d.id}`} target="_blank" rel="noopener" className="font-medium text-primary hover:underline">{d.fileName}</a>)}
-                {r.documents.length === 0 && <span className="text-danger">no document</span>}
+                {r.documents[0] ? <a href={`/staff/${staffId}/documents/${r.documents[0].id}`} target="_blank" rel="noopener" className="font-medium text-[#0098c0] hover:underline">Open</a> : <span className="text-[#b91c1c]">no document</span>}
                 <RemoveRecord id={r.id} staffId={staffId} />
               </li>
             ))}
           </ul>
+        )}
+
+        <div className="mt-auto pt-6">
+          <div className="flex flex-wrap items-center gap-2">
+            {item.records.length > 1 && <button type="button" onClick={() => setHistory((h) => !h)} className={BTN_QUIET}>History ({item.records.length - 1})</button>}
+            {href && <a href={href} download className={BTN_QUIET}><Download className="size-3.5" aria-hidden /> Download</a>}
+            <button type="button" onClick={() => setRecording(true)} className={cx(BTN_PRIMARY, "ml-auto")}>{actionLabel}</button>
+          </div>
+          {latest && <div className="mt-3 text-[13px] text-[#94a3b8]">Recorded {dateIso(latest.createdAt)}<RemoveRecord id={latest.id} staffId={staffId} /></div>}
         </div>
-      )}
+      </>)}
+    </div>
+  );
+}
+
+function DocSheet({ staffId, doc, onClose }: { staffId: string; doc: OtherDoc; onClose: () => void }) {
+  const href = `/staff/${staffId}/documents/${doc.id}`;
+  return (
+    <div className="flex min-h-full flex-col">
+      <SheetHead title={doc.title} subtitle={`${fileKind(doc.mime)} · ${doc.category}`} onClose={onClose} />
+      <Preview href={href} title={doc.title} mime={doc.mime} />
+      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-[14px]">
+        <div><dt className="text-[#64748b]">Filed</dt><dd className={cx("mt-0.5 text-[#0f172a]", MONO)}>{dateIso(doc.createdAt)}</dd></div>
+        <div><dt className="text-[#64748b]">Renews</dt><dd className="mt-0.5 text-[#64748b]">As needed</dd></div>
+        {doc.note && <div className="col-span-2"><dt className="text-[#64748b]">Note</dt><dd className="mt-0.5 text-[#334155]">{doc.note}</dd></div>}
+      </dl>
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-6">
+        <a href={href} download className={BTN_QUIET}><Download className="size-3.5" aria-hidden /> Download</a>
+        <span className="ml-auto"><DeleteDocument id={doc.id} staffId={staffId} /></span>
+      </div>
     </div>
   );
 }
@@ -253,11 +386,11 @@ function RecordForm({ staffId, item, aiReady, staffName, onDone }: { staffId: st
   const has = (v: unknown) => v != null && v !== "";
 
   return (
-    <form action={action} className="mt-6 rounded-xl border border-primary bg-primary-soft/30 p-5">
+    <form action={action} className="mt-4 rounded-[10px] bg-white p-4 shadow-[0_0_0_1px_rgba(15,23,42,0.06)]">
       <input type="hidden" name="type" value={item.type ?? ""} />
       <input type="hidden" name="extractedText" value={r?.text ?? ""} />
       <input type="hidden" name="extractionSummary" value={r?.summary ?? ""} />
-      <div className="mb-4 text-[15px] font-semibold text-text-strong">Record — {item.label}</div>
+      <div className="mb-4 text-[15px] font-semibold text-text-strong">{item.records.length ? (item.renews === "never" ? "Replace" : "Record renewal") : "Record"} · {item.label}</div>
 
       <div className="mb-4">
         <Label required={!sourceOk && !dateOnly}>Document</Label>
@@ -286,7 +419,7 @@ function RecordForm({ staffId, item, aiReady, staffName, onDone }: { staffId: st
         )}
       </div>
 
-      <div key={rs.readId ?? 0} className="grid gap-4 md:grid-cols-2">
+      <div key={rs.readId ?? 0} className="grid gap-4">
         <div className="md:col-span-2">
           <Label required>Title<FromDoc on={has(r?.title)} /></Label>
           <input name="title" required defaultValue={r?.title ?? item.label} className={field} />

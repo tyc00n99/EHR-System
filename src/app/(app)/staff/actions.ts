@@ -204,3 +204,23 @@ export async function saveStaffAvailability(_prev: ActionState, fd: FormData): P
   revalidatePath("/scheduling");
   return { ok: true, message: windows.length ? "Availability saved." : "Availability cleared." };
 }
+
+/**
+ * "Send password reset" on the staff record's Login tab: emails this login the same 30-minute
+ * link the Forgot password page sends. Says plainly when email is not set up rather than pretending.
+ */
+export async function sendLoginReset(staffId: string): Promise<{ ok?: boolean; message: string }> {
+  await requireAbility("manage_staff");
+  const { emailConfigured, requestPasswordReset } = await import("@/lib/reset");
+  if (!emailConfigured()) return { message: "Email is not set up, so no link can be sent. Set a temporary password instead." };
+  const db = await getDb();
+  const [login] = await db.select({ email: schema.users.email, active: schema.users.active }).from(schema.users).where(eq(schema.users.staffId, staffId)).limit(1);
+  if (!login) return { message: "This person has no login yet." };
+  if (!login.active) return { message: "This login is turned off. Reactivate it first." };
+  const { headers } = await import("next/headers");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  await requestPasswordReset(login.email, `${proto}://${host}`);
+  return { ok: true, message: `Reset link sent to ${login.email}. It works for 30 minutes.` };
+}

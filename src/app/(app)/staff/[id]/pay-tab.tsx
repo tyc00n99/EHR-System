@@ -1,25 +1,36 @@
 import Link from "next/link";
-import { Card } from "@/components/kit";
+import { cx } from "@/components/kit";
 import { getOvertimeRules, getPayRules, listPayNotes, listPayRates } from "@/db/pay-queries";
 import type { Staff } from "@/db/schema";
 import { fmtMoney, fromLocalInput } from "@/lib/format";
 import { labelForCode } from "@/lib/hcpcs";
-import { HOLD_DETAIL, HOLD_LABEL, computePay, workweekStart, type PaySummary } from "@/lib/pay";
+import { HOLD_DETAIL, HOLD_LABEL, computePay, workweekStart, type PayLine, type PaySummary } from "@/lib/pay";
 import { addDays, chicagoDate, currentPayPeriod, payPeriodFromParam, periodFromDates, shiftPayPeriod } from "@/lib/pay-period";
+import { shortService } from "@/lib/short-service";
 import { ExemptSwitch, NoteLink, PayNotesWarmup, PayRangePicker, RateHistory } from "./pay-controls";
+import { CHIP_ROW, EmptyLine, LINK, MONO, Rail, RailRow, RailSection, dayIso } from "./ui";
 
 /**
- * The Pay tab (Sept 29, 2026, the user's pick "3" of three mockups): what this person has earned in a
- * pay period, split into what is ready to pay and what is held until a note is fixed. An estimate only
- * — gross, before taxes and deductions — so there is nothing to download.
+ * The Pay tab (Dec 9, 2026, Tycoon's spec): the shifts of a pay period on the left, grouped under a
+ * divider per workweek so the shift that crossed into overtime is obvious, and a 340px rail on the
+ * right with what is ready for payroll, the pay rules and the earlier periods. An estimate only:
+ * gross, before taxes and deductions, computed by `computePay` exactly as before.
  */
 type Params = Record<string, string | string[] | undefined>;
 const str = (sp: Params, k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const hrs = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
-const dayLabel = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-const fmtDay = (iso: string) => dayLabel.format(new Date(`${iso}T00:00:00Z`));
-const timeFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
+const short = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const sd = (iso: string) => short.format(new Date(`${iso}T12:00:00Z`));
+
+/** The current pay period's ready-to-pay estimate, for the Overview's quick action. */
+export async function payEstimate(staff: Staff) {
+  const [rules, ot, rateRows] = await Promise.all([getPayRules(), getOvertimeRules(), listPayRates(staff.id)]);
+  const period = currentPayPeriod(rules);
+  const rates = rateRows.length ? rateRows.map((r) => ({ rate: Number(r.rate), effectiveFrom: r.effectiveFrom })) : [{ rate: Number(staff.payRate), effectiveFrom: staff.hireDate }];
+  const notes = await listPayNotes(staff.id, fromLocalInput(`${workweekStart(period.startDate, ot.workweekStartDay)}T00:00`), period.end);
+  return computePay({ notes, period, rates, rules: ot, exempt: staff.overtimeExempt }).ready.pay;
+}
 
 export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Params; canEditPay: boolean }) {
   const [rules, ot, rateRows] = await Promise.all([getPayRules(), getOvertimeRules(), listPayRates(staff.id)]);
@@ -41,7 +52,6 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
 
   const base = `/staff/${staff.id}?tab=pay`;
   const q = (p: typeof period) => `period=${p.startDate}`;
-  // The calendar's rail: pay periods first, then calendar months. Any start and end can be picked instead.
   const last = shiftPayPeriod(current, -1, rules);
   const monthStart = today.slice(0, 8) + "01";
   const prevMonthEnd = addDays(monthStart, -1);
@@ -56,114 +66,152 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
   const prevParam = custom ? `from=${addDays(custom.from, -span)}&to=${addDays(custom.from, -1)}` : q(shiftPayPeriod(period, -1, rules));
   const nextParam = custom ? `from=${addDays(custom.to, 1)}&to=${addDays(custom.to, span)}` : q(shiftPayPeriod(period, 1, rules));
   const held = summary.lines.filter((l) => l.held.length);
-  const noteHref = (id: string) => `${base}&${custom ? `payFrom=${custom.from}&payTo=${custom.to}` : q(period)}&note=${id}`;
   const status = custom ? "Custom dates" : period.startDate === current.startDate ? "Current pay period" : period.startDate > current.startDate ? "Upcoming pay period" : "Earlier pay period";
-  const otLine = staff.overtimeExempt ? "No overtime (exempt)" : `Overtime after ${ot.weeklyHours} h a week${ot.dailyHours != null ? ` or ${ot.dailyHours} h a day` : ""} at ${ot.multiplier}×`;
+  const fixHref = (id: string) => `${base}&${custom ? `payFrom=${custom.from}&payTo=${custom.to}` : q(period)}&visit=${id}`;
+  const otRule = staff.overtimeExempt ? "None (exempt)" : `Over ${ot.weeklyHours} h / wk${ot.dailyHours != null ? `, ${ot.dailyHours} h / day` : ""}`;
+  const rateText = summary.ratesUsed.length > 1 ? summary.ratesUsed.map((r) => fmtMoney(r)).join(", ") + " / hr" : `${fmtMoney(summary.ratesUsed[0] ?? Number(staff.payRate))} / hr`;
+
+  // Workweek dividers, newest week first, only when the range spans more than one workweek.
+  const lines = [...summary.lines].sort((a, b) => b.note.clockInAt.getTime() - a.note.clockInAt.getTime());
+  const weeks = summary.weeks.length > 1
+    ? summary.weeks.map((w, i) => ({ ...w, n: i + 1, lines: lines.filter((l) => l.date >= w.startDate && l.date <= w.endDate) })).filter((w) => w.lines.length).reverse()
+    : null;
+  const clip = (w: { startDate: string; endDate: string }) => `${sd(w.startDate < period.startDate ? period.startDate : w.startDate)} – ${sd(w.endDate > period.endDate ? period.endDate : w.endDate)}`;
+
+  const row = (l: PayLine) => {
+    const isHeld = l.held.length > 0;
+    return (
+      <tr key={l.note.id} className={cx("align-top", isHeld && "bg-[#fffbeb]")}>
+        <td className="whitespace-nowrap rounded-l-[8px] py-2.5 pl-3 pr-3"><NoteLink id={l.note.id} className="text-left text-[14px] text-[#334155] hover:underline">{dayIso(l.date)}</NoteLink></td>
+        <td className="px-3 py-2.5 text-[14px] font-medium text-[#0f172a]">{l.note.clientName}</td>
+        <td className="px-3 py-2.5 text-[14px] text-[#334155]">
+          {shortService(labelForCode(l.note.serviceCode, l.note.modifiers))}
+          {isHeld && <div className="text-[13px] text-[#b45309]" title={l.held.map((h) => (h === "client_reason" && l.note.clientReason ? `Reason recorded: ${l.note.clientReason}` : HOLD_DETAIL[h])).join(". ")}>{l.held.map((h) => HOLD_LABEL[h]).join(", ")}</div>}
+        </td>
+        <td className={cx("px-3 py-2.5 text-right text-[14px] text-[#334155]", MONO)}>{l.hours == null ? "open" : hrs(l.hours)}</td>
+        <td className={cx("px-3 py-2.5 text-right text-[14px]", MONO, l.overtimeHours > 0 ? "text-[#007ea0]" : "text-[#cbd5e1]")}>{l.overtimeHours > 0 ? hrs(l.overtimeHours) : "–"}</td>
+        <td className={cx("rounded-r-[8px] py-2.5 pl-3 pr-3 text-right text-[14px]", MONO, isHeld ? "text-[#b45309]" : "text-[#0f172a]")}>{l.pay == null ? "–" : fmtMoney(l.pay)}</td>
+      </tr>
+    );
+  };
 
   return (
-    <div className="grid gap-5">
+    <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
       {/* Warms the PDFs so a note opens at once; no filmstrip here (user, Sept 29, 2026). */}
       <PayNotesWarmup ids={summary.lines.filter((l) => !l.note.open).map((l) => l.note.id)} />
-      <div className="flex flex-wrap items-center gap-3">
-        <PayRangePicker base={base} label={period.label} prev={prevParam} next={nextParam} presets={presets} current={{ from: period.startDate, to: period.endDate, param: custom ? `from=${custom.from}&to=${custom.to}` : q(period) }} />
-        <span className="text-[13.5px] text-muted-foreground">{status}</span>
-      </div>
+      <div className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <PayRangePicker base={base} label={period.label} prev={prevParam} next={nextParam} presets={presets} current={{ from: period.startDate, to: period.endDate, param: custom ? `from=${custom.from}&to=${custom.to}` : q(period) }} />
+          <span className="text-[14px] text-[#64748b]">{status}</span>
+        </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Hours first and loudest (user, Sept 29, 2026): they are what gets typed into Gusto, split the way Gusto asks. */}
-        <div className="rounded-xl border-2 border-primary bg-primary-soft/40 px-6 py-5">
-          <div className="text-[13.5px] font-medium text-primary">Total hours</div>
-          <div className="mt-1 text-[38px] font-medium leading-tight tracking-tight text-text-strong tabular-nums">{hrs(summary.total.hours)} h</div>
-          <div className="mt-1 grid grid-cols-2 gap-x-4 text-[13.5px]">
-            <span className="text-muted-foreground">Regular</span><span className="text-right font-medium tabular-nums text-text-strong">{hrs(summary.total.regularHours)} h</span>
-            <span className="text-muted-foreground">Overtime</span><span className="text-right font-medium tabular-nums text-text-strong">{hrs(summary.total.overtimeHours)} h</span>
+        {held.length === 1 && (
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] bg-[#fffbeb] px-4 py-3 text-[14px]">
+            <span className="font-medium text-[#b45309]">1 note on hold (<span className={MONO}>{fmtMoney(summary.held.pay)}</span>)</span>
+            <span className="text-[#334155]">{dayIso(held[0].date)} w/ {held[0].note.clientName}</span>
+            <span className="ml-auto">{held[0].held.includes("open") ? <Link href={fixHref(held[0].note.id)} className={LINK}>Fix times ›</Link> : <NoteLink id={held[0].note.id} className={LINK}>Open note ›</NoteLink>}</span>
           </div>
-          {held.length > 0 && <div className="mt-2 border-t border-primary/20 pt-2 text-[13px] text-muted-foreground">Ready to pay: <span className="font-medium tabular-nums text-text-strong">{hrs(summary.ready.hours - summary.ready.overtimeHours)} h</span> regular, <span className="font-medium tabular-nums text-text-strong">{hrs(summary.ready.overtimeHours)} h</span> overtime</div>}
-        </div>
-        <div className="rounded-xl border border-ok/30 bg-ok-soft/60 px-6 py-5">
-          <div className="text-[13.5px] font-medium text-ok">Ready to pay</div>
-          <div className="mt-1 text-[38px] font-medium leading-tight tracking-tight text-text-strong tabular-nums">{fmtMoney(summary.ready.pay)}</div>
-          <div className="text-[13.5px] text-muted-foreground">{hrs(summary.ready.hours)} h{summary.ready.overtimeHours > 0 ? `, including ${hrs(summary.ready.overtimeHours)} h overtime` : ""} · {summary.ready.count} signed note{summary.ready.count === 1 ? "" : "s"}</div>
-        </div>
-        <div className={held.length ? "rounded-xl border border-warn/30 bg-warn-soft/60 px-6 py-5" : "rounded-xl border border-line px-6 py-5"}>
-          <div className={held.length ? "text-[13.5px] font-medium text-warn" : "text-[13.5px] font-medium text-muted-foreground"}>On hold until fixed</div>
-          <div className={`mt-1 text-[38px] font-medium leading-tight tracking-tight tabular-nums ${held.length ? "text-warn" : "text-muted-foreground"}`}>{fmtMoney(summary.held.pay)}</div>
-          <div className="text-[13.5px] text-muted-foreground">{held.length ? <>{hrs(summary.held.hours)} h · {held.length} note{held.length === 1 ? "" : "s"}{summary.held.open > 0 ? ` · ${summary.held.open} still clocked in, not counted yet` : ""}</> : "Nothing held"}</div>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px] text-muted-foreground">
-        <span>{summary.ratesUsed.length > 1 ? `Rates ${summary.ratesUsed.map((r) => fmtMoney(r)).join(" and ")}/hr (changed during this period)` : `Rate ${fmtMoney(summary.ratesUsed[0] ?? Number(staff.payRate))}/hr`}</span>
-        <span>{otLine}</span>
-        <span className="text-text"><ExemptSwitch staffId={staff.id} exempt={staff.overtimeExempt} canEdit={canEditPay} /></span>
-      </div>
-
-      {held.length > 0 && (
-        <Card title="On hold" description="Paid once the note is fixed. Signatures from both the caregiver and the client are needed.">
-          <table className="w-full text-[14px]">
-            <thead><tr className="text-left text-[12.5px] text-muted-foreground"><th className="px-5 py-2 font-medium">Date</th><th className="px-3 py-2 font-medium">Client</th><th className="px-3 py-2 font-medium">Why it is held</th><th className="px-3 py-2 text-right font-medium">Hours</th><th className="px-3 py-2 text-right font-medium">Pay</th><th className="px-5 py-2" /></tr></thead>
-            <tbody>
-              {held.map((l) => (
-                <tr key={l.note.id} className="border-t border-line-soft">
-                  <td className="whitespace-nowrap px-5 py-2.5">{fmtDay(l.date)}</td>
-                  <td className="px-3 py-2.5">{l.note.clientName}</td>
-                  <td className="px-3 py-2.5"><span className="flex flex-wrap gap-1.5">{l.held.map((h) => <span key={h} title={h === "client_reason" && l.note.clientReason ? `Reason recorded: ${l.note.clientReason}` : HOLD_DETAIL[h]} className={`rounded-md px-2 py-0.5 text-[12.5px] font-medium ${h === "open" ? "bg-danger-soft text-danger" : "bg-warn-soft text-warn"}`}>{HOLD_LABEL[h]}</span>)}</span></td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{l.hours == null ? "—" : hrs(l.hours)}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{l.pay == null ? "—" : fmtMoney(l.pay)}</td>
-                  <td className="whitespace-nowrap px-5 py-2.5 text-right">{l.held.includes("open") ? <Link href={noteHref(l.note.id).replace("&note=", "&visit=")} className="font-medium text-primary hover:underline">Fix times →</Link> : <NoteLink id={l.note.id} className="font-medium text-primary hover:underline">Open note →</NoteLink>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
-
-      <Card title={`All notes · ${summary.lines.length}`} description={summary.lines.length ? `${hrs(summary.total.hours)} h in all, ${hrs(summary.total.overtimeHours)} h of it overtime · ${fmtMoney(summary.total.pay)} estimated` : undefined}>
-        {summary.lines.length === 0 ? (
-          <p className="px-5 py-4 text-[14px] text-muted-foreground">No notes in {custom ? "these dates" : "this pay period"}.</p>
-        ) : (
-          <table className="w-full text-[14px]">
-            <thead><tr className="text-left text-[12.5px] text-muted-foreground"><th className="px-5 py-2 font-medium">Date</th><th className="px-3 py-2 font-medium">Client</th><th className="px-3 py-2 font-medium">Service</th><th className="px-3 py-2 font-medium">Time</th><th className="px-3 py-2 text-right font-medium">Hours</th><th className="px-3 py-2 text-right font-medium">Overtime</th><th className="px-3 py-2 text-right font-medium">Rate</th><th className="px-5 py-2 text-right font-medium">Pay</th></tr></thead>
-            <tbody>
-              {summary.lines.map((l) => (
-                <tr key={l.note.id} className="border-t border-line-soft">
-                  <td className="whitespace-nowrap px-5 py-2"><NoteLink id={l.note.id} className="hover:underline">{fmtDay(l.date)}</NoteLink></td>
-                  <td className="px-3 py-2">{l.note.clientName}</td>
-                  <td className="px-3 py-2">{labelForCode(l.note.serviceCode, l.note.modifiers)}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{timeFmt.format(l.note.clockInAt)} – {l.note.clockOutAt ? timeFmt.format(l.note.clockOutAt) : "…"}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{l.hours == null ? "—" : hrs(l.hours)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{l.overtimeHours > 0 ? hrs(l.overtimeHours) : ""}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(l.rate)}</td>
-                  <td className={`px-5 py-2 text-right tabular-nums ${l.held.length ? "text-warn" : ""}`}>{l.pay == null ? "—" : fmtMoney(l.pay)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         )}
-      </Card>
+        {held.length > 1 && (
+          <details className="group mb-4 rounded-[10px] bg-[#fffbeb] text-[14px]">
+            <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="font-medium text-[#b45309]">{held.length} notes on hold (<span className={MONO}>{fmtMoney(summary.held.pay)}</span>)</span>
+              <span className="text-[#64748b]">Paid once both signatures are in{summary.held.open > 0 ? `; ${summary.held.open} still clocked in` : ""}</span>
+              <span className="ml-auto text-[13.5px] font-medium text-[#0098c0]"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span></span>
+            </summary>
+            <ul className="px-4 pb-3">
+              {held.map((l) => (
+                <li key={l.note.id} className="flex flex-wrap items-center gap-x-3 py-1.5">
+                  <span className={cx("w-24 text-[#334155]", MONO)}>{sd(l.date)}</span>
+                  <span className="font-medium text-[#0f172a]">{l.note.clientName}</span>
+                  <span className="text-[#b45309]">{l.held.map((h) => HOLD_LABEL[h]).join(", ")}</span>
+                  <span className={cx("ml-auto text-[#b45309]", MONO)}>{l.pay == null ? "" : fmtMoney(l.pay)}</span>
+                  {l.held.includes("open") ? <Link href={fixHref(l.note.id)} className={LINK}>Fix times ›</Link> : <NoteLink id={l.note.id} className={LINK}>Open note ›</NoteLink>}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        {history.length > 0 && (
-          <Card title="Earlier pay periods">
-            <table className="w-full text-[14px]">
-              <thead><tr className="text-left text-[12.5px] text-muted-foreground"><th className="px-5 py-2 font-medium">Pay period</th><th className="px-3 py-2 text-right font-medium">Hours</th><th className="px-3 py-2 text-right font-medium">Overtime</th><th className="px-5 py-2 text-right font-medium">Estimated</th></tr></thead>
+        {summary.lines.length === 0 ? (
+          <EmptyLine>No shifts in {custom ? "these dates" : "this pay period"}.</EmptyLine>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left">
+              <thead>
+                <tr className="text-[13px] text-[#64748b]">
+                  <th className="py-2 pl-3 pr-3 font-normal">Date</th>
+                  <th className="px-3 py-2 font-normal">Client</th>
+                  <th className="px-3 py-2 font-normal">Service</th>
+                  <th className="px-3 py-2 text-right font-normal">Hrs</th>
+                  <th className="px-3 py-2 text-right font-normal">OT</th>
+                  <th className="py-2 pl-3 pr-3 text-right font-normal">Pay</th>
+                </tr>
+              </thead>
               <tbody>
-                {history.map(({ p, s }) => (
-                  <tr key={p.startDate} className="border-t border-line-soft">
-                    <td className="px-5 py-2.5"><Link href={`${base}&${q(p)}`} className="hover:underline">{p.label}</Link></td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{hrs(s.total.hours)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{hrs(s.total.overtimeHours)}</td>
-                    <td className="px-5 py-2.5 text-right tabular-nums">{fmtMoney(s.total.pay)}{s.held.count > 0 && <span className="ml-1.5 text-[12.5px] text-warn">({s.held.count} held)</span>}</td>
-                  </tr>
-                ))}
+                {weeks ? weeks.flatMap((w) => {
+                  const regular = w.hours - w.overtimeHours;
+                  const subtotal = w.lines.reduce((n, l) => n + (l.pay ?? 0), 0);
+                  return [
+                    <tr key={`w-${w.startDate}`}>
+                      <td colSpan={6} className="pb-1 pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-[8px] bg-[#f8fafc] px-3 py-2 text-[13.5px]">
+                          <span><span className="font-medium text-[#0f172a]">Week {w.n}</span><span className="ml-2 text-[#64748b]">{clip(w)}</span></span>
+                          <span className={cx("flex gap-4 text-[13px] text-[#64748b]", MONO)}>
+                            <span>{hrs(regular)} h reg</span>
+                            <span className={w.overtimeHours > 0 ? "text-[#007ea0]" : undefined}>{hrs(w.overtimeHours)} h OT</span>
+                            <span className="text-[#0f172a]">{fmtMoney(subtotal)}</span>
+                          </span>
+                        </div>
+                      </td>
+                    </tr>,
+                    ...w.lines.map(row),
+                  ];
+                }) : lines.map(row)}
               </tbody>
             </table>
-          </Card>
+          </div>
         )}
-        <Card padded title="Pay rate history" description="Each day is paid at the rate in effect that day.">
-          <RateHistory staffId={staff.id} canEdit={canEditPay} today={today} rates={rateRows.map((r) => ({ id: r.id, rate: r.rate, effectiveFrom: r.effectiveFrom, note: r.note }))} />
-        </Card>
       </div>
+
+      <Rail label="Payroll summary">
+        <RailSection title="Ready for payroll" action={<span className="text-[13px] font-medium text-[#047857]">Gross est.</span>}>
+          <div className={cx("mb-2 text-[34px] font-semibold leading-tight tracking-tight text-[#0f172a]", MONO)}>{fmtMoney(summary.ready.pay)}</div>
+          <dl>
+            <RailRow label="Regular hours" mono>{hrs(summary.ready.hours - summary.ready.overtimeHours)} h</RailRow>
+            <RailRow label={`Overtime hours (${ot.multiplier}×)`} mono>{hrs(summary.ready.overtimeHours)} h</RailRow>
+            {summary.held.count > 0 && <RailRow label="Held (pending sig.)" mono><span className="text-[#b45309]">{hrs(summary.held.hours)} h ({fmtMoney(summary.held.pay)})</span></RailRow>}
+          </dl>
+        </RailSection>
+
+        <RailSection title="Pay rules">
+          <dl>
+            <RailRow label={summary.ratesUsed.length > 1 ? "Hourly rates" : "Hourly rate"} mono>{rateText}</RailRow>
+            <RailRow label="Overtime rule">{otRule}</RailRow>
+          </dl>
+          <div className="mt-2 text-[14px] text-[#334155]"><ExemptSwitch staffId={staff.id} exempt={staff.overtimeExempt} canEdit={canEditPay} /></div>
+          <details className="group mt-3">
+            <summary className="cursor-pointer list-none text-[13.5px] font-medium text-[#0098c0] [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">{canEditPay ? "Rate history & change rate" : "Rate history"}</span><span className="hidden group-open:inline">Hide rate history</span></summary>
+            <div className="mt-2"><RateHistory staffId={staff.id} canEdit={canEditPay} today={today} rates={rateRows.map((r) => ({ id: r.id, rate: r.rate, effectiveFrom: r.effectiveFrom, note: r.note }))} /></div>
+          </details>
+        </RailSection>
+
+        {history.length > 0 && (
+          <RailSection title="Earlier pay periods">
+            <ul className="space-y-1.5">
+              {history.map(({ p, s }) => (
+                <li key={p.startDate}>
+                  <Link href={`${base}&${q(p)}`} className={cx(CHIP_ROW, "flex items-center gap-3 px-3 py-2.5 text-[14px] hover:bg-[#f1f5f9]")}>
+                    <span className="min-w-0 flex-1 truncate text-[#0f172a]">{sd(p.startDate)} – {sd(p.endDate)}</span>
+                    <span className={cx("text-[#64748b]", MONO)}>{hrs(s.total.hours)} h</span>
+                    <span className={cx("w-[84px] text-right text-[#0f172a]", MONO)}>{fmtMoney(s.total.pay)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </RailSection>
+        )}
+      </Rail>
     </div>
   );
 }
