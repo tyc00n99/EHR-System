@@ -24,7 +24,7 @@ import { MedicationSupportToggle } from "./med-toggle";
 import { Medical } from "./medical";
 import { can, requireUser } from "@/lib/auth";
 import { buildDocumentChecklist, checklistSummary, typeIdOf } from "@/lib/client-documents";
-import { fmtDate, fmtHistoryAt, fmtLongDate, fmtMoney, fullName, isoDay } from "@/lib/format";
+import { fmtDate, fmtHistoryAt, fmtLongDate, fmtMoney, fullName, isoDay, nowMs } from "@/lib/format";
 import { labelForCode } from "@/lib/hcpcs";
 import { AgreementArchiveButton, AgreementStatusButton } from "./agreement-status";
 import { ClientCodePanel } from "./client-code";
@@ -259,7 +259,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
 
       {tab === "lifeplan" && (
-        <LifePlan personId={id} manage={manage} rangeLabel={goalDays === 365 ? "in the last year" : `in the last ${goalDays} days`} days={goalDays} goals={goals.map((g) => ({ id: g.goal.id, title: g.goal.title, outcome: g.goal.outcome, supports: g.goal.supports, measurement: g.goal.measurement, description: g.goal.description, category: g.goal.category, createdAt: g.goal.createdAt, entries: g.entries, status: g.goal.status, startDate: g.goal.startDate, targetDate: g.goal.targetDate, questions: g.questions.map((q) => ({ id: q.question.id, prompt: q.question.prompt, active: q.question.active, yes: q.yes, no: q.no, na: q.na, thisMonth: q.thisMonth, lastMonth: q.lastMonth })), reviews: g.reviews.map((r) => ({ id: r.id, assessment: r.assessment, note: r.note, reviewedAt: r.reviewedAt, by: r.by })) }))} library={<ActivityLibrary personId={id} firstName={person.firstName} library={person.activityLibrary} defaults={DEFAULT_ACTIVITIES} manage={manage} />} />
+        <LifePlan now={nowMs()} personId={id} personName={`${person.firstName} ${person.lastName}`} activities={(person.activityLibrary.length ? person.activityLibrary : DEFAULT_ACTIVITIES).map((a) => a.replace(/\{name\}/g, person.firstName))} manage={manage} days={goalDays} goals={goals.map((g) => ({ id: g.goal.id, title: g.goal.title, outcome: g.goal.outcome, supports: g.goal.supports, measurement: g.goal.measurement, description: g.goal.description, category: g.goal.category, createdAt: g.goal.createdAt, entries: g.entries, status: g.goal.status, startDate: g.goal.startDate, targetDate: g.goal.targetDate, questions: g.questions.map((q) => ({ id: q.question.id, prompt: q.question.prompt, active: q.question.active, yes: q.yes, no: q.no, na: q.na, thisMonth: q.thisMonth, lastMonth: q.lastMonth })), reviews: g.reviews.map((r) => ({ id: r.id, assessment: r.assessment, note: r.note, reviewedAt: r.reviewedAt, by: r.by })) }))} library={<ActivityLibrary personId={id} firstName={person.firstName} library={person.activityLibrary} defaults={DEFAULT_ACTIVITIES} manage={manage} />} />
       )}
 
       {tab === "medical" && (
@@ -423,7 +423,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       </div>
 
-      <InspectorRail>
+      {tab !== "lifeplan" && <InspectorRail>
         <InspectorSection title="Quick actions">
           <div className="space-y-0.5">
             {user.abilities.includes("schedule") && (
@@ -498,7 +498,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             )}
           </dl>
         </InspectorSection>
-      </InspectorRail>
+      </InspectorRail>}
       </div>
     </div>
   );
