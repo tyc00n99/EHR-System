@@ -4,10 +4,8 @@ import { CircleHelp, X } from "lucide-react";
 import { FilterMenu } from "@/components/filter-menu";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { MarginSection } from "@/components/chart";
-import { MarginFold } from "@/components/margin-fold";
 import { toast } from "sonner";
-import { Badge, Button, Field, FormError, Input, Select, TabHeader, Textarea, cx } from "@/components/kit";
+import { Badge, Button, Field, FormError, Input, Select, Textarea, cx } from "@/components/kit";
 import { fmtDate } from "@/lib/format";
 import type { ActionState } from "@/lib/validation";
 import { addGoalEntry, addGoalQuestion, addGoalReview, createGoal, reinstateGoalQuestion, retireGoalQuestion, setGoalStatus, updateGoal } from "../goal-actions";
@@ -42,55 +40,130 @@ function useToast(state: ActionState, onOk?: () => void) {
 }
 
 /**
- * Support plan outcomes (rebuilt Sept 22, 2026, user's pick "D" of four mockups). An outcome is
- * paragraphs, not a line: the outcome as the CSSP addendum states it, the supports and methods,
- * and how progress is measured. Opened, it shows those on top and a dated progress log
- * underneath — every note that addressed it, hand-written entries, and coordinator reviews —
- * so the story a licensor asks for is one scroll. Per-note yes/no questions still exist but are
- * optional and folded away.
+ * Programming (Dec 9, 2026, built to the user's mockup). Three views across the top — Active
+ * outcomes, Met, Daily activities — with the day range and New outcome on the right. Active
+ * outcomes are cards grouped by support area, two to a row: standing and target on top, the title
+ * and the first line of the outcome, the latest review quoted with who wrote it, and the log's size
+ * at the foot. A rail on the right carries quick actions, the daily activities and the met outcomes.
+ * Opening a card shows the outcome in full with its progress log (GoalDetail).
  */
 const DAY_OPTIONS = [30, 60, 90, 180, 365] as const;
 
-export function LifePlan({ personId, goals, manage, rangeLabel, days, library }: { personId: string; goals: GoalView[]; manage: boolean; rangeLabel: string; days: number; library?: ReactNode }) {
+/** Support areas outcomes are grouped under. Stored keys from before the picker returned map onto them. */
+export const OUTCOME_AREAS = [
+  ["health", "Health & safety"],
+  ["daily_living", "Daily living & home"],
+  ["social", "Community & relationships"],
+  ["employment", "Work"],
+  ["other", "Other"],
+] as const;
+const AREA_ALIAS: Record<string, string> = { safety: "health", behavioral: "health", nutrition: "daily_living", homemaking: "daily_living", community: "social", communication: "social", family: "social" };
+const areaKey = (c: string) => (OUTCOME_AREAS.some(([k]) => k === c) ? c : AREA_ALIAS[c] ?? "other");
+const areaLabel = (k: string) => OUTCOME_AREAS.find(([key]) => key === k)?.[1] ?? "Other";
+
+const REVIEW_EVERY_DAYS = 90;
+const DAY = 86_400_000;
+const isoToDate = (iso: string) => new Date(`${iso}T12:00:00`);
+const shortDate = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" });
+const attentionOf = (g: GoalView) => { const a = g.reviews[0]?.assessment; return a === "needs_attention" || a === "not_met"; };
+
+type View = "active" | "met" | "activities";
+
+export function LifePlan({ personId, personName, goals, manage, days, activities, library, now }: { personId: string; personName: string; goals: GoalView[]; manage: boolean; days: number; activities: string[]; library?: ReactNode; now: number }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string | "new" | null>(null);
+  const [reviewFirst, setReviewFirst] = useState(false);
+  const [view, setView] = useState<View>("active");
   const current = goals.find((g) => g.id === selected) ?? null;
-  const back = () => setSelected(null);
+  const back = () => { setSelected(null); setReviewFirst(false); };
 
   if (current) {
-    return <div className="rounded-xl border border-line bg-card p-5 lg:p-6"><BackLink onClick={back} /><GoalDetail key={current.id} personId={personId} g={current} manage={manage} days={days} /></div>;
+    return <div className="rounded-xl border border-line bg-card p-5 lg:p-6"><BackLink onClick={back} /><GoalDetail key={current.id} personId={personId} g={current} manage={manage} days={days} startReviewing={reviewFirst} /></div>;
   }
 
-  // Active outcomes in the order a coordinator reads them: needs attention, then never reviewed, then
-  // on track — and within each, the one reviewed longest ago first.
-  const rank = (g: GoalView) => { const a = g.reviews[0]?.assessment; return a === "needs_attention" || a === "not_met" ? 0 : !a ? 1 : 2; };
+  // Needs attention first, then never reviewed, then on track; within each, reviewed longest ago first.
+  const rank = (g: GoalView) => (attentionOf(g) ? 0 : !g.reviews[0] ? 1 : 2);
   const lastReview = (g: GoalView) => g.reviews[0]?.reviewedAt.getTime() ?? 0;
   const active = goals.filter((g) => g.status === "active").sort((a, b) => rank(a) - rank(b) || lastReview(a) - lastReview(b) || a.title.localeCompare(b.title));
-
   const done = goals.filter((g) => g.status !== "active");
-  const picker = (
-    <FilterMenu aria-label="How far back to count the log" value={String(days)} className="h-8" onChange={(v) => router.push(`/clients/${personId}?tab=lifeplan&days=${v}`)} options={DAY_OPTIONS.map((d) => ({ value: String(d), label: d === 365 ? "Last year" : `Last ${d} days` }))} />
-  );
+
+  // Group by support area; a group holding an outcome that needs attention comes first.
+  const groups = new Map<string, GoalView[]>();
+  for (const g of active) { const k = areaKey(g.category); groups.set(k, [...(groups.get(k) ?? []), g]); }
+  const ordered = [...groups.entries()].sort((a, b) => Math.min(...a[1].map(rank)) - Math.min(...b[1].map(rank)) || OUTCOME_AREAS.findIndex(([k]) => k === a[0]) - OUTCOME_AREAS.findIndex(([k]) => k === b[0]));
+
+  // The next 90-day review: the active outcome whose last review (or start) is oldest.
+  const reviewBase = (g: GoalView) => g.reviews[0]?.reviewedAt ?? (g.startDate ? isoToDate(g.startDate) : g.createdAt);
+  const nextReview = active.length ? [...active].sort((a, b) => reviewBase(a).getTime() - reviewBase(b).getTime())[0] : null;
+  const reviewDue = nextReview ? new Date(reviewBase(nextReview).getTime() + REVIEW_EVERY_DAYS * DAY) : null;
+
+  const open = (id: string, review = false) => { setReviewFirst(review); setSelected(id); };
+  const tabs: [View, string, number][] = [["active", "Active outcomes", active.length], ["met", "Met", done.length], ["activities", "Daily activities", activities.length]];
+
   return (
     <div>
-      <TabHeader title="Programming" actions={<>{picker}{manage && <Button variant="primary" type="button" onClick={() => setSelected("new")}>New outcome</Button>}</>} />
-      <MarginSection label="Outcomes" labelAfter={<span className="text-[14px] font-normal text-muted-foreground">{active.length} active</span>}>
-        {goals.length === 0 ? (
-          <p className="py-2 text-[14px] text-muted-foreground">{manage ? "No outcomes yet. Add them from the support plan addendum." : "A supervisor adds outcomes from the support plan."}</p>
-        ) : active.length === 0 ? (
-          <p className="py-2 text-[14px] text-muted-foreground">Every outcome is met or closed.</p>
-        ) : (
-          <div>
-            <div className={cx(ROW, "pb-1.5 text-[12.5px] text-muted-foreground")}><span /><span>Outcome</span><span className={WIDE}>Log · {rangeLabel.replace(/^in /, "")}</span><span className={WIDE}>Last review</span><span /></div>
-            {active.map((g) => <GoalRow key={g.id} g={g} days={days} onOpen={() => setSelected(g.id)} />)}
+      <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex items-center gap-5" role="tablist">
+          {tabs.map(([k, label, n]) => (
+            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cx("text-[15px] transition-colors", view === k ? "font-semibold text-text-strong" : "text-muted-foreground hover:text-text-strong")}>{label} ({n})</button>
+          ))}
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <FilterMenu aria-label="How far back to count the log" value={String(days)} className="h-9" onChange={(v) => router.push(`/clients/${personId}?tab=lifeplan&days=${v}`)} options={DAY_OPTIONS.map((d) => ({ value: String(d), label: d === 365 ? "Last year" : `Last ${d} days` }))} />
+          {manage && <Button variant="primary" type="button" className="h-9" onClick={() => setSelected("new")}>+ New outcome</Button>}
+        </div>
+      </div>
+
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
+          {view === "active" && (goals.length === 0 ? (
+            <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">{manage ? "No outcomes yet. Add them from the support plan addendum." : "A supervisor adds outcomes from the support plan."}</p>
+          ) : active.length === 0 ? (
+            <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">Every outcome is met or closed.</p>
+          ) : ordered.map(([k, list], i) => (
+            <section key={k} className={cx(i > 0 && "mt-7")}>
+              <div className="mb-3 border-b border-line pb-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{areaLabel(k)} · {list.length} outcome{list.length === 1 ? "" : "s"}</div>
+              <div className="grid gap-4 md:grid-cols-2">{list.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>
+            </section>
+          )))}
+          {view === "met" && (done.length === 0
+            ? <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">No outcome has been met or closed yet.</p>
+            : <div className="grid gap-4 md:grid-cols-2">{done.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>)}
+          {view === "activities" && library && <div className="rounded-xl border border-line">{library}</div>}
+        </div>
+
+        <aside className="xl:border-l xl:border-line xl:pl-8">
+          <RailLabel>Quick actions</RailLabel>
+          <div className="mb-8 grid gap-1">
+            {manage && <RailAction onClick={() => setSelected("new")}>+ New CSSP outcome</RailAction>}
+            {manage && nextReview && reviewDue && (
+              <RailAction onClick={() => open(nextReview.id, true)} after={<span className={cx("text-[14px]", reviewDue.getTime() < now + 30 * DAY ? "text-warn" : "text-muted-foreground")}>Due {shortDate(reviewDue)}</span>} title={nextReview.title}>Record 90-day review</RailAction>
+            )}
+            <RailAction onClick={() => printAddendum(personName, active)}>Print addendum summary</RailAction>
           </div>
-        )}
-      </MarginSection>
-      {done.length > 0 && (
-        <MarginFold label="Met" summary={<><span className="font-medium text-text-strong">{done.length} outcome{done.length === 1 ? "" : "s"}</span> · {done.map((g) => g.title).join(", ")}</>}>
-          <div className="mt-2">{done.map((g) => <GoalRow key={g.id} g={g} days={days} onOpen={() => setSelected(g.id)} muted />)}</div>
-        </MarginFold>
-      )}
+
+          <RailLabel after={manage && <button type="button" onClick={() => setView("activities")} className="text-[13px] font-medium normal-case tracking-normal text-primary hover:underline">Edit {activities.length}</button>}>Daily activities</RailLabel>
+          {activities.length === 0 ? <p className="mb-8 text-[14px] text-muted-foreground">None yet.</p> : (
+            <ol className="mb-8 divide-y divide-line-soft">
+              {activities.slice(0, 5).map((a, i) => <li key={i} className="py-2.5 text-[14.5px] leading-snug text-text-strong">{i + 1}. {a}</li>)}
+              {activities.length > 5 && <li className="py-2.5"><button type="button" onClick={() => setView("activities")} className="text-[13.5px] font-medium text-primary hover:underline">{activities.length - 5} more</button></li>}
+            </ol>
+          )}
+
+          <RailLabel after={<span className="text-[13px] font-medium tracking-normal">{done.length}</span>}>Met outcomes</RailLabel>
+          {done.length === 0 ? <p className="text-[14px] text-muted-foreground">None yet.</p> : (
+            <ul className="grid gap-3">
+              {done.map((g) => { const closed = g.reviews.find((r) => r.assessment === "met")?.reviewedAt ?? g.reviews[0]?.reviewedAt; return (
+                <li key={g.id}><button type="button" onClick={() => open(g.id)} className="text-left">
+                  <span className="block text-[15px] font-medium text-text-strong hover:underline">{g.title}</span>
+                  <span className="block text-[13.5px] text-muted-foreground">{g.status === "met" ? "Met" : "Discontinued"}{closed ? ` · ${shortDate(closed)}` : ""}</span>
+                </button></li>
+              ); })}
+            </ul>
+          )}
+        </aside>
+      </div>
+
       {/* New outcome opens centred over the list, the page blurred behind it (user, Sept 29, 2026). */}
       {selected === "new" && manage && (
         <Dialog open onOpenChange={(o) => { if (!o) back(); }}>
@@ -100,49 +173,82 @@ export function LifePlan({ personId, goals, manage, rangeLabel, days, library }:
           </DialogContent>
         </Dialog>
       )}
-      {library && (
-        <MarginFold label="Daily activities" note="What caregivers pick from on every note." summary="The list caregivers choose from when they write a note">
-          <div className="mt-1">{library}</div>
-        </MarginFold>
-      )}
     </div>
   );
 }
 
-const ROW = "grid grid-cols-[4px_minmax(0,1fr)_150px] items-start gap-x-5 xl:grid-cols-[4px_minmax(0,1fr)_170px_150px_150px]";
-const WIDE = "hidden xl:block";
+function RailLabel({ children, after }: { children: ReactNode; after?: ReactNode }) {
+  return <div className="mb-3 flex items-center justify-between text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"><span>{children}</span>{after}</div>;
+}
 
-const sinceDays = (days: number) => Date.now() - days * 86_400_000;
-
-/**
- * One outcome, read left to right: what it is (the title and the first lines of the outcome
- * paragraph), how often the log has grown, when it was last reviewed, how it stands. Colour is
- * spent on one thing only: an outcome that needs attention.
- */
-function GoalRow({ g, days, onOpen, muted }: { g: GoalView; days: number; onOpen: () => void; muted?: boolean }) {
-  const st = standing(g);
-  const attention = st.tone === "warn" || st.tone === "danger";
-  const latest = g.reviews[0];
-  const from = sinceDays(days);
-  const recent = g.entries.filter((e) => e.at.getTime() >= from);
-  const visits = recent.filter((e) => e.visitId).length;
+function RailAction({ children, onClick, after, title }: { children: ReactNode; onClick: () => void; after?: ReactNode; title?: string }) {
   return (
-    <button type="button" onClick={onOpen} className={cx(ROW, "w-full border-t border-line-soft py-3 text-left transition-colors hover:bg-sidebar", muted && "opacity-70")}>
-      <span className={cx("mt-0.5 h-9 rounded-[2px]", attention ? "bg-warn" : "bg-transparent")} />
-      <span className="min-w-0">
-        <span className="block text-[15px] font-medium leading-snug text-text-strong">{g.title}</span>
-        {g.outcome && <span className="mt-0.5 line-clamp-2 block text-[13px] leading-[1.45] text-muted-foreground">{g.outcome}</span>}
-      </span>
-      <span className={cx(WIDE, "pt-0.5 text-[13.5px] text-muted-foreground")}>
-        {recent.length === 0 ? <span className="text-hint">—</span> : <>
-          <span className="block">{visits ? `${visits} note${visits === 1 ? "" : "s"}` : ""}{visits && recent.length - visits ? " · " : ""}{recent.length - visits ? `${recent.length - visits} ${recent.length - visits === 1 ? "entry" : "entries"}` : ""}</span>
-          <span className="block text-[12.5px] text-hint">last {fmtDate(recent[0].at)}</span>
-        </>}
-      </span>
-      <span className={cx(WIDE, "pt-0.5 text-[13.5px] text-muted-foreground")}><span className="block">{latest ? fmtDate(latest.reviewedAt) : <span className="text-hint">—</span>}</span>{g.targetDate && <span className="block text-[12.5px] text-hint">target {fmtDate(g.targetDate)}</span>}</span>
-      <span className="pt-0.5 text-right"><Badge tone={st.tone}>{st.label}</Badge></span>
+    <button type="button" onClick={onClick} title={title} className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-[15.5px] font-medium text-text-strong hover:bg-hover">
+      <span>{children}</span>{after}
     </button>
   );
+}
+
+const sinceDays = (days: number) => Date.now() - days * DAY;
+
+/**
+ * One outcome as a card: standing and target, the title, the first line of the outcome, the latest
+ * review quoted with its author, and the log's size at the foot. Amber is spent on one thing: an
+ * outcome that needs attention.
+ */
+function OutcomeCard({ g, days, now, onOpen }: { g: GoalView; days: number; now: number; onOpen: () => void }) {
+  const st = standing(g);
+  const attention = attentionOf(g) && g.status === "active";
+  const latest = g.reviews[0];
+  const recent = g.entries.filter((e) => e.at.getTime() >= now - days * DAY);
+  // Notes in the range: those that ticked the outcome, or — for outcomes with daily questions — those that answered them.
+  const visits = Math.max(recent.filter((e) => e.visitId).length, ...g.questions.map((q) => q.yes + q.no + q.na));
+  const count = visits ? `${visits} note${visits === 1 ? "" : "s"}` : `${recent.length} ${recent.length === 1 ? "entry" : "entries"}`;
+  const answered = g.questions.filter((q) => q.active).reduce((t, q) => ({ yes: t.yes + q.yes, all: t.all + q.yes + q.no }), { yes: 0, all: 0 });
+  const stat = g.questions.some((q) => q.active) ? (answered.all ? `${Math.round((answered.yes / answered.all) * 100)}% yes` : "No answers yet") : "Outcome-only";
+  const overdue = g.targetDate && g.status === "active" && isoToDate(g.targetDate).getTime() < now;
+  const firstLine = g.outcome?.split(/(?<=[.!?])\s/)[0]?.trim();
+  return (
+    <button type="button" onClick={onOpen} className={cx("flex flex-col rounded-xl border bg-card p-5 text-left transition-shadow hover:shadow-md", attention ? "border-warn/50" : "border-line")}>
+      <span className="flex items-center justify-between gap-3 text-[14px]">
+        <span className={cx("flex items-center gap-2 font-medium", attention ? "text-warn" : st.tone === "ok" ? "text-ok" : st.tone === "danger" ? "text-danger" : "text-muted-foreground")}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>
+        <span className={cx(overdue ? "font-medium text-danger" : "text-muted-foreground")}>{g.targetDate ? `Target ${shortDate(isoToDate(g.targetDate))}` : "Ongoing"}</span>
+      </span>
+      <span className="mt-2 text-[17px] font-semibold leading-snug text-text-strong">{g.title}</span>
+      {firstLine && <span className="mt-1 line-clamp-2 text-[14.5px] leading-snug text-muted-foreground">{firstLine.replace(/\.$/, "")}.</span>}
+      {latest && (
+        <span className={cx("mt-3 block border-l-[3px] px-4 py-2.5 text-[14.5px] leading-snug", attention ? "border-warn bg-warn-soft/60 text-warn" : "border-line bg-panel text-text")}>
+          “{latest.note}” — {latest.by.split(" ")[0]}, {shortDate(latest.reviewedAt)}
+        </span>
+      )}
+      <span className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-3 text-[14px]" style={{ marginTop: latest || firstLine ? 16 : undefined }}>
+        <span className="text-muted-foreground">{count} · {stat}</span>
+        <span className="font-medium text-primary">{attention ? "Log & review →" : "Open →"}</span>
+      </span>
+    </button>
+  );
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** A plain printable summary of the active outcomes, in the addendum's order: outcome, supports, measurement, latest review. */
+function printAddendum(personName: string, goals: GoalView[]) {
+  const w = window.open("", "_blank", "width=900,height=1000");
+  if (!w) { toast.error("Allow pop-ups to print the summary."); return; }
+  const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
+  const body = goals.map((g, i) => {
+    const r = g.reviews[0];
+    return `<section><h2>${i + 1}. ${esc(g.title)}</h2><p class="meta">${esc(areaLabel(areaKey(g.category)))} · ${esc(standing(g).label)}${g.targetDate ? ` · Target ${esc(g.targetDate)}` : ""}</p>`
+      + `<h3>Outcome</h3><p>${esc(g.outcome ?? "Not written yet.")}</p>`
+      + `<h3>Supports and methods</h3><p>${esc(g.supports ?? "Not written yet.")}</p>`
+      + `<h3>How progress is measured</h3><p>${esc(g.measurement ?? "Not written yet.")}</p>`
+      + (r ? `<h3>Latest review</h3><p>${esc(r.note)} — ${esc(r.by)}, ${esc(shortDate(r.reviewedAt))}</p>` : "")
+      + `</section>`;
+  }).join("");
+  w.document.write(`<!doctype html><html><head><title>Support plan addendum summary · ${esc(personName)}</title><style>body{font:14px/1.5 Georgia,serif;margin:48px;color:#000}h1{font-size:22px;margin:0}h2{font-size:17px;margin:28px 0 2px}h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:12px 0 2px;color:#444}p{margin:0;white-space:pre-line}.meta{color:#555;font-size:13px}section{break-inside:avoid}</style></head><body><h1>Support plan addendum summary</h1><p class="meta">${esc(personName)} · ${goals.length} active outcome${goals.length === 1 ? "" : "s"} · printed ${esc(today)}</p>${body}</body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
 }
 
 function BackLink({ onClick }: { onClick: () => void }) {
@@ -154,10 +260,10 @@ const H4 = "mb-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-mu
 
 type LogRow = { key: string; at: Date; kind: string; kindTone?: "accent" | "warn" | "ok" | "danger"; body: string; visitId?: string | null };
 
-function GoalDetail({ personId, g, manage, days }: { personId: string; g: GoalView; manage: boolean; days: number }) {
+function GoalDetail({ personId, g, manage, days, startReviewing }: { personId: string; g: GoalView; manage: boolean; days: number; startReviewing?: boolean }) {
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
+  const [reviewing, setReviewing] = useState(Boolean(startReviewing));
   const [adding, setAdding] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [newQ, setNewQ] = useState("");
@@ -306,6 +412,7 @@ function GoalFields({ g, e }: { g?: GoalView; e: Record<string, string | undefin
     <Field label="The outcome, as the plan states it" error={e.outcome} className="sm:col-span-6"><Textarea name="outcome" defaultValue={g?.outcome ?? ""} className="min-h-24" placeholder="Harold will keep adequate nutrition and hydration by eating three meals a day and drinking at least six glasses of water, so that…" /></Field>
     <Field label="Supports and methods" error={e.supports} hint="What staff do, when, and how" className="sm:col-span-6"><Textarea name="supports" defaultValue={g?.supports ?? ""} className="min-h-24" placeholder="Staff prepare meals at 8:00, 12:30 and 6:00 and sit with Harold while he eats…" /></Field>
     <Field label="How progress is measured" error={e.measurement} hint="And how often it is reviewed" className="sm:col-span-6"><Textarea name="measurement" defaultValue={g?.measurement ?? ""} className="min-h-16" placeholder="Monthly weight, meals eaten in full on daily notes; reviewed every 90 days." /></Field>
+    <Field label="Support area" error={e.category} hint="Outcomes are grouped by it" className="sm:col-span-6"><Select name="category" defaultValue={g ? areaKey(g.category) : "health"}>{OUTCOME_AREAS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}</Select></Field>
     <Field label="Start" error={e.startDate} className="sm:col-span-3"><DateInput name="startDate" defaultValue={g?.startDate ?? ""} /></Field>
     <Field label="Target" error={e.targetDate} className="sm:col-span-3"><DateInput name="targetDate" defaultValue={g?.targetDate ?? ""} /></Field>
   </>);
