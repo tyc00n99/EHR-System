@@ -99,8 +99,11 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
   const supportOff = () => { if (confirm("Turn off medication support? The MAR is kept and comes back when support is turned on again.")) start(async () => { const r = await setMedicationSupport(personId, false); toast.success(r.message ?? "Updated"); }); };
 
   return (
-    <div className="flex flex-col gap-8 xl:flex-row xl:items-start">
-      <div className="min-w-0 flex-1">
+    // The MAR sits centred at its own width; opening a dose widens the frame by the sheet's width, so the
+    // grid slides left and the sheet grows in beside it, both animated — the Documents tab's motion (user, Dec 9, 2026).
+    <div className={cx("mx-auto w-full transition-[max-width] duration-300 ease-out", livePick ? "lg:max-w-[1282px]" : "lg:max-w-[860px]")}>
+    <div className={cx("grid items-start gap-8 [overflow-x:clip] lg:transition-[grid-template-columns,column-gap] lg:duration-300 lg:ease-out", livePick ? "lg:grid-cols-[minmax(0,1fr)_390px]" : "lg:grid-cols-[minmax(0,1fr)_0px] lg:gap-x-0")}>
+      <div className="min-w-0">
         {/* One toolbar row: week, legend, then the quiet menu and Add. */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex items-center gap-1">
@@ -237,6 +240,7 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
         />
       )}
 
+      </div>
       {manage && (adding || editing) && (
         <Dialog open onOpenChange={(o) => { if (!o) { setAdding(false); setEditing(null); } }}>
           <DialogContent showCloseButton className="block max-h-[calc(100vh-3rem)] w-[calc(100%-2rem)] overflow-y-auto p-0 sm:max-w-[880px]">
@@ -270,7 +274,7 @@ function DoseSheet({ pick, pending, canRecord, manage, onRecord, onClose, onEdit
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <aside aria-label={`${med.name} dose and order`} className="w-full shrink-0 rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)] xl:sticky xl:top-4 xl:w-[390px]">
+    <aside aria-label={`${med.name} dose and order`} className="w-full shrink-0 rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)] lg:sticky lg:top-4 lg:w-[390px] lg:min-w-[390px]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-2">
