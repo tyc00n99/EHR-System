@@ -491,6 +491,14 @@ Clients co-sign a finished note with Face ID / Touch ID on their own phone throu
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Client signature motion (December 9, 2026)
+Built to Tycoon's two motion-spec mockups. `visits/record/client-sign-chooser.tsx` owns the whole Client signature block; `record-form.tsx` passes the unchanged `signVisitWithCode` action as `signWithCode` and, once signed, `signed` (the receipt shows with no animation).
+- Motion lives in the `sig-*` classes at the end of `globals.css`: only transform, opacity, border-color and stroke-dashoffset move; no blur, no bounce, no idle loops. Reduced motion drops all travel, scale and shake.
+- Face ID: the QR is drawn as a vector SVG from `qrcode`'s module matrix (crisp edges, 4-module quiet zone), revealed in 220 ms with corner brackets settling 3px. The status route now answers `opened` (the live link's challenge left `none:`; a client with no passkey marks it `seen:`, which matches no ceremony prefix), and the QR dims to 0.22 under an "Opened link" pill. Below 640px "Show QR code" opens a nested Base UI dialog as a bottom sheet (260 ms up, 180 ms down).
+- 6-digit code: 3+3 slots, each digit legible 350 ms then masked to a dot, Show/Hide. Desktop slots are inputs found by id (refs inside handlers built in render trip the compiler lint); focus follows the next empty slot from an effect. Phones get display-only slots and a 3x4 pad, so the OS keyboard never opens. Verifying is a 2px hairline under the slots; a mismatch is red borders and a 220 ms damped shake, cleared by the next keystroke.
+- `src/lib/haptics.ts` is the haptic hook: `navigator.vibrate(12)` on the web, Capacitor Haptics or a `haptic` WKScriptMessageHandler when wrapped, or `setHapticHandler`.
+- The record form's fieldset carries `min-w-0`: a fieldset's default min-width is its content, which pushed the record past a phone's width.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

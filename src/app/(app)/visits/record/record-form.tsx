@@ -52,10 +52,9 @@ export function RecordForm({
   outcomes: FormOutcome[];
   meds: FormMed[];
   incident0: FormIncident;
-  footer: { entry: string; staff: string; staffTitle: string; renderingId: string; clientSigned: string | null; clientSignMethod: string | null; clientName: string; unsignedReason: string | null; supervisor: string };
+  footer: { entry: string; staff: string; staffTitle: string; renderingId: string; clientSigned: string | null; clientSignedAt: string | null; clientSignMethod: string | null; clientName: string; unsignedReason: string | null; supervisor: string };
   evv: { items: { k: string; v: string; ok: boolean }[]; verified: number; postSignEdits: number };
 }) {
-  const [pin, setPin] = useState("");
   const [state, submit, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     // Best-effort device location for the note history; never blocks the save.
     const fix = await new Promise<{ lat: number; lng: number } | null>((resolve) => {
@@ -82,11 +81,11 @@ export function RecordForm({
   const [what, setWhat] = useState(incident0.what);
   const [action, setAction] = useState(incident0.action);
   const [drafting, startDraft] = useTransition();
-  const [signing, startSign] = useTransition();
-  const signWithPin = () => startSign(async () => {
-    const r = await signVisitWithCode(visitId, pin);
-    if (/recorded/i.test(r.message ?? "")) { toast.success(r.message!); setPin(""); } else toast.error(r.message ?? "The code did not go through.");
-  });
+  // The server action is unchanged; the chooser draws every state, so no toast here.
+  const signWithCode = async (code: string) => {
+    const r = await signVisitWithCode(visitId, code);
+    return { ok: /recorded/i.test(r.message ?? ""), message: r.message };
+  };
   const [medPending, startMed] = useTransition();
   const [assistOpen, setAssistOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -140,7 +139,7 @@ export function RecordForm({
         <FormError message={state.errors ? state.message : undefined} />
         {locked && lockedLabel && <div className="flex items-center gap-2 rounded-md bg-ok-soft px-3 py-2 text-[13px] text-ok"><Lock className="size-3.5" /> {lockedLabel}</div>}
 
-        <fieldset disabled={locked} className="space-y-7">
+        <fieldset disabled={locked} className="min-w-0 space-y-7">
           {/* 1. Outcomes */}
           <section>
             <SectionHead n={1} title="Support plan outcomes, methods and client response" cite="§ 245D.071 Subd. 4 and § 245D.095" />
@@ -300,22 +299,20 @@ export function RecordForm({
             <span className="text-muted-foreground">Entry timestamp: <span className={cx("font-semibold text-text-strong", MONO)}>{footer.entry}</span></span>
             <span className="text-muted-foreground">Staff signature: <span className="font-semibold text-text-strong">{footer.staff}, {footer.staffTitle}</span> <span className={MONO}>{footer.renderingId}</span></span>
             <span className="ml-auto flex flex-wrap items-center gap-2">
-              {footer.clientSigned && <span className="text-ok">Client signed {footer.clientSigned}{footer.clientSignMethod === "passkey_biometric" ? " with Face ID" : " with PIN"}</span>}
               <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving" : "Save draft"}</Button>
               <Button type="submit" name="staffSign" value="true" disabled={pending || !ready} title={ready ? undefined : "Complete the items on the readiness checklist first"} className="h-9 gap-1.5 bg-text-strong px-4 text-white hover:bg-text-strong/90"><Check className="size-4" />{defaults.staffSigned ? "Re-sign record" : "Sign record"}</Button>
             </span>
           </div>
-          {completed && !footer.clientSigned && (
+          {completed && (
             <div className={cx("rounded-xl px-4 py-3", SOFT)}>
               <div className="text-[14px] font-semibold text-text-strong">Client signature</div>
-              <p className="text-[13.5px] text-muted-foreground">{footer.unsignedReason ? `Not signed at clock-out: ${footer.unsignedReason}.` : "Not signed yet."}</p>
-              <ClientSignChooser visitId={visitId} clientName={footer.clientName} pin={
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13.5px] text-muted-foreground">Hand the phone to {footer.clientName}:</span>
-                  <Input value={pin} onChange={(ev) => setPin(ev.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="off" placeholder="6 digits" aria-label="Client six-digit code" className={cx("h-9 w-32 text-center tracking-[0.3em]", MONO)} />
-                  <Button type="button" variant="outline" className="h-9" disabled={signing || pin.length !== 6} onClick={signWithPin}>Sign</Button>
-                </span>
-              } />
+              {!footer.clientSigned && <p className="text-[13.5px] text-muted-foreground">{footer.unsignedReason ? `Not signed at clock-out: ${footer.unsignedReason}.` : "Not signed yet."}</p>}
+              <ClientSignChooser
+                visitId={visitId}
+                clientName={footer.clientName}
+                signed={footer.clientSignedAt ? { at: footer.clientSignedAt, method: footer.clientSignMethod === "passkey_biometric" ? "faceid" : "pin" } : null}
+                signWithCode={signWithCode}
+              />
             </div>
           )}
           {manual && <p className="text-[13.5px] text-muted-foreground">This visit was entered manually, so a supervisor countersignature is required before it is billed.</p>}

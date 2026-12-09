@@ -325,7 +325,12 @@ export async function authenticationOptions(db: Db, token: string, rp: RelyingPa
   if (!person) return fail(404, "This link is not valid.");
   const summary = await summarise(db, ctx.visit, person.preferredName || person.firstName, agencyName);
   const keys = await activePasskeys(db, ctx.link.orgId, ctx.link.personId);
-  if (keys.length === 0) return { ok: true, needsEnrollment: true, summary, hasCode: Boolean(person.signatureCodeHash) };
+  if (keys.length === 0) {
+    // Marks the link as opened for the caregiver's screen. "seen:" matches no ceremony prefix, so it
+    // can never be accepted as a challenge.
+    if (ctx.link.challenge === "none:") await db.update(clientSignChallenges).set({ challenge: "seen:", updatedAt: now }).where(eq(clientSignChallenges.id, ctx.link.id));
+    return { ok: true, needsEnrollment: true, summary, hasCode: Boolean(person.signatureCodeHash) };
+  }
   const options = await generateAuthenticationOptions({
     rpID: rp.rpID,
     allowCredentials: keys.map((k) => ({ id: k.credentialId, transports: (k.transports ?? undefined) as AuthenticatorTransport[] | undefined })),
