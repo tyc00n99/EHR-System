@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MessageSquare } from "lucide-react";
+import { ChevronDown, MessageSquare } from "lucide-react";
 import { MarginSection } from "@/components/chart";
 import { cx } from "@/components/kit";
 import { listShifts, listVisits, userIdsForStaff } from "@/db/queries";
@@ -37,7 +37,7 @@ function ago(d: Date, now: number) {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-interface Attention { rank: number; title: string; detail?: string; due?: string; action: string; href: string }
+interface Attention { rank: number; title: string; count?: number; detail?: string; due?: string; action: string; href: string; list?: { when: string; who: string; what: string; href: string }[] }
 
 export async function ClientOverview({
   personId, name, callName, status, hasCode, manage, defaultCounty, aiReady, today, agreements, team, checklist, teamManager,
@@ -69,8 +69,25 @@ export async function ClientOverview({
 
   /* ---------- Needs attention: everything wrong with this record, most urgent first ---------- */
   const items: Attention[] = [];
-  for (const s of missed) {
-    items.push({ rank: 0, title: "Missed visit", detail: `${s.staffFirst}, ${shortDay(s.shift.startAt)} at ${time(s.shift.startAt)}`, due: ago(s.shift.startAt, now), action: "Resolve", href: `/scheduling?week=${s.shift.startAt.toISOString().slice(0, 10)}&shift=${s.shift.id}` });
+  if (missed.length) {
+    // One line for every missed visit; opening it lists each one with a link to resolve it on the schedule.
+    const byDate = [...missed].sort((a, b) => b.shift.startAt.getTime() - a.shift.startAt.getTime());
+    const latestMiss = byDate[0], oldestMiss = byDate[byDate.length - 1];
+    items.push({
+      rank: 0,
+      title: byDate.length === 1 ? "Missed visit" : "Missed visits",
+      count: byDate.length,
+      detail: byDate.length === 1 ? shortDay(latestMiss.shift.startAt) : `${shortDate(oldestMiss.shift.startAt)} – ${shortDate(latestMiss.shift.startAt)}`,
+      due: `latest ${ago(latestMiss.shift.startAt, now)}`,
+      action: "Schedule",
+      href: `/scheduling?week=${oldestMiss.shift.startAt.toISOString().slice(0, 10)}`,
+      list: byDate.map((m) => ({
+        when: `${shortDay(m.shift.startAt)} · ${time(m.shift.startAt)}–${time(m.shift.endAt)}`,
+        who: `${m.staffFirst} ${m.staffLast}`,
+        what: labelForCode(m.serviceCode, m.modifiers),
+        href: `/scheduling?week=${m.shift.startAt.toISOString().slice(0, 10)}&shift=${m.shift.id}`,
+      })),
+    });
   }
   if (onShift && now - onShift.visit.clockInAt.getTime() > 12 * 3_600_000) {
     items.push({ rank: 0, title: "Still clocked in", detail: `${onShift.staffFirst} since ${shortDay(onShift.visit.clockInAt)} at ${time(onShift.visit.clockInAt)}`, due: "probably a missed clock-out", action: "Fix", href: `/clients/${personId}?visit=${onShift.visit.id}` });
@@ -101,22 +118,50 @@ export async function ClientOverview({
       {items.length > 0 && (
         <MarginSection
           label="Needs attention"
-          labelAfter={<span className="ident inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-panel px-1.5 text-[12px] font-semibold text-text-strong">{items.length}</span>}
-          action={items.length > shown.length ? <Link href="/attention" className="hover:underline">See all →</Link> : undefined}
+          labelAfter={<span className={cx("ident inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[12px] font-semibold", items[0].rank === 0 ? "bg-danger-soft text-danger" : "bg-panel text-text-strong")}>{shown.length}</span>}
         >
           <ul className="-mt-1">
-            {shown.map((it, i) => (
-              <li key={i} className="grid grid-cols-[8px_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-line-soft py-2.5 first:border-t-0 md:grid-cols-[8px_minmax(0,1fr)_auto_auto]">
-                <span className="size-1.5 translate-y-[-2px] rounded-full bg-text-strong" aria-hidden="true" />
+            {shown.map((it, i) => {
+              const dot = <span className={cx("size-2 translate-y-[-1px] rounded-full", it.rank === 0 ? "bg-danger" : it.rank === 1 ? "bg-warn" : "bg-gray-400")} aria-hidden="true" />;
+              const text = (
                 <span className="min-w-0 text-[14px]">
                   <span className="font-medium text-text-strong">{it.title}</span>
+                  {it.count != null && <span className="ident ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-soft px-1.5 align-[1px] text-[12px] font-semibold text-danger">{it.count}</span>}
                   {it.detail && <span className="text-muted-foreground"> · {it.detail}</span>}
                   {it.due && <span className="block text-[13px] text-muted-foreground md:hidden">{it.due}</span>}
                 </span>
-                <span className="hidden whitespace-nowrap text-[13px] text-muted-foreground md:block">{it.due}</span>
-                <Link href={it.href} className="whitespace-nowrap text-[13.5px] font-medium text-primary hover:underline">{it.action}</Link>
-              </li>
-            ))}
+              );
+              const due = <span className={cx("hidden whitespace-nowrap text-[13px] md:block", it.rank === 0 ? "font-medium text-danger" : "text-muted-foreground")}>{it.due}</span>;
+              const row = "grid grid-cols-[8px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2.5 md:grid-cols-[8px_minmax(0,1fr)_auto_auto]";
+              if (it.list) return (
+                <li key={i} className="border-t border-line-soft first:border-t-0">
+                  <details className="group">
+                    <summary className={cx(row, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
+                      {dot}{text}{due}
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[13.5px] font-medium text-primary">
+                        <span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span>
+                        <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+                      </span>
+                    </summary>
+                    <ul className="mb-2.5 ml-5 rounded-xl border border-line-soft bg-panel/60">
+                      {it.list.map((m, j) => (
+                        <li key={j} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-line-soft px-3.5 py-2 text-[13.5px] first:border-t-0 md:grid-cols-[minmax(215px,auto)_minmax(0,1fr)_auto]">
+                          <span className="whitespace-nowrap font-medium text-text-strong">{m.when}</span>
+                          <span className="col-start-1 min-w-0 truncate text-muted-foreground md:col-start-auto">{m.who} · {m.what}</span>
+                          <Link href={m.href} className="col-start-2 row-start-1 whitespace-nowrap font-medium text-primary hover:underline md:col-start-auto md:row-start-auto">Resolve</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </li>
+              );
+              return (
+                <li key={i} className={cx(row, "border-t border-line-soft first:border-t-0")}>
+                  {dot}{text}{due}
+                  <Link href={it.href} className="whitespace-nowrap text-[13.5px] font-medium text-primary hover:underline">{it.action}</Link>
+                </li>
+              );
+            })}
           </ul>
         </MarginSection>
       )}

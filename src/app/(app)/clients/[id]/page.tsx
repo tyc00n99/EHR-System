@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { FileText, LayoutGrid, ListChecks, NotebookPen, Pill, UserRound } from "lucide-react";
 import { Mail, Phone, SquarePen } from "@keyline-icons/react";
+import { CalendarDays, MessageSquare, Plus, Upload } from "lucide-react";
 import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
-import { InspectorRail, InspectorRow, InspectorSection, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
+import { InspectorAction, InspectorRail, InspectorRow, InspectorSection, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
 import { UnitBar } from "@/components/chart";
 import { ClientProfile, type Entity, type Field, type Section } from "./client-profile";
 import { ClientPhoto } from "./client-photo";
@@ -423,6 +424,26 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       </div>
 
       <InspectorRail>
+        <InspectorSection title="Quick actions">
+          <div className="space-y-0.5">
+            {user.abilities.includes("schedule") && (
+              <InspectorAction href={`/scheduling/new?client=${id}`} icon={<CalendarDays className="size-4" aria-hidden="true" />} label="Schedule a visit" />
+            )}
+            {manage && (
+              <AuthorizationOpener personId={id} defaultCounty={person.county} aiReady={aiReady} className={QUICK}>
+                <span className="flex min-w-0 items-center gap-2">
+                  <Plus className="size-4 shrink-0 text-[#64748b]" aria-hidden="true" />
+                  <span className="truncate">Add authorization</span>
+                </span>
+              </AuthorizationOpener>
+            )}
+            <InspectorAction href={`/clients/${id}?tab=files`} icon={<Upload className="size-4" aria-hidden="true" />} label="Upload a document" />
+            {(
+              <InspectorAction href={`/messages?person=${id}`} icon={<MessageSquare className="size-4" aria-hidden="true" />} label="Message care team" />
+            )}
+          </div>
+        </InspectorSection>
+
         <InspectorSection title="Details" action={<Link href={`/clients/${id}?tab=profile`} className="text-primary hover:underline">Profile</Link>}>
           <dl>
             <InspectorRow label="DOB"><span className="tabular-nums">{fmtDate(person.dob)}</span></InspectorRow>
@@ -482,3 +503,5 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     </div>
   );
 }
+
+const QUICK = "-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#0f172a] no-underline transition-colors hover:bg-[#f1f5f9] hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";

@@ -46,17 +46,18 @@ function Label({ children, required, after }: { children: React.ReactNode; requi
 const field = "h-10 w-full rounded-lg border border-line bg-card px-3 text-[14.5px] text-text outline-none focus:border-primary";
 
 export function EventForm({
-  clients, staff, agreements, locations, defaultDate,
+  clients, staff, agreements, locations, defaultDate, defaultClient = "",
 }: {
   clients: { id: string; name: string }[];
   staff: { id: string; name: string }[];
   agreements: FormAgreement[];
   locations: { id: string; name: string }[];
   defaultDate: string;
+  defaultClient?: string;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createShifts, {});
-  const [personId, setPersonId] = useState("");
+  const [personId, setPersonId] = useState(defaultClient);
   const [date, setDate] = useState(defaultDate);
   const [start, setStart] = useState("09:00");
   const [end, setEnd] = useState("13:00");

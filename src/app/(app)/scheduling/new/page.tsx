@@ -28,6 +28,7 @@ export default async function NewEventPage({ searchParams }: PageProps<"/schedul
       agreements={forms}
       locations={[]}
       defaultDate={date}
+      defaultClient={typeof sp.client === "string" && people.some((p) => p.id === sp.client) ? sp.client : ""}
     />
   );
 }
