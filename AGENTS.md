@@ -505,8 +505,6 @@ Built to Tycoon's two motion-spec mockups. `visits/record/client-sign-chooser.ts
 - UI: `?compose=1&date=&row=` on `/scheduling` opens the "Schedule shift" drawer beside the grid (`shift-composer.tsx`), from the toolbar button and the cell "+". The draft is drawn in its grid cell (`draft-store.ts`), amber "Blocked" when a blocker exists. `/scheduling/new` (the full-page form) is still there and is enforced by the same server check.
 - Shipping this blocks any caregiver without a recorded Med Cert from shifts that cover a client's scheduled meds. Record Med Certs in each personnel file.
 
-<!-- BEGIN:nextjs-agent-rules -->
-
 ## Progress review (December 9, 2026)
 Programming → Progress review (`/clients/[id]/progress-review`, Tycoon's "final-3" mockup), linked from the Programming rail. Needs `manage_people`.
 - **Numbers are compiled, never stored while drafting.** `compileProgressReview` in `src/db/progress-review-queries.ts` reads the window's completed notes (count, clock hours, units against authorizations prorated to the window), the MAR (doses due counted from the first day the client's MAR holds anything, so a mid-period start is not charged), incidents written on notes (`incidentNote`, ignoring "None"), and per-outcome ratings against the equal-length period before. Pure helpers live in `src/lib/progress-review.ts`.
@@ -519,6 +517,21 @@ Programming → Progress review (`/clients/[id]/progress-review`, Tycoon's "fina
 - Tycoon chose "Sign & lock record, and lock it". `signedLockMessage` in `src/billing/notes.ts` refuses documentation and MAR writes once `staffSignedAt` is set and the note is not returned. Returning the note (`returnNote`) unlocks it, and re-signing locks it again. Anything added after signing goes in an addendum. Client verification sits outside the locked fieldset, so the client can still co-sign after the caregiver locks the record.
 - The staff form and PDF carry no statute numbers. The rail is "Audit readiness". A dose that wasn't given needs a log of what happened, who was notified and when, stored in the administration `note` as "… Notified X at 8:30 AM." (`parseMedLog` / `composeMedLog` in `src/lib/note-fields.ts`).
 - Schedule service colours come from `src/lib/schedule-colors.ts`: one distinct hue per active code + modifiers, shared by the grid, the month view and Schedule settings. Cancellation reasons are chips, and × retires a reason (it is never deleted).
+
+## Billing & Pre-Claim Scrubbing (December 9, 2026)
+Built to Tycoon's three billing mockups. `/billing` is three steps (`?step=1|2|3`, `?period=` the pay period start, `?claim=` a claim uuid; nothing else ever goes in the URL, so no PMI or name does).
+- **One scrubber, six points.** `src/billing/readiness.ts` still decides every hold (it is what `runClaims` re-checks inside its transaction); `src/billing/scrub.ts` only groups those checks into the six points the screens show (client signature, EVV real-time vs manual, MMIS SA cap, HCPCS/modifier/POS, overlap and impossible day, staff qualification). New rules: `place_of_service` (warn unless POS 12/99), `ratio_modifier` (shared care needs a ratio modifier), `staff_background` (NetStudy 2.0 clearance on file by the date of service), `staff_training` (annual training, or hire date, within a year of the date of service), `impossible_day` (over 16 h warns, over 24 h blocks). **These hold lines for any caregiver without those credentials recorded.**
+- **An unsigned note still counts toward the DHS EVV score** when its GPS clock times were real-time; the signature is a billing hold only. The threshold is `evv_policies.compliance_threshold_percent` (default 80). Edited and noncompliant visits are always submitted to HHAeXchange; nothing withholds a visit to protect the score.
+- **SA cap**: "Split & bill" writes `billing_unit_caps` (visit id, billed units, worked units). `billableLines` bills the lower number; the visit's own units and payroll are untouched. Removing the cap restores the full line.
+- **Overlap trim** is admin/supervisor only, requires a DHS EVV edit reason code, an explanation and the reviewer's password as countersignature, only ever shortens a visit, writes `visit_edits`, and mirrors to EVV with the DHS code (`mirrorEdit(..., dhsReasonCode)`). The dialog previews the EVV score before and after.
+- **Attestation gates every export**: `downloadClaims`/`sendClaims` refuse without it; `/billing/payroll.csv` and the 837P file both log a billing event.
+- **`billing_events`** (migration `0047`, insert-only, written through `audited`) records scrub exports, trims, caps, 837P and payroll exports, 835 uploads (one per claim with before/after status, plus one per file), rebills, appeal drafts and sign links. Reasons never carry names or PMI.
+- **835 ERA**: `src/billing/x12-835.ts` parses; `applyRemittance` (claims.ts) stores the file once (`remittances.file_hash` unique per org), matches claims by patient control number, sets paid/denied/accepted, and releases units on a denial. `src/billing/carc.ts` explains CARC/RARC codes and reads a denial against the note's evidence. **N386 is an NCD remark, not "missing EVV reason"**; the EVV-edit reading comes from the visit actually having been edited.
+- **Denial workup** stages a frequency 7 replacement through `prepareCorrection` and records `denial_workups` only after the reviewer ticks the sign-off. EVVora does not send corrections yet: enter the replacement in Waystar. `/billing/denials/[id]/appeal` drafts a printable appeal letter from the codes and the note's evidence.
+- Client sign links from Step 1 use the existing `/api/client-sign/visit/[id]/start` (5-minute link).
+- Copy rules held here: IHS, w/, w/o, no middots, never "SIRS", filters apply inline with "/" to focus.
+
+<!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
 

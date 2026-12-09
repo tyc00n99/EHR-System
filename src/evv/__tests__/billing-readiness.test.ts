@@ -211,7 +211,8 @@ test("a caregiver on two clients at once holds both notes", async () => {
   assert.match((await line(b.id)).holds[0], /^The caregiver is also on Client A's note at 9\/7, 10:00 AM$/);
   await evvFor(a, { sharedCare: true });
   await evvFor(b, { sharedCare: true });
-  assert.equal((await line(a.id)).state, "ready", "shared care on both is allowed");
+  // Shared care clears the overlap; the scrubber then wants the ratio modifier on the claim line.
+  assert.deepEqual((await line(a.id)).holds, ["Shared care (1:2 or more) but the service carries no ratio modifier"], "shared care on both is allowed, once coded as shared");
 });
 
 test("units are counted in date order across pay periods, the same on screen and at approval", async () => {

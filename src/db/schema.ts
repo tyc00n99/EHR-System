@@ -1480,6 +1480,8 @@ export const evvPolicies = pgTable(
     liveInNonRealTimeAllowed: boolean("live_in_non_real_time_allowed").notNull().default(true),
     /** Hold billing (rather than warn) on noncompliant visits. */
     billingHoldOnNoncompliant: boolean("billing_hold_on_noncompliant").notNull().default(false),
+    /** DHS minimum share of EVV visits captured electronically in real time (percent). 80 since July 1, 2026. */
+    complianceThresholdPercent: integer("compliance_threshold_percent").notNull().default(80),
     /** Retry schedule for aggregator submissions. */
     maxSubmissionAttempts: integer("max_submission_attempts").notNull().default(8),
     retryBaseSeconds: integer("retry_base_seconds").notNull().default(60),
@@ -2186,3 +2188,93 @@ export const adminTasks = pgTable(
     check("admin_tasks_status_chk", sql`${t.status} in ('open', 'resolved')`),
   ],
 );
+
+// ---------- pre-claim scrubbing and remittances (Dec 9, 2026) ----------
+
+/**
+ * A biller's decision to bill fewer units than a note worked, because the service agreement has
+ * fewer left ("Split & bill"). The note, its clock times and payroll keep the full hours; only the
+ * claim line is capped. One row per note; removing it restores the full units.
+ */
+export const billingUnitCaps = pgTable("billing_unit_caps", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  visitId: uuid("visit_id").notNull().references(() => visits.id, { onDelete: "cascade" }),
+  billedUnits: integer("billed_units").notNull(),
+  workedUnits: integer("worked_units").notNull(),
+  reason: text("reason").notNull(),
+  createdBy: uuid("created_by").references(() => users.id),
+  ...timestamps,
+}, (t) => [uniqueIndex("billing_unit_caps_visit_idx").on(t.visitId)]);
+
+/**
+ * Insert-only trail of billing decisions: scrub results at export, time trims, unit caps, 837P and
+ * payroll exports, remittance uploads and rebills. Who, when, before, after and why. Never updated.
+ * Carries record ids only; names and PMIs stay in the clinical tables.
+ */
+export const billingEvents = pgTable("billing_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  actorUserId: uuid("actor_user_id").references(() => users.id),
+  action: text("action").notNull(),
+  visitId: uuid("visit_id"),
+  claimId: uuid("claim_id"),
+  before: jsonb("before"),
+  after: jsonb("after"),
+  reason: text("reason"),
+  ...timestamps,
+}, (t) => [index("billing_events_org_idx").on(t.organizationId, t.createdAt)]);
+
+/** An uploaded 835 remittance file. The raw text is PHI and is never logged. */
+export const remittances = pgTable("remittances", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  fileName: text("file_name").notNull(),
+  fileHash: text("file_hash").notNull(),
+  rawText: text("raw_text").notNull(),
+  payerName: text("payer_name"),
+  checkNumber: text("check_number"),
+  paidDate: date("paid_date"),
+  totalPaid: numeric("total_paid", { precision: 12, scale: 2 }),
+  claimCount: integer("claim_count").notNull().default(0),
+  uploadedBy: uuid("uploaded_by").references(() => users.id),
+  ...timestamps,
+}, (t) => [uniqueIndex("remittances_hash_idx").on(t.organizationId, t.fileHash)]);
+
+/** One CLP loop of an 835: what the payer decided about one claim, with its CARC and RARC codes. */
+export const remittanceClaims = pgTable("remittance_claims", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  remittanceId: uuid("remittance_id").notNull().references(() => remittances.id, { onDelete: "cascade" }),
+  claimId: uuid("claim_id").references(() => claims.id),
+  patientControlNumber: text("patient_control_number").notNull(),
+  payerClaimNumber: text("payer_claim_number"),
+  /** CLP02: 1 primary, 2 secondary, 3 tertiary, 4 denied, 22 reversal. */
+  statusCode: text("status_code").notNull(),
+  charged: numeric("charged", { precision: 12, scale: 2 }).notNull(),
+  paid: numeric("paid", { precision: 12, scale: 2 }).notNull(),
+  /** [{ group: "CO", reason: "16", amountCents }] from claim and service level CAS segments. */
+  adjustments: jsonb("adjustments").$type<{ group: string; reason: string; amountCents: number }[]>().notNull().default([]),
+  /** RARC codes from LQ*HE and MOA. */
+  remarks: text("remarks").array().notNull().default(sql`'{}'::text[]`),
+  serviceDate: date("service_date"),
+  ...timestamps,
+}, (t) => [index("remittance_claims_claim_idx").on(t.claimId)]);
+
+/**
+ * A denial worked by a person: the EVV edit reason chosen, the corrected claim staged (frequency 7)
+ * and who signed off. Insert-only; a second workup on the same claim is a new row.
+ */
+export const denialWorkups = pgTable("denial_workups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  claimId: uuid("claim_id").notNull().references(() => claims.id),
+  remittanceClaimId: uuid("remittance_claim_id").references(() => remittanceClaims.id),
+  dhsReasonCode: text("dhs_reason_code"),
+  frequencyCode: text("frequency_code").notNull().default("7"),
+  claimVersionId: uuid("claim_version_id").references(() => claimVersions.id),
+  note: text("note"),
+  signedOffBy: uuid("signed_off_by").notNull().references(() => users.id),
+  signedOffAt: timestamp("signed_off_at", { withTimezone: true }).notNull().defaultNow(),
+  ...timestamps,
+}, (t) => [index("denial_workups_claim_idx").on(t.claimId)]);

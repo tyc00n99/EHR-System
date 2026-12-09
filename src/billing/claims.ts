@@ -14,8 +14,8 @@ import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, max, ne, notInArray, 
 import type { Db } from "@/db";
 import { audited, type Actor, type Executor } from "@/db/audited";
 import {
-  authorizationUnits, billingProviders, claimBatches, claimLines, claimVersions, claims, clientDiagnoses, clientFundingSources,
-  evvExceptions, evvPolicies, evvServiceRules, evvVisits, organizations, payers, people, serviceAgreements, staff, visits,
+  authorizationUnits, billingProviders, billingUnitCaps, claimBatches, claimLines, claimVersions, claims, clientDiagnoses, clientFundingSources,
+  evvExceptions, evvPolicies, evvServiceRules, evvVisits, organizations, payers, people, remittanceClaims, remittances, serviceAgreements, staff, staffCredentials, visits,
 } from "@/db/schema";
 import { ruleFor } from "@/evv/rules";
 import { build837P, claimProblems, fileProblems, type BillingProvider, type ClaimInput, type Payer } from "./x12-837p";
@@ -23,6 +23,8 @@ import type { ClaimStatusUpdate, ClearinghouseAdapter } from "./clearinghouse";
 import { centsToDecimal, lineCents, sumCents, toCents, type Cents } from "./money";
 import { canonical, LIVE_CLAIM, lockNotes, sha256, unlockNotes } from "./notes";
 import { DEFAULT_PROFILE, payerProfile } from "./profiles";
+import { billingEvent } from "./events";
+import { claimStatusFor, parse835, type Era } from "./x12-835";
 import { blocking, coverageFor, findOverlaps, readiness, resolvePayer, setupReadiness, warnings, type Check, type Coverage, type EvvFacts, type Overlap } from "./readiness";
 
 export type LineState = "ready" | "hold" | "claimed";
@@ -53,6 +55,30 @@ export interface BillableLine {
   locked: boolean;
   /** The live claim holding it, when claimed. */
   claim: { id: string; status: string } | null;
+  /** Units the note worked; `units` is what is billed (less, when a unit cap was applied). */
+  workedUnits: number;
+  /** Units the agreement had left before this note, counted in date order (null once claimed). */
+  authLeft: number | null;
+  authorizedUnits: number;
+  agreementNumber: string;
+  agreementEnd: string;
+  pmi: string;
+  dob: string;
+  waiver: string | null;
+  staffId: string;
+  renderingId: string;
+  renderingIdType: "npi" | "umpi";
+  placeOfService: string;
+  clockInAt: Date;
+  clockOutAt: Date | null;
+  clientSignMethod: string | null;
+  clientSignedAt: Date | null;
+  manualEntry: boolean;
+  /** Staff facts the scrubber shows on a passing line. */
+  qualification: { backgroundClearedOn: string | null; annualTrainingOn: string | null; hireDate: string };
+  dayHours: number;
+  /** Other notes the same caregiver was on at the same time. */
+  overlaps: Overlap[];
 }
 
 const centralDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
@@ -68,6 +94,7 @@ interface Row {
   serviceCode: string; modifiers: string[]; units: number;
   placeOfService: string; renderingIdType: "npi" | "umpi"; renderingId: string; staffFirst: string; staffLast: string;
   clockInAt: Date; clientSignedAt: Date | null; staffSignedAt: Date | null; manualEntry: boolean; manualEvidenceAt: Date | null; lockedAt: Date | null;
+  clientSignMethod: string | null; hireDate: string; capUnits: number | null; workedUnits: number;
 }
 
 async function loadRows(db: Executor, where: { from?: Date; to?: Date; visitIds?: string[] }): Promise<Row[]> {
@@ -84,13 +111,17 @@ async function loadRows(db: Executor, where: { from?: Date; to?: Date; visitIds?
       serviceCode: visits.serviceCode, modifiers: visits.modifiers, units: visits.units,
       placeOfService: visits.placeOfService, renderingIdType: visits.renderingIdType, renderingId: visits.renderingId, staffFirst: staff.firstName, staffLast: staff.lastName,
       clockInAt: visits.clockInAt, clientSignedAt: visits.clientSignedAt, staffSignedAt: visits.staffSignedAt, manualEntry: visits.manualEntry, manualEvidenceAt: visits.manualEvidenceAt, lockedAt: visits.lockedAt,
+      clientSignMethod: visits.clientSignMethod, hireDate: staff.hireDate, capUnits: billingUnitCaps.billedUnits,
     })
     .from(visits)
     .innerJoin(people, eq(visits.personId, people.id))
     .innerJoin(staff, eq(visits.staffId, staff.id))
     .innerJoin(serviceAgreements, eq(visits.serviceAgreementId, serviceAgreements.id))
+    .leftJoin(billingUnitCaps, eq(billingUnitCaps.visitId, visits.id))
     .where(and(...conds))
-    .orderBy(visits.clockInAt) as Promise<Row[]>;
+    .orderBy(visits.clockInAt)
+    // A unit cap bills fewer units than the note worked; everything downstream sees the billed units.
+    .then((rows) => rows.map((r) => ({ ...r, workedUnits: r.units, units: r.capUnits != null ? Math.min(r.units, r.capUnits) : r.units })) as Row[]);
 }
 
 /**
@@ -141,6 +172,10 @@ interface Context {
   holdNoncompliant: boolean;
   evv: Map<string, EvvFacts>;
   overlaps: Map<string, { caregiver: Overlap[]; service: Overlap[] }>;
+  /** staffId → NetStudy clearance and latest annual training. */
+  quals: Map<string, { backgroundClearedOn: string | null; annualTrainingOn: string | null }>;
+  /** `${staffId}|${date}` → hours of completed notes. */
+  dayHours: Map<string, number>;
 }
 
 const NO_EVV: EvvFacts = { required: false, recorded: false, compliance: null, submission: null, openExceptions: 0, evvVisitId: null };
@@ -154,7 +189,8 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
   const times = rows.flatMap((r) => [+r.clockInAt, +(r.clockOutAt ?? r.clockInAt)]);
   const lo = new Date(times.length ? Math.min(...times) : 0);
   const hi = new Date(times.length ? Math.max(...times) : 0);
-  const [dxRows, covRows, usedRows, liveRows, payerRows, [policy], ruleRows, evvRows, spanRows] = await Promise.all([
+  const staffIds = [...new Set(rows.map((r) => r.staffId))];
+  const [dxRows, covRows, usedRows, liveRows, payerRows, [policy], ruleRows, evvRows, spanRows, credRows] = await Promise.all([
     db.select().from(clientDiagnoses).where(and(inArray(clientDiagnoses.personId, ids(personIds)), isNull(clientDiagnoses.archivedAt))),
     db.select().from(clientFundingSources).where(inArray(clientFundingSources.personId, ids(personIds))),
     db.select({ agreementId: authorizationUnits.serviceAgreementId, units: sql<number>`coalesce(sum(${authorizationUnits.units}), 0)::int` }).from(authorizationUnits)
@@ -167,6 +203,7 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
     db.select().from(evvServiceRules).where(eq(evvServiceRules.organizationId, orgId)),
     db.select({
       id: evvVisits.id, visitId: evvVisits.visitId, evvRequired: evvVisits.evvRequired, compliance: evvVisits.complianceStatus, submission: evvVisits.submissionStatus, sharedCare: evvVisits.sharedCare,
+      manual: evvVisits.manualEntry, corrected: evvVisits.corrected,
       open: sql<number>`(select count(*)::int from ${evvExceptions} where ${evvExceptions.evvVisitId} = ${evvVisits.id} and ${evvExceptions.status} = 'open')`,
     }).from(evvVisits).where(and(eq(evvVisits.organizationId, orgId), ne(evvVisits.status, "voided"), inArray(evvVisits.visitId, ids(visitIds)))),
     // Every completed note that shares minutes with the window, to find overlaps across clients.
@@ -174,6 +211,8 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
       sharedCare: sql<boolean>`coalesce((select bool_or(${evvVisits.sharedCare}) from ${evvVisits} where ${evvVisits.visitId} = ${visits.id} and ${evvVisits.status} <> 'voided'), false)` })
       .from(visits).innerJoin(people, eq(visits.personId, people.id))
       .where(and(eq(visits.status, "completed"), lt(visits.clockInAt, hi), gt(visits.clockOutAt, lo))),
+    db.select({ staffId: staffCredentials.staffId, type: staffCredentials.type, completedOn: staffCredentials.completedOn }).from(staffCredentials)
+      .where(and(inArray(staffCredentials.staffId, ids(staffIds)), inArray(staffCredentials.type, ["background_study_results", "annual_training"]))),
   ]);
   dxRows.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const dx = new Map<string, string[]>();
@@ -192,13 +231,28 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
     // The EVV visit's own flag decides; with no EVV visit, the DHS rule for the code does.
     const required = e ? e.evvRequired : !!ruleFor(ruleRows, r.serviceCode, r.modifiers, centralDate(r.clockInAt))?.requiresEvv;
     evv.set(r.visitId, e
-      ? { required, recorded: true, compliance: e.compliance, submission: e.submission, openExceptions: Number(e.open), evvVisitId: e.id }
+      ? { required, recorded: true, compliance: e.compliance, submission: e.submission, openExceptions: Number(e.open), evvVisitId: e.id, manual: e.manual, corrected: e.corrected, sharedCare: e.sharedCare }
       : { ...NO_EVV, required });
   }
   const overlaps = findOverlaps(spanRows.map((v) => ({ visitId: v.visitId, personId: v.personId, personName: `${v.first} ${v.last}`, staffId: v.staffId, serviceCode: v.serviceCode, start: v.start, end: v.end, sharedCare: Boolean(v.sharedCare) })));
 
+  const quals = new Map<string, { backgroundClearedOn: string | null; annualTrainingOn: string | null }>();
+  for (const id of staffIds) {
+    const mine = credRows.filter((c) => c.staffId === id);
+    const latest = (t: string) => mine.filter((c) => c.type === t).map((c) => c.completedOn).sort().at(-1) ?? null;
+    // Clearance counts from the earliest results date: a later renewal does not undo an earlier one.
+    const cleared = mine.filter((c) => c.type === "background_study_results").map((c) => c.completedOn).sort()[0] ?? null;
+    quals.set(id, { backgroundClearedOn: cleared, annualTrainingOn: latest("annual_training") });
+  }
+  const dayHours = new Map<string, number>();
+  for (const v of spanRows) {
+    if (!v.end) continue;
+    const k = `${v.staffId}|${centralDate(v.start)}`;
+    dayHours.set(k, (dayHours.get(k) ?? 0) + (+v.end - +v.start) / 3_600_000);
+  }
+
   return {
-    dx, coverage, evv, overlaps,
+    dx, coverage, evv, overlaps, quals, dayHours,
     used: new Map(usedRows.map((r) => [r.agreementId, Number(r.units)])),
     live: new Map(liveRows.map((r) => [r.visitId, { id: r.id, status: r.status }])),
     defaultPayerId: payerRows.find((p) => p.isDefault)?.id ?? null,
@@ -209,7 +263,7 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
 
 const profileOrNull = (key: string, version: string) => { try { return payerProfile(key, version); } catch { return null; } };
 
-interface Evaluated { row: Row; date: string; checks: Check[]; coverage: Coverage | null; payerId: string | null; claim: { id: string; status: string } | null }
+interface Evaluated { row: Row; date: string; checks: Check[]; coverage: Coverage | null; payerId: string | null; claim: { id: string; status: string } | null; authLeft: number | null }
 
 /**
  * Adds, ahead of `rows`, every earlier note on the same authorizations that holds no units yet, so
@@ -246,7 +300,8 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): 
     const claim = ctx.live.get(r.visitId) ?? null;
     const coverage = coverageFor(date, ctx.coverage.get(r.personId) ?? []);
     const payerId = resolvePayer(coverage, ctx.defaultPayerId);
-    if (claim) { if (!earlier.has(r.visitId)) out.push({ row: r, date, checks: [], coverage, payerId, claim }); continue; }
+    if (claim) { if (!earlier.has(r.visitId)) out.push({ row: r, date, checks: [], coverage, payerId, claim, authLeft: null }); continue; }
+    const authLeft = r.agUnits - (used.get(r.agreementId) ?? 0);
     const checks = readiness({
       date, personId: r.personId, visitId: r.visitId, staffId: r.staffId, renderingId: r.renderingId, returnedAt: r.returnedAt,
       units: r.units, staffSignedAt: r.staffSignedAt, clientSignedAt: r.clientSignedAt, manualEntry: r.manualEntry, manualEvidenceAt: r.manualEvidenceAt,
@@ -257,12 +312,15 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): 
       evv: ctx.evv.get(r.visitId) ?? NO_EVV,
       evvPolicy: { aggregator: (payerId && ctx.evvAggregator.get(payerId)) || "warn", holdNoncompliant: ctx.holdNoncompliant },
       overlaps: ctx.overlaps.get(r.visitId) ?? { caregiver: [], service: [] },
+      placeOfService: r.placeOfService,
+      qualification: { ...(ctx.quals.get(r.staffId) ?? { backgroundClearedOn: null, annualTrainingOn: null }), hireDate: r.hireDate },
+      dayHours: ctx.dayHours.get(`${r.staffId}|${date}`) ?? 0,
     });
     if (!blocking(checks).length) {
       used.set(r.agreementId, (used.get(r.agreementId) ?? 0) + r.units);
       if (earlier.has(r.visitId)) fromEarlier.set(r.agreementId, (fromEarlier.get(r.agreementId) ?? 0) + r.units);
     }
-    if (!earlier.has(r.visitId)) out.push({ row: r, date, checks, coverage, payerId, claim });
+    if (!earlier.has(r.visitId)) out.push({ row: r, date, checks, coverage, payerId, claim, authLeft });
   }
   return out;
 }
@@ -271,7 +329,7 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): 
 export async function billableLines(db: Executor, orgId: string, from: Date, to: Date): Promise<BillableLine[]> {
   const { all, earlier } = await withEarlier(db, await loadRows(db, { from, to }));
   const ctx = await loadContext(db, orgId, all);
-  return evaluate(all, ctx, earlier).map(({ row: r, date, checks, payerId, claim }) => {
+  return evaluate(all, ctx, earlier).map(({ row: r, date, checks, payerId, claim, authLeft, coverage }) => {
     const rate = toCents(r.unitRate);
     const holds = blocking(checks).map((c) => c.message);
     return {
@@ -279,6 +337,13 @@ export async function billableLines(db: Executor, orgId: string, from: Date, to:
       serviceCode: r.serviceCode, modifiers: r.modifiers, units: r.units, rateCents: rate, amountCents: lineCents(r.units, rate),
       date, staffName: `${r.staffFirst} ${r.staffLast}`, payerId, locked: !!r.lockedAt,
       state: claim ? "claimed" : holds.length ? "hold" : "ready", holds, warnings: warnings(checks), checks, claim, evv: ctx.evv.get(r.visitId) ?? NO_EVV,
+      workedUnits: r.workedUnits, authLeft, authorizedUnits: r.agUnits, agreementNumber: r.agreementNumber, agreementEnd: r.agEnd,
+      pmi: r.pmi, dob: r.dob, waiver: coverage?.waiver ?? (ctx.coverage.get(r.personId) ?? []).find((c) => c.waiver)?.waiver ?? null,
+      staffId: r.staffId, renderingId: r.renderingId, renderingIdType: r.renderingIdType, placeOfService: r.placeOfService,
+      clockInAt: r.clockInAt, clockOutAt: r.clockOutAt, clientSignMethod: r.clientSignMethod, clientSignedAt: r.clientSignedAt, manualEntry: r.manualEntry,
+      qualification: { ...(ctx.quals.get(r.staffId) ?? { backgroundClearedOn: null, annualTrainingOn: null }), hireDate: r.hireDate },
+      dayHours: ctx.dayHours.get(`${r.staffId}|${date}`) ?? 0,
+      overlaps: ctx.overlaps.get(r.visitId)?.caregiver ?? [],
     };
   });
 }
@@ -625,4 +690,57 @@ export async function billingSetup(db: Executor, orgId: string): Promise<Check[]
     provider: provider ?? null,
     payer: payer ? { name: payer.name, clearinghousePayerId: payer.clearinghousePayerId, profileVerified: profileOrNull(payer.profileKey, payer.profileVersion)?.verified ?? false } : null,
   });
+}
+
+export interface RemittanceResult { ok: true; remittanceId: string; matched: number; unmatched: number; denied: number; paidCents: Cents }
+
+/**
+ * Records an uploaded 835 and moves each matching claim along: paid, denied (its units released,
+ * as a payer rejection does) or accepted. Matching is by exact patient control number within the
+ * organisation. The same file twice is refused by its hash.
+ */
+export async function applyRemittance(db: Db, opts: { orgId: string; actor: Actor; fileName: string; text: string; now?: Date }): Promise<RemittanceResult | { ok: false; message: string }> {
+  const now = opts.now ?? new Date();
+  let era: Era;
+  try { era = parse835(opts.text); } catch (e) { return { ok: false, message: (e as Error).message }; }
+  if (!era.claims.length) return { ok: false, message: "The 835 holds no claims." };
+  const fileHash = sha256(opts.text);
+  const [dup] = await db.select({ id: remittances.id }).from(remittances).where(and(eq(remittances.organizationId, opts.orgId), eq(remittances.fileHash, fileHash)));
+  if (dup) return { ok: false, message: "This 835 was already uploaded." };
+  const pcns = era.claims.map((c) => c.patientControlNumber);
+  const known = await db.select({ id: claims.id, pcn: claims.patientControlNumber, status: claims.status }).from(claims).where(and(eq(claims.organizationId, opts.orgId), inArray(claims.patientControlNumber, pcns)));
+  const byPcn = new Map(known.map((k) => [k.pcn, k]));
+  let matched = 0, denied = 0;
+  const remittanceId = await db.transaction(async (tx) => {
+    const a = audited(tx, opts.actor);
+    const r = await a.insert(remittances, {
+      organizationId: opts.orgId, fileName: opts.fileName.slice(0, 200), fileHash, rawText: opts.text, payerName: era.payerName, checkNumber: era.checkNumber,
+      paidDate: era.paidDate, totalPaid: era.totalPaidCents == null ? null : centsToDecimal(era.totalPaidCents), claimCount: era.claims.length, uploadedBy: opts.actor.userId,
+    });
+    for (const c of era.claims) {
+      const claim = byPcn.get(c.patientControlNumber);
+      await a.insert(remittanceClaims, {
+        organizationId: opts.orgId, remittanceId: r.id, claimId: claim?.id ?? null, patientControlNumber: c.patientControlNumber, payerClaimNumber: c.payerClaimNumber,
+        statusCode: c.statusCode, charged: centsToDecimal(c.chargedCents), paid: centsToDecimal(c.paidCents), adjustments: c.adjustments, remarks: c.remarks, serviceDate: c.serviceDate,
+      });
+      if (!claim || claim.status === "void") continue;
+      matched += 1;
+      const status = claimStatusFor(c);
+      if (status === "denied") denied += 1;
+      const codes = c.adjustments.map((x) => `${x.group}-${x.reason}`).concat(c.remarks).join(" / ");
+      await a.update(claims, claim.id, {
+        status, statusAt: now, statusMessage: codes ? `835: ${codes}` : "835 received",
+        ...(c.payerClaimNumber ? { payerClaimNumber: c.payerClaimNumber } : {}),
+        paidAmount: centsToDecimal(c.paidCents),
+      });
+      await billingEvent(tx, opts.actor, { orgId: opts.orgId, action: "remittance.upload", claimId: claim.id, before: { status: claim.status }, after: { status, paidCents: c.paidCents, codes }, reason: `835 ${opts.fileName.slice(0, 80)}` });
+      if (status === "denied") {
+        const versionIds = (await tx.select({ id: claimVersions.id }).from(claimVersions).where(eq(claimVersions.claimId, claim.id))).map((v) => v.id);
+        await setUnits(tx, opts.actor, opts.orgId, versionIds, "released");
+      }
+    }
+    await billingEvent(tx, opts.actor, { orgId: opts.orgId, action: "remittance.upload", after: { remittanceId: r.id, claims: era.claims.length, matched, denied }, reason: `835 ${opts.fileName.slice(0, 80)}` });
+    return r.id;
+  });
+  return { ok: true, remittanceId, matched, unmatched: era.claims.length - matched, denied, paidCents: era.claims.reduce((n, c) => n + c.paidCents, 0) };
 }
