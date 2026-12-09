@@ -6,10 +6,10 @@
  *  - OAuth2 client credentials at /identity/connect/token; the token lives 30 minutes and is reused
  *    until then; a 401 refreshes it once.
  *  - At most five calls a second per consumer: every call waits its turn (`throttle`).
- *  - Caregivers first (POST /api/v1/caregivers), then visits (POST /api/v1/visits create,
- *    PUT /api/v1/visits/{evvmsid} update, DELETE /api/v1/visits/{evvmsid} void).
+ *  - Caregivers first (POST /api/v2/caregivers), then visits (POST /api/v2/visits create, up to 100
+ *    in one call via `submitBatch`; PUT /api/v2/visits/{evvmsid} update; DELETE /api/v2/visits/{evvmsid} void).
  *  - Submission is asynchronous: a 2xx is receipt, and the result is read later from
- *    GET /api/v1/visits/transactions/{transactionId}. Nothing is marked accepted on receipt.
+ *    GET /api/v2/visits/transactions/{transactionId}. Nothing is marked accepted on receipt.
  *  - It fails closed: with configuration missing, `submit` returns `blocked`, never `accepted`.
  *
  * What the specification does not print — the JSON shape of the POST receipt and of the transaction
@@ -17,7 +17,7 @@
  * against the sandbox during HHAX testing. An unrecognised status is "pending", never "accepted".
  */
 import type { EvvEvent, EvvVisit } from "@/db/schema";
-import { inMiwsTable, isDhsEditAction, isDhsEditReason } from "../dhs-codes";
+import { inMiwsTable, isDhsEditAction, isDhsEditReason, isDhsMissedAction, isDhsMissedReason } from "../dhs-codes";
 import { toOutbound, validateOutbound, type AcknowledgmentResult, type EvvAggregatorAdapter, type ExternalRecord, type HealthResult, type NormalizedRejection, type Operation, type OutboundAddress, type OutboundCall, type OutboundCaregiver, type OutboundProvider, type OutboundVisit, type RejectionCategory, type SubmissionOutcome } from "./types";
 
 export const HHAX_BASE_URLS = { sandbox: "https://implementation.hhaexchange.com", production: "https://cloud.hhaexchange.com" } as const;
@@ -25,6 +25,8 @@ export const HHAX_BASE_URLS = { sandbox: "https://implementation.hhaexchange.com
 export const HHAX_TIMEZONE = "US/Central";
 /** Spec: maximum five calls per second per consumer. */
 const MIN_SPACING_MS = 200;
+/** Spec: at most 100 visit records in one POST. */
+export const HHAX_MAX_BATCH = 100;
 
 export interface HhaxConfig {
   environment: "sandbox" | "production" | "off";
@@ -46,7 +48,7 @@ export function hhaxConfigFromEnv(env: NodeJS.ProcessEnv = process.env): HhaxCon
   return {
     environment,
     baseUrl: env.HHAX_BASE_URL?.trim() || (environment === "off" ? null : HHAX_BASE_URLS[environment]),
-    apiVersion: env.HHAX_API_VERSION?.trim() || "v1",
+    apiVersion: env.HHAX_API_VERSION?.trim() || "v2",
     clientId: env.HHAX_CLIENT_ID?.trim() || null,
     secret: env.HHAX_CLIENT_SECRET?.trim() || null,
     scope: env.HHAX_SCOPE?.trim() || null,
@@ -122,7 +124,7 @@ function call(c: OutboundCall, p: OutboundVisit, end: "in" | "out") {
     callType: CALL_TYPE[c.method],
     ...(c.method === "mobile" ? { callLatitude: round6(c.lat), callLongitude: round6(c.lng) } : {}),
     ...(c.method === "ivr" ? { originatingPhoneNumber: c.phone } : {}),
-    ...(x.locationType ? { LocationType: x.locationType } : {}),
+    ...(x.locationType ? { locationType: x.locationType } : {}),
     serviceAddress: address(x.serviceAddress),
     ...(end === "out" && x.performedTasks.length ? { performedTasks: x.performedTasks.map((code) => ({ code })) } : {}),
   };
@@ -132,11 +134,19 @@ function call(c: OutboundCall, p: OutboundVisit, end: "in" | "out") {
 export function toHhaxVisit(p: OutboundVisit) {
   const x = p.extras;
   if (!x) throw new Error("HHAX payload needs the outbound extras.");
-  const evv = x.clockIn ? { clockIn: call(x.clockIn, p, "in"), ...(x.clockOut ? { clockOut: call(x.clockOut, p, "out") } : {}) } : undefined;
+  // HHAX rejects missed-visit data and clock data in one record, so a missed visit carries no `evv`
+  // and no visit times (visit times without clock data would read as a manual confirmation).
+  const missed = x.missed ?? null;
+  const evv = !missed && x.clockIn ? { clockIn: call(x.clockIn, p, "in"), ...(x.clockOut ? { clockOut: call(x.clockOut, p, "out") } : {}) } : undefined;
   return {
     providerTaxId: p.provider.taxId.replace(/\D/g, ""),
     office: { qualifier: x.office.qualifier, identifier: x.office.identifier },
-    member: { qualifier: "MedicaidID", identifier: p.member.memberId },
+    member: {
+      qualifier: "MedicaidID",
+      identifier: p.member.memberId,
+      ...(x.memberAdmissionId ? { admissionId: x.memberAdmissionId } : {}),
+      ...(x.memberDateOfBirth ? { dateOfBirth: x.memberDateOfBirth } : {}),
+    },
     caregiver: { qualifier: "ExternalID", identifier: x.caregiverExternalId },
     residingCaregiver: x.residingCaregiver ? "Yes" : "No",
     payerId: x.payerExternalId,
@@ -147,18 +157,18 @@ export function toHhaxVisit(p: OutboundVisit) {
     timezone: HHAX_TIMEZONE,
     scheduleStartTime: hhaxTime(x.scheduleStartUtc),
     scheduleEndTime: hhaxTime(x.scheduleEndUtc),
-    visitStartDateTime: hhaxTime(x.visitStartUtc),
-    visitEndDateTime: hhaxTime(x.visitEndUtc),
+    ...(missed ? {} : { visitStartDateTime: hhaxTime(x.visitStartUtc), visitEndDateTime: hhaxTime(x.visitEndUtc) }),
     ...(evv ? { evv } : {}),
-    ...(x.edit ? { editVisit: { edited: true, reasonCode: x.edit.reasonCode, actionCode: x.edit.actionCode, notes: x.edit.notes ?? "" } } : {}),
+    ...(missed ? { missedVisit: { missed: true, reasonCode: missed.reasonCode, actionCode: missed.actionCode, notes: (missed.notes ?? "").slice(0, 256) } } : {}),
+    ...(!missed && x.edit ? { editVisit: { edited: true, reasonCode: x.edit.reasonCode, actionCode: x.edit.actionCode, notes: x.edit.notes ?? "" } } : {}),
     ...(x.billing ? { billing: { externalInvoiceNumber: x.billing.invoiceNumber, totalBilledAmount: x.billing.totalBilledAmount, totalUnitsBilled: x.billing.totalUnitsBilled, contractRate: x.billing.contractRate, diagnosisCodes: x.billing.diagnosisCodes } } : {}),
   };
 }
 
 /**
- * The HHAX Caregiver record. SSN and hire date are the literal defaults the specification tells
- * vendors to send ("should only send a default value of '999999999'"; hire date "should default to
- * sending 1900-01-02"): EVVora never sends a caregiver's real SSN anywhere.
+ * The HHAX Caregiver record. SSN is the literal default the specification tells vendors to send
+ * ("should only send a default value of '999999999'"): EVVora never sends a caregiver's real SSN
+ * anywhere. Hire date is the caregiver's own when known, otherwise the spec's default 1900-01-02.
  */
 export function toHhaxCaregiver(c: OutboundCaregiver) {
   return {
@@ -170,12 +180,13 @@ export function toHhaxCaregiver(c: OutboundCaregiver) {
     lastName: c.lastName.slice(0, 30),
     firstName: c.firstName.slice(0, 30),
     gender: c.gender,
-    email: c.email ?? "",
-    phoneNumber: c.phone ?? "",
+    // An empty string deletes the stored value in HHAX, so a blank field is left out, not sent empty.
+    ...(c.email?.trim() ? { email: c.email.trim() } : {}),
+    ...(c.phone?.trim() ? { phoneNumber: c.phone.trim() } : {}),
     type: "Both",
-    stateRegistrationID: c.umpi ?? "",
-    professionalLicenseNumber: c.umpi ?? "999999999999",
-    hireDate: "1900-01-02",
+    ...(c.umpi?.trim() ? { stateRegistrationID: c.umpi.trim() } : {}),
+    professionalLicenseNumber: c.umpi?.trim() || "999999999999",
+    hireDate: c.hireDate?.trim() || "1900-01-02",
     address: address(c.address),
   };
 }
@@ -312,6 +323,13 @@ export class MinnesotaHhaxAdapter implements EvvAggregatorAdapter {
       if (minutes <= 0) errors.push("101050 visit end must be after visit start");
       if (minutes > 24 * 60) errors.push("101044 visit longer than 24 hours (the copied schedule would exceed HHAX's limit)");
     }
+    if (x.missed) {
+      if (!isDhsMissedReason(x.missed.reasonCode)) errors.push(`101073 ${x.missed.reasonCode} is not a DHS missed-visit reason code (600–609)`);
+      if (!isDhsMissedAction(x.missed.actionCode)) errors.push(`101076 ${x.missed.actionCode} is not a DHS missed-visit action code (501–506)`);
+      // Clock data is simply not sent with a missed visit; nothing else about the calls applies.
+      return { ok: errors.length === 0, errors };
+    }
+    if (x.memberDateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(x.memberDateOfBirth)) errors.push("member date of birth must be YYYY-MM-DD");
     if (x.clockIn) {
       const a = x.serviceAddress;
       if (!a?.line1) errors.push("101064 client service address line 1 missing");
@@ -383,6 +401,15 @@ export class MinnesotaHhaxAdapter implements EvvAggregatorAdapter {
   }
 
   submit(p: OutboundVisit) { return this.send("POST", "/visits", { visits: [toHhaxVisit(p)] }); }
+  /**
+   * Up to 100 visits in one POST /visits. The receipt carries one transaction id for the batch; the
+   * per-record result is read from the transaction, as for a single submit.
+   */
+  submitBatch(visits: OutboundVisit[]): Promise<SubmissionOutcome> {
+    if (visits.length === 0) return Promise.resolve({ kind: "blocked", reason: "No visits to submit." });
+    if (visits.length > HHAX_MAX_BATCH) return Promise.resolve({ kind: "blocked", reason: `HHAX accepts at most ${HHAX_MAX_BATCH} visits in one call; got ${visits.length}.` });
+    return this.send("POST", "/visits", { visits: visits.map(toHhaxVisit) });
+  }
   update(p: OutboundVisit) { return this.send("PUT", `/visits/${encodeURIComponent(p.extras!.externalEvvmsid)}`, toHhaxVisit(p)); }
   voidVisit(p: OutboundVisit) { return this.send("DELETE", `/visits/${encodeURIComponent(p.extras?.externalEvvmsid ?? `~${p.visitId}`)}`, undefined); }
 
