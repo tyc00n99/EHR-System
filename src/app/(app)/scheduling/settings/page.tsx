@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getOrganization, listAgreementsWithUsage } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
 import { codeWithModifiers, serviceShort } from "@/lib/note-fields";
+import { scheduleColors } from "@/lib/schedule-colors";
 import { Icon } from "@/components/icons";
 import { listCancellationReasons } from "../actions";
 import { CalendarSettings, CancellationReasons, EventTypes, OrientationSetting, SettingsRow } from "./settings-panels";
@@ -29,6 +30,7 @@ export default async function ScheduleSettingsPage() {
   const services = [...byKey.values()]
     .map((s) => ({ code: s.code, key: codeWithModifiers(s.code, s.modifiers), label: s.label, clients: s.clients.size }))
     .sort((a, b) => a.label.localeCompare(b.label));
+  const colors = scheduleColors(services);
   const view = jar.get("ehr.schedule.view")?.value;
 
   return (
@@ -51,7 +53,7 @@ export default async function ScheduleSettingsPage() {
       </SettingsRow>
 
       <SettingsRow title="Authorized event types" hint="Colors and labels derived from active authorizations. Read only.">
-        <EventTypes services={services} />
+        <EventTypes services={services.map((x) => ({ ...x, color: colors.get(x.key) }))} />
       </SettingsRow>
 
       <SettingsRow title="Cancellation reasons" hint="Shown when canceling a shift">

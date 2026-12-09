@@ -138,13 +138,13 @@ export function CancellationReasons({ reasons }: { reasons: { id: string; label:
   );
 }
 
-export function EventTypes({ services }: { services: { code: string; key: string; label: string; clients: number }[] }) {
+export function EventTypes({ services }: { services: { code: string; key: string; label: string; clients: number; color?: string }[] }) {
   if (services.length === 0) return <p className="text-[14.5px] text-muted-foreground">No active service agreements yet. Event types appear here once a client has one.</p>;
   return (
     <ul className="grid gap-1.5">
       {services.map((s) => (
         <li key={s.key} className={cx("flex items-center gap-3 rounded-lg px-4 py-3", SOFT)}>
-          <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: serviceColor(s.key) }} />
+          <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: s.color ?? serviceColor(s.key) }} />
           <span className="text-[15px] font-semibold text-text-strong">{s.label}</span>
           <span className="font-[family-name:var(--font-plex-mono)] text-[14px] text-muted-foreground">{s.key}</span>
           <span className="ml-auto text-[14px] text-muted-foreground">{s.clients} active client{s.clients === 1 ? "" : "s"}</span>

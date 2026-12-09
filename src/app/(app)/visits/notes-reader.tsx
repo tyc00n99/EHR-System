@@ -149,10 +149,10 @@ export function NotesReader({ rows, filters, counts, services, staff, presets, t
             {rows.length === 0 && <p className="px-3 py-10 text-center text-[14.5px] text-muted-foreground">No notes match these filters.</p>}
             {groups.map((g) => (
               <section key={g.period} className="mb-3">
-                <div className="sticky top-0 z-[1] flex items-baseline justify-between bg-page px-3 pb-1.5 pt-1 text-[13.5px] text-muted-foreground">
+                {groups.length > 1 && <div className="sticky top-0 z-[1] flex items-baseline justify-between bg-page px-3 pb-1.5 pt-1 text-[13.5px] text-muted-foreground">
                   <span className="font-medium">{g.period}</span>
                   <span className="tabular-nums">{g.rows.length} note{g.rows.length === 1 ? "" : "s"}</span>
-                </div>
+                </div>}
                 {g.rows.map((r) => {
                   const on = r.id === selected?.id;
                   const st = STANDING[r.standing];
