@@ -10,6 +10,9 @@ import { CompactDateRange, type DatePreset, type PillOption } from "@/components
 import type { VisitDetail } from "@/lib/visit-table";
 import type { SessionPeriod } from "@/lib/session-table";
 import { returnNote } from "../../visits/record-actions";
+import { shortService } from "@/lib/short-service";
+
+export { shortService };
 
 /**
  * The client Sessions tab (Dec 9, 2026, user's spec): a flat audit table grouped by pay period, a
@@ -21,15 +24,6 @@ import { returnNote } from "../../visits/record-actions";
 const MONO = "font-[family-name:var(--font-plex-mono)] tabular-nums";
 const LINE = "border-[#e2e8f0]";
 const TZ = "America/Chicago";
-
-/** "Individualized Home Support(s)" → IHS, with → w/, without → w/o (user's naming rule). */
-export function shortService(label: string) {
-  return label
-    .replace(/individuali[sz]ed home supports?/gi, "IHS")
-    .replace(/\bwithout\b/gi, "w/o")
-    .replace(/\bwith\b/gi, "w/")
-    .replace(/\s+services$/i, "");
-}
 
 const part = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(d);
 const clock = (iso: string) => part(new Date(iso), { hour: "numeric", minute: "2-digit" }).replace(/\s?([AP])M$/i, (_, a: string) => a.toLowerCase());

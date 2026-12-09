@@ -186,7 +186,7 @@ export async function listAllStaffDocuments() {
 
 export async function getUserForStaff(staffId: string) {
   const db = await getDb();
-  const [u] = await db.select({ id: users.id, email: users.email, role: users.role, active: users.active }).from(users).where(eq(users.staffId, staffId)).limit(1);
+  const [u] = await db.select({ id: users.id, email: users.email, role: users.role, active: users.active, createdAt: users.createdAt }).from(users).where(eq(users.staffId, staffId)).limit(1);
   return u ?? null;
 }
 
@@ -248,6 +248,13 @@ export async function listVisits(f: VisitFilter = {}) {
     .where(where.length ? and(...where) : undefined)
     .orderBy(desc(visits.clockInAt))
     .limit(f.limit ?? 200);
+}
+
+/** How many notes a caregiver has written, for the staff record's Notes tab count. */
+export async function countVisitsForStaff(staffId: string): Promise<number> {
+  const db = await getDb();
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(visits).where(eq(visits.staffId, staffId));
+  return r?.n ?? 0;
 }
 
 export async function getVisit(id: string) {

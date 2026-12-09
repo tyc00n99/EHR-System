@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { Badge, Button, Field, FormError, Input, Select, Textarea } from "@/components/kit";
 import { addAssignment, addCredential, createLogin, deleteCredential, endAssignment, markOriented, updateLogin } from "../actions";
 import { deleteStaffDocument, uploadStaffDocument } from "../document-actions";
@@ -107,9 +107,10 @@ export function LoginPanel({ staffId, login, defaultEmail, isSelf }: { staffId: 
 
 /* ---------- documents ---------- */
 
-export function DocumentForm({ staffId, categories }: { staffId: string; categories: { value: string; label: string }[] }) {
+export function DocumentForm({ staffId, categories, onDone }: { staffId: string; categories: { value: string; label: string }[]; onDone?: () => void }) {
   const [state, submit, pending] = useActionState(uploadStaffDocument.bind(null, staffId), {});
   const e = state.errors ?? {};
+  useEffect(() => { if (state.ok) onDone?.(); }, [state, onDone]);
   return (
     <form action={submit} key={state.ok ? "done" : "editing"}>
       <FormError message={state.ok ? undefined : state.message} />

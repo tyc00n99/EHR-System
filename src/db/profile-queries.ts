@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 
 /**
@@ -126,4 +126,17 @@ export async function listProfileHistory(personId: string, limit = 50): Promise<
           : "updated client details"
         : `${VERB[r.action] ?? r.action} ${OWNED[r.tableName] ?? r.tableName}`,
   }));
+}
+
+/** The stored care-location points of several clients, for checking where a note was clocked. */
+export async function listLocationPoints(personIds: string[]): Promise<Record<string, { lat: number; lng: number }[]>> {
+  if (!personIds.length) return {};
+  const db = await getDb();
+  const rows = await db
+    .select({ personId: schema.clientLocations.personId, lat: schema.clientLocations.lat, lng: schema.clientLocations.lng })
+    .from(schema.clientLocations)
+    .where(inArray(schema.clientLocations.personId, personIds));
+  const out: Record<string, { lat: number; lng: number }[]> = {};
+  for (const r of rows) if (r.lat != null && r.lng != null) (out[r.personId] ??= []).push({ lat: r.lat, lng: r.lng });
+  return out;
 }
