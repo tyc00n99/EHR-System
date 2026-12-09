@@ -49,11 +49,10 @@ export function RecordForm({
   outcomes: FormOutcome[];
   meds: FormMed[];
   incident0: FormIncident;
-  footer: { entry: string; staff: string; staffTitle: string; renderingId: string; clientSigned: string | null; clientSignMethod: string | null; clientName: string; unsignedReason: string | null; supervisor: string };
+  footer: { entry: string; staff: string; staffTitle: string; renderingId: string; clientSigned: string | null; clientSignedAt: string | null; clientSignMethod: string | null; clientName: string; unsignedReason: string | null; supervisor: string };
   evv: { items: { k: string; v: string; ok: boolean }[]; verified: number; postSignEdits: number };
   baselines?: AuditBaseline[]; visitDay?: string;
 }) {
-  const [pin, setPin] = useState("");
   const [state, submit, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     // Best-effort device location for the note history; never blocks the save.
     const fix = await new Promise<{ lat: number; lng: number } | null>((resolve) => {
@@ -80,11 +79,11 @@ export function RecordForm({
   const [what, setWhat] = useState(incident0.what);
   const [action, setAction] = useState(incident0.action);
   const [drafting, startDraft] = useTransition();
-  const [signing, startSign] = useTransition();
-  const signWithPin = () => startSign(async () => {
-    const r = await signVisitWithCode(visitId, pin);
-    if (/recorded/i.test(r.message ?? "")) { toast.success(r.message!); setPin(""); } else toast.error(r.message ?? "The code did not go through.");
-  });
+  // The server action is unchanged; the chooser draws every state, so no toast here.
+  const signWithCode = async (code: string) => {
+    const r = await signVisitWithCode(visitId, code);
+    return { ok: /recorded/i.test(r.message ?? ""), message: r.message };
+  };
   const [medPending, startMed] = useTransition();
   const [assistOpen, setAssistOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -143,7 +142,7 @@ export function RecordForm({
         <FormError message={state.errors ? state.message : undefined} />
         {locked && lockedLabel && <div className="flex items-center gap-2 rounded-md bg-[#f8fafc] px-3 py-2 text-[13.5px] text-text"><Lock className="size-3.5 shrink-0" /> {lockedLabel}</div>}
 
-        <fieldset disabled={locked} className="space-y-7">
+        <fieldset disabled={locked} className="min-w-0 space-y-7">
           {/* 1. Outcomes */}
           <section>
             <SectionHead n={1} title="Support plan outcomes, methods and client response" />
@@ -330,17 +329,16 @@ export function RecordForm({
           </div>
         </fieldset>
         {/* Outside the fieldset: the client still co-signs after the caregiver has signed and locked. */}
-          {completed && !footer.clientSigned && (
+          {completed && (
             <div id="client-verification" className={cx("scroll-mt-4 rounded-xl px-4 py-3", SOFT)}>
               <div className="text-[14px] font-semibold text-text-strong">Client verification</div>
-              <p className="text-[13.5px] text-muted-foreground">{footer.unsignedReason ? `Not signed at clock-out: ${footer.unsignedReason}.` : "Not signed yet."}</p>
-              <ClientSignChooser visitId={visitId} clientName={footer.clientName} pin={
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13.5px] text-muted-foreground">Hand the phone to {footer.clientName}:</span>
-                  <PinPair value={pin} onChange={setPin} />
-                  <Button type="button" variant="outline" className="h-9" disabled={signing || pin.length !== 6} onClick={signWithPin}>Sign</Button>
-                </span>
-              } />
+              {!footer.clientSigned && <p className="text-[13.5px] text-muted-foreground">{footer.unsignedReason ? `Not signed at clock-out: ${footer.unsignedReason}.` : "Not signed yet."}</p>}
+              <ClientSignChooser
+                visitId={visitId}
+                clientName={footer.clientName}
+                signed={footer.clientSignedAt ? { at: footer.clientSignedAt, method: footer.clientSignMethod === "passkey_biometric" ? "faceid" : "pin" } : null}
+                signWithCode={signWithCode}
+              />
             </div>
           )}
           {manual && <p className="text-[13.5px] text-muted-foreground">This visit was entered manually, so a supervisor countersignature is required before it is billed.</p>}
@@ -371,25 +369,6 @@ export function RecordForm({
         <a href={`/visits/${visitId}/note.pdf`} target="_blank" rel="noreferrer" className="mt-4 flex h-10 items-center justify-center rounded-lg border border-line bg-card text-[14px] font-medium hover:bg-hover">Preview printable Medicaid PDF →</a>
       </aside>
     </div>
-  );
-}
-
-/** The client's 6-digit code as two masked groups of three, so a bystander cannot read it off the screen. */
-function PinPair({ value, onChange }: { value: string; onChange(v: string): void }) {
-  const second = useRef<HTMLInputElement>(null);
-  const first = useRef<HTMLInputElement>(null);
-  const a = value.slice(0, 3);
-  const b = value.slice(3, 6);
-  const box = cx("h-9 w-[4.5rem] text-center tracking-[0.35em] [-webkit-text-security:disc]", MONO);
-  return (
-    <span className="inline-flex items-center gap-1.5" role="group" aria-label="Client six-digit code">
-      <Input ref={first} value={a} inputMode="numeric" autoComplete="off" aria-label="Code, first three digits" placeholder="•••" className={box}
-        onChange={(ev) => { const d = ev.target.value.replace(/\D/g, "").slice(0, 6); onChange((d + b).slice(0, 6)); if (d.length >= 3) second.current?.focus(); }} />
-      <span aria-hidden className="text-muted-foreground">+</span>
-      <Input ref={second} value={b} inputMode="numeric" autoComplete="off" aria-label="Code, last three digits" placeholder="•••" className={box}
-        onChange={(ev) => onChange((a + ev.target.value.replace(/\D/g, "")).slice(0, 6))}
-        onKeyDown={(ev) => { if (ev.key === "Backspace" && !b) first.current?.focus(); }} />
-    </span>
   );
 }
 

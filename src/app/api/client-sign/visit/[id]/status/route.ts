@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { getDb } from "@/db";
-import { visits } from "@/db/schema";
+import { clientSignChallenges, visits } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { json, UUID_RE } from "@/lib/client-sign/http";
 
@@ -19,5 +19,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     .where(eq(visits.id, visitId))
     .limit(1);
   if (!v || (v.staffId !== user.staffId && !user.abilities.includes("edit_visits"))) return json({ ok: false, message: "Note not found." }, 404);
-  return json({ ok: true, signed: Boolean(v.clientSignedAt), signedAt: v.clientSignedAt?.toISOString() ?? null, method: v.clientSignMethod });
+  // "Opened" = the client's phone loaded the live link (its page asked for a Face ID challenge).
+  let opened = false;
+  if (!v.clientSignedAt) {
+    const [live] = await db
+      .select({ challenge: clientSignChallenges.challenge, attempts: clientSignChallenges.attempts })
+      .from(clientSignChallenges)
+      .where(and(eq(clientSignChallenges.visitId, visitId), eq(clientSignChallenges.purpose, "sign_visit"), isNull(clientSignChallenges.usedAt), gt(clientSignChallenges.expiresAt, new Date())))
+      .orderBy(desc(clientSignChallenges.createdAt))
+      .limit(1);
+    opened = Boolean(live && (!live.challenge.startsWith("none:") || live.attempts > 0));
+  }
+  return json({ ok: true, signed: Boolean(v.clientSignedAt), signedAt: v.clientSignedAt?.toISOString() ?? null, method: v.clientSignMethod, opened });
 }
