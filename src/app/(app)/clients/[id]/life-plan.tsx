@@ -98,7 +98,7 @@ export function LifePlan({ personId, personName, goals, manage, days, activities
   const reviewDue = nextReview ? new Date(reviewBase(nextReview).getTime() + REVIEW_EVERY_DAYS * DAY) : null;
 
   const open = (id: string, review = false) => { setReviewFirst(review); setSelected(id); };
-  const tabs: [View, string, number][] = [["active", "Active outcomes", active.length], ["met", "Met", done.length], ["activities", "Daily activities", activities.length]];
+  const tabs: [View, string, number][] = [["active", "Active outcomes", active.length], ["met", "Archived outcomes", done.length], ["activities", "Daily activities", activities.length]];
 
   return (
     <div className="pb-28">
@@ -127,40 +127,20 @@ export function LifePlan({ personId, personName, goals, manage, days, activities
             </section>
           )))}
           {view === "met" && (done.length === 0
-            ? <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">No outcome has been met or closed yet.</p>
+            ? <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">No archived outcomes yet. Met and discontinued outcomes land here.</p>
             : <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">{done.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>)}
           {view === "activities" && library && <div className="rounded-xl border border-line">{library}</div>}
         </div>
 
         <aside className="xl:border-l xl:border-line xl:pl-8">
           <RailLabel>Quick actions</RailLabel>
-          <div className="mb-8 grid gap-1">
+          <div className="grid gap-1">
             {manage && <RailAction onClick={() => setSelected("new")}>+ New CSSP outcome</RailAction>}
             {manage && nextReview && reviewDue && (
               <RailAction onClick={() => open(nextReview.id, true)} after={<span className={cx("text-[14px]", reviewDue.getTime() < now + 30 * DAY ? "text-warn" : "text-muted-foreground")}>Due {shortDate(reviewDue)}</span>} title={nextReview.title}>Record 90-day review</RailAction>
             )}
             <RailAction onClick={() => printAddendum(personName, active)}>Print addendum summary</RailAction>
           </div>
-
-          <RailLabel after={manage && <button type="button" onClick={() => setView("activities")} className="text-[13px] font-medium normal-case tracking-normal text-primary hover:underline">Edit {activities.length}</button>}>Daily activities</RailLabel>
-          {activities.length === 0 ? <p className="mb-8 text-[14px] text-muted-foreground">None yet.</p> : (
-            <ol className="mb-8 divide-y divide-line-soft">
-              {activities.slice(0, 5).map((a, i) => <li key={i} className="py-2.5 text-[14.5px] leading-snug text-text-strong">{i + 1}. {a}</li>)}
-              {activities.length > 5 && <li className="py-2.5"><button type="button" onClick={() => setView("activities")} className="text-[13.5px] font-medium text-primary hover:underline">{activities.length - 5} more</button></li>}
-            </ol>
-          )}
-
-          <RailLabel after={<span className="text-[13px] font-medium tracking-normal">{done.length}</span>}>Met outcomes</RailLabel>
-          {done.length === 0 ? <p className="text-[14px] text-muted-foreground">None yet.</p> : (
-            <ul className="grid gap-3">
-              {done.map((g) => { const closed = g.reviews.find((r) => r.assessment === "met")?.reviewedAt ?? g.reviews[0]?.reviewedAt; return (
-                <li key={g.id}><button type="button" onClick={() => open(g.id)} className="text-left">
-                  <span className="block text-[15px] font-medium text-text-strong hover:underline">{g.title}</span>
-                  <span className="block text-[13.5px] text-muted-foreground">{g.status === "met" ? "Met" : "Discontinued"}{closed ? ` · ${shortDate(closed)}` : ""}</span>
-                </button></li>
-              ); })}
-            </ul>
-          )}
         </aside>
       </div>
 
