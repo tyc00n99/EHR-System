@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button, FormError, Input, Select, Textarea, cx } from "@/components/kit";
 import { DateTimeInput } from "@/components/time-input";
 import { ClientSignChooser } from "./client-sign-chooser";
+import { AuditAlert, MarkedTextarea, useAuditProtection, type AuditBaseline } from "./audit-protection";
 import { INTERACTION_LEVELS } from "@/lib/templates";
 import { MED_STATUSES, OUTCOME_STATUSES, ampm, routeLabel, type OutcomeStatus } from "@/lib/note-fields";
 import type { ActionState } from "@/lib/validation";
@@ -42,7 +43,7 @@ function SectionHead({ n, title, cite }: { n: number; title: string; cite: strin
 
 export function RecordForm({
   visitId, personId, personFirst, medDate, locked, lockedLabel, aiReady = false, completed, manual,
-  supportOptions, skillsOptions, defaults, tasks, outcomes, meds, incident0, footer, evv,
+  supportOptions, skillsOptions, defaults, tasks, outcomes, meds, incident0, footer, evv, baselines = [], visitDay = "",
 }: {
   visitId: string; personId: string; personFirst: string; medDate: string;
   locked: boolean; lockedLabel?: string | null; aiReady?: boolean; completed: boolean; manual: boolean;
@@ -54,6 +55,7 @@ export function RecordForm({
   incident0: FormIncident;
   footer: { entry: string; staff: string; staffTitle: string; renderingId: string; clientSigned: string | null; clientSignMethod: string | null; clientName: string; unsignedReason: string | null; supervisor: string };
   evv: { items: { k: string; v: string; ok: boolean }[]; verified: number; postSignEdits: number };
+  baselines?: AuditBaseline[]; visitDay?: string;
 }) {
   const [pin, setPin] = useState("");
   const [state, submit, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
@@ -65,7 +67,7 @@ export function RecordForm({
     });
     if (fix) { fd.set("lat", String(fix.lat)); fd.set("lng", String(fix.lng)); }
     const r = await saveDocumentation(prev, fd);
-    if (r.message && !r.errors && !/^Before signing|word for word/.test(r.message)) {
+    if (r.message && !r.errors && !/^Before signing|word for word|^Audit protection/.test(r.message)) {
       toast.success(r.message);
     } else if (r.message) toast.error(r.message);
     return r;
@@ -91,6 +93,11 @@ export function RecordForm({
   const [assistOpen, setAssistOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const e = state.errors ?? {};
+  // Audit Protection: the narrative against the caregiver's recent notes, live.
+  const audit = useAuditProtection(visitId, note, baselines);
+  const [attestedFor, setAttestedFor] = useState<string | null>(null);
+  const attested = audit.warn && attestedFor === note;
+  const auditHold = audit.warn && !attested && !locked;
 
   const chosenSkills = supports.filter((s) => skillsOptions.includes(s));
   const chosenActivities = supports.filter((s) => !skillsOptions.includes(s));
@@ -188,14 +195,21 @@ export function RecordForm({
 
           {/* 2. Narrative and assistance */}
           <section className="border-t border-line-soft pt-6">
-            <SectionHead n={2} title="Contemporaneous progress narrative and assistance" cite="MN Rules 9505.2175 and CBSM IHS" />
+            {audit.warn && !locked ? (
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <span className={LABEL}>2. Contemporaneous progress narrative and assistance</span>
+                <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-warn">Audit protection triggered</span>
+              </div>
+            ) : <SectionHead n={2} title="Contemporaneous progress narrative and assistance" cite="MN Rules 9505.2175 and CBSM IHS" />}
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="mr-auto text-[13.5px] text-muted-foreground">What {personFirst} did, the support given, and progress. Objective, past tense, in English.</span>
               {!locked && <Dictation onText={(t) => setNote((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} clean={aiReady ? (spoken) => cleanDictation(visitId, spoken) : undefined} />}
               {aiReady && <Button type="button" variant="secondary" onClick={draft} disabled={drafting} className="h-7 gap-1.5 text-[13px]">{drafting ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}{drafting ? "Drafting" : "Draft from what I marked"}</Button>}
             </div>
-            <Textarea name="shiftNote" value={note} onChange={(ev) => setNote(ev.target.value)} className="min-h-28" placeholder={`${personFirst} …`} />
+            <MarkedTextarea name="shiftNote" value={note} onChange={setNote} ranges={locked ? [] : audit.ranges} warn={audit.warn && !locked} placeholder={`${personFirst} …`} />
             {e.shiftNote && <div className="mt-1 text-[13px] text-danger">{e.shiftNote}</div>}
+            {audit.warn && !locked && <AuditAlert pct={audit.pct} match={audit.match} note={note} personFirst={personFirst} visitDay={visitDay} />}
+            {attested && <input type="hidden" name="similarityAttest" value="true" />}
             {aiReady && !locked && (
               <div className="mt-2 rounded-xl border border-line-soft">
                 <button type="button" onClick={() => setAssistOpen((o) => !o)} aria-expanded={assistOpen} className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-[13.5px] font-medium text-text-strong">
@@ -296,13 +310,20 @@ export function RecordForm({
           </section>
 
           {/* Footer: entry time, staff signature, client code, sign. */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4 text-[14px]">
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line bg-white pb-3 pt-4 text-[14px]">
+            {auditHold && (
+              <div className="flex w-full flex-wrap items-center gap-3">
+                <span className="mr-auto text-[14px] text-muted-foreground">Edit the narrative or confirm unique visit details to unlock signature collection.</span>
+                <Button type="button" variant="outline" onClick={() => setAttestedFor(note)}>Confirm reflects today&apos;s visit</Button>
+              </div>
+            )}
+            {attested && <span className="w-full text-[13.5px] text-muted-foreground">You confirmed this narrative reflects today&apos;s visit. The confirmation is saved with your signature.</span>}
             <span className="text-muted-foreground">Entry timestamp: <span className={cx("font-semibold text-text-strong", MONO)}>{footer.entry}</span></span>
             <span className="text-muted-foreground">Staff signature: <span className="font-semibold text-text-strong">{footer.staff}, {footer.staffTitle}</span> <span className={MONO}>{footer.renderingId}</span></span>
             <span className="ml-auto flex flex-wrap items-center gap-2">
               {footer.clientSigned && <span className="text-ok">Client signed {footer.clientSigned}{footer.clientSignMethod === "passkey_biometric" ? " with Face ID" : " with PIN"}</span>}
               <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving" : "Save draft"}</Button>
-              <Button type="submit" name="staffSign" value="true" disabled={pending || !ready} title={ready ? undefined : "Complete the items on the readiness checklist first"} className="h-9 gap-1.5 bg-text-strong px-4 text-white hover:bg-text-strong/90"><Check className="size-4" />{defaults.staffSigned ? "Re-sign record" : "Sign record"}</Button>
+              <Button type="submit" name="staffSign" value="true" disabled={pending || !ready || auditHold} title={auditHold ? "Edit the narrative or confirm it reflects today's visit" : ready ? undefined : "Complete the items on the readiness checklist first"} className="h-9 gap-1.5 bg-text-strong px-4 text-white hover:bg-text-strong/90"><Check className="size-4" />{defaults.staffSigned ? "Re-sign record" : "Sign record"}</Button>
             </span>
           </div>
           {completed && !footer.clientSigned && (

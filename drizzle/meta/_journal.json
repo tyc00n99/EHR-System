@@ -309,6 +309,13 @@
       "when": 1796815428596,
       "tag": "0043_client_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796819821000,
+      "tag": "0044_audit_protection",
+      "breakpoints": true
     }
   ]
 }
