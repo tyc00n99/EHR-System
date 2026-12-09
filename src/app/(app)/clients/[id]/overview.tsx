@@ -114,7 +114,8 @@ export async function ClientOverview({
   const shown = items.slice(0, 3);
 
   return (
-    <div>
+    // Room under the last card so the page does not end hard against the window edge (user, Dec 9).
+    <div className="pb-24">
       {items.length > 0 && (
         <MarginSection
           label="Needs attention"

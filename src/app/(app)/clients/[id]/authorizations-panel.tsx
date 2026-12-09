@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, cx } from "@/components/kit";
 import Link from "next/link";
+import { InfoTip } from "../../evv/info-tip";
 import { MarginSection } from "@/components/chart";
 import { authorizationPace } from "@/lib/auth-pace";
 import { Icon } from "@/components/icons";
@@ -35,7 +36,7 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
   const current = items.find((a) => a.id === open);
   const ends = [...new Set(items.map((a) => a.endDate))];
 
-  const cols = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(160px,240px)_84px_150px]";
+  const cols = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(160px,240px)_110px_175px]";
   const row = (a: AuthorizationItem) => {
     const pace = authorizationPace(a, today);
     const fill = pace.tone === "hot" ? "bg-danger" : "bg-primary";
@@ -52,7 +53,7 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
           </span>
           <span className="ident mt-1.5 flex justify-between text-[12.5px] text-muted-foreground"><span>{a.unitsUsed.toLocaleString()} of {a.authorizedUnits.toLocaleString()} used</span><span>{Math.round(pace.used * 100)}%</span></span>
         </span>
-        <span className="ident hidden text-[14px] font-medium text-text-strong md:block">{Math.round(pace.hoursLeft).toLocaleString()} h</span>
+        <span className="ident hidden text-[14px] font-medium text-text-strong md:block">{pace.unitsLeft.toLocaleString()} units</span>
         <span className={cx("col-start-2 row-start-1 text-right text-[13.5px] font-medium md:col-start-auto md:row-start-auto", pace.tone === "hot" ? "text-danger" : pace.tone === "ok" ? "text-ok" : pace.tone === "low" ? "text-warn" : "text-muted-foreground")}>{pace.label}</span>
       </>
     );
@@ -66,7 +67,7 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
           <p className="py-2 text-[14px] text-muted-foreground">No active authorization. Notes cannot be recorded until one exists.</p>
         ) : (
           <div>
-            <div className={cx(cols, "hidden border-b border-line pb-2 text-[12.5px] text-muted-foreground md:grid")}><span>Service</span><span>{ends.length === 1 ? `Used · through ${fmtDate(ends[0])}` : "Used"}</span><span>Left</span><span className="text-right">At this pace</span></div>
+            <div className={cx(cols, "hidden border-b border-line pb-2 text-[12.5px] text-muted-foreground md:grid")}><span>Service</span><span>{ends.length === 1 ? `Used · through ${fmtDate(ends[0])}` : "Used"}</span><span>Units left</span><span className="flex items-center justify-end gap-1">At this pace<InfoTip label="What at this pace means" text="Where this authorization ends up if units keep being used at the same daily rate as so far. On pace: it lasts to the end date. Runs out: the units are gone before the end date, so ask the county for more. Units unused: units that will be left over when it ends. The black tick on the bar marks how much of the time has passed." /></span></div>
             {items.map((a) => manage
               ? <button key={a.id} type="button" onClick={() => setOpen(a.id)} className={cx(rowCls, "cursor-pointer hover:bg-sidebar")}>{row(a)}</button>
               : <div key={a.id} className={rowCls}>{row(a)}</div>)}

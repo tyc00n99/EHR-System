@@ -2,20 +2,20 @@
  * Whether an authorization's units are being used at a pace that lasts to its end date.
  *
  * Pure: dates are ISO day strings, so the same call gives the same answer in a test, on the server
- * and in the browser. Units are always 15 minutes, so hours are units / 4.
+ * and in the browser. Everything is counted in units (15 minutes each), as the authorization is.
  */
 
 export type PaceTone = "ok" | "hot" | "low" | "neutral";
 
 export interface Pace {
   tone: PaceTone;
-  /** Short label for the row: "On pace", "Runs out ~May 12", "~110 h unused". */
+  /** Short label for the row: "On pace", "Runs out ~May 12", "~440 units unused". */
   label: string;
   /** Share of the authorization's days that have passed, 0–1. */
   elapsed: number;
   /** Share of the units used, 0–1 (can exceed 1 when overbilled). */
   used: number;
-  hoursLeft: number;
+  unitsLeft: number;
   /** ISO day the units run out at this pace, when that is before the end date. */
   runsOutOn: string | null;
 }
@@ -31,8 +31,8 @@ export function authorizationPace(a: { startDate: string; endDate: string; autho
   const elapsed = daysIn / totalDays;
   const total = Math.max(1, a.authorizedUnits);
   const used = a.unitsUsed / total;
-  const hoursLeft = Math.max(0, a.authorizedUnits - a.unitsUsed) / 4;
-  const base = { elapsed, used, hoursLeft, runsOutOn: null };
+  const unitsLeft = Math.max(0, a.authorizedUnits - a.unitsUsed);
+  const base = { elapsed, used, unitsLeft, runsOutOn: null };
 
   if (now < start) return { ...base, tone: "neutral", label: `Starts ${fmt(start)}` };
   if (now > end) return { ...base, tone: "neutral", label: "Ended" };
@@ -47,8 +47,8 @@ export function authorizationPace(a: { startDate: string; endDate: string; autho
     if (outMs < end) return { ...base, tone: "hot", label: `Runs out ~${fmt(outMs)}`, runsOutOn: new Date(outMs).toISOString().slice(0, 10) };
   }
   if (projected < total * 0.8) {
-    const unusedHours = Math.round((total - projected) / 4);
-    return { ...base, tone: "low", label: `~${unusedHours.toLocaleString()} h unused` };
+    const unused = Math.round(total - projected);
+    return { ...base, tone: "low", label: `~${unused.toLocaleString()} units unused` };
   }
   return { ...base, tone: "ok", label: "On pace" };
 }

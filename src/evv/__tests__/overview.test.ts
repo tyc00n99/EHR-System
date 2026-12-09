@@ -14,8 +14,8 @@ test("pace: on pace, running out early, and going unused", () => {
   assert.match(hot.label, /^Runs out ~May \d+$/);
   const low = authorizationPace({ ...year, unitsUsed: 1000 }, "2026-12-09");
   assert.equal(low.tone, "low");
-  assert.match(low.label, /h unused$/);
-  assert.equal(low.hoursLeft, 2750);
+  assert.match(low.label, /units unused$/);
+  assert.equal(low.unitsLeft, 11000);
 });
 
 test("pace: too early, not started, ended, used up", () => {
