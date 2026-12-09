@@ -27,13 +27,13 @@ export interface VisitDetail {
   clientSignedIso: string | null; unsignedReason: string | null; returnReason: string | null; locked: boolean;
 }
 
-export async function buildVisitTable({ sp, personId, staffId, defaultParam, detail }: { sp: Params; personId?: string; staffId?: string; defaultParam?: string; detail?: boolean }) {
+export async function buildVisitTable({ sp, personId, staffId, defaultParam, detail, limit = 1000 }: { sp: Params; personId?: string; staffId?: string; defaultParam?: string; detail?: boolean; limit?: number }) {
   const hasRange = ["period", "week", "month", "from"].some((k) => typeof sp[k] === "string");
   const rules = await getPayRules();
   const range: VisitRange = resolveVisitRange(hasRange || !defaultParam ? sp : Object.fromEntries(new URLSearchParams(defaultParam)), rules);
   const fClient = personId ? [] : list(sp, "client"), fStaff = staffId ? [] : list(sp, "staff"), fService = list(sp, "service");
   const state = typeof sp.state === "string" && ["unsigned", "returned", "manual", "open"].includes(sp.state) ? sp.state : "";
-  const inRange = await listVisits({ personId, staffId, from: range.start, to: range.end, limit: 1000 });
+  const inRange = await listVisits({ personId, staffId, from: range.start, to: range.end, limit });
   type Row = (typeof inRange)[number];
   const matchesState = (v: Row["visit"]) => state === "unsigned" ? v.status === "completed" && !v.clientSignedAt : state === "returned" ? Boolean(v.returnedAt) : state === "manual" ? v.manualEntry : state === "open" ? v.status === "in_progress" : true;
   const passes = (v: Row["visit"], skip?: "client" | "staff" | "service") =>

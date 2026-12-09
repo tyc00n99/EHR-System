@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, Search, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cx } from "@/components/kit";
 import type { VisitFilters, VisitRow } from "../../visits/visits-table";
-import type { PillOption } from "@/components/filter-pill";
+import { DateRangePill, type DatePreset, type PillOption } from "@/components/filter-pill";
 import type { VisitDetail } from "@/lib/visit-table";
 import type { SessionPeriod } from "@/lib/session-table";
 import { returnNote } from "../../visits/record-actions";
@@ -102,6 +102,13 @@ function Menu({ label, value, options, onChange, single }: { label: string; valu
 
 const STATES: PillOption[] = [{ value: "unsigned", label: "Unsigned" }, { value: "returned", label: "Returned" }, { value: "manual", label: "Manual entries" }, { value: "open", label: "In progress" }];
 
+const RANGE_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+function fmtRange(from: string, to: string, preset: string | null) {
+  if (preset === "all") return `through ${RANGE_FMT.format(new Date(`${to}T12:00:00Z`))}`;
+  const a = RANGE_FMT.format(new Date(`${from}T12:00:00Z`)), b = RANGE_FMT.format(new Date(`${to}T12:00:00Z`));
+  return from === to ? a : `${a} – ${b}`;
+}
+
 export function SessionsTab({ personId, clientFirst, rows, details, periodOf, filters, options, presets, preset, unsignedAny, homes, canCsv, error }: {
   personId: string;
   clientFirst: string;
@@ -110,7 +117,7 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
   periodOf: Record<string, SessionPeriod>;
   filters: VisitFilters;
   options: { staff: PillOption[]; services: PillOption[] };
-  presets: { key: string; label: string; param: string }[];
+  presets: (DatePreset & { key: string })[];
   preset: string | null;
   unsignedAny: number;
   homes: { lat: number; lng: number }[];
@@ -189,8 +196,19 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
     <div className="rounded-2xl bg-[#f8fafc] p-3 sm:p-4">
       {/* Toolbar: one row, wraps only on narrow screens. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Menu label="Pay periods" value={preset ? [preset] : []} single options={presets.map((p) => ({ value: p.key, label: p.label }))} onChange={(v) => { const p = presets.find((x) => x.key === v[0]); if (p) navigate({ rangeParam: p.param }); }} />
-        {!preset && <span className={cx("text-[13px] text-[#64748b]", MONO)}>{presetLabel}</span>}
+        <DateRangePill
+          label={presetLabel}
+          presets={presets}
+          current={{ param: filters.rangeParam, from: filters.from, to: filters.to }}
+          onApply={(param) => navigate({ rangeParam: param })}
+          triggerClassName={cx("inline-flex h-8 items-center gap-2 rounded-md border bg-white px-2.5 text-[13.5px] text-[#0f172a] hover:bg-[#f8fafc]", LINE)}
+          trigger={<>
+            <CalendarDays size={15} aria-hidden className="shrink-0 text-[#64748b]" />
+            <span className="font-medium">{preset ? presets.find((p) => p.key === preset)!.label : "Custom"}</span>
+            <span className={cx("hidden text-[12.5px] text-[#64748b] sm:inline", MONO)}>{fmtRange(filters.from, filters.to, preset)}</span>
+            <ChevronDown size={14} aria-hidden className="shrink-0 text-[#94a3b8]" />
+          </>}
+        />
         <button type="button" aria-pressed={filters.state === "unsigned"} onClick={() => navigate({ state: filters.state === "unsigned" ? "" : "unsigned" })}
           className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13.5px] transition-colors", filters.state === "unsigned" ? "border-[#b45309]/40 bg-[#fffbeb] text-[#b45309]" : cx(LINE, "bg-white text-[#334155] hover:bg-[#f8fafc]"))}>
           <span aria-hidden className={cx("size-1.5 rounded-full", unsignedAny ? "bg-[#b45309]" : "bg-[#cbd5e1]")} />Unsigned <span className={MONO}>({unsignedAny})</span>
@@ -246,8 +264,8 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
                     <div className="text-[14.5px] font-medium text-[#0f172a]">No notes match these filters</div>
                     <button type="button" onClick={() => { setQ(""); if (filters.staff.length || filters.service.length || filters.state) navigate({ staff: [], service: [], state: "" }); }} className="mt-2 text-[13.5px] font-medium text-[#0098c0] hover:underline">Clear filters</button>
                   </>) : (<>
-                    <div className="text-[14.5px] font-medium text-[#0f172a]">No sessions in {presetLabel === "Last 2" ? "the last two pay periods" : presetLabel.toLowerCase()}</div>
-                    {preset !== "90" && <button type="button" onClick={() => navigate({ rangeParam: presets.find((p) => p.key === "90")!.param })} className="mt-2 text-[13.5px] font-medium text-[#0098c0] hover:underline">Look back 90 days</button>}
+                    <div className="text-[14.5px] font-medium text-[#0f172a]">No sessions in {preset ? presetLabel.charAt(0).toLowerCase() + presetLabel.slice(1) : fmtRange(filters.from, filters.to, null)}</div>
+                    {preset !== "all" && <button type="button" onClick={() => navigate({ rangeParam: presets.find((p) => p.key === "all")!.param })} className="mt-2 text-[13.5px] font-medium text-[#0098c0] hover:underline">Show all time</button>}
                   </>)}
                 </td></tr>
               ) : groups.map((g) => {
