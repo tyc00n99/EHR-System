@@ -25,6 +25,8 @@ import { fmtDate, fmtHistoryAt, fmtMoney, fullName, isoDay, nowMs } from "@/lib/
 import { labelForCode } from "@/lib/hcpcs";
 import { AgreementArchiveButton, AgreementStatusButton } from "./agreement-status";
 import { ClientCodePanel } from "./client-code";
+import { ClientPasskeys } from "./client-passkeys";
+import { listClientPasskeys } from "@/lib/client-sign/queries";
 import { nextCodeRotation } from "@/lib/code-rotation";
 import { smsConfigured } from "@/lib/sms";
 import { ClientOverview } from "./overview";
@@ -84,6 +86,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const movedSection = rawTab === "profile" && (sp.section === "authorizations" || sp.section === "careteam");
   const tab = (rawTab === "notes" && !seesNotes) || movedSection ? "overview" : rawTab;
   const aiReady = aiConfigured();
+  const passkeys = await listClientPasskeys(id);
   // The MAR shows one week at a time (Sept 22, 2026, user's pick "D"): `?week=` is the Monday. Month
   // totals are for the month that Monday falls in.
   const todayIso = isoDay(0);
@@ -381,6 +384,9 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
                 <ClientCodePanel layout="row" personId={id} manage={manage} hasCode={Boolean(person.signatureCodeHash)} setAt={person.signatureCodeSetAt ? fmtDate(person.signatureCodeSetAt) : null} rotatesOn={rotation.on ? fmtDate(rotation.on) : null} notRotating={rotation.on ? null : rotation.reason} sentAt={person.signatureCodeSentAt ? fmtDate(person.signatureCodeSentAt) : null} sentTo={person.signatureCodeSentTo} phone={person.phone} consent={person.smsConsent} />
               </InspectorRow>
             )}
+            <InspectorRow label="Face ID">
+              <ClientPasskeys personId={id} firstName={person.preferredName || person.firstName} manage={manage} passkeys={passkeys.map((p) => ({ id: p.id, deviceLabel: p.deviceLabel, createdAt: fmtDate(p.createdAt), lastUsedAt: p.lastUsedAt ? fmtDate(p.lastUsedAt) : null }))} />
+            </InspectorRow>
           </dl>
         </InspectorSection>
       </InspectorRail>}

@@ -1,5 +1,6 @@
 "use server";
 
+import { noteHash } from "@/lib/client-sign/note-hash";
 import Anthropic from "@anthropic-ai/sdk";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -136,7 +137,7 @@ export async function signVisitWithCode(visitId: string, code: string): Promise<
   const [person] = await db.select().from(people).where(eq(people.id, v.personId)).limit(1);
   if (!person?.signatureCodeHash) return { message: "This client has no signing code yet." };
   if (!/^\d{6}$/.test(code) || !(await verifyPassword(code, person.signatureCodeHash))) return { message: "That code is not correct." };
-  await audited(db, { userId: user.id }).update(visits, v.id, { clientSignedAt: new Date(), clientUnsignedReason: null, updatedBy: user.id });
+  await audited(db, { userId: user.id }).update(visits, v.id, { clientSignedAt: new Date(), clientUnsignedReason: null, clientSignMethod: "pin", clientSignCredentialId: null, clientSignedNoteHash: noteHash(v), updatedBy: user.id });
   revalidateVisit(v.id, v.personId);
   return { message: "Client signature recorded." };
 }

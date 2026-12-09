@@ -137,6 +137,8 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
             staffTitle: s.title,
             renderingId: `${v.renderingIdType.toUpperCase()} ${v.renderingId}`,
             clientSigned: v.clientSignedAt ? fmtDateTime(v.clientSignedAt) : null,
+            clientSignMethod: v.clientSignMethod,
+            clientName: person.preferredName || person.firstName,
             unsignedReason: v.clientUnsignedReason,
             supervisor,
           }}

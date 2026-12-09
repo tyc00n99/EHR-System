@@ -52,6 +52,8 @@ export interface PdfNote {
   renderingId: string;
   staffSignedAt: Date | null;
   clientSignedAt: Date | null;
+  /** "passkey_biometric" when the client signed with Face ID on their own phone; otherwise the code. */
+  clientSignMethod?: string | null;
   clientUnsignedReason: string | null;
   noteSavedAt: Date | null;
   noteSavedLat: number | null;
@@ -242,7 +244,7 @@ export function NotesPdf({ org, person, rows, range, summary, title }: { org: Or
                 <View style={s.sig}>
                   {v.clientSignedAt ? <Text style={s.sigName}>{pName}</Text> : <View style={s.sigEmpty} />}
                   <Text style={s.sigK}>Person served signature</Text>
-                  <Text style={s.sigV}>{v.clientSignedAt ? `Signed ${dt(v.clientSignedAt)}, verified with private PIN` : v.clientUnsignedReason ? `Not signed: ${v.clientUnsignedReason}` : "Awaiting signature"}</Text>
+                  <Text style={s.sigV}>{v.clientSignedAt ? `Signed ${dt(v.clientSignedAt)}, ${v.clientSignMethod === "passkey_biometric" ? "verified w/ client passkey (Face ID)" : "verified w/ private client PIN"}` : v.clientUnsignedReason ? `Not signed: ${v.clientUnsignedReason}` : "Awaiting signature"}</Text>
                   <Text style={s.cert}>I certify that I received this service on the date and during the times shown, from the caregiver named here, as authorized in my support plan. I understand that knowingly giving false information for Medical Assistance payment is a crime.</Text>
                 </View>
               </View>

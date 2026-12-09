@@ -501,6 +501,16 @@ export const visits = pgTable(
     clientSignedAt: timestamp("client_signed_at", { withTimezone: true }),
     /** Why the visit was closed without a client signature, when it was. */
     clientUnsignedReason: text("client_unsigned_reason"),
+    /**
+     * How the client signed (Dec 9, 2026): "pin" (their private code on the caregiver's phone),
+     * "passkey_biometric" (Face ID / Touch ID on their own phone), "sms_link" or "unable".
+     * Null on notes signed before this existed, which were all signed with the code.
+     */
+    clientSignMethod: text("client_sign_method"),
+    /** The passkey credential that signed, when the method is passkey_biometric. */
+    clientSignCredentialId: text("client_sign_credential_id"),
+    /** SHA-256 of the canonical note fields the client signed (`noteHash` in src/lib/client-sign). */
+    clientSignedNoteHash: text("client_signed_note_hash"),
     /** What happened, when something did (Sept 29, 2026). Null prints "None reported". */
     incidentNote: text("incident_note"),
     /**
@@ -2033,4 +2043,65 @@ export const shiftSwaps = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex("shift_swaps_message_idx").on(t.messageId), index("shift_swaps_shift_idx").on(t.shiftId)],
+);
+
+// ---------- client passkeys (Dec 9, 2026) ----------
+// Clients co-sign notes with Face ID / Touch ID on their own phone through WebAuthn passkeys.
+// Nothing biometric reaches EVVora: the phone keeps the face or fingerprint and only ever sends a
+// signature made with the private key it holds. We store the matching public key.
+
+export const clientPasskeys = pgTable(
+  "client_passkeys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    /** base64url credential id from the authenticator. */
+    credentialId: text("credential_id").notNull(),
+    /** base64url COSE public key. */
+    publicKey: text("public_key").notNull(),
+    /** Signature counter; a lower value than stored means a cloned key or a replay. */
+    counter: integer("counter").notNull().default(0),
+    transports: text("transports").array(),
+    deviceLabel: text("device_label"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: uuid("revoked_by").references(() => users.id),
+  },
+  (t) => [uniqueIndex("client_passkeys_credential_idx").on(t.credentialId), index("client_passkeys_person_idx").on(t.personId)],
+);
+
+/**
+ * One row per enrollment link or signing request. The link carries a random token; only its
+ * SHA-256 is stored. `challenge` is the current WebAuthn challenge for that link, replaced each
+ * time the phone asks for options. Single use: `used_at` is set in the same transaction that
+ * stores the passkey or signs the note.
+ */
+export const clientSignChallenges = pgTable(
+  "client_sign_challenges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id").notNull().references(() => organizations.id),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    visitId: uuid("visit_id").references(() => visits.id, { onDelete: "cascade" }),
+    purpose: text("purpose").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    challenge: text("challenge").notNull(),
+    noteHash: text("note_hash"),
+    /** Wrong signing-code attempts when a client enrolls from a signing link. */
+    attempts: integer("attempts").notNull().default(0),
+    createdBy: uuid("created_by").references(() => users.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("client_sign_challenges_token_idx").on(t.tokenHash),
+    index("client_sign_challenges_visit_idx").on(t.visitId),
+    check("client_sign_challenges_purpose_chk", sql`${t.purpose} in ('register', 'sign_visit')`),
+  ],
 );
