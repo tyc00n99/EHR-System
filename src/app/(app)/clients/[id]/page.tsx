@@ -115,7 +115,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const [my, mm] = month.split("-").map(Number);
   const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(my, mm - 1, 1)));
   const fmtShort = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
-  const weekLabel = `Week of ${fmtShort(week)} – ${week.slice(0, 7) === weekEnd.slice(0, 7) ? weekEnd.slice(8).replace(/^0/, "") : fmtShort(weekEnd)}, ${weekEnd.slice(0, 4)}`;
+  const weekLabel = `${fmtShort(week)} – ${fmtShort(weekEnd)}, ${weekEnd.slice(0, 4)}`;
   const address = [person.address1, person.address2, person.city && `${person.city}, ${person.state} ${person.zip ?? ""}`.trim()].filter(Boolean).join(", ");
   const liveAgreements = agreements.filter((a) => !a.agreement.archivedAt);
   const archived = agreements.filter((a) => a.agreement.archivedAt);
@@ -276,10 +276,11 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       )}
 
       {tab === "medical" && (
-        <><TabHeader title="Medication" description={person.medicationSupport ? undefined : `${callName} does not receive medication support.`} actions={<MedicationSupportToggle personId={id} on={person.medicationSupport} manage={manage} />} />
+        <>{/* With support on, the MAR's own toolbar carries Add and the off switch (user, Dec 9, 2026). */}
+        {!person.medicationSupport && <TabHeader title="Medication" description={`${callName} does not receive medication support.`} actions={<MedicationSupportToggle personId={id} on={false} manage={manage} />} />}
         {person.medicationSupport && <Medical personId={id} week={week} weekLabel={weekLabel} month={month} monthLabel={monthLabel} prevHref={`/clients/${id}?tab=medical&week=${addDays(week, -7)}`} nextHref={`/clients/${id}?tab=medical&week=${addDays(week, 7)}`} thisWeekHref={week === mondayOf(todayIso) ? null : `/clients/${id}?tab=medical`} manage={manage} canRecord={Boolean(user.staffId) || manage} today={todayIso}
           meds={meds.map((m) => ({ id: m.id, name: m.name, dose: m.dose, route: m.route, frequency: m.frequency, times: m.times, instructions: m.instructions, prescriber: m.prescriber, startDate: m.startDate, endDate: m.endDate, active: m.active }))}
-          admins={admins.map((a) => ({ medicationId: a.medicationId, date: a.scheduledDate, time: a.scheduledTime, status: a.status, note: a.note, by: a.by, byName: a.byName }))} />}</>
+          admins={admins.map((a) => ({ medicationId: a.medicationId, date: a.scheduledDate, time: a.scheduledTime, status: a.status, note: a.note, by: a.by, byName: a.byName, at: a.updatedAt.toISOString() }))} />}</>
       )}
 
       {tab === "profile" && (
@@ -436,8 +437,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       </div>
 
-      {/* Programming draws its own rail; Sessions and Documents give the width to their table and preview sheet. */}
-      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && <InspectorRail>
+      {/* Programming draws its own rail; Sessions, Documents and Medication give the width to their table and sheet. */}
+      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && tab !== "medical" && <InspectorRail>
         <InspectorSection title="Quick actions">
           <div className="space-y-0.5">
             {user.abilities.includes("schedule") && (
