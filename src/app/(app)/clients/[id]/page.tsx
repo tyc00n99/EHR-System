@@ -17,8 +17,8 @@ import { DEFAULT_ACTIVITIES } from "@/lib/templates";
 import { getOrganization } from "@/db/queries";
 import { canViewPerson, getPerson, listAgreementsForPerson, listAssignmentsForPerson, listClientDocuments, listDocumentTypes, listGoalsWithStats, listMedAdmins, listMedications, listStaff, countNotes } from "@/db/queries";
 import { LifePlan } from "./life-plan";
-import { VisitsTable } from "../../visits/visits-table";
-import { buildVisitTable } from "@/lib/visit-table";
+import { buildSessionTable } from "@/lib/session-table";
+import { SessionsTab } from "./sessions-tab";
 import { StatusControl } from "./status-control";
 import { MedicationSupportToggle } from "./med-toggle";
 import { Medical } from "./medical";
@@ -91,7 +91,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const goalFrom = daysAgo(goalDays);
   const [my0, mm0] = month.split("-").map(Number);
   const monthEnd = `${month}-${String(new Date(Date.UTC(my0, mm0, 0)).getUTCDate()).padStart(2, "0")}`;
-  const vt = tab === "notes" && seesNotes ? await buildVisitTable({ sp, personId: id, defaultParam: `from=${isoDay(-90)}&to=${isoDay(0)}` }) : null;
+  let vtError: string | undefined;
+  const vt = tab === "notes" && seesNotes ? await buildSessionTable(sp, id).catch((e) => { console.error("sessions tab", e instanceof Error ? e.message : e); vtError = "Something went wrong reading this client's notes. Try again in a moment."; return null; }) : null;
   const [agreements, documents, team, goals, meds, admins, docTypes, staffList] = await Promise.all([
     listAgreementsForPerson(id),
     listClientDocuments(id),
@@ -245,11 +246,22 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
         </>
       )}
 
-      {tab === "notes" && vt && (
-        <div>
-          <TabHeader title="Sessions" />
-          <VisitsTable search={false} rows={vt.rows} filters={vt.filters} options={vt.options} presets={vt.presets} base={{ path: `/clients/${id}`, keep: { tab: "notes" } }} showClient={false} exportPdf={`/clients/${id}/notes.pdf?from=${vt.range.from}&to=${vt.range.to}${vt.single.staff ? `&staff=${vt.single.staff}` : ""}${vt.single.service ? `&code=${vt.single.service}` : ""}`} />
-        </div>
+      {tab === "notes" && seesNotes && (
+        <SessionsTab
+          personId={id}
+          clientFirst={person.preferredName || person.firstName}
+          rows={vt?.rows ?? []}
+          details={vt?.details ?? {}}
+          periodOf={vt?.periodOf ?? {}}
+          filters={vt?.filters ?? { client: [], staff: [], service: [], state: "", rangeParam: "", rangeLabel: "", from: "", to: "" }}
+          options={{ staff: vt?.options.staff ?? [], services: vt?.options.services ?? [] }}
+          presets={vt?.presets ?? []}
+          preset={vt?.preset ?? null}
+          unsignedAny={vt?.unsignedAny ?? 0}
+          homes={profile.locations.filter((l) => l.lat != null && l.lng != null).map((l) => ({ lat: l.lat!, lng: l.lng! }))}
+          canCsv={can(user, "review")}
+          error={vtError}
+        />
       )}
 
       {tab === "files" && (
@@ -423,7 +435,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       </div>
 
-      {tab !== "lifeplan" && <InspectorRail>
+      {/* Programming draws its own rail; Sessions gives the width to its table and note sheet. */}
+      {tab !== "lifeplan" && tab !== "notes" && <InspectorRail>
         <InspectorSection title="Quick actions">
           <div className="space-y-0.5">
             {user.abilities.includes("schedule") && (
