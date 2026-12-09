@@ -118,7 +118,7 @@ function TimesheetPage({ org, person, g, days }: { org: Organization; person: Pe
       <View style={s.head}>
         <View>
           <Text style={s.h1}><Text style={s.strong}>Recipient</Text>  {person.firstName} {person.lastName}  ({person.pmi})</Text>
-          <Text style={s.hline}><Text style={s.strong}>Caregiver</Text>  {g.staff}  ·  {g.renderingIdType.toUpperCase()} {g.renderingId}</Text>
+          <Text style={s.hline}><Text style={s.strong}>Caregiver</Text>  {g.staff}, {g.renderingIdType.toUpperCase()} {g.renderingId}</Text>
         </View>
         <View>
           <Text style={s.hRight}>{labelForCode(g.serviceCode, g.modifiers)}</Text>
@@ -214,7 +214,7 @@ function TimesheetPage({ org, person, g, days }: { org: Organization; person: Pe
         </View>
       </View>
 
-      <Text style={s.footer} fixed>{person.firstName} {person.lastName} · PMI {person.pmi} · Service summary · Confidential · {org.name}</Text>
+      <Text style={s.footer} fixed>{person.firstName} {person.lastName}, PMI {person.pmi}   Service summary   Confidential   {org.name}</Text>
       <Text style={{ position: "absolute", bottom: 16, right: 34, fontSize: 7, color: clientSigned && staffSigned ? OK : NAVY }} fixed>{clientSigned && staffSigned ? "All notes signed" : "Signatures pending"}</Text>
     </Page>
   );

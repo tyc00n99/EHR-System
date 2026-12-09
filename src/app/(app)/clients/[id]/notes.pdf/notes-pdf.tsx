@@ -1,18 +1,23 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { Organization, Person, VisitTask } from "@/db/schema";
+import type { NoteMedRow, NoteOutcomeRow, NoteQuestionRow } from "@/db/queries";
 import { labelForCode } from "@/lib/hcpcs";
 import { INTERACTION_LEVELS } from "@/lib/templates";
+import { MED_STATUS_LABEL, NO_INCIDENT, ampm, codeWithModifiers, deliveryFor, parseIncident, placeLabel, ratioFor, routeLabel, serviceShort } from "@/lib/note-fields";
 import { timesheetPages, type TimesheetGroup } from "./timesheet-pdf";
 
 /**
- * Daily service note, one per page. One type family throughout (Public Sans); Great Vibes is used only for the signatures.
- * A header table carries the identifying facts a county or auditor scans first; the narrative,
- * supports, and support-plan outcomes fill the wide column; a quiet sidebar holds the clinical
- * facts; the caregiver and the person served sign at the bottom.
+ * Daily Service Note (Dec 9, 2026, the user's Medicaid-ready template). Black ink on white, hairline
+ * rules, no pills, no tinted banners and no sidebar: a reviewer reads it top to bottom. A running header
+ * and footer on every page name the person, the date of service and the page; the masthead carries the
+ * agency's legal name, NPI and licence; a two-column billing table holds every identifier a claim is
+ * checked against; then five numbered sections and the signatures. No statute citations print.
+ * "Page X of Y" is stamped per note after rendering (build.ts, `stampPages`): react-pdf's `render`
+ * prop does not draw inside this app's bundle, which was checked again on Dec 9, 2026.
  */
 
-export interface NoteMed { name: string; dose: string; time: string; status: string }
-export interface NoteOutcome { goal: string; prompt: string; response: string }
+export type NoteMed = NoteMedRow;
+export type NoteOutcome = NoteQuestionRow;
 
 export interface PdfNote {
   id: string;
@@ -31,6 +36,7 @@ export interface PdfNote {
   tasks: VisitTask[];
   manualEntry: boolean;
   manualEntryReason: string | null;
+  manualEvidenceAt?: Date | null;
   incidentNote?: string | null;
   clockInLat: number | null;
   clockInLng: number | null;
@@ -38,6 +44,7 @@ export interface PdfNote {
   clockOutLat: number | null;
   clockOutLng: number | null;
   clockOutAccuracyM: number | null;
+  clockInAddress?: string | null;
   evvStatus: string;
   staff: string;
   staffTitle: string | null;
@@ -51,198 +58,203 @@ export interface PdfNote {
   noteSavedLng: number | null;
   approvedAt: Date | null;
   approvedByName: string | null;
+  countersignedBy?: string | null;
   agreementNumber: string;
   agreementStart: string;
   agreementEnd: string;
   authorizedUnits: number;
+  plan?: NoteOutcomeRow[];
   outcomes: NoteOutcome[];
   meds: NoteMed[];
   edits: number;
+  postSignEdits?: number;
 }
 
-// Ink is black and the rules are neutral grey (user, Sept 21, 2026: the warm ink read as tan).
-const INK = "#000000", MUTED = "#000000", HINT = "#000000", GHOST = "#737373", LINE = "#d4d4d4", NAVY = "#0b2672", OK = "#1f6b4a", DANGER = "#b3261e";
-const SANS = "Charter", SCRIPT = "Great Vibes";
+const INK = "#000000", RULE = "#bdbdbd", SOFT = "#e2e2e2";
+const SERIF = "Charter", SCRIPT = "Great Vibes";
 
 const s = StyleSheet.create({
-  page: { paddingTop: 42, paddingHorizontal: 48, paddingBottom: 54, fontSize: 10.5, fontFamily: SANS, color: INK, lineHeight: 1.4 },
-  eyebrowRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", borderBottom: `1.2 solid ${INK}`, paddingBottom: 7 },
-  eyebrow: { fontSize: 16, fontWeight: 600, color: INK, letterSpacing: -0.1 },
-  eyebrowRight: { fontSize: 7.5, letterSpacing: 1.2, textTransform: "uppercase", color: HINT, fontWeight: 600 },
-  form: { flexDirection: "row", gap: 28, borderTop: `0.75 solid ${LINE}`, borderBottom: `0.75 solid ${LINE}`, paddingVertical: 4, marginTop: 10, marginBottom: 15 },
-  formCol: { flex: 1 },
-  formColRight: { flex: 1.05 },
-  fr: { flexDirection: "row", alignItems: "baseline", gap: 10, paddingVertical: 3.5, borderBottom: `0.5 solid #e5e5e5` },
-  frLast: { borderBottom: 0 },
-  fk: { width: 66, fontSize: 6, letterSpacing: 1, textTransform: "uppercase", color: INK, fontWeight: 600, paddingTop: 1.5 },
-  fv: { flex: 1, fontSize: 10, color: INK, fontWeight: 500, lineHeight: 1.2 },
-  fvName: { fontWeight: 600 },
-  fvSub: { fontSize: 8.5, fontWeight: 400 },
-  columns: { flexDirection: "row", gap: 24 },
-  main: { flex: 1.9 },
-  side: { flex: 1, borderLeft: `0.75 solid ${LINE}`, paddingLeft: 16 },
-  label: { fontSize: 6.8, letterSpacing: 1.2, textTransform: "uppercase", color: NAVY, marginBottom: 5, fontWeight: 700 },
-  narrative: { fontSize: 11.5, lineHeight: 1.55, marginBottom: 14 },
-  support: { fontSize: 9.5, color: MUTED, marginBottom: 14 },
-  outcomeRow: { flexDirection: "row", marginBottom: 6 },
-  mark: { width: 30, fontSize: 7, fontWeight: 700, letterSpacing: 0.8, paddingTop: 2 },
-  prompt: { fontSize: 10.5, lineHeight: 1.3 },
-  goal: { fontSize: 8.2, color: HINT, lineHeight: 1.3 },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 2 },
-  tag: { fontSize: 8, color: INK, backgroundColor: "#f1f1f1", border: "0.6 solid #d9d9d9", paddingVertical: 2.5, paddingHorizontal: 7, borderRadius: 10, fontWeight: 600 },
-  fact: { marginBottom: 10 },
-  factK: { fontSize: 6.8, letterSpacing: 1.2, textTransform: "uppercase", color: HINT, marginBottom: 2, fontWeight: 700 },
-  factV: { fontSize: 10.5, fontWeight: 500 },
-  factS: { fontSize: 9.5, color: MUTED, lineHeight: 1.35 },
-  activity: { fontSize: 9, color: INK, lineHeight: 1.35, marginBottom: 3 },
-  ok: { color: OK }, danger: { color: DANGER },
-  ack: { marginTop: 10, borderTop: `1.2 solid ${INK}`, paddingTop: 8 },
-  ackTitle: { fontSize: 6.8, letterSpacing: 1.2, textTransform: "uppercase", color: NAVY, marginBottom: 6, fontWeight: 700 },
-  sigs: { flexDirection: "row", gap: 24 },
+  page: { paddingTop: 58, paddingHorizontal: 46, paddingBottom: 60, fontSize: 9.5, fontFamily: SERIF, color: INK, lineHeight: 1.35 },
+  running: { position: "absolute", top: 24, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", borderBottom: `0.5 solid ${RULE}`, paddingBottom: 4, fontSize: 7.5 },
+  foot: { position: "absolute", bottom: 26, left: 46, right: 46, flexDirection: "row", justifyContent: "space-between", borderTop: `0.5 solid ${RULE}`, paddingTop: 4, fontSize: 7.5 },
+  bold: { fontWeight: 700 },
+  mast: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", borderBottom: `1.4 solid ${INK}`, paddingBottom: 6 },
+  title: { fontSize: 18, fontWeight: 700, lineHeight: 1.1 },
+  subtitle: { fontSize: 8, letterSpacing: 0.6, textTransform: "uppercase", marginTop: 4, lineHeight: 1.1 },
+  agency: { fontSize: 10, fontWeight: 700, textAlign: "right" },
+  agencySub: { fontSize: 8, textAlign: "right", marginTop: 1 },
+  table: { flexDirection: "row", borderBottom: `0.75 solid ${RULE}`, marginTop: 8, marginBottom: 4 },
+  col: { flex: 1 },
+  colRight: { flex: 1, borderLeft: `0.5 solid ${SOFT}`, paddingLeft: 12 },
+  tr: { flexDirection: "row", paddingVertical: 3, borderBottom: `0.5 solid ${SOFT}` },
+  trLast: { borderBottom: 0 },
+  tk: { width: 92, fontSize: 7, letterSpacing: 0.6, textTransform: "uppercase", fontWeight: 700, paddingTop: 1 },
+  tv: { flex: 1, fontSize: 9 },
+  h: { fontSize: 8.5, fontWeight: 700, letterSpacing: 0.8, textTransform: "uppercase", marginTop: 12, marginBottom: 4, paddingBottom: 2, borderBottom: `0.75 solid ${INK}` },
+  grid: { borderTop: `0.5 solid ${RULE}` },
+  gh: { flexDirection: "row", borderBottom: `0.5 solid ${RULE}`, paddingVertical: 2.5 },
+  gr: { flexDirection: "row", borderBottom: `0.5 solid ${SOFT}`, paddingVertical: 3 },
+  ghc: { fontSize: 7, fontWeight: 700, letterSpacing: 0.5, textTransform: "uppercase", paddingRight: 6 },
+  gc: { fontSize: 8.8, paddingRight: 6 },
+  narrative: { fontSize: 10, lineHeight: 1.5 },
+  line: { fontSize: 9, marginTop: 3 },
+  sigs: { flexDirection: "row", gap: 20, marginTop: 4 },
   sig: { flex: 1 },
-  ackText: { fontSize: 8, color: MUTED, lineHeight: 1.4, marginTop: 6 },
-  ackLead: { fontWeight: 700, color: INK },
-  evv: { flexDirection: "row", alignItems: "center", gap: 9, backgroundColor: "#f4f4f4", borderRadius: 5, paddingHorizontal: 11, paddingVertical: 6, marginTop: 12 },
-  evvLabel: { fontSize: 6, letterSpacing: 1, textTransform: "uppercase", color: HINT, fontWeight: 600 },
-  evvValue: { fontSize: 9.5, fontWeight: 600, color: INK },
-  sigBox: { borderLeft: `2 solid ${NAVY}`, paddingLeft: 8, paddingTop: 2, paddingBottom: 2 },
-  sigBoxEmpty: { borderLeft: `2 solid ${LINE}`, paddingLeft: 8, paddingTop: 2, paddingBottom: 2 },
-  sigBy: { fontSize: 6.5, color: NAVY, letterSpacing: 0.6, fontWeight: 600 },
-  sigByEmpty: { fontSize: 6.5, color: GHOST, letterSpacing: 0.6, fontWeight: 600 },
-  sigName: { fontFamily: SCRIPT, fontSize: 22, color: INK, lineHeight: 1.2, marginTop: 1 },
-  sigNameEmpty: { fontFamily: SCRIPT, fontSize: 22, color: LINE, lineHeight: 1.2, marginTop: 1 },
-  sigId: { fontSize: 8, color: HINT, marginTop: 3, letterSpacing: 0.2 },
-  sigK: { fontSize: 6.8, letterSpacing: 1.2, textTransform: "uppercase", color: HINT, fontWeight: 700, marginTop: 4 },
-  sigV: { fontSize: 8, color: MUTED, marginTop: 1, lineHeight: 1.3 },
+  sigName: { fontFamily: SCRIPT, fontSize: 21, lineHeight: 1.15, borderBottom: `0.75 solid ${INK}`, minHeight: 26 },
+  sigEmpty: { borderBottom: `0.75 solid ${INK}`, minHeight: 26 },
+  sigK: { fontSize: 7, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", marginTop: 3 },
+  sigV: { fontSize: 8, marginTop: 1 },
+  cert: { fontSize: 7.4, lineHeight: 1.35, marginTop: 4 },
 });
 
 const dNum = new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", year: "numeric", timeZone: "America/Chicago" });
-const tm = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
-const dt = new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
-const hours = (min: number) => { const h = min / 60; return Number.isInteger(h) ? String(h) : h.toFixed(2).replace(/0$/, ""); };
-const PLACE: Record<string, string> = { "12": "Home", "99": "Community", "11": "Office", "14": "Residence", "04": "Shelter" };
-const MED_STATUS: Record<string, string> = { given: "given", refused: "refused", held: "held", missed: "missed" };
-/** Short service names for the header band; the full name still appears in the app and on billing exports. */
-const shortService = (label: string) => label.replace(/,\s*1:\d$/, "").replace(/^Individualized home supports/i, "IHS").replace(/^Individual community living support \(ICLS\)$/i, "ICLS").replace(/^Independent living skills/i, "ILS");
+const tm = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Chicago" });
+const dt = (d: Date) => `${dNum.format(d)} ${tm.format(d)} CT`;
+const isoDay = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : iso);
+const hours = (min: number) => (min / 60).toFixed(2);
+const gps = (lat: number | null, lng: number | null, acc: number | null) => (lat == null || lng == null ? "Not captured" : `${lat.toFixed(5)}, ${lng.toFixed(5)}${acc != null ? `, accuracy ${Math.round(acc * 3.281)} ft` : ""}`);
 
-function Fact({ k, v, sub, tone }: { k: string; v: string; sub?: string; tone?: "ok" | "danger" }) {
+function Row({ k, children, last }: { k: string; children: React.ReactNode; last?: boolean }) {
+  return <View style={last ? [s.tr, s.trLast] : s.tr}><Text style={s.tk}>{k}</Text><Text style={s.tv}>{children}</Text></View>;
+}
+
+function Grid({ cols, rows }: { cols: [string, number][]; rows: string[][] }) {
   return (
-    <View style={s.fact} wrap={false}>
-      <Text style={s.factK}>{k}</Text>
-      <Text style={[s.factV, tone === "ok" ? s.ok : tone === "danger" ? s.danger : {}]}>{v}</Text>
-      {sub ? <Text style={s.factS}>{sub}</Text> : null}
+    <View style={s.grid}>
+      <View style={s.gh} wrap={false}>{cols.map(([c, w]) => <Text key={c} style={[s.ghc, { flex: w }]}>{c}</Text>)}</View>
+      {rows.map((r, i) => <View key={i} style={s.gr} wrap={false}>{r.map((c, j) => <Text key={j} style={[s.gc, { flex: cols[j][1] }]}>{c}</Text>)}</View>)}
     </View>
   );
 }
 
+/** The biweekly service summary on its own, so the notes can be rendered and numbered one by one. */
+export function SummaryPdf({ org, person, summary }: { org: Organization; person: Person; summary: { groups: TimesheetGroup[]; from: Date; to: Date } }) {
+  return <Document>{timesheetPages(org, person, summary.groups, summary.from, summary.to)}</Document>;
+}
+
 export function NotesPdf({ org, person, rows, range, summary, title }: { org: Organization; person: Person; rows: PdfNote[]; range: { from: string | null; to: string | null; code: string }; summary?: { groups: TimesheetGroup[]; from: Date; to: Date }; title?: string }) {
   const personName = `${person.firstName} ${person.lastName}`;
-  const subject = `${rows.length} note${rows.length === 1 ? "" : "s"}${range.code ? ` · ${labelForCode(range.code, [])}` : ""}${range.from ? ` · from ${range.from}` : ""}${range.to ? ` to ${range.to}` : ""}`;
+  const subject = [`${rows.length} note${rows.length === 1 ? "" : "s"}`, range.code ? labelForCode(range.code, []) : "", range.from ? `from ${range.from}` : "", range.to ? `to ${range.to}` : ""].filter(Boolean).join(", ");
 
   return (
-    <Document title={title ?? (new Set(rows.map((r) => (r.person ?? person).id)).size > 1 ? "Service notes" : `Service notes · ${personName}`)} author={org.name} subject={subject}>
+    <Document title={title ?? (new Set(rows.map((r) => (r.person ?? person).id)).size > 1 ? "Service notes" : `Service notes, ${personName}`)} author={org.name} subject={subject}>
       {rows.length === 0 && (
-        <Page size="LETTER" style={s.page}><Text style={s.eyebrow}>Daily Service Note</Text><Text style={{ marginTop: 10, color: MUTED }}>No notes match this filter for {personName}.</Text></Page>
+        <Page size="LETTER" style={s.page}><Text style={s.title}>Daily Service Note</Text><Text style={{ marginTop: 10 }}>No notes match this filter for {personName}.</Text></Page>
       )}
       {rows.map((v) => {
-        // One export can hold several clients' notes (the Notes list, Sept 29, 2026); each page names its own.
         const pp = v.person ?? person;
         const pName = `${pp.firstName} ${pp.lastName}`;
         const pFirst = pp.preferredName || pp.firstName;
         const minutes = v.clockOutAt ? Math.round((v.clockOutAt.getTime() - v.clockInAt.getTime()) / 60000) : 0;
         const level = INTERACTION_LEVELS.find((l) => l[0] === v.interactionLevel);
-        const supports = [...v.tasks.filter((t) => t.completed).map((t) => t.label), ...v.skills].filter((x, j, a) => a.indexOf(x) === j);
-        const medsGiven = v.meds.filter((m) => m.status === "given");
-        const medsIssues = v.meds.filter((m) => m.status !== "given");
-        const yes = v.outcomes.filter((o) => o.response === "yes" || o.response === "").length;
-        const code = `${v.serviceCode}${v.modifiers.length ? " " + v.modifiers.join(" ") : ""}`;
+        const supports = [...v.tasks.filter((t) => t.completed).map((t) => t.label), ...v.skills, ...v.activities].filter((x, j, a) => a.indexOf(x) === j);
+        const dos = dNum.format(v.clockInAt);
+        const incident = parseIncident(v.incidentNote);
+        const plan = v.plan ?? [];
+        const evvItems = [Boolean(v.serviceCode), Boolean(pp.pmi), true, v.clockInLat != null && (v.clockOutAt == null || v.clockOutLat != null), Boolean(v.renderingId), Boolean(v.clockOutAt)];
+        const verified = evvItems.filter(Boolean).length;
+        const roleTitle = v.staffTitle?.trim() || "Direct Support Prof.";
         return (
           <Page key={v.id} size="LETTER" style={s.page} wrap>
-            <View style={s.eyebrowRow}>
-              <Text style={s.eyebrow}>Daily Service Note</Text>
-              <Text style={s.eyebrowRight}>{org.name}{org.licenseNumber ? ` · 245D license ${org.licenseNumber}` : ""}</Text>
+            <View style={s.running} fixed>
+              <Text><Text style={s.bold}>RECIPIENT:</Text> {pName} ({pp.pmi})</Text>
+              <Text><Text style={s.bold}>DOS:</Text> {dos}</Text>
             </View>
+            <View style={s.foot} fixed><Text>Retain minimum 5 years — Confidential health service record</Text></View>
 
-            {/* The header as a form, two columns (user's pick "B", Sept 21, 2026): the person and what
-                they receive on the left, when and by whom on the right. Label left, value right. */}
-            <View style={s.form}>
-              <View style={s.formCol}>
-                <View style={s.fr}><Text style={s.fk}>Client</Text><Text style={s.fv}><Text style={s.fvName}>{pName}</Text><Text style={s.fvSub}> · PMI {pp.pmi}</Text></Text></View>
-                <View style={s.fr}><Text style={s.fk}>Date of birth</Text><Text style={s.fv}>{pp.dob ? dNum.format(new Date(pp.dob + "T12:00:00-05:00")) : "—"}</Text></View>
-                <View style={s.fr}><Text style={s.fk}>Setting</Text><Text style={s.fv}>{PLACE[v.placeOfService] ?? "On site"} · POS {v.placeOfService}</Text></View>
-                <View style={[s.fr, s.frLast]}><Text style={s.fk}>Service</Text><Text style={s.fv}>{shortService(labelForCode(v.serviceCode, v.modifiers))}, <Text style={s.fvName}>{code}</Text></Text></View>
+            <View style={s.mast}>
+              <View>
+                <Text style={s.title}>Daily Service Note</Text>
+                <Text style={s.subtitle}>Home and Community-Based Service Record</Text>
               </View>
-              <View style={[s.formCol, s.formColRight]}>
-                <View style={s.fr}><Text style={s.fk}>Date · time</Text><Text style={s.fv}><Text style={s.fvName}>{dNum.format(v.clockInAt)}</Text> · {tm.format(v.clockInAt)} – {v.clockOutAt ? tm.format(v.clockOutAt) : "open"}</Text></View>
-                <View style={s.fr}><Text style={s.fk}>Hours · units</Text><Text style={s.fv}><Text style={s.fvName}>{hours(minutes)}</Text> h · <Text style={s.fvName}>{v.units}</Text> units</Text></View>
-                <View style={[s.fr, s.frLast]}><Text style={s.fk}>Caregiver</Text><Text style={s.fv}>{v.staff}<Text style={s.fvSub}> · {v.renderingIdType.toUpperCase()} {v.renderingId}</Text></Text></View>
+              <View>
+                <Text style={s.agency}>{org.name}</Text>
+                <Text style={s.agencySub}>{[org.npi ? `NPI ${org.npi}` : "", org.licenseNumber ? `245D License #${org.licenseNumber}` : ""].filter(Boolean).join("   ")}</Text>
               </View>
             </View>
 
-            <View style={s.columns}>
-              <View style={s.main}>
-                <Text style={s.label} minPresenceAhead={46}>Service narrative</Text>
-                <Text style={s.narrative}>{v.shiftNote?.trim() || "No narrative was documented for this service."}</Text>
-
-                {supports.length > 0 && (
-                  <View wrap={false}>
-                    <Text style={s.label}>Supports provided</Text>
-                    <View style={[s.tags, { marginBottom: 14 }]}>{supports.map((x) => <Text key={x} style={s.tag}>{x}</Text>)}</View>
-                  </View>
-                )}
-
-                <Text style={s.label} minPresenceAhead={46}>Support plan outcomes{v.outcomes.length ? `  ·  ${yes} of ${v.outcomes.length} addressed` : ""}</Text>
-                {v.outcomes.length === 0 ? <Text style={s.support}>No outcome measures were active for {pFirst} on this date.</Text> : v.outcomes.map((o, j) => (
-                  <View key={j} style={s.outcomeRow} wrap={false}>
-                    <Text style={[s.mark, o.response === "yes" ? s.ok : o.response === "no" ? s.danger : { color: GHOST }]}>{o.response === "yes" ? "YES" : o.response === "no" ? "NO" : o.response === "na" ? "N/A" : "•"}</Text>
-                    <Text style={{ flex: 1 }}><Text style={s.prompt}>{o.prompt}</Text>{"\n"}<Text style={s.goal}>{o.goal}</Text></Text>
-                  </View>
-                ))}
+            <View style={s.table}>
+              <View style={s.col}>
+                <Row k="Recipient"><Text style={s.bold}>{pName}</Text>, PMI {pp.pmi}{"\n"}DOB {pp.dob ? isoDay(pp.dob) : "Not recorded"}</Row>
+                <Row k="Waiver, MMIS SA">{pp.waiverProgram} waiver{"\n"}SA #{v.agreementNumber}, {isoDay(v.agreementStart)} to {isoDay(v.agreementEnd)}</Row>
+                <Row k="Service">{serviceShort(v.serviceCode, v.modifiers)}{"\n"}HCPCS {codeWithModifiers(v.serviceCode, v.modifiers)}, ratio {ratioFor(v.modifiers)}, {deliveryFor(v.modifiers)}</Row>
+                <Row k="Location" last>{placeLabel(v.placeOfService)}, POS {v.placeOfService}{v.clockInAddress ? `\n${v.clockInAddress}` : ""}</Row>
               </View>
+              <View style={s.colRight}>
+                <Row k="Date of service"><Text style={s.bold}>{dos}</Text></Row>
+                <Row k="Date, time of entry">{v.noteSavedAt ? dt(v.noteSavedAt) : v.staffSignedAt ? dt(v.staffSignedAt) : "Not yet documented"}</Row>
+                <Row k="Start, stop">{tm.format(v.clockInAt)} to {v.clockOutAt ? tm.format(v.clockOutAt) : "open"}{"\n"}{hours(minutes)} hours, {v.units} units (15 min)</Row>
+                <Row k="Rendering staff" last>{v.staff}, {roleTitle}{"\n"}{v.renderingIdType.toUpperCase()} {v.renderingId}</Row>
+              </View>
+            </View>
 
-              <View style={s.side}>
-                <Fact k="Level of assistance" v={level ? level[1] : "Not documented"} sub={level ? level[2] : undefined} />
-                <View style={s.fact} wrap={false}>
-                  <Text style={s.factK}>Daily activities</Text>
-                  {v.activities.length === 0 ? <Text style={s.factS}>None selected</Text> : v.activities.map((a, j) => <Text key={j} style={s.activity}>•  {a}</Text>)}
+            <Text style={s.h} minPresenceAhead={60}>1. Support plan outcomes, methods and response</Text>
+            {plan.length === 0 && v.outcomes.length === 0 ? <Text style={s.line}>No support plan outcome was addressed during this service for {pFirst}.</Text> : (
+              <Grid
+                cols={[["Outcome", 1.3], ["Authorized method", 1.6], ["Individualized shift response", 2], ["Status", 0.55]]}
+                rows={[
+                  ...plan.map((o) => [o.goal, o.method?.trim() || "Not stated in the addendum", o.text, o.status || "Addressed"]),
+                  ...v.outcomes.map((q) => [q.goal, "Daily check", q.prompt, q.response === "yes" ? "Yes" : q.response === "no" ? "No" : "N/A"]),
+                ]}
+              />
+            )}
+
+            <Text style={s.h} minPresenceAhead={60}>2. Progress narrative and supports delivered</Text>
+            <Text style={s.narrative}>{v.shiftNote?.trim() || "No narrative was documented for this service."}</Text>
+            <Text style={s.line}><Text style={s.bold}>Level of assistance:</Text> {level ? `${level[1]}, ${level[2].toLowerCase()}` : "Not documented"}</Text>
+            <Text style={s.line}><Text style={s.bold}>Supports delivered:</Text> {supports.length ? supports.join("; ") : "None recorded"}</Text>
+
+            <Text style={s.h} minPresenceAhead={60}>3. Medication administration record</Text>
+            {v.meds.length === 0 ? <Text style={s.line}>No doses were scheduled on this date.</Text> : (
+              <Grid
+                cols={[["Time", 0.7], ["Medication", 1.4], ["Dose", 0.8], ["Route", 0.8], ["Status", 0.9], ["Refusal, adverse or notification log", 2.2]]}
+                rows={v.meds.map((m) => [ampm(m.time), m.name, m.dose, routeLabel(m.route), MED_STATUS_LABEL[m.status] ?? m.status, m.status === "given" ? "" : m.note?.trim() || "No log recorded"])}
+              />
+            )}
+
+            <Text style={s.h} minPresenceAhead={60}>4. Incident and safety attestation</Text>
+            {incident.kind === "none" ? <Text style={s.line}>{NO_INCIDENT}</Text>
+              : incident.kind === "report" ? (
+                <View>
+                  <Text style={s.line}><Text style={s.bold}>Incident:</Text> {incident.report.what || "Not described"}</Text>
+                  <Text style={s.line}><Text style={s.bold}>Immediate action:</Text> {incident.report.action || "Not recorded"}</Text>
+                  <Text style={s.line}><Text style={s.bold}>Legal representative notified:</Text> {incident.report.legalRep || "Not recorded"}   <Text style={s.bold}>Case manager notified:</Text> {incident.report.caseManager || "Not recorded"}</Text>
                 </View>
-                <Fact k="Medication administration" v={v.meds.length === 0 ? "None scheduled" : medsIssues.length === 0 ? `${medsGiven.length} administered as scheduled` : `${medsIssues.length} not administered`} sub={v.meds.length ? v.meds.map((m) => `${m.name} ${m.dose}, ${m.time}${m.status !== "given" ? ` · ${MED_STATUS[m.status] ?? m.status}` : ""}`).join("\n") : undefined} tone={medsIssues.length ? "danger" : undefined} />
-                <Fact k="Incidents" v={v.incidentNote?.trim() || "None reported"} tone={v.incidentNote?.trim() ? "danger" : undefined} />
-                {v.edits > 0 && <Fact k="Corrections" v={`${v.edits} after signing`} sub="Detail in the audit log" />}
-              </View>
+              ) : <Text style={s.line}>{incident.raw || "No incident attestation was recorded."}</Text>}
+
+            <Text style={s.h} minPresenceAhead={60}>5. Electronic visit verification and audit integrity</Text>
+            <View wrap={false}>
+              <Text style={s.line}><Text style={s.bold}>Method:</Text> {v.manualEntry ? "Manual entry" : "Real-time EVV, mobile GPS"}   <Text style={s.bold}>Elements verified:</Text> {verified} of 6 (service, recipient, date, location, staff, start and end time)</Text>
+              <Text style={s.line}><Text style={s.bold}>Clock-in GPS:</Text> {gps(v.clockInLat, v.clockInLng, v.clockInAccuracyM)}</Text>
+              <Text style={s.line}><Text style={s.bold}>Clock-out GPS:</Text> {gps(v.clockOutLat, v.clockOutLng, v.clockOutAccuracyM)}</Text>
+              <Text style={s.line}><Text style={s.bold}>Visit edit code:</Text> {v.manualEntry ? `Manual entry, ${v.manualEntryReason ?? "reason not recorded"}` : "None"}   <Text style={s.bold}>Post-sign edits:</Text> {v.postSignEdits ?? 0}{v.edits ? ` (${v.edits} edit${v.edits === 1 ? "" : "s"} in the audit log)` : ""}</Text>
             </View>
 
-            <View style={s.ack} wrap={false}>
-              <Text style={s.ackTitle}>Acknowledgement and required signatures</Text>
+            <View wrap={false} style={{ marginTop: 14 }}>
               <View style={s.sigs}>
                 <View style={s.sig}>
-                  <View style={v.staffSignedAt ? s.sigBox : s.sigBoxEmpty}>
-                    <Text style={v.staffSignedAt ? s.sigBy : s.sigByEmpty}>{v.staffSignedAt ? "Electronically signed by:" : "Awaiting signature"}</Text>
-                    <Text style={v.staffSignedAt ? s.sigName : s.sigNameEmpty}>{v.staff}</Text>
-                    <Text style={s.sigId}>{v.staffSignedAt ? `${dt.format(v.staffSignedAt)} CT · ${v.renderingIdType.toUpperCase()} ${v.renderingId}` : " "}</Text>
-                  </View>
+                  {v.staffSignedAt ? <Text style={s.sigName}>{v.staff}</Text> : <View style={s.sigEmpty} />}
                   <Text style={s.sigK}>Caregiver signature</Text>
+                  <Text style={s.sigV}>{v.staff}, {roleTitle}, {v.renderingIdType.toUpperCase()} {v.renderingId}</Text>
+                  <Text style={s.sigV}>{v.staffSignedAt ? `Signed electronically ${dt(v.staffSignedAt)}` : "Awaiting signature"}</Text>
+                  <Text style={s.cert}>I certify that I personally provided the services described here and that the date, times, hours and units are true and complete. I understand that falsifying a service record is fraud and may lead to criminal prosecution, civil penalties and loss of employment.</Text>
                 </View>
                 <View style={s.sig}>
-                  <View style={v.clientSignedAt ? s.sigBox : s.sigBoxEmpty}>
-                    <Text style={v.clientSignedAt ? s.sigBy : s.sigByEmpty}>{v.clientSignedAt ? "Electronically signed by:" : v.clientUnsignedReason ? `Not signed · ${v.clientUnsignedReason}` : "Awaiting signature"}</Text>
-                    <Text style={v.clientSignedAt ? s.sigName : s.sigNameEmpty}>{v.clientSignedAt ? pName : " "}</Text>
-                    <Text style={s.sigId}>{v.clientSignedAt ? `${dt.format(v.clientSignedAt)} CT · verified with private client code` : " "}</Text>
-                  </View>
-                  <Text style={s.sigK}>Client signature</Text>
+                  {v.clientSignedAt ? <Text style={s.sigName}>{pName}</Text> : <View style={s.sigEmpty} />}
+                  <Text style={s.sigK}>Person served signature</Text>
+                  <Text style={s.sigV}>{v.clientSignedAt ? `Signed ${dt(v.clientSignedAt)}, verified with private PIN` : v.clientUnsignedReason ? `Not signed: ${v.clientUnsignedReason}` : "Awaiting signature"}</Text>
+                  <Text style={s.cert}>I certify that I received this service on the date and during the times shown, from the caregiver named here, as authorized in my support plan. I understand that knowingly giving false information for Medical Assistance payment is a crime.</Text>
                 </View>
               </View>
-              <View style={s.sigs}>
-                <Text style={[s.ackText, { flex: 1 }]}><Text style={s.ackLead}>Caregiver.</Text>  I certify under penalty of law that I personally provided the services described here, and that the date, times, hours, and units on this note are true and complete. I understand that falsifying a service record is fraud and may lead to criminal prosecution, civil penalties, and loss of my employment.</Text>
-                <Text style={[s.ackText, { flex: 1 }]}><Text style={s.ackLead}>Person served.</Text>  I have reviewed this note. I certify that I received this service on the date and during the times shown, from the caregiver named here, as authorized in my support plan. If anything above is wrong I will not sign, and I will tell the provider so it can be corrected. I understand that knowingly giving false information for Medical Assistance payment is a crime.</Text>
-              </View>
-
-              <View style={s.evv}>
-                <Text style={s.evvLabel}>Visit verification</Text>
-                <Text style={[s.evvValue, v.manualEntry ? {} : s.ok]}>{v.manualEntry ? `Manual entry · ${v.manualEntryReason ?? "reason not recorded"}` : "Electronic visit verification, GPS captured at clock-in and clock-out"}</Text>
+              <View style={{ marginTop: 10 }}>
+                <Text style={s.sigK}>Supervisor countersignature</Text>
+                <Text style={s.sigV}>
+                  {v.manualEntry
+                    ? v.manualEvidenceAt ? `Countersigned by ${v.countersignedBy ?? "a supervisor"}, ${dt(v.manualEvidenceAt)}. Required for a manual entry.` : "Required for a manual entry. Not yet countersigned."
+                    : "Not required. Real-time EVV captured this visit."}
+                </Text>
               </View>
             </View>
-
           </Page>
         );
       })}

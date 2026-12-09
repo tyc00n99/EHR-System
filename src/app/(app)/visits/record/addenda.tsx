@@ -16,13 +16,13 @@ export function Addenda({ visitId, items, canAdd }: { visitId: string; items: Ad
   return (
     <section className="rounded-md border border-line bg-card">
       <div className="flex items-center justify-between border-b border-line-soft px-3 py-2">
-        <div className="text-[13px] font-medium uppercase tracking-[0.06em] text-muted-foreground">Addenda{items.length ? ` · ${items.length}` : ""}</div>
+        <div className="text-[13px] font-medium uppercase tracking-[0.06em] text-muted-foreground">Addenda{items.length ? ` (${items.length})` : ""}</div>
         {canAdd && !open && <button type="button" onClick={() => setOpen(true)} className="text-[13px] font-medium text-primary hover:underline">+ Add addendum</button>}
       </div>
       {items.length === 0 && !open && <p className="px-3 py-2.5 text-[13px] text-muted-foreground">No addenda. The note above is as it was approved.</p>}
       {items.length > 0 && (
         <ul className="divide-y divide-line-soft">
-          {items.map((a) => <li key={a.id} className="px-3 py-2.5 text-[13px]"><div className="text-muted-foreground">{a.at} · {a.author}</div><div className="mt-0.5 whitespace-pre-line text-text">{a.body}</div></li>)}
+          {items.map((a) => <li key={a.id} className="px-3 py-2.5 text-[13px]"><div className="text-muted-foreground">{a.at}, {a.author}</div><div className="mt-0.5 whitespace-pre-line text-text">{a.body}</div></li>)}
         </ul>
       )}
       {open && (

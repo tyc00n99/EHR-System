@@ -1,7 +1,7 @@
 "use server";
 
 import Anthropic from "@anthropic-ai/sdk";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
@@ -10,6 +10,7 @@ import { addAddendum, lockedMessage } from "@/billing/notes";
 import { aiConfigured, explainAiError } from "@/lib/ai/extract-agreement";
 import { requireAbility, requireUser } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
+import { formatIncident, formatOutcomeEntry, NO_INCIDENT, OUTCOME_STATUSES, parseIncident, parseOutcomeEntry, type OutcomeStatus } from "@/lib/note-fields";
 import { documentationSchema, fieldErrors, formToObject, medAdminSchema, type ActionState } from "@/lib/validation";
 
 const { visits, goalResponses, goalEntries, medicationAdministrations, people } = schema;
@@ -35,7 +36,45 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
   const locked = lockedMessage(v);
   if (locked) return { message: locked };
 
+  // The statute-backed structure (Dec 9, 2026). Each active outcome carries a status and the
+  // caregiver's own words for today; the status rides at the front of the progress-log line.
+  const outcomeRows = record.activeGoals.map((g) => {
+    const raw = String(fd.get(`goal_status_${g.id}`) ?? "");
+    const status = (OUTCOME_STATUSES as readonly string[]).includes(raw) ? (raw as OutcomeStatus) : null;
+    const text = String(fd.get(`goal_response_${g.id}`) ?? fd.get(`goalline_${g.id}`) ?? "").trim().slice(0, 1900);
+    return { goal: g, status, text };
+  });
+  // The incident attestation: the exact "no incident" sentence, or a reported incident's lines.
+  const incidentKind = String(fd.get("incidentKind") ?? "");
+  const when = (k: string) => { const raw = String(fd.get(k) ?? ""); if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return ""; const [d, t] = raw.split("T"); const [h, m] = t.split(":").map(Number); return `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"} CT`; };
+  const incidentNote = incidentKind === "none" ? NO_INCIDENT
+    : incidentKind === "report" ? formatIncident({ what: String(fd.get("incidentWhat") ?? ""), action: String(fd.get("incidentAction") ?? ""), legalRep: when("incidentLegalRep") || parseIncident(v.incidentNote).report.legalRep, caseManager: when("incidentCaseManager") || parseIncident(v.incidentNote).report.caseManager })
+    : v.incidentNote;
+
   const db = await getDb();
+  if (d.staffSign) {
+    // Signing needs the whole record: every outcome judged in today's words, the narrative, the
+    // level of assistance and an explicit incident attestation.
+    const missing: string[] = [];
+    if (!d.shiftNote.trim()) missing.push("the progress narrative");
+    if (!d.interactionLevel) missing.push("the level of assistance");
+    if (incidentKind !== "none" && !(incidentKind === "report" && String(fd.get("incidentWhat") ?? "").trim() && String(fd.get("incidentAction") ?? "").trim())) missing.push("the incident attestation");
+    for (const o of outcomeRows) {
+      if (!o.status) missing.push(`a status for "${o.goal.title}"`);
+      else if (o.status !== "N/A" && o.text.length < 10) missing.push(`today's response for "${o.goal.title}"`);
+    }
+    if (missing.length) return { message: `Before signing, add ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""}.` };
+    // No copy-forward: a narrative or outcome response that matches another note word for word is refused.
+    const [clone] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.personId, v.personId), ne(visits.id, v.id), eq(visits.shiftNote, d.shiftNote.trim()))).limit(1);
+    if (clone) return { message: "This narrative matches an earlier note word for word. Write what happened on this visit." };
+    for (const o of outcomeRows) {
+      if (!o.status || o.status === "N/A") continue;
+      const past = await db.select({ body: goalEntries.body }).from(goalEntries).where(and(eq(goalEntries.goalId, o.goal.id), ne(goalEntries.visitId, v.id))).orderBy(desc(goalEntries.recordedAt)).limit(400);
+      const mine = o.text.toLowerCase().replace(/\s+/g, " ");
+      if (past.some((p) => parseOutcomeEntry(p.body).text.toLowerCase().replace(/\s+/g, " ") === mine)) return { message: `Today's response for "${o.goal.title}" matches an earlier note word for word. Describe this visit.` };
+    }
+  }
+
   await db.transaction(async (tx) => {
     const w = audited(tx, { userId: user.id });
     const lat = Number(fd.get("lat")), lng = Number(fd.get("lng"));
@@ -44,6 +83,7 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
       skills: d.skills,
       activities: d.activities,
       shiftNote: d.shiftNote || null,
+      incidentNote,
       staffSignedAt: d.staffSign ? new Date() : v.staffSignedAt,
       // Submitting accepts the note. Supervisors review in batches and return the ones they reject.
       approvedAt: d.staffSign ? new Date() : v.approvedAt,
@@ -57,15 +97,18 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
       noteSavedLng: Number.isFinite(lng) && fd.get("lng") ? lng : v.noteSavedLng,
       updatedBy: user.id,
     });
-    // Outcomes this visit addressed (Sept 22, 2026): one log row per ticked outcome, carrying the
-    // caregiver's optional line. Unticking removes the row. Nothing here is required.
-    const addressed = new Set(fd.getAll("goal_addressed[]").map(String));
-    for (const g of record.activeGoals) {
-      const existing = record.entries.find((x) => x.goalId === g.id);
-      if (!addressed.has(g.id)) { if (existing) await w.delete(goalEntries, existing.id); continue; }
-      const body = String(fd.get(`goalline_${g.id}`) ?? "").trim().slice(0, 2000) || null;
+    // One progress-log row per outcome given a status on this visit; no status removes the row.
+    for (const o of outcomeRows) {
+      const existing = record.entries.find((x) => x.goalId === o.goal.id);
+      if (!o.status) {
+        // A line logged before statuses existed has none; keep it (and its wording) rather than drop it.
+        if (existing && !parseOutcomeEntry(existing.body).status && o.text) { if ((existing.body ?? "") !== o.text) await w.update(goalEntries, existing.id, { body: o.text }); }
+        else if (existing) await w.delete(goalEntries, existing.id);
+        continue;
+      }
+      const body = formatOutcomeEntry(o.status, o.text);
       if (existing) { if (existing.body !== body) await w.update(goalEntries, existing.id, { body }); }
-      else await w.insert(goalEntries, { goalId: g.id, visitId: v.id, body, recordedBy: user.id });
+      else await w.insert(goalEntries, { goalId: o.goal.id, visitId: v.id, body, recordedBy: user.id });
     }
     for (const { q } of record.questions) {
       const raw = fd.get(`goal_${q.id}`);

@@ -15,6 +15,7 @@ import { verifyPassword } from "@/lib/password";
 import { geocodeAddress } from "@/lib/geocode";
 import { activitiesFor, skillsFor } from "@/lib/templates";
 import { MANUAL_REASONS, shiftTimes, type ManualContext, type ManualReason } from "@/lib/manual-note";
+import { NO_INCIDENT, OUTCOME_STATUSES, formatIncident, formatOutcomeEntry, type OutcomeStatus } from "@/lib/note-fields";
 import {
   DEFAULT_TASKS,
   clockInSchema,
@@ -178,7 +179,7 @@ export async function manualNoteContext(agreementId: string, date: string): Prom
   const day = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today();
   const [program, goalRows, questionRows, medRows, locationRows] = await Promise.all([
     agreement.programId ? db.select().from(programs).where(eq(programs.id, agreement.programId)).limit(1).then((r) => r[0] ?? null) : Promise.resolve(null),
-    db.select({ id: goals.id, title: goals.title }).from(goals).where(and(eq(goals.personId, person.id), eq(goals.status, "active"))).orderBy(goals.createdAt),
+    db.select({ id: goals.id, title: goals.title, method: goals.supports }).from(goals).where(and(eq(goals.personId, person.id), eq(goals.status, "active"))).orderBy(goals.createdAt),
     db.select({ id: goalQuestions.id, goalId: goalQuestions.goalId, prompt: goalQuestions.prompt }).from(goalQuestions).innerJoin(goals, eq(goalQuestions.goalId, goals.id)).where(and(eq(goals.personId, person.id), eq(goals.status, "active"), eq(goalQuestions.active, true))).orderBy(goalQuestions.sortOrder),
     db.select().from(medications).where(and(eq(medications.personId, person.id), eq(medications.active, true))).orderBy(medications.name),
     db.select().from(clientLocations).where(eq(clientLocations.personId, person.id)),
@@ -190,7 +191,7 @@ export async function manualNoteContext(agreementId: string, date: string): Prom
     skills: skillsFor(program?.serviceTypeId),
     activities: activitiesFor(person.preferredName || person.firstName, person.activityLibrary),
     goals: goalRows.map((g) => ({ ...g, questions: questionRows.filter((q) => q.goalId === g.id).map(({ id, prompt }) => ({ id, prompt })) })),
-    meds: medRows.filter((m) => m.startDate <= day && (!m.endDate || m.endDate >= day)).flatMap((m) => m.times.map((time) => ({ id: m.id, name: m.name, dose: m.dose, time }))).sort((a, b) => a.time.localeCompare(b.time)),
+    meds: medRows.filter((m) => m.startDate <= day && (!m.endDate || m.endDate >= day)).flatMap((m) => m.times.map((time) => ({ id: m.id, name: m.name, dose: m.dose, route: m.route, time }))).sort((a, b) => a.time.localeCompare(b.time)),
     locations: locationRows.filter((l) => address(l)).sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).map((l) => ({ id: l.id, label: l.label || l.type, address: address(l), posCode: l.posCode, isDefault: l.isDefault })),
   };
 }
@@ -240,8 +241,25 @@ export async function createManualNote(_prev: ActionState, fd: FormData): Promis
   const reasonDetails = g("reasonDetails");
   if (!reasonLabel) errors.reasonCategory = "Choose why EVV did not capture this visit";
   if (reasonDetails.length < 5) errors.reasonDetails = "Say what happened and how the times were confirmed";
-  const incidents = g("incidents") === "report" ? g("incidentNote") : "";
-  if (g("incidents") === "report" && incidents.length < 5) errors.incidentNote = "Describe what happened";
+  // The incident attestation is explicit: "no incident" is a statement, not a blank.
+  const incidentKind = g("incidentKind");
+  const when = (k: string) => { const raw = g(k); if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return ""; const [d, t] = raw.split("T"); const [h, m] = t.split(":").map(Number); return `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"} CT`; };
+  if (incidentKind !== "none" && incidentKind !== "report") errors.incidentKind = "Say whether an incident occurred";
+  if (incidentKind === "report" && g("incidentWhat").length < 5) errors.incidentWhat = "Describe what happened";
+  if (incidentKind === "report" && g("incidentAction").length < 5) errors.incidentAction = "Say what was done right away";
+  const incidents = incidentKind === "none" ? NO_INCIDENT : incidentKind === "report" ? formatIncident({ what: g("incidentWhat"), action: g("incidentAction"), legalRep: when("incidentLegalRep"), caseManager: when("incidentCaseManager") }) : "";
+  // Outcomes: a status for any outcome worked on, and the day's own words unless it did not apply.
+  for (const [k, val] of fd.entries()) {
+    const m = /^goal_status_([0-9a-f-]{36})$/.exec(k);
+    if (!m || !val) continue;
+    if (!(OUTCOME_STATUSES as readonly string[]).includes(String(val))) errors[k] = "Choose a status";
+    else if (val !== "N/A" && g(`goal_response_${m[1]}`).length < 10) errors[`goal_response_${m[1]}`] = "Describe what happened toward this outcome";
+  }
+  // A dose that was not administered needs its log.
+  for (const [k, val] of fd.entries()) {
+    const m = /^med_([0-9a-f-]{36})_(\d{2}:\d{2})$/.exec(k);
+    if (m && val && val !== "given" && g(`mednote_${m[1]}_${m[2]}`).length < 3) errors[`mednote_${m[1]}_${m[2]}`] = "Say what happened and who was told";
+  }
   if (Object.keys(errors).length) return { errors, message: "Check the highlighted fields." };
 
   const db = await getDb();
@@ -289,7 +307,11 @@ export async function createManualNote(_prev: ActionState, fd: FormData): Promis
         if (r === "yes" || r === "no" || r === "na") { await w.insert(schema.goalResponses, { visitId: v.id, questionId: q.id, response: r, note: null }); worked.add(q.goalId); }
       }
       const ownGoals = await tx.select({ id: schema.goals.id }).from(schema.goals).where(and(eq(schema.goals.personId, personId), eq(schema.goals.status, "active")));
-      for (const goal of ownGoals) if (worked.has(goal.id)) await w.insert(schema.goalEntries, { goalId: goal.id, visitId: v.id, body: null, recordedBy: user.id });
+      for (const goal of ownGoals) {
+        const st = g(`goal_status_${goal.id}`) as OutcomeStatus;
+        const body = (OUTCOME_STATUSES as readonly string[]).includes(st) ? formatOutcomeEntry(st, g(`goal_response_${goal.id}`).slice(0, 1900)) : null;
+        if (body || worked.has(goal.id)) await w.insert(schema.goalEntries, { goalId: goal.id, visitId: v.id, body, recordedBy: user.id });
+      }
       // The day's medications, recorded as given by the caregiver on the visit.
       for (const [k, val] of fd.entries()) {
         const m = /^med_([0-9a-f-]{36})_(\d{2}:\d{2})$/.exec(k);
@@ -298,7 +320,7 @@ export async function createManualNote(_prev: ActionState, fd: FormData): Promis
         const [med] = await tx.select().from(schema.medications).where(and(eq(schema.medications.id, m[1]), eq(schema.medications.personId, personId))).limit(1);
         if (!med) continue;
         const [existing] = await tx.select().from(schema.medicationAdministrations).where(and(eq(schema.medicationAdministrations.medicationId, med.id), eq(schema.medicationAdministrations.scheduledDate, date), eq(schema.medicationAdministrations.scheduledTime, m[2]))).limit(1);
-        const values = { status: status as "given" | "refused" | "held" | "missed", note: null, givenAt: null, recordedBy: user.id, staffId, visitId: v.id };
+        const values = { status: status as "given" | "refused" | "held" | "missed", note: status === "given" ? null : g(`mednote_${med.id}_${m[2]}`).slice(0, 500) || null, givenAt: null, recordedBy: user.id, staffId, visitId: v.id };
         if (existing) await w.update(schema.medicationAdministrations, existing.id, values);
         else await w.insert(schema.medicationAdministrations, { medicationId: med.id, personId, scheduledDate: date, scheduledTime: m[2], ...values });
       }

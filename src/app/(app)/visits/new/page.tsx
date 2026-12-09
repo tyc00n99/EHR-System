@@ -2,7 +2,8 @@ import { Crumb, CrumbSep, Notice, PageHeader } from "@/components/kit";
 import { Rule } from "@/components/rule";
 import { getOrganization, listClockableAgreements, listStaff } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
-import { labelForCode } from "@/lib/hcpcs";
+import { codeWithModifiers, deliveryFor, ratioFor, serviceShort } from "@/lib/note-fields";
+import { fmtDateNum } from "@/lib/format";
 import { chicagoDate } from "@/lib/pay-period";
 import { manualNoteContext } from "../actions";
 import { ManualNoteForm } from "./manual-note-form";
@@ -23,9 +24,9 @@ export default async function NewVisitPage() {
       <PageHeader eyebrow={<><Crumb href="/visits">Notes</Crumb><CrumbSep /><Crumb>Manual entry</Crumb></>} title="Enter a note manually" meta={<span>The whole note on one page, for a visit electronic visit verification did not capture. <Rule name="manual" className="align-middle" /></span>} />
       <ManualNoteForm
         today={today}
-        org={{ name: org.name, license: org.licenseNumber }}
+        org={{ name: org.name, npi: org.npi, license: org.licenseNumber }}
         initial={initial && !("error" in initial) ? initial : null}
-        agreements={agreements.map((a) => ({ id: a.agreement.id, personId: a.person.id, personName: `${a.person.lastName}, ${a.person.firstName}`, label: `${labelForCode(a.agreement.serviceCode, a.agreement.modifiers)} · ${a.agreement.serviceCode}${a.agreement.modifiers.length ? " " + a.agreement.modifiers.join(" ") : ""} · ${a.agreement.agreementNumber}`, service: labelForCode(a.agreement.serviceCode, a.agreement.modifiers), code: `${a.agreement.serviceCode}${a.agreement.modifiers.length ? " " + a.agreement.modifiers.join(" ") : ""}` }))}
+        agreements={agreements.map((a) => ({ id: a.agreement.id, personId: a.person.id, personName: `${a.person.lastName}, ${a.person.firstName}`, waiver: a.person.waiverProgram, label: `${serviceShort(a.agreement.serviceCode, a.agreement.modifiers, { ratio: true })}, ${codeWithModifiers(a.agreement.serviceCode, a.agreement.modifiers)}, SA ${a.agreement.agreementNumber}`, service: serviceShort(a.agreement.serviceCode, a.agreement.modifiers), code: codeWithModifiers(a.agreement.serviceCode, a.agreement.modifiers), ratio: ratioFor(a.agreement.modifiers), delivery: deliveryFor(a.agreement.modifiers), sa: `SA #${a.agreement.agreementNumber}, ${fmtDateNum(a.agreement.startDate)} to ${fmtDateNum(a.agreement.endDate)}` }))}
         staff={staff.filter((s) => s.id !== user.staffId).map((s) => ({ id: s.id, name: `${s.lastName}, ${s.firstName}`, display: `${s.firstName} ${s.lastName}`, renderingId: s.npi ? `NPI ${s.npi}` : `UMPI ${s.umpi ?? ""}` }))}
       />
     </div>

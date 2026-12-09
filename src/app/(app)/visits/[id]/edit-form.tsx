@@ -17,7 +17,7 @@ export function VisitEditForm({ visitId, defaults }: { visitId: string; defaults
         <Field label="Clock in" error={e.clockInAt}><DateTimeInput name="clockInAt" defaultValue={defaults.clockInAt} required /></Field>
         <Field label="Clock out" error={e.clockOutAt}><DateTimeInput name="clockOutAt" defaultValue={defaults.clockOutAt} required /></Field>
         <Field label="Place of service" error={e.placeOfService} className="col-span-2 md:col-span-1">
-          <Select name="placeOfService" defaultValue={defaults.placeOfService}>{PLACES_OF_SERVICE.map((p) => <option key={p.code} value={p.code}>{p.code} · {p.label}</option>)}</Select>
+          <Select name="placeOfService" defaultValue={defaults.placeOfService}>{PLACES_OF_SERVICE.map((p) => <option key={p.code} value={p.code}>{p.label}, POS {p.code}</option>)}</Select>
         </Field>
       </div>
       <Field label="Shift note" error={e.shiftNote}><Textarea name="shiftNote" defaultValue={defaults.shiftNote} /></Field>

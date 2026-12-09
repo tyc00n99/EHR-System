@@ -23,8 +23,8 @@ export interface ManualContext {
   unitMinutes: number;
   skills: string[];
   activities: string[];
-  goals: { id: string; title: string; questions: { id: string; prompt: string }[] }[];
-  meds: { id: string; name: string; dose: string; time: string }[];
+  goals: { id: string; title: string; method: string | null; questions: { id: string; prompt: string }[] }[];
+  meds: { id: string; name: string; dose: string; route: string; time: string }[];
   locations: ManualLocation[];
 }
 

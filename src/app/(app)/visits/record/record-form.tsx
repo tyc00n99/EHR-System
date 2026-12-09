@@ -1,19 +1,60 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
-import { Check, Loader2, Lock, Sparkles } from "lucide-react";
+import { useActionState, useMemo, useRef, useState, useTransition } from "react";
+import { Check, Circle, Loader2, Lock, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { Badge, Button, Field, FormError, Input, Select, Textarea, cx } from "@/components/kit";
-import { X } from "lucide-react";
+import { Button, FormError, Input, Select, Textarea, cx } from "@/components/kit";
+import { DateTimeInput } from "@/components/time-input";
 import { INTERACTION_LEVELS } from "@/lib/templates";
+import { MED_STATUSES, OUTCOME_STATUSES, ampm, routeLabel, type OutcomeStatus } from "@/lib/note-fields";
 import type { ActionState } from "@/lib/validation";
 import { AssistantChat } from "@/components/assistant/assistant-chat";
 import { Dictation } from "@/components/assistant/dictation";
 import { acceptNote, cleanDictation, draftProgressReview, recordMedAdmin, returnNote, saveDocumentation, signVisitWithCode } from "../record-actions";
 
-interface Question { id: string; prompt: string; goal: string; response: string; note: string }
+/**
+ * The staff documentation form (Dec 9, 2026, the user's statute-backed mockup). Four numbered
+ * sections, in the order a reviewer reads them: support plan outcomes with the plan's own method and
+ * today's response, the progress narrative with the level of assistance and one support checklist,
+ * the medication record, and an explicit incident attestation. A footer carries the entry time, the
+ * staff signature and the client's code; a rail checks that everything required is there before the
+ * record can be signed. Citations appear here, for staff; they never print on the PDF.
+ */
 
-export function RecordForm({ visitId, personFirst, locked, lockedLabel, aiReady = false, skillsOptions, activityOptions, defaults, tasks, questions, goals, addressed: addressed0 }: { visitId: string; personFirst: string; locked: boolean; lockedLabel?: string | null; aiReady?: boolean; skillsOptions: string[]; activityOptions: string[]; goals: { id: string; title: string; questions: string[] }[]; addressed: Record<string, string>; defaults: { interactionLevel: string; skills: string[]; activities: string[]; shiftNote: string; staffSigned: boolean }; tasks: { code: string; label: string; completed: boolean }[]; questions: Question[] }) {
+export interface FormOutcome { id: string; title: string; outcome: string | null; method: string | null; status: OutcomeStatus | ""; response: string; questions: { id: string; prompt: string; response: string; note: string }[] }
+export interface FormMed { id: string; name: string; dose: string; route: string; time: string; status: string; note: string }
+export interface FormIncident { kind: "none" | "report" | "unknown"; what: string; action: string; legalRep: string; caseManager: string }
+
+const SOFT = "bg-[#f8fafc]";
+const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const LABEL = "text-[13px] font-semibold uppercase tracking-[0.08em] text-text-strong";
+const CITE = cx("text-[12.5px] text-muted-foreground", MONO);
+
+function SectionHead({ n, title, cite }: { n: number; title: string; cite: string }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+      <span className={LABEL}>{n}. {title}</span>
+      <span className={CITE}>{cite}</span>
+    </div>
+  );
+}
+
+export function RecordForm({
+  visitId, personId, personFirst, medDate, locked, lockedLabel, aiReady = false, completed, manual,
+  supportOptions, skillsOptions, defaults, tasks, outcomes, meds, incident0, footer, evv,
+}: {
+  visitId: string; personId: string; personFirst: string; medDate: string;
+  locked: boolean; lockedLabel?: string | null; aiReady?: boolean; completed: boolean; manual: boolean;
+  supportOptions: string[]; skillsOptions: string[];
+  defaults: { interactionLevel: string; skills: string[]; activities: string[]; shiftNote: string; staffSigned: boolean };
+  tasks: { code: string; label: string; completed: boolean }[];
+  outcomes: FormOutcome[];
+  meds: FormMed[];
+  incident0: FormIncident;
+  footer: { entry: string; staff: string; staffTitle: string; renderingId: string; clientSigned: string | null; unsignedReason: string | null; supervisor: string };
+  evv: { items: { k: string; v: string; ok: boolean }[]; verified: number; postSignEdits: number };
+}) {
+  const [pin, setPin] = useState("");
   const [state, submit, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     // Best-effort device location for the note history; never blocks the save.
     const fix = await new Promise<{ lat: number; lng: number } | null>((resolve) => {
@@ -22,214 +63,305 @@ export function RecordForm({ visitId, personFirst, locked, lockedLabel, aiReady 
       navigator.geolocation.getCurrentPosition((p) => { clearTimeout(t); resolve({ lat: p.coords.latitude, lng: p.coords.longitude }); }, () => { clearTimeout(t); resolve(null); }, { maximumAge: 300000, timeout: 3500 });
     });
     if (fix) { fd.set("lat", String(fix.lat)); fd.set("lng", String(fix.lng)); }
-    const r = await saveDocumentation(prev, fd); if (r.message && !r.errors) toast.success(r.message); else if (r.message) toast.error(r.message); return r;
+    const r = await saveDocumentation(prev, fd);
+    if (r.message && !r.errors && !/^Before signing|word for word/.test(r.message)) {
+      toast.success(r.message);
+      // The client's code, when typed, is checked right after the staff signature lands.
+      if (fd.get("staffSign") === "true" && pin.length === 6 && completed && !footer.clientSigned) {
+        const s = await signVisitWithCode(visitId, pin);
+        if (/recorded/i.test(s.message ?? "")) { toast.success(s.message!); setPin(""); } else toast.error(s.message ?? "The client code did not go through.");
+      }
+    } else if (r.message) toast.error(r.message);
+    return r;
   }, {});
+
   const [interaction, setInteraction] = useState(defaults.interactionLevel);
-  const [skills, setSkills] = useState<string[]>(defaults.skills);
-  const [activities, setActivities] = useState<string[]>(defaults.activities);
+  const [supports, setSupports] = useState<string[]>([...defaults.skills, ...defaults.activities]);
   const [note, setNote] = useState(defaults.shiftNote);
-  const [answers, setAnswers] = useState<Record<string, string>>(Object.fromEntries(questions.map((q) => [q.id, q.response])));
-  const [notes, setNotes] = useState<Record<string, string>>(Object.fromEntries(questions.map((q) => [q.id, q.note])));
-  // Outcomes this visit addressed (Sept 22, 2026, user's pick "D"): tick chips, an optional line each.
-  const [addressed, setAddressed] = useState<Record<string, string>>(addressed0);
-  const toggleGoal = (id: string) => setAddressed((cur) => { if (id in cur) { const next = { ...cur }; delete next[id]; return next; } return { ...cur, [id]: "" }; });
+  const [status, setStatus] = useState<Record<string, OutcomeStatus | "">>(Object.fromEntries(outcomes.map((o) => [o.id, o.status])));
+  const [response, setResponse] = useState<Record<string, string>>(Object.fromEntries(outcomes.map((o) => [o.id, o.response])));
+  const [answers, setAnswers] = useState<Record<string, string>>(Object.fromEntries(outcomes.flatMap((o) => o.questions.map((q) => [q.id, q.response]))));
+  const [medState, setMedState] = useState<Record<string, { status: string; note: string }>>(Object.fromEntries(meds.map((m) => [`${m.id}_${m.time}`, { status: m.status, note: m.note }])));
+  const [incidentKind, setIncidentKind] = useState(incident0.kind);
+  const [what, setWhat] = useState(incident0.what);
+  const [action, setAction] = useState(incident0.action);
   const [drafting, startDraft] = useTransition();
+  const [medPending, startMed] = useTransition();
   const [assistOpen, setAssistOpen] = useState(false);
-  // What the in-note assistant may draft from: exactly what is marked on this form right now.
-  const noteFacts = () => ({ interactionLevel: interaction || undefined, skills, activities, tasks: tasks.filter((t) => t.completed).map((t) => t.label), outcomes: goals.filter((g) => g.id in addressed).map((g) => ({ title: g.title, line: addressed[g.id] })), goalAnswers: questions.filter((q) => answers[q.id]).map((q) => ({ prompt: q.prompt, response: answers[q.id], note: notes[q.id] })), text: note });
+  const formRef = useRef<HTMLFormElement>(null);
   const e = state.errors ?? {};
-  const toggleSkill = (s: string) => setSkills((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]));
+
+  const chosenSkills = supports.filter((s) => skillsOptions.includes(s));
+  const chosenActivities = supports.filter((s) => !skillsOptions.includes(s));
+  const addressed = outcomes.filter((o) => status[o.id] && status[o.id] !== "N/A");
+  const factsFor = () => ({ interactionLevel: interaction || undefined, skills: chosenSkills, activities: chosenActivities, tasks: tasks.filter((t) => t.completed).map((t) => t.label), outcomes: addressed.map((o) => ({ title: o.title, line: `${status[o.id]}: ${response[o.id] ?? ""}` })), goalAnswers: outcomes.flatMap((o) => o.questions.filter((q) => answers[q.id]).map((q) => ({ prompt: q.prompt, response: answers[q.id], note: "" }))), text: note });
   const draft = () => startDraft(async () => {
-    const r = await draftProgressReview(visitId, { interactionLevel: interaction || undefined, skills, goalAnswers: questions.filter((q) => answers[q.id]).map((q) => ({ prompt: q.prompt, response: answers[q.id], note: notes[q.id] })), outcomes: goals.filter((g) => g.id in addressed).map((g) => ({ title: g.title, line: addressed[g.id] })), tasks: tasks.filter((t) => t.completed).map((t) => t.label), notes: note });
+    const f = factsFor();
+    const r = await draftProgressReview(visitId, { interactionLevel: f.interactionLevel, skills: [...f.skills, ...f.activities], goalAnswers: f.goalAnswers, outcomes: f.outcomes, tasks: f.tasks, notes: note });
     if (r.text) { setNote(r.text); toast.success("Draft ready. Read it, fix anything wrong, then sign."); } else toast.error(r.message ?? "Could not draft.");
   });
 
+  const recordMed = (m: FormMed, next: { status: string; note: string }) => startMed(async () => {
+    if (!next.status) return;
+    const fd = new FormData();
+    fd.set("medicationId", m.id); fd.set("personId", personId); fd.set("scheduledDate", medDate); fd.set("scheduledTime", m.time); fd.set("status", next.status); fd.set("visitId", visitId);
+    if (next.note.trim()) fd.set("note", next.note.trim().slice(0, 500));
+    const r = await recordMedAdmin({}, fd);
+    if (r.errors || (r.message && r.message !== "Recorded.")) toast.error(r.message ?? "Could not record the dose.");
+  });
+
+  // The audit readiness rail reads the form as it stands.
+  const checks = useMemo(() => {
+    const outcomesOk = outcomes.every((o) => status[o.id] && (status[o.id] === "N/A" || (response[o.id] ?? "").trim().length >= 10));
+    const methodsOk = outcomes.every((o) => (o.method ?? "").trim());
+    const marOk = meds.every((m) => { const s = medState[`${m.id}_${m.time}`]; return s?.status && (s.status === "given" || s.note.trim()); });
+    const incidentOk = incidentKind === "none" || (incidentKind === "report" && what.trim().length > 0 && action.trim().length > 0);
+    return [
+      { key: "ids", title: "Identifiers, times and entry date", cite: "§ 256B.4912 Subd. 12", ok: completed, need: true, detail: completed ? `Start and stop times with AM/PM, a separate entry date (${footer.entry}), staff title and ${footer.renderingId} locked.` : "The visit is still open. Times lock at clock-out." },
+      { key: "clone", title: "Individualized response", cite: "MN Rules 9505.2175", ok: outcomesOk && note.trim().length >= 40, need: true, detail: "Copy-forward is off. Each active outcome needs a status and today's own words; a response that repeats an earlier note is refused at signing." },
+      { key: "method", title: "Support plan method alignment", cite: "§ 245D.071 Subd. 4", ok: methodsOk, need: false, detail: outcomes.length ? (methodsOk ? "Outcomes and methods come straight from the current support plan addendum." : "One or more outcomes has no method in the addendum. Add it on the Programming tab.") : "No active outcomes in the support plan." },
+      { key: "mar", title: "Medication record complete", cite: "§ 245D.05 Subd. 2", ok: marOk, need: true, detail: meds.length ? "Every scheduled dose has a status, and any dose not administered has a refusal or notification log." : "No doses were scheduled for this date." },
+      { key: "incident", title: "Affirmative incident check", cite: "§ 245D.06 Subd. 1", ok: incidentOk, need: true, detail: "An explicit statement is required even when nothing happened. A reported incident records the immediate action and the 24-hour notifications." },
+      { key: "assist", title: "Narrative and assistance", cite: "CBSM IHS", ok: Boolean(interaction) && note.trim().length > 0, need: true, detail: "A contemporaneous narrative in plain English and the level of assistance given." },
+      { key: "super", title: "Supervisor countersignature", cite: "9505.2175 / § 256B.073", ok: true, need: false, detail: footer.supervisor },
+    ];
+  }, [outcomes, status, response, meds, medState, incidentKind, what, action, note, interaction, completed, footer.entry, footer.renderingId, footer.supervisor]);
+  const ready = checks.every((c) => !c.need || c.ok);
+
   return (
-    <form action={submit} className="space-y-5">
-      <input type="hidden" name="visitId" value={visitId} />
-      {interaction && <input type="hidden" name="interactionLevel" value={interaction} />}
-      {skills.map((s) => <input key={s} type="hidden" name="skills[]" value={s} />)}
-      {activities.map((a) => <input key={a} type="hidden" name="activities[]" value={a} />)}
-      <FormError message={state.errors ? state.message : undefined} />
-      {locked && lockedLabel && <div className="flex items-center gap-2 rounded-md bg-ok-soft px-3 py-2 text-[13px] text-ok"><Lock className="size-3.5" /> {lockedLabel}</div>}
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <form ref={formRef} action={submit} className="min-w-0 space-y-7">
+        <input type="hidden" name="visitId" value={visitId} />
+        {interaction && <input type="hidden" name="interactionLevel" value={interaction} />}
+        {chosenSkills.map((s) => <input key={s} type="hidden" name="skills[]" value={s} />)}
+        {chosenActivities.map((a) => <input key={a} type="hidden" name="activities[]" value={a} />)}
+        <input type="hidden" name="incidentKind" value={incidentKind === "unknown" ? "" : incidentKind} />
+        <FormError message={state.errors ? state.message : undefined} />
+        {locked && lockedLabel && <div className="flex items-center gap-2 rounded-md bg-ok-soft px-3 py-2 text-[13px] text-ok"><Lock className="size-3.5" /> {lockedLabel}</div>}
 
-      <fieldset disabled={locked} className="space-y-5">
-        <section>
-          <div className="mb-2 text-[13px] font-semibold text-text-strong">Level of interaction</div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {INTERACTION_LEVELS.map(([v, label, hint]) => (
-              <button key={v} type="button" onClick={() => setInteraction(v)} className={cx("rounded-md border px-3 py-2 text-left", interaction === v ? "border-primary bg-primary-soft" : "border-line bg-card hover:bg-hover")}>
-                <div className={cx("text-[13px] font-medium", interaction === v ? "text-primary" : "text-text-strong")}>{label}</div><div className="text-[13px] text-muted-foreground">{hint}</div>
-              </button>
-            ))}
-          </div>
-          {e.interactionLevel && <div className="mt-1 text-[13px] text-danger">{e.interactionLevel}</div>}
-        </section>
-
-        <section>
-          <div className="mb-2 text-[13px] font-semibold text-text-strong">Skills worked on</div>
-          <div className="flex flex-wrap gap-1.5">
-            {skillsOptions.map((s) => <button key={s} type="button" onClick={() => toggleSkill(s)} className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium", skills.includes(s) ? "border-primary bg-primary-soft text-primary" : "border-line bg-card text-text hover:bg-hover")}>{skills.includes(s) && <Check className="size-3.5" />}{s}</button>)}
-          </div>
-        </section>
-
-        <section>
-          <div className="mb-2 flex items-baseline justify-between"><span className="text-[13px] font-semibold text-text-strong">Daily activities</span><span className="text-[13px] text-muted-foreground">Pick each activity you did with {personFirst}</span></div>
-          <Select value="" onChange={(ev) => { const a = ev.target.value; if (a && !activities.includes(a)) setActivities((cur) => [...cur, a]); }} className="h-9">
-            <option value="">Add an activity…</option>
-            {activityOptions.filter((a) => !activities.includes(a)).map((a) => <option key={a} value={a}>{a}</option>)}
-          </Select>
-          {activities.length > 0 && (
-            <ul className="mt-2 space-y-1">
-              {activities.map((a) => (
-                <li key={a} className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary-soft px-3 py-1.5 text-[13px] text-text-strong">
-                  <span className="min-w-0 flex-1">{a}</span>
-                  {!locked && <button type="button" onClick={() => setActivities((cur) => cur.filter((x) => x !== a))} aria-label="Remove activity" className="rounded p-0.5 text-muted-foreground hover:bg-hover hover:text-danger"><X className="size-3.5" /></button>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {goals.length > 0 && (
+        <fieldset disabled={locked} className="space-y-7">
+          {/* 1. Outcomes */}
           <section>
-            <div className="mb-2 flex items-baseline justify-between"><span className="text-[13px] font-semibold text-text-strong">Outcomes this visit addressed</span><span className="text-[13px] text-muted-foreground">Optional · tick any you worked on</span></div>
-            <div className="flex flex-wrap gap-1.5">
-              {goals.map((g) => <button key={g.id} type="button" onClick={() => toggleGoal(g.id)} className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-left text-[13px] font-medium", g.id in addressed ? "border-primary bg-primary-soft text-primary" : "border-line bg-card text-text hover:bg-hover")}>{g.id in addressed && <Check className="size-3.5" />}{g.title}</button>)}
-            </div>
-            {goals.filter((g) => g.id in addressed).map((g) => {
-              const qs = questions.filter((q) => g.questions.includes(q.id));
-              return (
-                <div key={g.id} className="mt-3 rounded-md border border-line bg-card">
-                  <input type="hidden" name="goal_addressed[]" value={g.id} />
-                  <div className="border-b border-line-soft bg-sidebar px-3 py-1.5 text-[13px] font-medium text-text-strong">{g.title}</div>
-                  <div className="px-3 py-2.5">
-                    <Input name={`goalline_${g.id}`} value={addressed[g.id]} onChange={(ev) => setAddressed((cur) => ({ ...cur, [g.id]: ev.target.value }))} placeholder="One line for its progress log (optional)" className="h-8 text-[13px]" />
-                  </div>
-                  {qs.map((q) => (
-                    <div key={q.id} className="border-t border-line-soft px-3 py-2.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="min-w-0 flex-1 text-[13px]">{q.prompt}</span>
-                        <div className="flex gap-1">
-                          {(["yes", "no", "na"] as const).map((v) => <button key={v} type="button" onClick={() => setAnswers((a) => ({ ...a, [q.id]: a[q.id] === v ? "" : v }))} className={cx("h-7 rounded-md border px-2.5 text-[13px] font-medium", answers[q.id] === v ? "border-primary bg-primary-soft text-primary" : "border-line bg-card text-text hover:bg-hover")}>{v === "na" ? "N/A" : v === "yes" ? "Yes" : "No"}</button>)}
-                        </div>
-                      </div>
-                      <input type="hidden" name={`goal_${q.id}`} value={answers[q.id] ?? ""} />
-                      {answers[q.id] && <Input name={`goalnote_${q.id}`} value={notes[q.id] ?? ""} onChange={(ev) => setNotes((n) => ({ ...n, [q.id]: ev.target.value }))} placeholder="Optional detail" className="mt-2 h-8 text-[13px]" />}
+            <SectionHead n={1} title="Support plan outcomes, methods and client response" cite="§ 245D.071 Subd. 4 and § 245D.095" />
+            {outcomes.length === 0 && <p className={cx("rounded-lg px-4 py-3 text-[14px] text-muted-foreground", SOFT)}>No active outcomes in {personFirst}&apos;s support plan addendum.</p>}
+            <div className="space-y-2.5">
+              {outcomes.map((o, i) => (
+                <div key={o.id} className="rounded-xl border border-line-soft px-4 py-3">
+                  <input type="hidden" name={`goal_status_${o.id}`} value={status[o.id] ?? ""} />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="min-w-0 flex-1 text-[15px] font-semibold text-text-strong">Outcome {i + 1}: {o.title}</span>
+                    <div className="inline-flex overflow-hidden rounded-md border border-line text-[13.5px]" role="radiogroup" aria-label={`Status for ${o.title}`}>
+                      {OUTCOME_STATUSES.map((s) => (
+                        <button key={s} type="button" role="radio" aria-checked={status[o.id] === s} onClick={() => setStatus((c) => ({ ...c, [o.id]: c[o.id] === s ? "" : s }))} className={cx("border-r border-line px-3 py-1 last:border-r-0", status[o.id] === s ? "bg-text-strong font-medium text-white" : "bg-card text-muted-foreground hover:bg-hover")}>{s}</button>
+                      ))}
                     </div>
-                  ))}
+                  </div>
+                  <p className="mt-1.5 text-[14px] text-muted-foreground"><span className="font-semibold text-text">CSSP-A Method:</span> {o.method?.trim() || "No method recorded in the addendum."}</p>
+                  <label className={cx("mt-2 flex items-start gap-2 rounded-lg px-3 py-2", SOFT)}>
+                    <span className="shrink-0 pt-1 text-[14px] font-semibold text-text-strong">Today&apos;s response:</span>
+                    <textarea
+                      name={`goal_response_${o.id}`}
+                      value={response[o.id] ?? ""}
+                      onChange={(ev) => setResponse((c) => ({ ...c, [o.id]: ev.target.value }))}
+                      rows={2}
+                      autoComplete="off"
+                      placeholder={status[o.id] === "N/A" ? "Optional: why this outcome did not apply today" : `What ${personFirst} did today toward this outcome`}
+                      className="min-h-[2.5rem] flex-1 resize-y bg-transparent text-[14px] leading-6 outline-none placeholder:text-hint"
+                    />
+                  </label>
+                  {o.questions.length > 0 && (
+                    <div className="mt-2 grid gap-1.5">
+                      {o.questions.map((q) => (
+                        <div key={q.id} className="flex flex-wrap items-center gap-2 text-[13.5px]">
+                          <input type="hidden" name={`goal_${q.id}`} value={answers[q.id] ?? ""} />
+                          <span className="min-w-0 flex-1 text-muted-foreground">{q.prompt}</span>
+                          {(["yes", "no", "na"] as const).map((v) => <button key={v} type="button" onClick={() => setAnswers((a) => ({ ...a, [q.id]: a[q.id] === v ? "" : v }))} className={cx("h-7 rounded-md border px-2.5 text-[13px] font-medium", answers[q.id] === v ? "border-text-strong bg-text-strong text-white" : "border-line bg-card text-text hover:bg-hover")}>{v === "na" ? "N/A" : v === "yes" ? "Yes" : "No"}</button>)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              );
-            })}
-          </section>
-        )}
-
-        <section>
-          <div className="mb-2 flex flex-wrap items-center gap-2"><div className="mr-auto text-[13px] font-semibold text-text-strong">Progress review</div>{!locked && <Dictation onText={(t) => setNote((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} clean={aiReady ? (spoken) => cleanDictation(visitId, spoken) : undefined} />}<Button type="button" variant="secondary" onClick={draft} disabled={drafting} className="h-7 gap-1.5 text-[13px]">{drafting ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}{drafting ? "Drafting…" : "Draft from what I marked"}</Button></div>
-          <Field label="" error={e.shiftNote} hint={`What ${personFirst} did, the support provided, and progress toward goals. Objective, past tense.`}>
-            <Textarea name="shiftNote" value={note} onChange={(ev) => setNote(ev.target.value)} className="min-h-32" placeholder={`${personFirst} …`} />
-          </Field>
-          {aiReady && !locked && (
-            <div className="mt-3 rounded-2xl border border-line">
-              <button type="button" onClick={() => setAssistOpen((o) => !o)} aria-expanded={assistOpen} className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-[13px] font-medium text-text-strong">
-                <Sparkles className="size-3.5" />Assistant · improve, organize, or check this note
-                <span className="ml-auto text-muted-foreground">{assistOpen ? "Hide" : "Open"}</span>
-              </button>
-              {assistOpen && (
-                <div className="border-t border-line px-3.5 pb-3.5">
-                  <AssistantChat
-                    compact
-                    context={{ visitId }}
-                    canSave={false}
-                    heading={`Help with ${personFirst}'s note`}
-                    contextLabel="this note"
-                    target={{ label: "Progress review", apply: setNote, facts: noteFacts }}
-                    suggestions={[
-                      { label: "Draft from what I marked", prompt: "Draft the progress review for this note from what I marked. Use only those facts, and tell me what is missing." },
-                      { label: "Improve the wording", prompt: "Improve the wording of my progress review. Keep every fact; make it clear, objective and professional." },
-                      { label: "Organize it", prompt: "Reorganize my progress review into a clear order: activities and supports, outcomes worked on, health and safety, anything to follow up. Keep every fact." },
-                      { label: "Check for missing details", prompt: "Check this note for details a reviewer would expect but that are missing, compared with what I marked. List them; do not draft yet." },
-                    ]}
-                  />
-                </div>
-              )}
+              ))}
             </div>
-          )}
-        </section>
+          </section>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
-          <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving…" : "Save draft"}</Button>
-          <Button type="submit" name="staffSign" value="true" disabled={pending || !note.trim()} className="gap-1.5"><Check className="size-4" />{defaults.staffSigned ? "Re-sign and save" : "Sign and save"}</Button>
-          {defaults.staffSigned && <Badge tone="ok">signed by staff</Badge>}
+          {/* 2. Narrative and assistance */}
+          <section className="border-t border-line-soft pt-6">
+            <SectionHead n={2} title="Contemporaneous progress narrative and assistance" cite="MN Rules 9505.2175 and CBSM IHS" />
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <span className="mr-auto text-[13.5px] text-muted-foreground">What {personFirst} did, the support given, and progress. Objective, past tense, in English.</span>
+              {!locked && <Dictation onText={(t) => setNote((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} clean={aiReady ? (spoken) => cleanDictation(visitId, spoken) : undefined} />}
+              {aiReady && <Button type="button" variant="secondary" onClick={draft} disabled={drafting} className="h-7 gap-1.5 text-[13px]">{drafting ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}{drafting ? "Drafting" : "Draft from what I marked"}</Button>}
+            </div>
+            <Textarea name="shiftNote" value={note} onChange={(ev) => setNote(ev.target.value)} className="min-h-28" placeholder={`${personFirst} …`} />
+            {e.shiftNote && <div className="mt-1 text-[13px] text-danger">{e.shiftNote}</div>}
+            {aiReady && !locked && (
+              <div className="mt-2 rounded-xl border border-line-soft">
+                <button type="button" onClick={() => setAssistOpen((o) => !o)} aria-expanded={assistOpen} className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-[13.5px] font-medium text-text-strong">
+                  <Sparkles className="size-3.5" />Assistant: improve, organize or check this note
+                  <span className="ml-auto text-muted-foreground">{assistOpen ? "Hide" : "Open"}</span>
+                </button>
+                {assistOpen && (
+                  <div className="border-t border-line-soft px-3.5 pb-3.5">
+                    <AssistantChat compact context={{ visitId }} canSave={false} heading={`Help with ${personFirst}'s note`} contextLabel="this note" target={{ label: "Progress narrative", apply: setNote, facts: factsFor }}
+                      suggestions={[
+                        { label: "Draft from what I marked", prompt: "Draft the progress narrative for this note from what I marked. Use only those facts, and tell me what is missing." },
+                        { label: "Improve the wording", prompt: "Improve the wording of my progress narrative. Keep every fact; make it clear, objective and professional." },
+                        { label: "Check for missing details", prompt: "Check this note for details a reviewer would expect but that are missing, compared with what I marked. List them; do not draft yet." },
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="text-[14px] font-semibold text-text-strong">Assistance:</span>
+              <div className="inline-flex overflow-hidden rounded-md border border-line text-[13.5px]" role="radiogroup" aria-label="Level of assistance">
+                {INTERACTION_LEVELS.map(([v, label, hint]) => (
+                  <button key={v} type="button" role="radio" aria-checked={interaction === v} title={hint} onClick={() => setInteraction(v)} className={cx("border-r border-line px-3 py-1 last:border-r-0", interaction === v ? "bg-text-strong font-medium text-white" : "bg-card text-muted-foreground hover:bg-hover")}>{label}</button>
+                ))}
+              </div>
+            </div>
+            {supportOptions.length > 0 && (
+              <div className="mt-3 grid gap-x-5 gap-y-1.5 sm:grid-cols-2">
+                {supportOptions.map((s) => (
+                  <label key={s} className="flex cursor-pointer items-start gap-2 text-[14px] text-text">
+                    <input type="checkbox" checked={supports.includes(s)} onChange={() => setSupports((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s]))} className="mt-1 size-4 shrink-0 accent-[var(--text-strong)]" />
+                    <span>{s}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 3. MAR */}
+          <section className="border-t border-line-soft pt-6">
+            <SectionHead n={3} title="Medication administration record (MAR)" cite="§ 245D.05 Subd. 1a and 2" />
+            {meds.length === 0 ? <p className={cx("rounded-lg px-4 py-3 text-[14px] text-muted-foreground", SOFT)}>No doses scheduled on this date.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-[14px]">
+                  <thead>
+                    <tr className="text-[12.5px] uppercase tracking-[0.08em] text-muted-foreground">
+                      {["Time", "Medication", "Dose", "Route", "Status", "Refusal / notification log"].map((h) => <th key={h} className="border-b border-line-soft pb-2 pr-3 font-medium">{h}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {meds.map((m) => {
+                      const k = `${m.id}_${m.time}`;
+                      const cur = medState[k] ?? { status: "", note: "" };
+                      const needsLog = cur.status && cur.status !== "given";
+                      return (
+                        <tr key={k} className="border-b border-line-soft align-top last:border-0">
+                          <td className={cx("py-2 pr-3", MONO)}>{ampm(m.time)}</td>
+                          <td className="py-2 pr-3 font-semibold text-text-strong">{m.name}</td>
+                          <td className="py-2 pr-3">{m.dose}</td>
+                          <td className="py-2 pr-3">{routeLabel(m.route)}</td>
+                          <td className="py-2 pr-3">
+                            <Select aria-label={`Status for ${m.name} at ${ampm(m.time)}`} value={cur.status} disabled={medPending} onChange={(ev) => { const next = { ...cur, status: ev.target.value }; setMedState((c) => ({ ...c, [k]: next })); if (next.status === "given" || next.note.trim()) recordMed(m, next); }} className={cx("h-8 w-40 text-[14px]", cur.status === "given" ? "text-ok" : cur.status ? "text-warn" : "text-muted-foreground")}>
+                              <option value="">Not recorded</option>
+                              {MED_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                            </Select>
+                          </td>
+                          <td className="py-2">
+                            {needsLog ? (
+                              <Input value={cur.note} onChange={(ev) => setMedState((c) => ({ ...c, [k]: { ...cur, note: ev.target.value } }))} onBlur={() => { if (cur.note.trim()) recordMed(m, cur); }} placeholder="Required: what happened, who was notified" className={cx("h-8 text-[13.5px]", !cur.note.trim() && "border-warn")} />
+                            ) : <span className="text-muted-foreground">{cur.status === "given" ? "None required" : ""}</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* 4. Incident */}
+          <section className="border-t border-line-soft pt-6">
+            <SectionHead n={4} title="Safety and incident attestation" cite="§ 245D.06 Subd. 1" />
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <label className="flex cursor-pointer items-center gap-2 text-[14.5px]"><input type="radio" name="incidentRadio" checked={incidentKind === "none"} onChange={() => setIncidentKind("none")} className="size-4 accent-[var(--text-strong)]" /><span className={incidentKind === "none" ? "font-semibold text-text-strong" : ""}>No incident occurred during this service</span></label>
+              <label className="flex cursor-pointer items-center gap-2 text-[14.5px]"><input type="radio" name="incidentRadio" checked={incidentKind === "report"} onChange={() => setIncidentKind("report")} className="size-4 accent-[var(--text-strong)]" /><span className={incidentKind === "report" ? "font-semibold text-text-strong" : "text-muted-foreground"}>Report incident (24-hour case manager and legal representative log)</span></label>
+              <span className="ml-auto text-[13.5px] text-muted-foreground">Audit edits: {evv.postSignEdits} post-signing</span>
+            </div>
+            {incidentKind === "report" && (
+              <div className={cx("mt-3 grid gap-3 rounded-xl p-4 sm:grid-cols-2", SOFT)}>
+                <label className="grid gap-1 text-[13.5px] font-medium sm:col-span-2">What happened<Textarea name="incidentWhat" value={what} onChange={(ev) => setWhat(ev.target.value)} className="min-h-16 font-normal" /></label>
+                <label className="grid gap-1 text-[13.5px] font-medium sm:col-span-2">Immediate action taken<Textarea name="incidentAction" value={action} onChange={(ev) => setAction(ev.target.value)} className="min-h-14 font-normal" /></label>
+                <div className="grid gap-1 text-[13.5px] font-medium">Legal representative notified<DateTimeInput name="incidentLegalRep" />{incident0.legalRep && <span className="text-[12.5px] font-normal text-muted-foreground">On file: {incident0.legalRep}</span>}</div>
+                <div className="grid gap-1 text-[13.5px] font-medium">Case manager notified<DateTimeInput name="incidentCaseManager" />{incident0.caseManager && <span className="text-[12.5px] font-normal text-muted-foreground">On file: {incident0.caseManager}</span>}</div>
+              </div>
+            )}
+          </section>
+
+          {/* Footer: entry time, staff signature, client code, sign. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4 text-[14px]">
+            <span className="text-muted-foreground">Entry timestamp: <span className={cx("font-semibold text-text-strong", MONO)}>{footer.entry}</span></span>
+            <span className="text-muted-foreground">Staff signature: <span className="font-semibold text-text-strong">{footer.staff}, {footer.staffTitle}</span> <span className={MONO}>{footer.renderingId}</span></span>
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              {completed && !footer.clientSigned && (
+                <label className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">Client PIN:
+                  <Input value={pin} onChange={(ev) => setPin(ev.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="off" placeholder="6 digits" aria-label="Client six-digit code" className={cx("h-9 w-32 text-center tracking-[0.3em]", MONO)} />
+                </label>
+              )}
+              {footer.clientSigned && <span className="text-ok">Client signed {footer.clientSigned}</span>}
+              <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving" : "Save draft"}</Button>
+              <Button type="submit" name="staffSign" value="true" disabled={pending || !ready} title={ready ? undefined : "Complete the items on the readiness checklist first"} className="h-9 gap-1.5 bg-text-strong px-4 text-white hover:bg-text-strong/90"><Check className="size-4" />{defaults.staffSigned ? "Re-sign record" : "Sign record"}</Button>
+            </span>
+          </div>
+          {!footer.clientSigned && footer.unsignedReason && <p className="text-[13.5px] text-muted-foreground">Client did not sign at clock-out: {footer.unsignedReason}. The client can still enter their own code here.</p>}
+          {manual && <p className="text-[13.5px] text-muted-foreground">This visit was entered manually, so a supervisor countersignature is required before it is billed.</p>}
+        </fieldset>
+      </form>
+
+      {/* Audit readiness rail. */}
+      <aside className={cx("h-fit rounded-xl p-5 xl:sticky xl:top-4", "bg-[#f7f6f2]")}>
+        <div className="mb-3 text-[13px] font-semibold uppercase tracking-[0.1em] text-text-strong">Statutory and audit readiness</div>
+        <ul className="divide-y divide-line-soft">
+          {checks.map((c) => (
+            <li key={c.key} className="py-3 first:pt-0">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                {c.ok ? <Check className="size-4 shrink-0 translate-y-0.5 text-ok" aria-label="Done" /> : <Circle className={cx("size-3.5 shrink-0 translate-y-0.5", c.need ? "text-warn" : "text-muted-foreground")} aria-label="Not yet" />}
+                <span className="text-[14.5px] font-semibold text-text-strong">{c.title}</span>
+                <span className={cx("ml-auto", CITE)}>{c.cite}</span>
+              </div>
+              <p className="mt-1 pl-6 text-[13.5px] leading-5 text-muted-foreground">{c.detail}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 rounded-lg border border-line-soft bg-card p-3.5">
+          <div className="mb-2 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-text-strong">21st Century Cures Act EVV ({evv.verified} of 6 verified)</div>
+          <ol className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
+            {evv.items.map((it, i) => (
+              <li key={it.k} className={it.ok ? "text-text" : "text-warn"}>{i + 1}. {it.k}: <span className="font-semibold">{it.v}</span></li>
+            ))}
+          </ol>
         </div>
-      </fieldset>
-    </form>
+        <a href={`/visits/${visitId}/note.pdf`} target="_blank" rel="noreferrer" className="mt-4 flex h-10 items-center justify-center rounded-lg border border-line bg-card text-[14px] font-medium hover:bg-hover">Preview printable Medicaid PDF</a>
+      </aside>
+    </div>
   );
 }
 
-export function SignaturePanel({ visitId, status, clientSignedAt, unsignedReason, staffSignedAt, approvedAt, approverEmail, returnedAt, returnedBy, returnReason, canApprove, hasNote }: { visitId: string; status: string; clientSignedAt: string | null; unsignedReason: string | null; staffSignedAt: string | null; approvedAt: string | null; approverEmail: string | null; returnedAt: string | null; returnedBy: string | null; returnReason: string | null; canApprove: boolean; hasNote: boolean }) {
-  const [code, setCode] = useState("");
+/** The supervisor's side: return a note with a reason, or accept one that was returned. */
+export function ReviewLine({ visitId, approvedAt, returnedAt, returnedBy, returnReason, canApprove, hasNote }: { visitId: string; approvedAt: string | null; returnedAt: string | null; returnedBy: string | null; returnReason: string | null; canApprove: boolean; hasNote: boolean }) {
   const [reason, setReason] = useState("");
   const [pending, start] = useTransition();
-  const run = (fn: () => Promise<ActionState>) => start(async () => { const r = await fn(); if (r.errors || (r.message && /not|cannot|only|already/i.test(r.message))) toast.error(r.message ?? "Failed"); else toast.success(r.message ?? "Done"); });
+  const run = (fn: () => Promise<ActionState>) => start(async () => { const r = await fn(); if (r.errors || (r.message && /not|cannot|only|already|Say what/i.test(r.message))) toast.error(r.message ?? "Failed"); else toast.success(r.message ?? "Done"); });
   return (
-    <section className="rounded-lg border border-line bg-sidebar p-4">
-      <div className="mb-3 text-[13px] font-semibold text-text-strong">Signatures</div>
-      <ul className="space-y-2.5 text-[13px]">
-        <li className="flex flex-wrap items-center gap-2"><Step done={Boolean(staffSignedAt)} /><span className="font-medium">Caregiver</span><span className="text-muted-foreground">{staffSignedAt ? `signed ${staffSignedAt}` : "not yet signed. Sign from the form above."}</span></li>
-        <li className="flex flex-wrap items-center gap-2">
-          <Step done={Boolean(clientSignedAt)} /><span className="font-medium">Client</span>
-          {clientSignedAt ? <span className="text-muted-foreground">signed with code {clientSignedAt}</span> : status === "completed" ? (
-            <span className="flex flex-wrap items-center gap-2"><span className="text-muted-foreground">{unsignedReason ? `not signed: ${unsignedReason}.` : "not signed."} Hand the phone to the person:</span><Input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6-digit code" className="h-8 w-32 text-center tabular-nums tracking-[0.2em]" /><Button variant="outline" className="h-8" disabled={pending || code.length !== 6} onClick={() => run(() => signVisitWithCode(visitId, code))}>Sign</Button></span>
-          ) : <span className="text-muted-foreground">signs at clock-out.</span>}
-        </li>
-        <li className="flex flex-wrap items-center gap-2">
-          <Step done={Boolean(approvedAt)} tone={returnedAt ? "warn" : "ok"} /><span className="font-medium">Review</span>
-          {returnedAt ? (
-            <span className="text-warn">returned {returnedAt}{returnedBy ? ` by ${returnedBy}` : ""}{returnReason ? `: ${returnReason}` : ""}</span>
-          ) : approvedAt ? (
-            <span className="text-muted-foreground">accepted on submission{approverEmail ? `, re-accepted by ${approverEmail}` : ""}</span>
-          ) : (
-            <span className="text-muted-foreground">accepted once the caregiver submits.</span>
-          )}
-          {canApprove && hasNote && (returnedAt ? (
-            <Button className="h-7 text-[13px]" disabled={pending} onClick={() => run(() => acceptNote(visitId))}>Accept</Button>
-          ) : approvedAt ? (
-            <span className="flex items-center gap-1.5">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What needs fixing?" className="h-7 w-52 text-[13px]" />
-              <Button variant="outline" className="h-7 text-[13px]" disabled={pending || reason.trim().length < 3} onClick={() => run(async () => { const r = await returnNote(visitId, reason); if (!r.errors) setReason(""); return r; })}>Return</Button>
-            </span>
-          ) : null)}
-        </li>
-      </ul>
-    </section>
-  );
-}
-
-function Step({ done, tone = "ok" }: { done: boolean; tone?: "ok" | "warn" }) {
-  return <span className={cx("flex h-5 w-5 items-center justify-center rounded-full border", done ? (tone === "warn" ? "border-warn bg-warn text-white" : "border-ok bg-ok text-white") : "border-line bg-page text-transparent")}><Check className="size-3" /></span>;
-}
-
-export function MedsDue({ visitId, personId, date, meds, admins, readOnly }: { visitId: string; personId: string; date: string; meds: { id: string; name: string; dose: string; times: string[] }[]; admins: { medicationId: string; time: string; status: string }[]; readOnly: boolean }) {
-  const [pending, start] = useTransition();
-  const record = (medicationId: string, scheduledTime: string, status: "given" | "refused" | "held" | "missed") => start(async () => {
-    const fd = new FormData(); fd.set("medicationId", medicationId); fd.set("personId", personId); fd.set("scheduledDate", date); fd.set("scheduledTime", scheduledTime); fd.set("status", status); fd.set("visitId", visitId);
-    const r = await recordMedAdmin({}, fd); if (r.errors) toast.error(r.message ?? "Failed"); else toast.success(`${status[0].toUpperCase() + status.slice(1)} recorded`);
-  });
-  const slots = meds.flatMap((m) => m.times.map((t) => ({ m, t, a: admins.find((x) => x.medicationId === m.id && x.time === t) })));
-  if (slots.length === 0) return null;
-  return (
-    <section className="rounded-lg border border-line bg-card">
-      <div className="border-b border-line-soft px-4 py-2 text-[13px] font-semibold text-text-strong">Medications on {date}</div>
-      <ul className="divide-y divide-line-soft">
-        {slots.map(({ m, t, a }) => (
-          <li key={`${m.id}-${t}`} className="flex flex-wrap items-center gap-2 px-4 py-2 text-[13px]">
-            <span className="w-12 shrink-0 tabular-nums text-muted-foreground">{t}</span><span className="min-w-0 flex-1"><span className="block truncate font-medium text-text-strong">{m.name}</span><span className="block text-[13px] text-muted-foreground">{m.dose}</span></span>
-            {a ? <Badge tone={a.status === "given" ? "ok" : a.status === "missed" ? "danger" : "warn"}>{a.status}</Badge> : null}
-            {!readOnly && (<span className="flex gap-1">{(["given", "refused", "held"] as const).map((s) => <button key={s} disabled={pending} onClick={() => record(m.id, t, s)} className={cx("h-7 rounded-md border px-2 text-[13px] font-medium disabled:opacity-50", a?.status === s ? "border-primary bg-primary-soft text-primary" : "border-line bg-page text-muted-foreground hover:bg-hover")}>{s[0].toUpperCase() + s.slice(1)}</button>)}</span>)}
-          </li>
-        ))}
-      </ul>
+    <section className={cx("flex flex-wrap items-center gap-2 rounded-xl px-4 py-3 text-[14px]", SOFT)}>
+      <span className="font-semibold text-text-strong">Review</span>
+      {returnedAt ? <span className="text-warn">Returned {returnedAt}{returnedBy ? ` by ${returnedBy}` : ""}{returnReason ? `: ${returnReason}` : ""}</span>
+        : approvedAt ? <span className="text-muted-foreground">Accepted on submission</span>
+        : <span className="text-muted-foreground">Accepted once the caregiver signs.</span>}
+      {canApprove && hasNote && (returnedAt ? (
+        <Button className="ml-auto h-8 text-[13px]" disabled={pending} onClick={() => run(() => acceptNote(visitId))}>Accept</Button>
+      ) : approvedAt ? (
+        <span className="ml-auto flex items-center gap-1.5">
+          <Input value={reason} onChange={(ev) => setReason(ev.target.value)} placeholder="What needs fixing?" className="h-8 w-56 text-[13px]" />
+          <Button variant="outline" className="h-8 text-[13px]" disabled={pending || reason.trim().length < 3} onClick={() => run(async () => { const r = await returnNote(visitId, reason); if (!r.errors) setReason(""); return r; })}>Return</Button>
+        </span>
+      ) : null)}
     </section>
   );
 }

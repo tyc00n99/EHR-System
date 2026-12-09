@@ -116,3 +116,7 @@ export function evvElements(v: { serviceCode: string; pmi: string; clockInAt: Da
   ];
   return { items, verified: items.filter((i) => i.ok).length };
 }
+
+/** Place-of-service codes we use, in words. */
+export const PLACE: Record<string, string> = { "12": "Home", "99": "Community", "11": "Office", "14": "Residence", "04": "Shelter" };
+export const placeLabel = (pos: string) => PLACE[pos] ?? "On site";

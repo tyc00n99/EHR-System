@@ -451,12 +451,12 @@ export async function getVisitRecord(id: string) {
     db.select({ q: goalQuestions, goal: goals }).from(goalQuestions).innerJoin(goals, eq(goalQuestions.goalId, goals.id)).where(and(eq(goals.personId, base.person.id), eq(goals.status, "active"), eq(goalQuestions.active, true))).orderBy(goals.createdAt, goalQuestions.sortOrder),
     db.select().from(goalResponses).where(eq(goalResponses.visitId, id)),
     db.select().from(medications).where(and(eq(medications.personId, base.person.id), eq(medications.active, true))).orderBy(medications.name),
-    db.select().from(medicationAdministrations).where(and(eq(medicationAdministrations.personId, base.person.id), eq(medicationAdministrations.scheduledDate, base.visit.clockInAt.toISOString().slice(0, 10)))),
+    db.select().from(medicationAdministrations).where(and(eq(medicationAdministrations.personId, base.person.id), eq(medicationAdministrations.scheduledDate, new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(base.visit.clockInAt)))),
     base.visit.programId ? db.select().from(programs).where(eq(programs.id, base.visit.programId)).limit(1).then((r) => r[0] ?? null) : Promise.resolve(null),
     base.visit.approvedBy ? db.select({ email: users.email }).from(users).where(eq(users.id, base.visit.approvedBy)).limit(1).then((r) => r[0]?.email ?? null) : Promise.resolve(null),
     base.visit.returnedBy ? db.select({ name: sql<string>`coalesce(${staff.firstName} || ' ' || ${staff.lastName}, ${users.email})` }).from(users).leftJoin(staff, eq(users.staffId, staff.id)).where(eq(users.id, base.visit.returnedBy)).limit(1).then((r) => r[0]?.name ?? null) : Promise.resolve(null),
     // The outcomes a caregiver can mark as addressed on this note, and what this note already logged.
-    db.select({ id: goals.id, title: goals.title }).from(goals).where(and(eq(goals.personId, base.person.id), eq(goals.status, "active"))).orderBy(goals.createdAt),
+    db.select({ id: goals.id, title: goals.title, outcome: goals.outcome, supports: goals.supports }).from(goals).where(and(eq(goals.personId, base.person.id), eq(goals.status, "active"))).orderBy(goals.createdAt),
     db.select().from(schema.goalEntries).where(eq(schema.goalEntries.visitId, id)),
   ]);
   const addenda = await db.select({ id: schema.noteAddenda.id, body: schema.noteAddenda.body, createdAt: schema.noteAddenda.createdAt, name: sql<string>`coalesce(${staff.firstName} || ' ' || ${staff.lastName}, ${users.email})` })
@@ -646,32 +646,45 @@ export async function listNoteEvents(personId: string) {
 /* ---------- notes export ---------- */
 
 /** Everything the printed service note needs beyond the visit row, fetched in a handful of queries for many visits at once. */
+export interface NoteOutcomeRow { goal: string; method: string | null; status: string; text: string }
+export interface NoteQuestionRow { goal: string; prompt: string; response: string }
+export interface NoteMedRow { name: string; dose: string; route: string; time: string; status: string; note: string | null }
+
 export async function notesDetailForVisits(personId: string, visitIds: string[], dates: string[]) {
   const db = await getDb();
-  if (visitIds.length === 0) return { responses: new Map<string, { goal: string; prompt: string; response: string }[]>(), admins: new Map<string, { name: string; dose: string; time: string; status: string }[]>(), edits: new Map<string, number>(), approvers: new Map<string, string>() };
-  const [resp, adm, ed, appr] = await Promise.all([
+  if (visitIds.length === 0) return { plan: new Map<string, NoteOutcomeRow[]>(), responses: new Map<string, NoteQuestionRow[]>(), admins: new Map<string, NoteMedRow[]>(), edits: new Map<string, number>(), postSignEdits: new Map<string, number>(), approvers: new Map<string, string>(), countersigners: new Map<string, string>() };
+  const [resp, adm, ed, appr, counter] = await Promise.all([
     db.select({ visitId: goalResponses.visitId, response: goalResponses.response, prompt: goalQuestions.prompt, sortOrder: goalQuestions.sortOrder, goal: goals.title })
       .from(goalResponses).innerJoin(goalQuestions, eq(goalResponses.questionId, goalQuestions.id)).innerJoin(goals, eq(goalQuestions.goalId, goals.id))
       .where(inArray(goalResponses.visitId, visitIds)).orderBy(goals.createdAt, goalQuestions.sortOrder),
     dates.length
-      ? db.select({ date: medicationAdministrations.scheduledDate, time: medicationAdministrations.scheduledTime, status: medicationAdministrations.status, name: medications.name, dose: medications.dose })
+      ? db.select({ date: medicationAdministrations.scheduledDate, time: medicationAdministrations.scheduledTime, status: medicationAdministrations.status, note: medicationAdministrations.note, name: medications.name, dose: medications.dose, route: medications.route })
           .from(medicationAdministrations).innerJoin(medications, eq(medicationAdministrations.medicationId, medications.id))
           .where(and(eq(medicationAdministrations.personId, personId), inArray(medicationAdministrations.scheduledDate, dates))).orderBy(medicationAdministrations.scheduledTime)
-      : Promise.resolve([] as { date: string; time: string; status: string; name: string; dose: string }[]),
-    db.select({ visitId: visitEdits.visitId, n: count() }).from(visitEdits).where(inArray(visitEdits.visitId, visitIds)).groupBy(visitEdits.visitId),
+      : Promise.resolve([] as { date: string; time: string; status: string; note: string | null; name: string; dose: string; route: string }[]),
+    db.select({ visitId: visitEdits.visitId, at: visitEdits.editedAt, signed: visits.staffSignedAt }).from(visitEdits).innerJoin(visits, eq(visitEdits.visitId, visits.id)).where(inArray(visitEdits.visitId, visitIds)),
     db.select({ visitId: visits.id, name: sql<string>`coalesce(${staff.firstName} || ' ' || ${staff.lastName}, ${users.email})` })
       .from(visits).innerJoin(users, eq(visits.approvedBy, users.id)).leftJoin(staff, eq(users.staffId, staff.id)).where(inArray(visits.id, visitIds)),
+    db.select({ visitId: visits.id, name: sql<string>`coalesce(${staff.firstName} || ' ' || ${staff.lastName}, ${users.email})` })
+      .from(visits).innerJoin(users, eq(visits.manualEvidenceBy, users.id)).leftJoin(staff, eq(users.staffId, staff.id)).where(inArray(visits.id, visitIds)),
   ]);
-  const addressed = await db.select({ visitId: schema.goalEntries.visitId, body: schema.goalEntries.body, goal: goals.title })
+  const addressed = await db.select({ visitId: schema.goalEntries.visitId, body: schema.goalEntries.body, goal: goals.title, method: goals.supports })
     .from(schema.goalEntries).innerJoin(goals, eq(schema.goalEntries.goalId, goals.id))
     .where(inArray(schema.goalEntries.visitId, visitIds)).orderBy(goals.createdAt);
-  const responses = new Map<string, { goal: string; prompt: string; response: string }[]>();
-  // An outcome the visit addressed prints first (the caregiver's line, or just that it was worked on), then any question answers.
-  for (const a of addressed) if (a.visitId) responses.set(a.visitId, [...(responses.get(a.visitId) ?? []), { goal: a.goal, prompt: a.body?.trim() || "Worked on during this visit.", response: "" }]);
+  // An outcome the visit addressed: its plan method, the status the caregiver chose, and their own words.
+  const plan = new Map<string, NoteOutcomeRow[]>();
+  for (const a of addressed) {
+    if (!a.visitId) continue;
+    const m = /^(Met|Partial|Not met|N\/A):\s*([\s\S]*)$/.exec(a.body?.trim() ?? "");
+    plan.set(a.visitId, [...(plan.get(a.visitId) ?? []), { goal: a.goal, method: a.method, status: m?.[1] ?? "", text: (m ? m[2] : a.body ?? "").trim() || "Worked on during this visit." }]);
+  }
+  const responses = new Map<string, NoteQuestionRow[]>();
   for (const r of resp) responses.set(r.visitId, [...(responses.get(r.visitId) ?? []), { goal: r.goal, prompt: r.prompt, response: r.response }]);
-  const admins = new Map<string, { name: string; dose: string; time: string; status: string }[]>();
-  for (const a of adm) admins.set(a.date, [...(admins.get(a.date) ?? []), { name: a.name, dose: a.dose, time: a.time, status: a.status }]);
-  return { responses, admins, edits: new Map(ed.map((e) => [e.visitId, e.n])), approvers: new Map(appr.map((a) => [a.visitId, a.name])) };
+  const admins = new Map<string, NoteMedRow[]>();
+  for (const a of adm) admins.set(a.date, [...(admins.get(a.date) ?? []), { name: a.name, dose: a.dose, route: a.route, time: a.time, status: a.status, note: a.note }]);
+  const edits = new Map<string, number>(), postSignEdits = new Map<string, number>();
+  for (const e of ed) { edits.set(e.visitId, (edits.get(e.visitId) ?? 0) + 1); if (e.signed && e.at > e.signed) postSignEdits.set(e.visitId, (postSignEdits.get(e.visitId) ?? 0) + 1); }
+  return { plan, responses, admins, edits, postSignEdits, approvers: new Map(appr.map((a) => [a.visitId, a.name])), countersigners: new Map(counter.map((a) => [a.visitId, a.name])) };
 }
 
 /** A staff member's documents, newest first, with the credential each one is attached to. */

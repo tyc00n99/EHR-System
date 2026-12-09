@@ -4,7 +4,7 @@ import { MySessions } from "./my-sessions";
 import { VisitSheet } from "./record/visit-sheet";
 import { getPerson } from "@/db/queries";
 import { can, requireUser } from "@/lib/auth";
-import { fullName } from "@/lib/format";
+import { fullName, nowMs } from "@/lib/format";
 import { serviceShort } from "@/lib/note-fields";
 import { currentPayPeriod, payPeriodContaining, shiftPayPeriod } from "@/lib/pay-period";
 import { buildVisitTable } from "@/lib/visit-table";
@@ -50,7 +50,7 @@ export default async function VisitsPage({ searchParams }: PageProps<"/visits">)
 
   const last = shiftPayPeriod(cur, -1, vt.rules);
   const today = isoChicago(new Date());
-  const ago = isoChicago(new Date(Date.now() - 29 * 86_400_000));
+  const ago = isoChicago(new Date(nowMs() - 29 * 86_400_000));
   const presets = [
     { label: "Current pay period", hint: cur.label, param: `period=${cur.startDate}` },
     { label: "Previous pay period", hint: last.label, param: `period=${last.startDate}` },
