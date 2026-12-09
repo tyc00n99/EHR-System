@@ -24,6 +24,8 @@ export interface GridEvent {
   title: string;                // the other participant
   service: string;
   code: string;
+  /** The service's schedule colour (src/lib/schedule-colors.ts); falls back to the app-wide hue. */
+  color?: string;
   status: "scheduled" | "in_progress" | "completed" | "cancelled" | "missed";
   /** The note a completed shift produced; clicking the chip opens it in place rather than the shift drawer. */
   visitId?: string | null;
@@ -147,7 +149,7 @@ export function ScheduleGrid({
               const preview = draft && draft.date === d.date && (draft.personId === r.id || draft.staffId === r.id) ? draft : null;
               const off = r.unavailable?.includes(d.date);
               return (
-                <div key={d.date} className={cx("group/cell relative flex min-h-[92px] flex-col gap-2 rounded-lg", d.today && "bg-primary-soft/30 p-1", off && cell.length === 0 && "bg-[#f8fafc]/70")}>
+                <div key={d.date} className={cx("group/cell relative flex min-h-[92px] flex-col gap-2 rounded-lg", d.today && "bg-primary-soft/30 p-1")}>
                   {preview && (
                     <div className={cx("rounded-md border border-l-[3px] px-3 py-2", preview.blocked ? "border-warn border-l-warn bg-warn-soft/60" : "border-dashed border-primary border-l-primary bg-white")}>
                       <span className="flex items-baseline gap-2">
@@ -157,7 +159,7 @@ export function ScheduleGrid({
                       <span className="block truncate text-[14px] text-muted-foreground">New draft shift</span>
                     </div>
                   )}
-                  {off && cell.length === 0 && !preview && <div className="flex flex-1 items-center justify-center text-[14px] text-hint">Off</div>}
+                  {cell.length === 0 && !preview && <div className="flex flex-1 items-center justify-center rounded-lg bg-[#f8fafc]/70 text-[14px] text-[#b8bcc6] group-hover/cell:hidden" title={off ? "No availability this day" : undefined}>Off</div>}
                   {cell.map((e) => {
                     const s = STATUS[e.status];
                     const chipCls = cx("block w-full rounded-md border-l-[3px] px-3 py-2 text-left transition-shadow hover:shadow-sm", s.chip);
@@ -167,9 +169,9 @@ export function ScheduleGrid({
                         {s.label && <span className={cx("ml-auto text-[13px] font-medium", s.labelCls)}>{s.label}</span>}
                       </span>
                       <span className={cx("mt-0.5 block truncate text-[15px] font-semibold text-text-strong", e.status === "cancelled" && "line-through")}>{e.title}</span>
-                      <span className="block truncate text-[14px] text-muted-foreground">{e.service}</span>
+                      <span className="block text-[14px] leading-snug text-muted-foreground">{e.service}</span>
                     </>);
-                    const style = { borderLeftColor: e.status === "missed" ? "var(--warn)" : e.status === "in_progress" ? "var(--ok)" : serviceColor(e.code) };
+                    const style = { borderLeftColor: e.status === "missed" ? "var(--warn)" : e.status === "in_progress" ? "var(--ok)" : e.color ?? serviceColor(e.code) };
                     return e.status === "completed" && e.visitId ? (
                       <button key={e.id} type="button" style={style} onClick={() => openNote(e.visitId!)} onMouseEnter={() => prefetchNoteBytes(e.visitId!)} title="Open the note" className={chipCls}>{body}</button>
                     ) : (

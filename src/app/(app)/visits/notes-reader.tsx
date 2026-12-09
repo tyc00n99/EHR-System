@@ -127,8 +127,8 @@ export function NotesReader({ rows, filters, counts, services, staff, presets, t
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
         <DateFrame filters={filters} presets={presets} onApply={(rangeParam) => navigate({ rangeParam })} />
-        <FilterMenu aria-label="Service" value={filters.service} onChange={(service) => navigate({ service })} className={cx("h-10 border-transparent", SOFT)} options={[{ value: "", label: "All services" }, ...services]} />
-        <FilterMenu aria-label="Caregiver" value={filters.staff} onChange={(staffId) => navigate({ staff: staffId })} className={cx("h-10 border-transparent", SOFT)} options={[{ value: "", label: "All caregivers" }, ...staff]} />
+        <FilterMenu aria-label="Service" icon={<span className="text-muted-foreground">Service:</span>} value={filters.service} onChange={(service) => navigate({ service })} className={cx("h-10 border-transparent", SOFT)} options={[{ value: "", label: "All services" }, ...services]} />
+        <FilterMenu aria-label="Caregiver" icon={<span className="text-muted-foreground">Caregiver:</span>} value={filters.staff} onChange={(staffId) => navigate({ staff: staffId })} className={cx("h-10 border-transparent", SOFT)} options={[{ value: "", label: "All caregivers" }, ...staff]} />
         <div className={cx("ml-auto flex h-10 items-center rounded-lg p-1", SOFT)} role="group" aria-label="Status">
           {([["", "All", counts.all], ["unsigned", "Unsigned", counts.unsigned], ["returned", "Returned", counts.returned]] as const).map(([v, label, n]) => (
             <button key={v || "all"} type="button" aria-pressed={filters.state === v} onClick={() => navigate({ state: v })} className={seg(filters.state === v)}>
@@ -141,14 +141,18 @@ export function NotesReader({ rows, filters, counts, services, staff, presets, t
       <div className="grid min-h-[560px] flex-1 gap-5 lg:min-h-0 lg:grid-cols-[328px_minmax(0,1fr)]">
         {/* The list: no borders, no rules; the selected row carries the soft tint and a 3px bar. */}
         <div className="flex min-h-0 flex-col">
-          <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div className="flex items-baseline justify-between px-3 pb-2 text-[13.5px] text-muted-foreground">
+            <span className="font-medium">{filters.rangeLabel}</span>
+            <span className="font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]">Showing {rows.length} of {counts.all}</span>
+          </div>
+          <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto pr-1" role="listbox" aria-label="Notes" aria-activedescendant={selected ? `note-${selected.id}` : undefined}>
             {rows.length === 0 && <p className="px-3 py-10 text-center text-[14.5px] text-muted-foreground">No notes match these filters.</p>}
             {groups.map((g) => (
               <section key={g.period} className="mb-3">
-                <div className="sticky top-0 z-[1] flex items-baseline justify-between bg-page px-3 pb-1.5 pt-1 text-[13.5px] text-muted-foreground">
+                {groups.length > 1 && <div className="sticky top-0 z-[1] flex items-baseline justify-between bg-page px-3 pb-1.5 pt-1 text-[13.5px] text-muted-foreground">
                   <span className="font-medium">{g.period}</span>
                   <span className="tabular-nums">{g.rows.length} note{g.rows.length === 1 ? "" : "s"}</span>
-                </div>
+                </div>}
                 {g.rows.map((r) => {
                   const on = r.id === selected?.id;
                   const st = STANDING[r.standing];
@@ -157,9 +161,11 @@ export function NotesReader({ rows, filters, counts, services, staff, presets, t
                       key={r.id}
                       type="button"
                       data-row={r.id}
+                      id={`note-${r.id}`}
+                      role="option"
+                      aria-selected={on}
                       onClick={() => select(r.id)}
                       onMouseEnter={() => prefetchNoteBytes(r.id)}
-                      aria-current={on ? "true" : undefined}
                       className={cx("block w-full rounded-lg px-3 py-2.5 text-left transition-colors", on ? "bg-[#eff9fc] shadow-[inset_3px_0_0_#0098c0]" : "hover:bg-[#f8fafc]")}
                     >
                       <span className="flex items-baseline gap-2">
@@ -168,7 +174,7 @@ export function NotesReader({ rows, filters, counts, services, staff, presets, t
                       </span>
                       <span className="mt-0.5 block text-[14.5px] text-text">{r.when}</span>
                       <span className="mt-0.5 flex items-baseline gap-2 text-[14px] text-muted-foreground">
-                        <span className="min-w-0 flex-1 truncate">{r.service}, {r.staff}</span>
+                        <span className="min-w-0 flex-1 truncate">{r.service} — {r.staff}</span>
                         <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[13.5px]">{r.minutes == null ? "open" : hrs(r.minutes)}</span>
                       </span>
                     </button>

@@ -27,7 +27,6 @@ export function SettingsRow({ title, hint, last, children }: { title: string; hi
 export function CalendarSettings({ startHour, endHour, days, defaultView }: { startHour: number; endHour: number; days: number[]; defaultView: "daily" | "weekly" | "monthly" }) {
   const [state, action] = useActionState(saveCalendarSettings, {});
   const [on, setOn] = useState<number[]>(days);
-  const [view, setView] = useState(defaultView);
 
   useEffect(() => {
     if (!state.message) return;
@@ -68,15 +67,8 @@ export function CalendarSettings({ startHour, endHour, days, defaultView }: { st
       {on.map((d) => <input key={d} type="hidden" name="days[]" value={d} />)}
       {state.errors?.days && <p className="-mt-2 text-[13px] text-danger">{state.errors.days}</p>}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-[14.5px] text-muted-foreground">Default view on this device</span>
-        <div className={cx("flex h-10 items-center rounded-lg p-1", SOFT)} role="group" aria-label="Default view">
-          {([["daily", "Day"], ["weekly", "Week"], ["monthly", "Month"]] as const).map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cx("flex h-8 items-center rounded-md px-3.5 text-[14.5px] font-medium", view === v ? "bg-card text-text-strong shadow-sm" : "text-muted-foreground hover:text-text-strong")}>{label}</button>
-          ))}
-        </div>
-        <input type="hidden" name="defaultView" value={view} />
-      </div>
+      {/* The default view is chosen from the schedule's own Day / Week / Month switch; it rides along unchanged. */}
+      <input type="hidden" name="defaultView" value={defaultView} />
     </form>
   );
 }
@@ -94,65 +86,65 @@ export function CancellationReasons({ reasons }: { reasons: { id: string; label:
   }, [state]);
 
   const close = () => { setEditing(null); setAdding(false); };
-  const field = "h-9 min-w-0 flex-1 rounded-lg border border-line bg-card px-3 text-[14.5px] text-text outline-none focus:border-primary";
+
+  const active = reasons.filter((r) => r.active);
+  const retired = reasons.filter((r) => !r.active);
+  const toggle = (r: { id: string; label: string; active: boolean }) => startSwitch(async () => { const res = await setCancellationReasonActive(r.id, !r.active); if (res.message) toast.message(res.message); });
 
   return (
     <div>
-      <ul className="grid gap-1.5">
-        {reasons.map((r) => (
-          <li key={r.id} className={cx("flex items-center gap-3 rounded-lg px-3.5 py-2", SOFT)}>
+      {/* Removable chips (Dec 9, 2026 mockup). The × retires a reason rather than deleting it, so a
+          shift already cancelled for that reason still reads back; retired ones can be restored. */}
+      <ul className="flex flex-wrap gap-2" aria-label="Cancellation reasons">
+        {active.map((r) => (
+          <li key={r.id} className={cx("flex h-10 items-center gap-1 rounded-lg pl-3.5 pr-1.5", SOFT)}>
             {editing === r.id ? (
-              <form action={action} onSubmit={close} className="flex flex-1 items-center gap-2">
+              <form action={action} onSubmit={close} className="flex items-center gap-1.5">
                 <input type="hidden" name="id" value={r.id} />
-                <input name="label" defaultValue={r.label} autoFocus aria-label="Reason" className={field} />
-                <button disabled={pending} className="h-9 rounded-lg bg-primary px-3 text-[14px] font-medium text-primary-foreground">Save</button>
-                <button type="button" onClick={() => setEditing(null)} className="h-9 px-2 text-[14px] text-muted-foreground hover:text-text-strong">Cancel</button>
+                <input name="label" defaultValue={r.label} autoFocus aria-label="Reason" className="h-8 w-48 rounded-md border border-line bg-card px-2 text-[14.5px] outline-none focus:border-primary" onKeyDown={(ev) => { if (ev.key === "Escape") setEditing(null); }} />
+                <button disabled={pending} className="h-8 rounded-md bg-primary px-2.5 text-[13.5px] font-medium text-primary-foreground">Save</button>
               </form>
             ) : (
               <>
-                <button type="button" onClick={() => setEditing(r.id)} className={cx("min-w-0 flex-1 truncate text-left text-[15px]", r.active ? "text-text-strong" : "text-hint")} title="Rename">{r.label}</button>
-                <span className="text-[13px] text-muted-foreground">{r.active ? "Active" : "Off"}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={r.active}
-                  aria-label={`${r.label} active`}
-                  disabled={switching}
-                  onClick={() => startSwitch(async () => { const res = await setCancellationReasonActive(r.id, !r.active); if (res.message) toast.message(res.message); })}
-                  className={cx("relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60", r.active ? "bg-primary" : "bg-gray-300")}
-                >
-                  <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow-sm transition-all", r.active ? "left-[22px]" : "left-0.5")} />
-                </button>
+                <button type="button" onClick={() => setEditing(r.id)} title="Rename" className="text-[15px] text-text-strong">{r.label}</button>
+                <button type="button" disabled={switching} onClick={() => toggle(r)} aria-label={`Remove ${r.label}`} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-text-strong disabled:opacity-60">×</button>
               </>
             )}
           </li>
         ))}
+        {active.length === 0 && !adding && <li className="text-[14.5px] text-muted-foreground">No reasons yet. Add one so a cancelled shift says why.</li>}
         {adding && (
-          <li className="flex items-center gap-2 rounded-lg border border-primary px-3.5 py-2">
-            <form action={action} onSubmit={close} className="flex flex-1 items-center gap-2">
-              <input name="label" placeholder="Reason" autoFocus aria-label="New reason" className={field} />
-              <button disabled={pending} className="h-9 rounded-lg bg-primary px-3 text-[14px] font-medium text-primary-foreground">Add</button>
-              <button type="button" onClick={() => setAdding(false)} className="h-9 px-2 text-[14px] text-muted-foreground hover:text-text-strong">Cancel</button>
+          <li className="flex h-10 items-center rounded-lg border border-primary px-1.5">
+            <form action={action} onSubmit={close} className="flex items-center gap-1.5">
+              <input name="label" placeholder="Reason" autoFocus aria-label="New cancellation reason" className="h-8 w-56 bg-transparent px-2 text-[14.5px] outline-none" onKeyDown={(ev) => { if (ev.key === "Escape") setAdding(false); }} />
+              <button disabled={pending} className="h-8 rounded-md bg-primary px-2.5 text-[13.5px] font-medium text-primary-foreground">Add</button>
+              <button type="button" onClick={() => setAdding(false)} className="h-8 px-2 text-[13.5px] text-muted-foreground hover:text-text-strong">Cancel</button>
             </form>
           </li>
         )}
       </ul>
       {!adding && (
         <button type="button" onClick={() => setAdding(true)} className="mt-3 flex items-center gap-1 text-[14.5px] font-medium text-primary hover:underline">
-          <Icon.plus size={14} />Add reason
+          <Icon.plus size={14} />Add cancellation reason
         </button>
+      )}
+      {retired.length > 0 && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-muted-foreground">
+          Removed:
+          {retired.map((r) => <button key={r.id} type="button" disabled={switching} onClick={() => toggle(r)} title="Restore" className="underline-offset-2 hover:text-text-strong hover:underline">{r.label}</button>)}
+        </p>
       )}
     </div>
   );
 }
 
-export function EventTypes({ services }: { services: { code: string; key: string; label: string; clients: number }[] }) {
+export function EventTypes({ services }: { services: { code: string; key: string; label: string; clients: number; color?: string }[] }) {
   if (services.length === 0) return <p className="text-[14.5px] text-muted-foreground">No active service agreements yet. Event types appear here once a client has one.</p>;
   return (
     <ul className="grid gap-1.5">
       {services.map((s) => (
         <li key={s.key} className={cx("flex items-center gap-3 rounded-lg px-4 py-3", SOFT)}>
-          <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: serviceColor(s.code) }} />
+          <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: s.color ?? serviceColor(s.key) }} />
           <span className="text-[15px] font-semibold text-text-strong">{s.label}</span>
           <span className="font-[family-name:var(--font-plex-mono)] text-[14px] text-muted-foreground">{s.key}</span>
           <span className="ml-auto text-[14px] text-muted-foreground">{s.clients} active client{s.clients === 1 ? "" : "s"}</span>

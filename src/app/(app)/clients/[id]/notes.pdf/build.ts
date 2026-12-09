@@ -106,6 +106,8 @@ async function renderNumbered(org: Organization, person: Person, notes: PdfNote[
       const size = 7.5;
       // The footer rule sits 26pt above the bottom edge with a 46pt margin; the number sits under it, right-aligned.
       pg.drawText(label, { x: pg.getWidth() - 46 - font.widthOfTextAtSize(label, size), y: 31.8, size, font, color: rgb(0, 0, 0) });
+      // And in the running header's right-hand space, level with RECIPIENT and DOS (top 24pt, 7.5pt type).
+      pg.drawText(label, { x: pg.getWidth() - 46 - font.widthOfTextAtSize(label, size), y: pg.getHeight() - 24 - 7, size, font, color: rgb(0, 0, 0) });
       out.addPage(pg);
     });
   }

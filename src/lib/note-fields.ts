@@ -47,6 +47,25 @@ export const codeWithModifiers = (code: string, modifiers: string[]) => `${code}
 export const MED_STATUS_LABEL: Record<string, string> = { given: "Administered", refused: "Refused", held: "Held", missed: "Omitted" };
 export const MED_STATUSES = [["given", "Administered"], ["refused", "Refused"], ["held", "Held"], ["missed", "Omitted"]] as const;
 
+/**
+ * A dose that was not given carries a refusal / omission notification log: what happened, who was
+ * told, and when. It is kept in the administration's one `note` column as plain text, so a reader
+ * of the MAR sees the same sentence: "Refused, offered again at 8:20. Notified Ingrid Lindqvist at 8:30 AM."
+ */
+export interface MedLog { what: string; who: string; when: string }
+const LOG_TAIL = /\s*Notified (.+?) at (\d{1,2}:\d{2} [AP]M)\.\s*$/;
+export function parseMedLog(note: string | null | undefined): MedLog {
+  const raw = (note ?? "").trim();
+  const m = raw.match(LOG_TAIL);
+  return m ? { what: raw.slice(0, m.index).trim(), who: m[1].trim(), when: m[2] } : { what: raw, who: "", when: "" };
+}
+export function composeMedLog(l: MedLog) {
+  const what = l.what.trim().replace(/([^.!?])$/, "$1.");
+  const tail = l.who.trim() && l.when.trim() ? ` Notified ${l.who.trim()} at ${l.when.trim()}.` : "";
+  return `${what}${tail}`.trim();
+}
+export const medLogComplete = (l: MedLog) => Boolean(l.what.trim() && l.who.trim() && l.when.trim());
+
 const ROUTES: Record<string, string> = {
   oral: "Oral (PO)", po: "Oral (PO)", sublingual: "Sublingual (SL)", topical: "Topical", inhaled: "Inhaled", inhalation: "Inhaled",
   ophthalmic: "Eye drops", otic: "Ear drops", nasal: "Nasal", rectal: "Rectal (PR)", transdermal: "Transdermal patch",

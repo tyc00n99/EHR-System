@@ -3,7 +3,8 @@ import { getOrganization, listAgreementsWithUsage, listAllStaffAvailability, lis
 import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { fmtDayTime, fromLocalInput } from "@/lib/format";
-import { serviceShort } from "@/lib/note-fields";
+import { codeWithModifiers, serviceShort } from "@/lib/note-fields";
+import { scheduleColors } from "@/lib/schedule-colors";
 import { chicagoDate } from "@/lib/pay-period";
 import type { ActionGroup } from "./action-items";
 import { MonthGrid } from "./month-grid";
@@ -72,6 +73,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   const visible = rows.filter((r) =>
     (!codeF || r.serviceCode === codeF) && (!statusF || r.shift.status === statusF) && (!staffF || r.shift.staffId === staffF),
   );
+  const colors = scheduleColors(agreements.filter((a) => a.agreement.status === "active").map((a) => ({ key: codeWithModifiers(a.agreement.serviceCode, a.agreement.modifiers), label: serviceShort(a.agreement.serviceCode, a.agreement.modifiers, { ratio: true }) })));
   const events: GridEvent[] = visible.map((r) => ({
     id: r.shift.id,
     date: chicagoDate(r.shift.startAt),
@@ -79,7 +81,9 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     time: timeRange(r.shift.startAt, r.shift.endAt),
     title: mode === "team" ? `${r.personFirst} ${r.personLast}` : `${r.staffFirst} ${r.staffLast}`,
     service: serviceShort(r.serviceCode, r.modifiers),
-    code: r.serviceCode,
+    // Colour by code and modifiers, so S5135 UC and S5135 UA read as two services, as in Schedule settings.
+    code: codeWithModifiers(r.serviceCode, r.modifiers),
+    color: colors.get(codeWithModifiers(r.serviceCode, r.modifiers)),
     status: r.shift.status,
     visitId: r.visitId,
   }));

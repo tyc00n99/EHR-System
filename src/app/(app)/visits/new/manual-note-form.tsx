@@ -16,7 +16,6 @@ interface AgreementOption { id: string; personId: string; personName: string; wa
 interface StaffOption { id: string; name: string; display: string; renderingId: string }
 
 const SEG = (on: boolean) => cx("px-3 py-1.5 text-[13.5px] font-medium", on ? "bg-text-strong text-white" : "bg-card text-text hover:bg-hover");
-const CITE = "font-[family-name:var(--font-plex-mono)] text-[12.5px] font-normal text-muted-foreground";
 
 /**
  * "Enter a note manually" (Sept 29, 2026). The user picked layout "2" for the form, then asked for "3"'s live
@@ -152,7 +151,7 @@ export function ManualNoteForm({ agreements, staff, initial, today, org }: { agr
         </div>
 
         <div {...zone("outcomes")}>
-          <Card padded title="1. Support plan outcomes, methods and client response" titleAfter={<span className={cx(CITE, "ml-auto")}>§ 245D.071 Subd. 4</span>} description="Copy-forward is off. Mark the outcomes worked on and write today's own response.">
+          <Card padded title="1. Support plan outcomes, methods and client response" description="Copy-forward is off. Mark the outcomes worked on and write today's own response.">
             {!ctx || ctx.goals.length === 0 ? <p className="text-[14px] text-muted-foreground">No active outcomes for this client.</p> : (
               <div className="grid gap-3">
                 {ctx.goals.map((goal, i) => (
@@ -184,7 +183,7 @@ export function ManualNoteForm({ agreements, staff, initial, today, org }: { agr
         </div>
 
         <div {...zone("narrative")}>
-          <Card padded title="2. Contemporaneous progress narrative and assistance" titleAfter={<span className={cx(CITE, "ml-auto")}>MN Rules 9505.2175</span>}>
+          <Card padded title="2. Contemporaneous progress narrative and assistance">
             <Textarea name="shiftNote" value={narrative} onChange={(ev) => setNarrative(ev.target.value)} className="min-h-32" placeholder={`What ${ctx?.first ?? "the client"} did, the support given, and progress. Objective, past tense.`} required />
             {e.shiftNote && <p className="mt-1 text-[13px] text-danger">{e.shiftNote}</p>}
             <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -202,7 +201,7 @@ export function ManualNoteForm({ agreements, staff, initial, today, org }: { agr
         </div>
 
         <div {...zone("meds")}>
-          <Card padded title="3. Medication administration record" titleAfter={<span className={cx(CITE, "ml-auto")}>§ 245D.05 Subd. 2</span>}>
+          <Card padded title="3. Medication administration record">
             {!ctx || ctx.meds.length === 0 ? <p className="text-[14px] text-muted-foreground">No medications scheduled that day.</p> : (
               <div className="grid gap-3">
                 {ctx.meds.map((m) => { const k = `${m.id}_${m.time}`; const off = meds[k] && meds[k] !== "given"; return (
@@ -223,7 +222,7 @@ export function ManualNoteForm({ agreements, staff, initial, today, org }: { agr
         </div>
 
         <div {...zone("incident")}>
-          <Card padded title="4. Safety and incident attestation" titleAfter={<span className={cx(CITE, "ml-auto")}>§ 245D.06 Subd. 1</span>}>
+          <Card padded title="4. Safety and incident attestation">
             <div className="grid gap-2 text-[14px]">
               <label className="flex cursor-pointer items-center gap-2"><input type="radio" name="incidentRadio" checked={incidentKind === "none"} onChange={() => setIncidentKind("none")} className="size-4 accent-[var(--text-strong)]" />No incident occurred during this service</label>
               <label className="flex cursor-pointer items-center gap-2"><input type="radio" name="incidentRadio" checked={incidentKind === "report"} onChange={() => setIncidentKind("report")} className="size-4 accent-[var(--text-strong)]" />Report incident (24-hour case manager and legal representative log)</label>

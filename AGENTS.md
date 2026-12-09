@@ -507,6 +507,11 @@ Built to Tycoon's two motion-spec mockups. `visits/record/client-sign-chooser.ts
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Sign & lock record (December 9, 2026)
+- Tycoon chose "Sign & lock record, and lock it". `signedLockMessage` in `src/billing/notes.ts` refuses documentation and MAR writes once `staffSignedAt` is set and the note is not returned. Returning the note (`returnNote`) unlocks it, and re-signing locks it again. Anything added after signing goes in an addendum. Client verification sits outside the locked fieldset, so the client can still co-sign after the caregiver locks the record.
+- The staff form and PDF carry no statute numbers. The rail is "Audit readiness". A dose that wasn't given needs a log of what happened, who was notified and when, stored in the administration `note` as "… Notified X at 8:30 AM." (`parseMedLog` / `composeMedLog` in `src/lib/note-fields.ts`).
+- Schedule service colours come from `src/lib/schedule-colors.ts`: one distinct hue per active code + modifiers, shared by the grid, the month view and Schedule settings. Cancellation reasons are chips, and × retires a reason (it is never deleted).
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

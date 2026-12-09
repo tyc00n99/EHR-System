@@ -113,8 +113,10 @@ const dNum = new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit"
 const tm = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "America/Chicago" });
 const dt = (d: Date) => `${dNum.format(d)} ${tm.format(d)} CT`;
 const isoDay = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}` : iso);
+/** The record number printed in the running header: the visit's id, short enough to read aloud. */
+const recordId = (id: string) => `VST-${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 const hours = (min: number) => (min / 60).toFixed(2);
-const gps = (lat: number | null, lng: number | null, acc: number | null) => (lat == null || lng == null ? "Not captured" : `${lat.toFixed(5)}, ${lng.toFixed(5)}${acc != null ? `, accuracy ${Math.round(acc * 3.281)} ft` : ""}`);
+const gps = (lat: number | null, lng: number | null, acc: number | null) => (lat == null || lng == null ? "Not captured" : `${lat.toFixed(5)}, ${lng.toFixed(5)}${acc != null ? `, accuracy ${Math.round(acc)} m` : ""}`);
 
 function Row({ k, children, last }: { k: string; children: React.ReactNode; last?: boolean }) {
   return <View style={last ? [s.tr, s.trLast] : s.tr}><Text style={s.tk}>{k}</Text><Text style={s.tv}>{children}</Text></View>;
@@ -159,8 +161,10 @@ export function NotesPdf({ org, person, rows, range, summary, title }: { org: Or
         return (
           <Page key={v.id} size="LETTER" style={s.page} wrap>
             <View style={s.running} fixed>
-              <Text><Text style={s.bold}>RECIPIENT:</Text> {pName} ({pp.pmi})</Text>
-              <Text><Text style={s.bold}>DOS:</Text> {dos}</Text>
+              <Text><Text style={s.bold}>RECIPIENT:</Text> {pName} (PMI {pp.pmi})</Text>
+              <Text><Text style={s.bold}>DOS:</Text> {dos}   <Text style={s.bold}>RECORD:</Text> {recordId(v.id)}</Text>
+              {/* "Page X of Y" is stamped into this space after rendering (build.ts). */}
+              <View style={{ width: 70 }} />
             </View>
             <View style={s.foot} fixed><Text>Retain minimum 5 years — Confidential health service record</Text></View>
 
@@ -171,21 +175,21 @@ export function NotesPdf({ org, person, rows, range, summary, title }: { org: Or
               </View>
               <View>
                 <Text style={s.agency}>{org.name}</Text>
-                <Text style={s.agencySub}>{[org.npi ? `NPI ${org.npi}` : "", org.licenseNumber ? `245D License #${org.licenseNumber}` : ""].filter(Boolean).join("   ")}</Text>
+                <Text style={s.agencySub}>{[org.npi ? `Agency NPI ${org.npi}` : "", org.licenseNumber ? `245D License #${org.licenseNumber}` : ""].filter(Boolean).join("   ")}</Text>
               </View>
             </View>
 
             <View style={s.table}>
               <View style={s.col}>
                 <Row k="Recipient"><Text style={s.bold}>{pName}</Text>, PMI {pp.pmi}{"\n"}DOB {pp.dob ? isoDay(pp.dob) : "Not recorded"}</Row>
-                <Row k="Waiver, MMIS SA">{pp.waiverProgram} waiver{"\n"}SA #{v.agreementNumber}, {isoDay(v.agreementStart)} to {isoDay(v.agreementEnd)}</Row>
-                <Row k="Service">{serviceShort(v.serviceCode, v.modifiers)}{"\n"}HCPCS {codeWithModifiers(v.serviceCode, v.modifiers)}, ratio {ratioFor(v.modifiers)}, {deliveryFor(v.modifiers)}</Row>
+                <Row k="Waiver & auth">{pp.waiverProgram} waiver{"\n"}SA #{v.agreementNumber}, {isoDay(v.agreementStart)} to {isoDay(v.agreementEnd)}</Row>
+                <Row k="Service & code">{serviceShort(v.serviceCode, v.modifiers)}{"\n"}HCPCS {codeWithModifiers(v.serviceCode, v.modifiers)}, ratio {ratioFor(v.modifiers)}, {deliveryFor(v.modifiers)}</Row>
                 <Row k="Location" last>{placeLabel(v.placeOfService)}, POS {v.placeOfService}{v.clockInAddress ? `\n${v.clockInAddress}` : ""}</Row>
               </View>
               <View style={s.colRight}>
                 <Row k="Date of service"><Text style={s.bold}>{dos}</Text></Row>
-                <Row k="Date, time of entry">{v.noteSavedAt ? dt(v.noteSavedAt) : v.staffSignedAt ? dt(v.staffSignedAt) : "Not yet documented"}</Row>
-                <Row k="Start, stop">{tm.format(v.clockInAt)} to {v.clockOutAt ? tm.format(v.clockOutAt) : "open"}{"\n"}{hours(minutes)} hours, {v.units} units (15 min)</Row>
+                <Row k="Date of entry">{v.noteSavedAt ? dt(v.noteSavedAt) : v.staffSignedAt ? dt(v.staffSignedAt) : "Not yet documented"}</Row>
+                <Row k="Service times">{tm.format(v.clockInAt)} – {v.clockOutAt ? tm.format(v.clockOutAt) : "open"}{"\n"}{hours(minutes)} hours, {v.units} units (15 min)</Row>
                 <Row k="Rendering staff" last>{v.staff}, {roleTitle}{"\n"}{v.renderingIdType.toUpperCase()} {v.renderingId}</Row>
               </View>
             </View>
@@ -229,7 +233,7 @@ export function NotesPdf({ org, person, rows, range, summary, title }: { org: Or
               <Text style={s.line}><Text style={s.bold}>Method:</Text> {v.manualEntry ? "Manual entry" : "Real-time EVV, mobile GPS"}   <Text style={s.bold}>Elements verified:</Text> {verified} of 6 (service, recipient, date, location, staff, start and end time)</Text>
               <Text style={s.line}><Text style={s.bold}>Clock-in GPS:</Text> {gps(v.clockInLat, v.clockInLng, v.clockInAccuracyM)}</Text>
               <Text style={s.line}><Text style={s.bold}>Clock-out GPS:</Text> {gps(v.clockOutLat, v.clockOutLng, v.clockOutAccuracyM)}</Text>
-              <Text style={s.line}><Text style={s.bold}>Visit edit code:</Text> {v.manualEntry ? `Manual entry, ${v.manualEntryReason ?? "reason not recorded"}` : "None"}   <Text style={s.bold}>Post-sign edits:</Text> {v.postSignEdits ?? 0}{v.edits ? ` (${v.edits} edit${v.edits === 1 ? "" : "s"} in the audit log)` : ""}</Text>
+              <Text style={s.line}><Text style={s.bold}>Visit edit code:</Text> {v.manualEntry ? `Manual entry, ${v.manualEntryReason ?? "reason not recorded"}` : "None (real-time capture)"}   <Text style={s.bold}>Manual entry:</Text> {v.manualEntry ? "Yes" : "No"}   <Text style={s.bold}>Post-sign edits:</Text> {v.postSignEdits ?? 0}{v.edits ? ` (${v.edits} edit${v.edits === 1 ? "" : "s"} in the audit log)` : ""}</Text>
             </View>
 
             <View wrap={false} style={{ marginTop: 14 }}>
