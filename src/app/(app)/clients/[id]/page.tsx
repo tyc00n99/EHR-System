@@ -1,16 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Icon } from "@/components/icons";
 import { FileText, LayoutGrid, ListChecks, NotebookPen, Pill, UserRound } from "lucide-react";
 import { Mail, Phone, SquarePen } from "@keyline-icons/react";
 import { CalendarDays, MessageSquare, Plus, Upload } from "lucide-react";
-import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, cx, Notice } from "@/components/kit";
+import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, Notice } from "@/components/kit";
 import { InspectorAction, InspectorRail, InspectorRow, InspectorSection, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
-import { UnitBar } from "@/components/chart";
-import { ClientProfile, type Entity, type Field, type Section } from "./client-profile";
+import { ClientProfile } from "./client-profile";
 import { ClientPhoto } from "./client-photo";
-import { ProfileHistory } from "./profile-history";
 import { getClientProfile, listProfileHistory } from "@/db/profile-queries";
 import { ActivityLibrary } from "./activity-library";
 import { DEFAULT_ACTIVITIES } from "@/lib/templates";
@@ -24,7 +21,7 @@ import { MedicationSupportToggle } from "./med-toggle";
 import { Medical } from "./medical";
 import { can, requireUser } from "@/lib/auth";
 import { buildDocumentChecklist, typeIdOf } from "@/lib/client-documents";
-import { fmtDate, fmtHistoryAt, fmtLongDate, fmtMoney, fullName, isoDay, nowMs } from "@/lib/format";
+import { fmtDate, fmtHistoryAt, fmtMoney, fullName, isoDay, nowMs } from "@/lib/format";
 import { labelForCode } from "@/lib/hcpcs";
 import { AgreementArchiveButton, AgreementStatusButton } from "./agreement-status";
 import { ClientCodePanel } from "./client-code";
@@ -33,7 +30,6 @@ import { smsConfigured } from "@/lib/sms";
 import { ClientOverview } from "./overview";
 import { DocumentsTab } from "./documents-tab";
 import { CareTeamManager } from "./care-team-manager";
-import { ArchiveDiagnosisButton, ArchivedDiagnoses } from "./diagnosis-archive";
 import { AuthorizationOpener, type AuthorizationItem } from "./authorizations-panel";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { VisitSheet } from "../../visits/record/visit-sheet";
@@ -45,6 +41,14 @@ const statusTone = { active: "ok", intake: "accent", discharged: "neutral" } as 
 /** The shape the authorization window reads, from an agreement row and its units used. */
 function authItem(a: { id: string; agreementNumber: string; serviceCode: string; modifiers: string[]; authorizedUnits: number; unitRate: string; startDate: string; endDate: string; authorizingCounty: string; status: string; documentPath: string | null; documentName: string | null }, unitsUsed: number): AuthorizationItem {
   return { id: a.id, agreementNumber: a.agreementNumber, serviceCode: a.serviceCode, modifiers: a.modifiers, authorizedUnits: a.authorizedUnits, unitsUsed, unitRate: a.unitRate, startDate: a.startDate, endDate: a.endDate, authorizingCounty: a.authorizingCounty, status: a.status, documentPath: a.documentPath, documentName: a.documentName };
+}
+
+/** Whole years between a date of birth and today, both ISO dates. */
+function ageOn(dob: string | null, today: string): number | null {
+  if (!dob) return null;
+  const [y, m, d] = dob.slice(0, 10).split("-").map(Number);
+  const [ty, tm, td] = today.split("-").map(Number);
+  return ty - y - (tm < m || (tm === m && td < d) ? 1 : 0);
 }
 
 function daysAgo(n: number) { const d = new Date(); d.setDate(d.getDate() - n); return d; }
@@ -76,7 +80,9 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const manage = can(user, "manage_people");
   // Caregivers do not get the Sessions tab: a past note is exactly what could be pasted into a new one (user, Oct 8, 2026).
   const seesNotes = can(user, "edit_visits");
-  const tab = rawTab === "notes" && !seesNotes ? "overview" : rawTab;
+  // Care team and authorizations left Profile for Overview (Dec 9, 2026); old `?tab=profile&section=…` links follow them.
+  const movedSection = rawTab === "profile" && (sp.section === "authorizations" || sp.section === "careteam");
+  const tab = (rawTab === "notes" && !seesNotes) || movedSection ? "overview" : rawTab;
   const aiReady = aiConfigured();
   // The MAR shows one week at a time (Sept 22, 2026, user's pick "D"): `?week=` is the Monday. Month
   // totals are for the month that Monday falls in.
@@ -123,25 +129,14 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const activeTeam = team.filter((t) => t.assignment.active);
 
 
-  // Everything the Profile tab is a checklist of, built once so the tab badge and the section list
-  // agree about what is still missing.
-  const posLabel: Record<string, string> = { home: "Home", community: "Community", day_program: "Day program", residential: "Residential site", school: "School", telehealth: "Telehealth", other: "Other" };
-  const hhmm = (t: string) => { const [h, m] = t.split(":").map(Number); const ap = h >= 12 ? "PM" : "AM"; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${ap}`; };
   // Archived diagnoses leave the list and the count; they fold beneath it with Restore (Sept 29, 2026).
   const liveDx = profile.diagnoses.filter((d) => !d.archivedAt);
   const archivedDx = profile.diagnoses.filter((d) => d.archivedAt);
-  const profileSections: Section[] = [
-    { key: "contacts", label: "Emergency contacts", count: profile.contacts.length, done: profile.contacts.length > 0, editable: "contacts", addLabel: "Add contact" },
-    { key: "careteam", label: "Care team", count: activeTeam.length, done: activeTeam.length > 0 && activeTeam.every((t) => t.assignment.orientedOn), alert: activeTeam.some((t) => !t.assignment.orientedOn) },
-    { key: "diagnoses", label: "Medical information", count: liveDx.length, done: liveDx.length > 0, editable: "diagnoses", addLabel: "Add diagnosis" },
-    { key: "casemanager", label: "Referring Agency", count: person.caseManagerName ? 1 : 0, done: Boolean(person.caseManagerName) },
-    { key: "funding", label: "Funding sources", count: profile.funding.length, done: profile.funding.length > 0, editable: "funding", addLabel: "Add funding source" },
-    { key: "locations", label: "Care locations", count: profile.locations.length, done: profile.locations.length > 0, editable: "locations", addLabel: "Add care location" },
-    { key: "authorizations", label: "Authorizations", count: active.length, done: active.length > 0, alert: person.status === "active" && active.length === 0 },
-    { key: "availability", label: "Availability", count: profile.availability.length, done: profile.availability.length > 0, editable: "availability", addLabel: "Add availability" },
-    { key: "history", label: "Profile history", count: 0, done: false },
-  ];
-  const profileOutstanding = profileSections.filter((s) => !s.done && s.key !== "history").length;
+  // The Profile tab's badge counts intake sections still empty, the same six its callout lists.
+  const profileOutstanding = [
+    profile.contacts.length > 0, liveDx.length > 0, Boolean(person.caseManagerName),
+    profile.funding.length > 0, profile.locations.length > 0, profile.availability.length > 0,
+  ].filter((ok) => !ok).length;
 
   const callName = person.preferredName || person.firstName;
   const tabs = [
@@ -284,161 +279,36 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       )}
 
       {tab === "profile" && (
-        <><TabHeader title="Profile" />
         <ClientProfile
           personId={id}
           manage={manage}
           editHref={`/clients/${id}/edit`}
           initialSection={typeof sp.section === "string" ? sp.section : undefined}
+          contacts={profile.contacts.map((c) => ({ id: c.id, name: c.name, relationship: c.relationship, phone: c.phone, email: c.email, notes: c.notes, isPrimary: c.isPrimary, isLegalRepresentative: c.isLegalRepresentative }))}
+          diagnoses={[...liveDx].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || (b.diagnosedOn ?? "").localeCompare(a.diagnosedOn ?? "")).map((d) => ({ id: d.id, icdCode: d.icdCode, description: d.description, diagnosedOn: d.diagnosedOn, isPrimary: d.isPrimary }))}
+          archivedDiagnoses={archivedDx.map((d) => ({ id: d.id, icdCode: d.icdCode, description: d.description, archivedAt: d.archivedAt! }))}
+          locations={profile.locations.map((l) => ({ id: l.id, type: l.type, label: l.label, address1: l.address1, address2: l.address2, city: l.city, state: l.state, zip: l.zip, posCode: l.posCode, isDefault: l.isDefault }))}
+          funding={profile.funding.map((f) => ({ id: f.id, payer: f.payer, waiver: f.waiver, memberId: f.memberId, priority: f.priority, startDate: f.startDate, endDate: f.endDate, notes: f.notes }))}
+          hasAvailability={profile.availability.length > 0}
           schedule={{
             startDate: profile.availability[0]?.startDate ?? isoDay(0),
             endDate: profile.availability[0]?.endDate ?? "",
             timeZone: profile.availability[0]?.timeZone ?? "America/Chicago",
             days: [0, 1, 2, 3, 4, 5, 6].map((d) =>
-              profile.availability.filter((a) => a.weekday === d).map((a) => ({ start: a.startTime, end: a.endTime })),
+              profile.availability.filter((a) => a.weekday === d).sort((x, y) => x.startTime.localeCompare(y.startTime)).map((a) => ({ start: a.startTime, end: a.endTime })),
             ),
           }}
-          avatarNode={<ClientPhoto personId={id} name={fullName(person)} initials={`${person.firstName[0]}${person.lastName[0]}`} src={photoSrc} manage={false} size={52} />}
-          general={[
-            // The reference's five rows, in its order: no phone, no email, no PMI, no waiver.
-            // Those live in the banner and in Funding sources, so nothing is lost by leaving
-            // them out of a card whose job is "who is this person".
-            { label: "Full name", value: fullName(person), avatar: true },
-            { icon: "calendar", label: "Date of birth", value: fmtLongDate(person.dob) },
-            { icon: "user", label: "Sex at birth", value: person.sexAtBirth ? SEX[person.sexAtBirth] : <span className="font-normal text-hint">Not recorded</span> },
-            { icon: "pin", label: "Address", value: address || <span className="font-normal text-hint">Not recorded</span> },
-            { icon: "building", label: "Departments", value: org.name },
-          ] satisfies Field[]}
-          sections={profileSections}
-          blanks={{
-            contacts: "No emergency contact on file. At least one is expected before services start.",
-            careteam: "Nobody is assigned to this person yet, so no one can clock in.",
-            diagnoses: "No diagnosis recorded. Payers ask for the ICD-10 code that justifies the service.",
-            casemanager: "No case manager recorded.",
-            funding: "No funding source recorded. Add the payer behind these authorizations so claims know where to go.",
-            locations: "No care location recorded, so notes fall back to the address on the record.",
-            authorizations: "No active authorization. Notes cannot be recorded or billed.",
-            availability: profile.availability.length ? "" : "No availability recorded. Scheduling has no idea when this person is free.",
-            history: history.length ? "" : "Nothing has been recorded against this profile yet.",
-          }}
-          entities={{
-            contacts: profile.contacts.map((c) => ({
-              id: c.id,
-              raw: { id: c.id, name: c.name, relationship: c.relationship, phone: c.phone, email: c.email, notes: c.notes, isPrimary: c.isPrimary, isLegalRepresentative: c.isLegalRepresentative },
-              fields: [
-                { icon: "user", label: "Contact name", value: c.name },
-                { icon: "tag", label: "Relationship", value: c.relationship },
-                { icon: "phone", label: "Phone number", value: c.phone ? <a href={`tel:${c.phone}`} className="hover:underline">{c.phone}</a> : <span className="italic text-hint">Not recorded</span> },
-                { icon: "mail", label: "Email", value: c.email ? <a href={`mailto:${c.email}`} className="hover:underline">{c.email}</a> : <span className="italic text-hint">Not recorded</span> },
-              ],
-              chips: c.isLegalRepresentative ? <Badge tone="warn">Legal representative</Badge> : null,
-            })),
-            careteam: activeTeam.map((t) => ({
-              id: t.assignment.id,
-              fields: [
-                { icon: "staff", label: "Caregiver", value: <Link href={`/staff/${t.staff.id}`} className="text-primary hover:underline">{t.staff.firstName} {t.staff.lastName}</Link> },
-                { icon: "check", label: "Oriented", value: t.assignment.orientedOn ? <span>{fmtDate(t.assignment.orientedOn)}</span> : <span className="italic text-hint">Not recorded</span> },
-              ],
-              chips: t.assignment.orientedOn ? <Badge tone="ok">Cleared to work</Badge> : <Badge tone="danger">Blocks clock-in</Badge>,
-            })),
-            diagnoses: liveDx.map((d) => ({
-              id: d.id,
-              raw: { id: d.id, icdCode: d.icdCode, description: d.description, diagnosedOn: d.diagnosedOn, isPrimary: d.isPrimary },
-              fields: [
-                { icon: "code", label: "ICD-10", value: <span className="ident">{d.icdCode}</span> },
-                { icon: "doc", label: "Description", value: d.description },
-                { icon: "calendar", label: "Diagnosed", value: d.diagnosedOn ? <span>{fmtDate(d.diagnosedOn)}</span> : <span className="italic text-hint">Not recorded</span> },
-              ],
-              chips: d.isPrimary ? <Badge tone="accent">Primary</Badge> : null,
-              actions: manage ? <ArchiveDiagnosisButton personId={id} id={d.id} /> : null,
-            })),
-            casemanager: person.caseManagerName ? [{
-              id: "cm",
-              fields: [
-                { icon: "user", label: "Case manager", value: person.caseManagerName },
-                { icon: "phone", label: "Phone", value: person.caseManagerPhone ? <span>{person.caseManagerPhone}</span> : <span className="italic text-hint">Not recorded</span> },
-                { icon: "mail", label: "Email", value: person.caseManagerEmail ?? <span className="italic text-hint">Not recorded</span> },
-                { icon: "building", label: "County", value: `${person.county} County` },
-              ],
-            }] : [],
-            funding: profile.funding.map((f) => ({
-              id: f.id,
-              raw: { id: f.id, payer: f.payer, waiver: f.waiver, memberId: f.memberId, priority: f.priority, startDate: f.startDate, endDate: f.endDate, notes: f.notes },
-              fields: [
-                { icon: "money", label: "Payer", value: f.payer },
-                { icon: "id", label: "Member ID", value: f.memberId ? <span className="ident">{f.memberId}</span> : <span className="italic text-hint">Not recorded</span> },
-                { icon: "calendar", label: "Effective", value: <span>{fmtDate(f.startDate)}{f.endDate ? ` – ${fmtDate(f.endDate)}` : " – open"}</span> },
-              ],
-              chips: <>{f.waiver && <Badge tone="neutral">{f.waiver}</Badge>}<Badge tone={f.priority === "primary" ? "accent" : "neutral"}>{f.priority}</Badge></>,
-            })),
-            locations: profile.locations.map((l) => ({
-              id: l.id,
-              raw: { id: l.id, type: l.type, label: l.label, address1: l.address1, address2: l.address2, city: l.city, state: l.state, zip: l.zip, posCode: l.posCode, isDefault: l.isDefault },
-              fields: [
-                { icon: "sites", label: "Location type", value: `${posLabel[l.type] ?? l.type} (${l.posCode})` },
-                { icon: "pin", label: "Address", value: [l.address1, l.address2, [l.city, l.state, l.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") || <span className="italic text-hint">Not recorded</span> },
-              ],
-              chips: l.isDefault ? <Badge tone="accent">Default</Badge> : null,
-            })),
-            authorizations: active.map(({ agreement: a, unitsUsed }) => ({
-              id: a.id,
-              fields: [
-                { icon: "doc", label: "Service", value: manage ? <AuthorizationOpener personId={id} item={authItem(a, unitsUsed)} defaultCounty={person.county} aiReady={aiReady}>{labelForCode(a.serviceCode, a.modifiers)}</AuthorizationOpener> : labelForCode(a.serviceCode, a.modifiers) },
-                { icon: "units", label: "Units", value: <><span className="ident">{(a.authorizedUnits - unitsUsed).toLocaleString()}</span> of <span className="ident">{a.authorizedUnits.toLocaleString()}</span> left<UnitBar used={unitsUsed} total={a.authorizedUnits} code={a.serviceCode} /></> },
-                { icon: "calendar", label: "Dates · rate", value: <><span>{fmtDate(a.startDate)} – {fmtDate(a.endDate)}</span><div className="ident text-[13px] text-muted-foreground">{fmtMoney(a.unitRate)} / unit</div></> },
-              ],
-            })),
-            availability: [],
-          } satisfies Record<string, Entity[]>}
-          extras={{
-            careteam: manage && user.abilities.includes("view_team") ? <CareTeamManager personId={id} personName={`${person.preferredName || person.firstName} ${person.lastName}`} team={activeTeam.map((t) => ({ assignmentId: t.assignment.id, staffId: t.staff.id, name: `${t.staff.firstName} ${t.staff.lastName}`, title: t.staff.title, orientedOn: t.assignment.orientedOn }))} candidates={staffList.filter((s) => !activeTeam.some((t) => t.staff.id === s.id)).map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}` }))} /> : null,
-            diagnoses: meds.some((m) => m.active) || archivedDx.length > 0 ? (
-              <div className="grid gap-3">
-                {meds.some((m) => m.active) && <Link href={`/clients/${id}?tab=medical`} className="text-[13px] font-medium text-primary hover:underline">{meds.filter((m) => m.active).length} active medication{meds.filter((m) => m.active).length === 1 ? "" : "s"} on the MAR →</Link>}
-                <ArchivedDiagnoses personId={id} manage={manage} items={archivedDx.map((d) => ({ id: d.id, icdCode: d.icdCode, description: d.description, archivedAt: d.archivedAt! }))} />
-              </div>
-            ) : null,
-            authorizations: manage ? <AuthorizationOpener personId={id} defaultCounty={person.county} aiReady={aiReady} className="text-[13px] font-medium">Add an authorization, or upload the DHS letter →</AuthorizationOpener> : null,
-            availability: profile.availability.length > 0 ? (
-              <div>
-                <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px]">
-                  <Icon.calendar size={17} className="text-muted-foreground" />
-                  <span className="text-muted-foreground">From</span>
-                  <span className="ident font-medium text-text-strong">{fmtDate(profile.availability[0].startDate)}</span>
-                  <span className="text-muted-foreground">to</span>
-                  <span className="ident font-medium text-text-strong">{profile.availability[0].endDate ? fmtDate(profile.availability[0].endDate) : "open"}</span>
-                  <span className="ml-2 text-muted-foreground">Last updated</span>
-                  <span className="ident text-muted-foreground">{fmtDate(profile.availability[0].updatedAt)}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
-                  {[0, 1, 2, 3, 4, 5, 6].map((d) => {
-                    const windows = profile.availability.filter((a) => a.weekday === d);
-                    return (
-                      <div key={d} className={cx("rounded-lg border px-3 py-2.5 text-center", windows.length ? "border-line bg-card" : "border-line-soft bg-panel")}>
-                        <div className="text-[13px] font-semibold uppercase tracking-[0.08em] text-text-strong">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]}</div>
-                        <div className="mt-2 border-t border-line-soft pt-2 text-[13px]">
-                          {windows.length === 0
-                            ? <span className="text-hint">Unavailable</span>
-                            : windows.map((w) => <div key={w.id} className="ident text-text-strong">{hhmm(w.startTime)} – {hhmm(w.endTime)}</div>)}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="mt-3 text-[13px] text-muted-foreground">Times shown in Central Time — Minnesota.</p>
-              </div>
-            ) : null,
-            history: history.length > 0 ? (
-              <ProfileHistory rows={history.map((h) => ({ id: h.id, at: fmtHistoryAt(h.at), sortAt: h.at.getTime(), actor: h.actor, event: h.event }))} />
-            ) : null,
-          }}
-        /></>
+          demographics={{ legalName: `${person.firstName} ${person.lastName}`, dob: person.dob, age: ageOn(person.dob, todayIso), sex: person.sexAtBirth ? SEX[person.sexAtBirth] : null, phone: person.phone, pmi: person.pmi, admitted: person.serviceStartDate }}
+          caseManager={{ name: person.caseManagerName, county: person.county, phone: person.caseManagerPhone, email: person.caseManagerEmail }}
+          photo={manage ? <ClientPhoto personId={id} name={fullName(person)} initials={`${person.firstName[0]}${person.lastName[0]}`} src={photoSrc} manage size={36} /> : null}
+          history={history.map((h) => ({ id: h.id, at: fmtHistoryAt(h.at), sortAt: h.at.getTime(), actor: h.actor, event: h.event }))}
+        />
       )}
 
       </div>
 
-      {/* Programming draws its own rail; Sessions, Documents and Medication give the width to their table and sheet. */}
-      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && tab !== "medical" && <InspectorRail>
+      {/* Programming and Profile draw their own rail; Sessions, Documents and Medication give the width to their table and sheet. */}
+      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && tab !== "medical" && tab !== "profile" && <InspectorRail>
         <InspectorSection title="Quick actions">
           <div className="space-y-0.5">
             {user.abilities.includes("schedule") && (
