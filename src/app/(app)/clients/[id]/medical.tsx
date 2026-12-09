@@ -1,22 +1,25 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { ChevronLeft, ChevronRight, MoreHorizontal, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { Badge, Button, Field, FormError, Input, Select, Textarea, cx } from "@/components/kit";
+import { Button, Field, FormError, Input, Select, Textarea, cx } from "@/components/kit";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { ActionState } from "@/lib/validation";
 import { createMedication, deleteMedication, setMedicationActive, updateMedication } from "../goal-actions";
 import { recordMedAdmin } from "../../visits/record-actions";
+import { setMedicationSupport } from "../actions";
 import { DateInput } from "@/components/date-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export interface MedView { id: string; name: string; dose: string; route: string; frequency: string; times: string[]; instructions: string | null; prescriber: string | null; startDate: string; endDate: string | null; active: boolean }
-export interface AdminView { medicationId: string; date: string; time: string; status: "given" | "refused" | "held" | "missed"; note: string | null; by: string; byName: string }
+export interface AdminView { medicationId: string; date: string; time: string; status: "given" | "refused" | "held" | "missed"; note: string | null; by: string; byName: string; at?: string | null }
 
 type Status = AdminView["status"];
+const STATUSES = ["given", "refused", "held", "missed"] as const;
 const LETTER: Record<Status, string> = { given: "G", refused: "R", held: "H", missed: "M" };
+const LABEL: Record<Status, string> = { given: "Given", refused: "Refused", held: "Held", missed: "Missed" };
 /** What each mark means, shown from the legend on hover or tap (user, Sept 29, 2026). */
 const MEANING: Record<Status, { title: string; body: string }> = {
   given: { title: "Given", body: "The dose was given as scheduled." },
@@ -24,126 +27,169 @@ const MEANING: Record<Status, { title: string; body: string }> = {
   held: { title: "Held", body: "Staff did not give the dose on purpose, because the instructions say to skip it in this situation — for example \"hold if blood sugar under 70\" or a prescriber's order. Note the reason, such as the reading." },
   missed: { title: "Missed", body: "The dose was due and was not given, and nobody decided to skip it. This is a medication error: tell the supervisor." },
 };
-const CELL: Record<Status, string> = { given: "bg-ok-soft text-ok", refused: "bg-warn-soft text-warn", held: "bg-warn-soft text-warn", missed: "bg-danger-soft text-danger" };
+/** Tile tints (user's spec, Dec 9, 2026). */
+const TILE: Record<Status, string> = {
+  given: "bg-[#ecfdf5] text-[#047857]",
+  refused: "bg-[#fef3c7] text-[#b45309]",
+  held: "bg-[#fef9c3] text-[#a16207]",
+  missed: "bg-[#ffe4e6] text-[#be123c]",
+};
+const INK: Record<Status, string> = { given: "text-[#047857]", refused: "text-[#b45309]", held: "text-[#a16207]", missed: "text-[#be123c]" };
+const DOT: Record<Status, string> = { given: "bg-[#047857]", refused: "bg-[#b45309]", held: "bg-[#a16207]", missed: "bg-[#be123c]" };
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
 
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const daysInMonth = (month: string) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+const fmtUtc = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...o, timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
+/** "08:30" → "8:30a", "22:15" → "10:15p". */
+const shortTime = (t: string) => { const [h, m] = t.split(":").map(Number); if (Number.isNaN(h)) return t; return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, "0")}${h >= 12 ? "p" : "a"}`; };
+/** "22:15" → "10:15 PM". */
+const longTime = (t: string) => { const [h, m] = t.split(":").map(Number); if (Number.isNaN(h)) return t; return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`; };
+/** House shorthand everywhere on this tab: "with" is w/, "without" is w/o (user, Dec 9, 2026). */
+const shorthand = (s: string) => s.replace(/\bwithout\b/gi, "w/o").replace(/\bwith\b/gi, "w/").replace(/\bindividualized home supports?\b/gi, "IHS");
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+/** "Oral, twice daily w/ meals": the route, then the frequency as a phrase rather than a label. */
+const regimen = (m: MedView) => {
+  const f = shorthand(m.frequency.trim());
+  const phrase = /^[A-Z][a-z]/.test(f) ? f[0].toLowerCase() + f.slice(1) : f;
+  return [cap(m.route), phrase].filter(Boolean).join(", ");
+};
+
+type Pick = { med: MedView; date?: string; time?: string; current?: AdminView };
 
 /**
- * The MAR as a paper MAR (Sept 22, 2026, user's pick "D" of four mockups): one week at a time,
- * seven wide day columns, one row per medication and scheduled time, each cell a letter — G given,
- * R refused, H held, M missed — with the initials of whoever recorded it. Month totals sit in the
- * last column. Add, discontinue and the discontinued list are behind a button and a ⋮ menu, not
- * spread across the page.
+ * The MAR as a paper MAR, drawn with almost no lines (user, Dec 9, 2026): one week on a white
+ * canvas, no card frame, no header band and no rules between rows; today is the only tinted column.
+ * Clicking a dose, or a medication's name, opens the dose & order sheet beside the grid, where the
+ * dose is recorded and the order is edited or discontinued.
  */
 export function Medical({ personId, meds, admins, week, weekLabel, month, monthLabel, prevHref, nextHref, thisWeekHref, manage, canRecord, today }: { personId: string; meds: MedView[]; admins: AdminView[]; week: string; weekLabel: string; month: string; monthLabel: string; prevHref: string; nextHref: string; thisWeekHref: string | null; manage: boolean; canRecord: boolean; today: string }) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
-  const [pick, setPick] = useState<{ med: MedView; date: string; time: string; current?: AdminView } | null>(null);
+  const [pick, setPick] = useState<Pick | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<MedView | null>(null);
+  const [showRetired, setShowRetired] = useState(false);
   const [pending, start] = useTransition();
   const active = meds.filter((m) => m.active);
   const retired = meds.filter((m) => !m.active);
   const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, "0")}`;
-  const inMonth = admins.filter((a) => a.date >= `${month}-01` && a.date <= monthEnd);
-  const stats = inMonth.reduce((a, x) => ((a[x.status] = (a[x.status] ?? 0) + 1), a), {} as Record<string, number>);
+  // Month to date when this is the current month, the whole month when it is past.
+  const last = today < monthEnd ? today : monthEnd;
+  const current = today >= `${month}-01` && today <= monthEnd;
+  const scopeLabel = today < `${month}-01` ? monthLabel.split(" ")[0] : current ? `${fmtUtc(`${month}-01`, { month: "short" })} 1–${Number(today.slice(8))}` : fmtUtc(`${month}-01`, { month: "short" });
+  const inScope = admins.filter((a) => a.date >= `${month}-01` && a.date <= last);
+  const stats = inScope.reduce((a, x) => ((a[x.status] = (a[x.status] ?? 0) + 1), a), {} as Record<Status, number>);
 
   const scheduled = (m: MedView, date: string) => date >= m.startDate && (m.endDate == null || date <= m.endDate);
-  /** Doses the month asked for so far (through today), for the "n / N given" column. */
-  const dueInMonth = (m: MedView) => { let n = 0; const last = today < monthEnd ? today : monthEnd; for (let d = `${month}-01`; d <= last; d = addDays(d, 1)) if (scheduled(m, d)) n++; return n; };
+  /** Doses asked for in scope so far (through today), for the "n/N" column. */
+  const dueInScope = (m: MedView) => { let n = 0; for (let d = `${month}-01`; d <= last; d = addDays(d, 1)) if (scheduled(m, d)) n++; return n; };
+  // Keep the sheet in step with the record after a save re-renders the page.
+  const livePick = pick && pick.date && pick.time ? { ...pick, current: admins.find((x) => x.medicationId === pick.med.id && x.date === pick.date && x.time === pick.time) } : pick;
 
   const record = (status: Status, note: string) => {
-    if (!pick) return;
+    if (!pick?.date || !pick.time) return;
+    const { med, date, time } = pick;
     start(async () => {
-      const fd = new FormData(); fd.set("medicationId", pick.med.id); fd.set("personId", personId); fd.set("scheduledDate", pick.date); fd.set("scheduledTime", pick.time); fd.set("status", status); if (note) fd.set("note", note);
-      const r = await recordMedAdmin({}, fd); if (r.errors) toast.error(r.message ?? "Failed"); else { toast.success("Recorded"); setPick(null); }
+      const fd = new FormData(); fd.set("medicationId", med.id); fd.set("personId", personId); fd.set("scheduledDate", date); fd.set("scheduledTime", time); fd.set("status", status); if (note) fd.set("note", note);
+      const r = await recordMedAdmin({}, fd); if (r.errors) toast.error(r.message ?? "Failed"); else toast.success(r.message ?? "Recorded");
     });
   };
+  const discontinue = (m: MedView) => { if (confirm(`Discontinue ${m.name}?`)) start(async () => { await setMedicationActive(m.id, personId, false); setPick(null); }); };
+  const supportOff = () => { if (confirm("Turn off medication support? The MAR is kept and comes back when support is turned on again.")) start(async () => { const r = await setMedicationSupport(personId, false); toast.success(r.message ?? "Updated"); }); };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-sidebar px-3 py-2">
-        <a href={prevHref} aria-label="Previous week" className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-hover">‹</a>
-        <span className="text-[13px] font-medium text-text-strong">{weekLabel}</span>
-        <a href={nextHref} aria-label="Next week" className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-hover">›</a>
-        {thisWeekHref && <a href={thisWeekHref} className="text-[13px] font-medium text-primary hover:underline">This week</a>}
-        <span className="ml-auto flex flex-wrap items-center gap-4 text-[13px] text-muted-foreground">
-          {(["given", "refused", "held", "missed"] as const).map((s) => (
-            <Popover key={s}>
-              <PopoverTrigger openOnHover delay={120} render={<button type="button" aria-label={`What ${s} means`} className="flex cursor-help items-center gap-1.5 rounded-md hover:underline hover:decoration-dotted" />}>
-                <Cell status={s} small />{s[0].toUpperCase() + s.slice(1)}
-              </PopoverTrigger>
-              <PopoverContent align="center" className="w-72 p-4 text-left">
-                <div className="text-[13.5px] font-semibold text-text-strong">{MEANING[s].title}</div>
-                <p className="mt-1.5 text-[13px] leading-5 text-text">{MEANING[s].body}</p>
-              </PopoverContent>
-            </Popover>
-          ))}
-        </span>
-        {manage && <Button variant="secondary" className="h-8" onClick={() => setAdding(true)}>+ Add medication</Button>}
-      </div>
+    <div className="flex flex-col gap-8 xl:flex-row xl:items-start">
+      <div className="min-w-0 flex-1">
+        {/* One toolbar row: week, legend, then the quiet menu and Add. */}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex items-center gap-1">
+            <a href={prevHref} aria-label="Previous week" className="grid size-7 place-items-center rounded-md text-[#475569] hover:bg-[#f8fafc] hover:text-text-strong"><ChevronLeft className="size-4" /></a>
+            <span className="px-1 text-[14px] font-semibold text-text-strong [font-variant-numeric:tabular-nums]">{weekLabel}</span>
+            <a href={nextHref} aria-label="Next week" className="grid size-7 place-items-center rounded-md text-[#475569] hover:bg-[#f8fafc] hover:text-text-strong"><ChevronRight className="size-4" /></a>
+            {thisWeekHref && <a href={thisWeekHref} className="ml-2 text-[13px] text-[#64748b] hover:text-text-strong hover:underline">This week</a>}
+          </div>
+          <div className="mx-auto flex flex-wrap items-center gap-4 text-[13px] text-[#64748b]">
+            {STATUSES.map((s) => (
+              <Popover key={s}>
+                <PopoverTrigger openOnHover delay={120} render={<button type="button" aria-label={`What ${s} means`} className="flex cursor-help items-center gap-1.5 rounded-md hover:text-text-strong" />}>
+                  <Tile status={s} small />{LABEL[s]}
+                </PopoverTrigger>
+                <PopoverContent align="center" className="w-72 p-4 text-left">
+                  <div className="text-[13.5px] font-semibold text-text-strong">{MEANING[s].title}</div>
+                  <p className="mt-1.5 text-[13px] leading-5 text-text">{MEANING[s].body}</p>
+                </PopoverContent>
+              </Popover>
+            ))}
+          </div>
+          {manage && (
+            <div className="flex items-center gap-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<button type="button" aria-label="More medication options" className="grid size-8 place-items-center rounded-md text-[#64748b] hover:bg-[#f8fafc] hover:text-text-strong" />}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-auto min-w-56">
+                  <DropdownMenuItem disabled={pending} onClick={supportOff}>Turn off medication support</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <button type="button" onClick={() => setAdding(true)} className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-[#0098c0] px-3 text-[13px] font-medium text-white hover:bg-[#0081a5]"><Plus className="size-3.5" />Add med</button>
+            </div>
+          )}
+        </div>
 
-      <div className="overflow-hidden rounded-lg border border-line bg-card shadow-[var(--shadow-sm)]">
-        {active.length === 0 ? <p className="px-5 py-8 text-center text-[13px] text-muted-foreground">No active medications. {manage ? "Add one to start the MAR." : ""}</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[13px]">
-              <thead className="bg-sidebar">
-                <tr>
-                  <th className="px-4 py-2 text-left font-medium text-muted-foreground">Medication</th>
-                  <th className="px-2 py-2 text-left font-medium text-muted-foreground">Time</th>
-                  {days.map((d) => (
-                    <th key={d} className={cx("px-1 py-1.5 text-center font-medium leading-tight", d === today ? "bg-primary-soft text-primary" : "text-muted-foreground")}>
-                      {DOW[days.indexOf(d)]}<br /><span className={cx("text-[13px] tabular-nums", d === today ? "text-primary" : "text-text-strong")}>{new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${d}T12:00:00Z`))}</span>
+        {active.length === 0 ? <p className="py-12 text-center text-[13.5px] text-[#64748b]">No active medications. {manage ? "Add one to start the MAR." : ""}</p> : (
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full border-collapse bg-white text-[13.5px]">
+              <thead>
+                <tr className="text-[12.5px] font-medium text-[#64748b]">
+                  <th className="py-2 pr-4 text-left font-medium">Medication</th>
+                  <th className="px-2 py-2 text-left font-medium">Time</th>
+                  {days.map((d, i) => (
+                    <th key={d} className={cx("w-12 rounded-t-lg px-1 py-2 text-center font-medium leading-tight", d === today && "bg-[#eff9fc] text-[#007ea0]")}>
+                      {DOW[i]}<br /><span className={cx("text-[13.5px] font-semibold [font-variant-numeric:tabular-nums]", d === today ? "text-[#007ea0]" : "text-text-strong")}>{Number(d.slice(8))}</span>
                     </th>
                   ))}
-                  <th className="whitespace-nowrap px-3 py-2 text-right font-medium text-muted-foreground">{monthLabel.split(" ")[0]}</th>
-                  {manage && <th className="w-9" />}
+                  <th className="whitespace-nowrap py-2 pl-4 text-right font-medium">{scopeLabel}</th>
                 </tr>
               </thead>
               <tbody>
                 {active.flatMap((m) => m.times.map((t, ti) => {
-                  const given = inMonth.filter((a) => a.medicationId === m.id && a.time === t && a.status === "given").length;
+                  const given = inScope.filter((a) => a.medicationId === m.id && a.time === t && a.status === "given").length;
+                  const due = dueInScope(m);
+                  const ratio = due ? given / due : 1;
+                  const lastRow = ti === m.times.length - 1;
                   return (
-                    <tr key={`${m.id}-${t}`} className={cx("border-t", ti === 0 ? "border-line" : "border-line-soft")}>
+                    <tr key={`${m.id}-${t}`} className="group">
                       {ti === 0 && (
-                        <td rowSpan={m.times.length} className="max-w-[300px] px-4 py-2.5 align-top">
-                          <div className="font-medium text-text-strong">{m.name}</div>
-                          <div className="text-[13px] text-muted-foreground">{m.dose} · {m.route} · {m.frequency}</div>
-                          {m.instructions && <div className="mt-0.5 text-[13px] text-muted-foreground">{m.instructions}</div>}
+                        <td rowSpan={m.times.length} className="min-w-[190px] max-w-[320px] py-3 pr-4 align-top">
+                          <button type="button" onClick={() => setPick({ med: m })} className="text-left">
+                            <span className="font-semibold text-text-strong hover:underline">{m.name}</span> <span className="text-[#64748b]">{m.dose}</span>
+                          </button>
+                          <div className="mt-0.5 text-[13px] text-[#64748b]">{regimen(m)}</div>
                         </td>
                       )}
-                      <td className="whitespace-nowrap px-2 py-2.5 align-top tabular-nums text-muted-foreground">{t}</td>
+                      <td className={cx("whitespace-nowrap px-2 py-3 align-top text-[13px] text-text group-hover:bg-[#f8fafc]", MONO)}>{shortTime(t)}</td>
                       {days.map((d) => {
                         const a = admins.find((x) => x.medicationId === m.id && x.date === d && x.time === t);
                         const future = d > today, off = !scheduled(m, d);
-                        const picked = pick && pick.med.id === m.id && pick.date === d && pick.time === t;
+                        const picked = livePick?.date === d && livePick.time === t && livePick.med.id === m.id;
                         return (
-                          <td key={d} className={cx("px-1 py-2 text-center align-top", d === today && "bg-primary-soft/40")}>
-                            <button
-                              type="button"
-                              disabled={!canRecord || future || off}
-                              onClick={() => setPick({ med: m, date: d, time: t, current: a })}
-                              title={a ? `${a.status} · ${a.byName}${a.note ? ` · ${a.note}` : ""}` : off ? "Not scheduled" : future ? "Not yet due" : "Not recorded — click to record"}
-                              className={cx("mx-auto block rounded-md px-1 py-0.5 disabled:cursor-default", picked && "ring-2 ring-primary")}
-                            >
-                              {a ? <><Cell status={a.status} /><span className="mt-0.5 block text-[11px] leading-none text-muted-foreground">{a.status === "missed" ? "—" : a.by}</span></> : <span className={cx("inline-block h-6 w-8 rounded-md text-[15px] leading-6", off ? "text-transparent" : future ? "text-line" : "text-hint hover:bg-hover")}>·</span>}
-                            </button>
+                          <td key={d} className={cx("px-1 py-2 text-center align-top", d === today ? "bg-[#eff9fc]" : "group-hover:bg-[#f8fafc]", d === today && lastRow && m === active[active.length - 1] && "rounded-b-lg")}>
+                            {a ? (
+                              <button type="button" onClick={() => setPick({ med: m, date: d, time: t, current: a })} title={`${LABEL[a.status]}, ${a.byName}${a.note ? `: ${a.note}` : ""}`} className="mx-auto block rounded-[8px] focus-visible:outline-none">
+                                <Tile status={a.status} picked={picked} />
+                                <span className={cx("mt-1 block text-[10.5px] leading-none", MONO, picked ? "text-[#007ea0]" : "text-[#94a3b8]")}>{a.status === "missed" ? "—" : a.by}</span>
+                              </button>
+                            ) : off ? <span className="inline-block h-6" /> : future ? (
+                              <span className="inline-block h-6 w-7 leading-6 text-[#cbd5e1]">·</span>
+                            ) : (
+                              <button type="button" disabled={!canRecord} onClick={() => setPick({ med: m, date: d, time: t })} aria-label={`Record ${m.name} ${d} at ${shortTime(t)}`} title="Not recorded. Click to record."
+                                className={cx("mx-auto grid h-6 w-7 place-items-center rounded-[7px] border border-dashed text-[#94a3b8] hover:border-[#0098c0] hover:text-[#0098c0] disabled:cursor-default disabled:hover:border-[#cbd5e1] disabled:hover:text-[#94a3b8]", picked ? "border-[#0098c0] text-[#0098c0]" : "border-[#cbd5e1]")}>
+                                <Plus className="size-3" />
+                              </button>
+                            )}
                           </td>
                         );
                       })}
-                      <td className="whitespace-nowrap px-3 py-2.5 text-right align-top tabular-nums text-muted-foreground">{given} / {dueInMonth(m)} given</td>
-                      {manage && ti === 0 && (
-                        <td rowSpan={m.times.length} className="px-1 py-2 text-center align-top">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger render={<button type="button" aria-label={`Actions for ${m.name}`} className="rounded-md p-1 text-muted-foreground hover:bg-hover hover:text-text-strong" />}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => setEditing(m)}>Edit</DropdownMenuItem>
-                              <DropdownMenuItem disabled={pending} onClick={() => { if (confirm(`Discontinue ${m.name}?`)) start(() => setMedicationActive(m.id, personId, false)); }}>Discontinue</DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </td>
-                      )}
+                      <td className={cx("whitespace-nowrap py-3 pl-4 text-right align-top text-[13px] group-hover:bg-[#f8fafc]", MONO, ratio < 0.5 ? "text-[#be123c]" : ratio < 0.75 ? "text-[#b45309]" : "text-text")}>{given}/{due}</td>
                     </tr>
                   );
                 }))}
@@ -151,32 +197,44 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
             </table>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-4 border-t border-line-soft bg-sidebar px-4 py-2 text-[13px] text-muted-foreground">
-          <span className="font-medium text-text-strong">{monthLabel}</span>
-          <span>Given {stats.given ?? 0}</span><span>Refused/held {(stats.refused ?? 0) + (stats.held ?? 0)}</span><span>Missed {stats.missed ?? 0}</span>
-          <span className="ml-auto">Initials are the caregiver who recorded the dose. Click an empty cell to record.</span>
+
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px] text-[#64748b]">
+          <span className="font-medium text-text-strong">{scopeLabel}</span>
+          <span><b className="font-semibold text-text-strong [font-variant-numeric:tabular-nums]">{stats.given ?? 0}</b> given</span>
+          <span className={(stats.refused ?? 0) > 0 ? "text-[#b45309]" : undefined}><b className="font-semibold [font-variant-numeric:tabular-nums]">{stats.refused ?? 0}</b> refused</span>
+          <span><b className="font-semibold text-text-strong [font-variant-numeric:tabular-nums]">{stats.held ?? 0}</b> held</span>
+          <span className={(stats.missed ?? 0) > 0 ? "text-[#be123c]" : undefined}><b className="font-semibold [font-variant-numeric:tabular-nums]">{stats.missed ?? 0}</b> missed</span>
+          {retired.length > 0 && <button type="button" onClick={() => setShowRetired((v) => !v)} aria-expanded={showRetired} className="ml-auto hover:text-text-strong hover:underline">Discontinued ({retired.length})</button>}
         </div>
+
+        {showRetired && retired.length > 0 && (
+          <ul className="mt-3 space-y-1">
+            {retired.map((m) => (
+              <li key={m.id} className="flex items-center justify-between gap-4 rounded-[8px] px-2 py-2 text-[13.5px] hover:bg-[#f8fafc]">
+                <span><span className="font-medium text-text-strong">{m.name}</span> <span className="text-[#64748b]">{m.dose}</span><span className="ml-3 text-[13px] text-[#64748b]">{regimen(m)}{m.endDate ? `, ended ${fmtUtc(m.endDate, { month: "short", day: "numeric", year: "numeric" })}` : ""}</span></span>
+                {manage && <span className="flex gap-4 text-[13px]">
+                  <button disabled={pending} onClick={() => start(() => setMedicationActive(m.id, personId, true))} className="text-[#007ea0] hover:underline">Reactivate</button>
+                  <button
+                    disabled={pending}
+                    onClick={() => {
+                      if (!confirm(`Delete ${m.name} from this record? This is for a medication added by mistake — it cannot be undone.`)) return;
+                      start(async () => { const r = await deleteMedication(m.id, personId); if (!r.ok && r.error) alert(r.error); });
+                    }}
+                    className="text-[#be123c] hover:underline"
+                  >Delete</button>
+                </span>}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
-      {pick && (
-        <div className="rounded-lg border border-primary bg-primary-soft/40 p-4">
-          <div className="mb-2 text-[13px]"><span className="font-semibold text-text-strong">{pick.med.name} {pick.med.dose}</span> <span className="text-muted-foreground">· {pick.date} at {pick.time}</span>{pick.current && <Badge tone={pick.current.status === "given" ? "ok" : "warn"}>{pick.current.status}</Badge>}</div>
-          <RecordSlot pending={pending} onRecord={record} onCancel={() => setPick(null)} />
-        </div>
-      )}
-
-      {retired.length > 0 && (
-        <details className="rounded-lg border border-line bg-card"><summary className="cursor-pointer px-4 py-2.5 text-[13px] text-muted-foreground">Discontinued medications ({retired.length})</summary><ul className="divide-y divide-line-soft border-t border-line-soft">{retired.map((m) => <li key={m.id} className="flex items-center justify-between px-4 py-2 text-[13px]"><span><span className="font-medium text-text-strong">{m.name}</span> <span className="text-muted-foreground">{m.dose} · {m.frequency}{m.endDate ? ` · ended ${m.endDate}` : ""}</span></span>{manage && <span className="flex gap-3">
-  <button disabled={pending} onClick={() => start(() => setMedicationActive(m.id, personId, true))} className="text-primary hover:underline">Reactivate</button>
-  <button
-    disabled={pending}
-    onClick={() => {
-      if (!confirm(`Delete ${m.name} from this record? This is for a medication added by mistake — it cannot be undone.`)) return;
-      start(async () => { const r = await deleteMedication(m.id, personId); if (!r.ok && r.error) alert(r.error); });
-    }}
-    className="text-danger hover:underline"
-  >Delete</button>
-</span>}</li>)}</ul></details>
+      {livePick && (
+        <DoseSheet
+          key={`${livePick.med.id}-${livePick.date ?? ""}-${livePick.time ?? ""}-${livePick.current?.status ?? ""}-${livePick.current?.note ?? ""}`}
+          pick={livePick} pending={pending} canRecord={canRecord && Boolean(livePick.date && livePick.date <= today)} manage={manage}
+          onRecord={record} onClose={() => setPick(null)} onEdit={() => setEditing(livePick.med)} onDiscontinue={() => discontinue(livePick.med)}
+        />
       )}
 
       {manage && (adding || editing) && (
@@ -191,19 +249,79 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
   );
 }
 
-/** One MAR cell: the letter a paper MAR uses, on the status tint. */
-function Cell({ status, small }: { status: Status; small?: boolean }) {
-  return <span className={cx("inline-grid place-items-center rounded-md font-semibold", small ? "h-[18px] w-[22px] text-[11px]" : "h-6 w-8 text-[12.5px]", CELL[status])}>{LETTER[status]}</span>;
+/** One MAR mark: the letter a paper MAR uses, on its status tint. */
+function Tile({ status, small, picked }: { status: Status; small?: boolean; picked?: boolean }) {
+  return <span className={cx("inline-grid place-items-center rounded-[7px] font-semibold", MONO, small ? "h-[18px] w-[20px] text-[11px]" : "h-6 w-7 text-[12px]", TILE[status], picked && "ring-2 ring-[#0098c0] ring-offset-1")}>{LETTER[status]}</span>;
 }
 
-function RecordSlot({ pending, onRecord, onCancel }: { pending: boolean; onRecord: (s: Status, note: string) => void; onCancel: () => void }) {
-  const [note, setNote] = useState("");
+/**
+ * The dose & order sheet (Dec 9, 2026, from the user's mockup): the dose on top with its status and
+ * note, then the standing order underneath. Opened from a medication's name it shows the order only.
+ */
+function DoseSheet({ pick, pending, canRecord, manage, onRecord, onClose, onEdit, onDiscontinue }: { pick: Pick; pending: boolean; canRecord: boolean; manage: boolean; onRecord: (s: Status, note: string) => void; onClose: () => void; onEdit: () => void; onDiscontinue: () => void }) {
+  const { med, date, time, current } = pick;
+  const [status, setStatus] = useState<Status | null>(current?.status ?? null);
+  const [note, setNote] = useState(current?.note ?? "");
+  const changed = status != null && (status !== current?.status || note.trim() !== (current?.note ?? ""));
+  const recordedAt = current?.at ? new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(new Date(current.at)) : null;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {(["given", "refused", "held", "missed"] as const).map((s) => <Button key={s} variant={s === "given" ? "primary" : "outline"} disabled={pending} onClick={() => onRecord(s, note)} className="h-8">{s[0].toUpperCase() + s.slice(1)}</Button>)}
-      <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (why refused, held, or late)" className="h-8 min-w-56 flex-1" />
-      <Button variant="ghost" className="h-8" onClick={onCancel}>Cancel</Button>
-    </div>
+    <aside aria-label={`${med.name} dose and order`} className="w-full shrink-0 rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)] xl:sticky xl:top-4 xl:w-[390px]">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-[17px] font-semibold text-text-strong">{med.name} {med.dose}</span>
+            {current && <span className={cx("inline-flex items-center gap-1.5 text-[13px] font-medium", INK[current.status])}><span className={cx("size-1.5 rounded-full", DOT[current.status])} />{LABEL[current.status]}</span>}
+          </div>
+          <div className="mt-0.5 text-[13px] text-[#64748b]">
+            {date && time ? `${fmtUtc(date, { weekday: "short", month: "short", day: "numeric" })} at ${longTime(time)}, ${med.route.toLowerCase()}` : regimen(med)}
+          </div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="grid size-7 shrink-0 place-items-center rounded-md text-[#64748b] hover:bg-[#f8fafc] hover:text-text-strong"><X className="size-4" /></button>
+      </div>
+
+      {date && time && (
+        <div className="mt-4">
+          <div role="radiogroup" aria-label="Dose status" className="grid grid-cols-4 gap-2">
+            {STATUSES.map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={status === s} disabled={!canRecord || pending} onClick={() => setStatus(s)}
+                className={cx("h-9 rounded-[8px] border text-[13.5px] font-medium transition-colors disabled:cursor-default", status === s ? cx(TILE[s], "border-current") : "border-[#e2e8f0] text-text hover:bg-[#f8fafc]")}>
+                {LABEL[s]}
+              </button>
+            ))}
+          </div>
+          <label className="mt-4 block">
+            <span className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#64748b]">Administration note</span>
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} disabled={!canRecord || pending} placeholder="Why refused, held or late" className="mt-1.5 min-h-20 text-[13.5px]" />
+          </label>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-[13px] text-[#64748b]">{current ? <>Recorded by {current.byName}{recordedAt ? ` at ${recordedAt}` : ""}</> : canRecord ? "Not recorded yet" : "Not yet due"}</span>
+            {canRecord && <button type="button" disabled={!changed || pending} onClick={() => status && onRecord(status, note.trim())}
+              className="inline-flex h-8 shrink-0 items-center rounded-[8px] bg-[#0098c0] px-3 text-[13px] font-medium text-white hover:bg-[#0081a5] disabled:opacity-50">{pending ? "Saving…" : current ? "Update entry" : "Record dose"}</button>}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-5 rounded-xl border border-[#e2e8f0] p-4">
+        <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#64748b]">Order instructions</div>
+        <p className="mt-1.5 text-[13.5px] leading-5 text-text">{med.instructions ? shorthand(med.instructions) : <span className="text-[#94a3b8]">No instructions on the order.</span>}</p>
+        <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
+          <div><dt className="text-[#64748b]">Prescriber</dt><dd className="mt-0.5 font-medium text-text-strong">{med.prescriber || "Not recorded"}</dd></div>
+          <div><dt className="text-[#64748b]">Schedule</dt><dd className={cx("mt-0.5 font-medium text-text-strong", MONO)}>{med.times.map(shortTime).join("  ")}</dd></div>
+        </dl>
+      </div>
+
+      {manage && (
+        <div className="mt-4 flex items-center justify-between text-[13.5px]">
+          <button type="button" onClick={onEdit} className="font-medium text-text-strong hover:underline">Edit order</button>
+          <button type="button" disabled={pending} onClick={onDiscontinue} className="text-[#64748b] hover:text-[#be123c] hover:underline">Discontinue</button>
+        </div>
+      )}
+    </aside>
   );
 }
 
@@ -224,7 +342,7 @@ function MedicationForm({ personId, med, onDone }: { personId: string; med: MedV
         <Field label="Medication" error={e.name} className="md:col-span-2"><Input name="name" defaultValue={med?.name ?? ""} placeholder="Metformin" required /></Field>
         <Field label="Dose" error={e.dose} className="md:col-span-1"><Input name="dose" defaultValue={med?.dose ?? ""} placeholder="500 mg" required /></Field>
         <Field label="Route" error={e.route} className="md:col-span-1"><Select name="route" defaultValue={med?.route ?? "oral"}><option value="oral">Oral</option><option value="topical">Topical</option><option value="inhaled">Inhaled</option><option value="injection">Injection</option><option value="other">Other</option></Select></Field>
-        <Field label="Frequency" error={e.frequency} className="md:col-span-2"><Input name="frequency" defaultValue={med?.frequency ?? ""} placeholder="Twice daily with food" required /></Field>
+        <Field label="Frequency" error={e.frequency} className="md:col-span-2"><Input name="frequency" defaultValue={med?.frequency ?? ""} placeholder="Twice daily w/ food" required /></Field>
         <Field label="Scheduled times" error={e.times} hint="24-hour, comma-separated: 08:00, 20:00" className="md:col-span-2"><Input name="times" defaultValue={med?.times.join(", ") ?? ""} placeholder="08:00, 20:00" required /></Field>
         <Field label="Prescriber" error={e.prescriber} className="md:col-span-2"><Input name="prescriber" defaultValue={med?.prescriber ?? ""} /></Field>
         <Field label="Start" error={e.startDate} className="md:col-span-1"><DateInput name="startDate" defaultValue={med?.startDate ?? ""} required /></Field>
