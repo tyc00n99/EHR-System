@@ -7,7 +7,7 @@ import { fmtDate } from "@/lib/format";
 import { setDiagnosisArchived } from "./profile-actions";
 
 /** The archive control on a diagnosis card, beside Edit and Remove. */
-export function ArchiveDiagnosisButton({ personId, id }: { personId: string; id: string }) {
+export function ArchiveDiagnosisButton({ personId, id, compact }: { personId: string; id: string; /** A quiet text action, for the Profile dossier's diagnosis rows. */ compact?: boolean }) {
   const [pending, start] = useTransition();
   return (
     <button
@@ -16,9 +16,9 @@ export function ArchiveDiagnosisButton({ personId, id }: { personId: string; id:
       onClick={() => start(async () => { const r = await setDiagnosisArchived(personId, id, true); if (r.error) toast.error(r.error); else toast.success(r.message ?? "Archived."); })}
       aria-label="Archive diagnosis"
       title="Archive: resolved or no longer relevant"
-      className="flex size-10 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong disabled:opacity-50"
+      className={compact ? "rounded px-1 text-[13px] font-medium text-[#64748b] hover:text-[#0f172a] hover:underline disabled:opacity-50" : "flex size-10 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong disabled:opacity-50"}
     >
-      <Icon.archive size={20} />
+      {compact ? (pending ? "Archiving…" : "Archive") : <Icon.archive size={20} />}
     </button>
   );
 }

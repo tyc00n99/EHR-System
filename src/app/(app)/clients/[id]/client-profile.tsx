@@ -3,201 +3,381 @@
 import Link from "next/link";
 import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Icon, type IconName } from "@/components/icons";
+import { Icon } from "@/components/icons";
 import { Badge, cx, Select } from "@/components/kit";
+import { ArchiveDiagnosisButton, ArchivedDiagnoses, type ArchivedDiagnosis } from "./diagnosis-archive";
+import { ProfileHistory, type HistoryRow } from "./profile-history";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { deleteProfileRow, saveProfileRow, type SectionKey } from "./profile-actions";
 import { AvailabilityEditor, type Schedule } from "./availability-editor";
 import type { ActionState } from "@/lib/validation";
 
 /**
- * The client profile: a checklist of everything a person's file is made of, one section open at a
- * time. The point of the counts and the ticks is that "is this file complete" becomes a glance
- * instead of eight clicks — which is the question a licensor actually asks.
+ * The client Profile tab as a two-column dossier (Dec 9, 2026, Tycoon's spec): everything static
+ * about the person readable on one page. Contacts, diagnoses, care locations and the week on the
+ * left; demographics, case manager and funding in a soft summary rail on the right. Care team and
+ * authorizations live on Overview only, the activity library on Programming only.
  */
 
-export interface Row { id: string; [k: string]: unknown }
-export interface Section {
-  key: string;
-  label: string;
-  /** Rows this section holds. Read-only sections pass their own count. */
-  count: number;
-  /** Complete enough to tick. */
-  done: boolean;
-  /** Something is wrong here, not just missing. */
-  alert?: boolean;
-  /** Only sections backed by a profile table can be edited in a drawer. */
-  editable?: SectionKey;
-  addLabel?: string;
-}
-
-export interface Field { icon?: IconName; label: string; value: ReactNode; /** Render the person's avatar in place of the row icon, as the reference does on Full name. */ avatar?: boolean }
-export interface Entity { id: string; fields: Field[]; chips?: ReactNode; raw?: Record<string, unknown>; /** Extra card controls before Edit (a diagnosis's Archive). */ actions?: ReactNode }
+export interface ContactRow { id: string; name: string; relationship: string; phone: string | null; email: string | null; notes: string | null; isPrimary: boolean; isLegalRepresentative: boolean }
+export interface DiagnosisRow { id: string; icdCode: string; description: string; diagnosedOn: string | null; isPrimary: boolean }
+export interface LocationRow { id: string; type: string; label: string | null; address1: string | null; address2: string | null; city: string | null; state: string | null; zip: string | null; posCode: string; isDefault: boolean }
+export interface FundingRow { id: string; payer: string; waiver: string | null; memberId: string | null; priority: string; startDate: string; endDate: string | null; notes: string | null }
 
 export interface ProfileProps {
   personId: string;
   manage: boolean;
-  general: Field[];
-  sections: Section[];
-  /** Entity cards per section key. */
-  entities: Record<string, Entity[]>;
-  /** Shown instead of cards when a section has nothing in it. */
-  blanks: Record<string, string>;
-  /** Extra content under the cards, for sections that link out. */
-  extras: Record<string, ReactNode>;
   editHref: string;
-  /** Drawn on whichever general row sets `avatar`. */
-  avatarNode?: ReactNode;
-  /** The availability section edits the whole week at once, not one row at a time. */
+  contacts: ContactRow[];
+  diagnoses: DiagnosisRow[];
+  archivedDiagnoses: ArchivedDiagnosis[];
+  locations: LocationRow[];
+  funding: FundingRow[];
   schedule: Schedule;
-  /** Section to open on arrival, so a link can point at one. */
+  hasAvailability: boolean;
+  demographics: { legalName: string; dob: string; age: number | null; sex: string | null; phone: string | null; pmi: string; admitted: string | null };
+  caseManager: { name: string | null; county: string | null; phone: string | null; email: string | null };
+  photo: ReactNode;
+  history: HistoryRow[];
+  /** Scroll to this block on arrival (`?section=`), so links from the schedule still land somewhere useful. */
   initialSection?: string;
 }
 
-export function ClientProfile({ personId, manage, general, sections, entities, blanks, extras, editHref, avatarNode, schedule, initialSection }: ProfileProps) {
-  const [openKey, setOpenKey] = useState(
-    initialSection && sections.some((s) => s.key === initialSection) ? initialSection : sections[0]?.key ?? "contacts",
+const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const LOC_LABEL: Record<string, string> = { home: "Home", community: "Community", day_program: "Day program", residential: "Residential site", school: "School", telehealth: "Telehealth", other: "Other" };
+const PRIORITY: Record<string, string> = { primary: "Primary", secondary: "Secondary", tertiary: "Tertiary" };
+
+/** "with" → "w/", "without" → "w/o", Individualized home support → IHS: the house shorthand. */
+export function shorthand(s: string) {
+  return s
+    .replace(/\bwithout\b/gi, "w/o")
+    .replace(/\bwith\b/gi, "w/")
+    .replace(/individuali[sz]ed home supports?/gi, "IHS");
+}
+
+const fmtMonthYear = (iso: string | null) => {
+  if (!iso) return null;
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+};
+const fmtDay = (iso: string | null) => {
+  if (!iso) return null;
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(d);
+};
+/** 08:00 → 8:00a, 13:00 → 1p, 21:30 → 9:30p. */
+const shortTime = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  const ap = h >= 12 ? "p" : "a";
+  if (h === 23 && m >= 59) return "12a";
+  const hh = ((h + 11) % 12) + 1;
+  return m ? `${hh}:${String(m).padStart(2, "0")}${ap}` : `${hh}${ap}`;
+};
+const fullTime = (t: string) => { const [h, m] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")}${h >= 12 ? "p" : "a"}`; };
+
+function Tag({ tone, children }: { tone: "primary" | "legal" | "muted"; children: ReactNode }) {
+  return (
+    <span className={cx(
+      "inline-flex h-[20px] items-center rounded-[5px] px-1.5 text-[12.5px] font-medium leading-none",
+      tone === "primary" && "bg-[#eff9fc] text-[#007ea0]",
+      tone === "legal" && "bg-[#fef3c7] text-[#b45309]",
+      tone === "muted" && "bg-[#f1f5f9] text-[#475569]",
+    )}>{children}</span>
   );
-  const [wide, setWide] = useState(false);
+}
+
+function TextAction({ onClick, children, danger }: { onClick: () => void; children: ReactNode; danger?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className={cx("rounded px-1 text-[13px] font-medium text-[#64748b] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", danger ? "hover:text-danger" : "hover:text-[#0f172a]")}>
+      {children}
+    </button>
+  );
+}
+
+function SectionHead({ id, title, count, action }: { id: string; title: string; count?: number; action?: ReactNode }) {
+  return (
+    <div id={`profile-${id}`} className="mb-2.5 flex scroll-mt-6 items-baseline gap-2">
+      <div className="text-[16px] font-semibold text-[#0f172a]">{title}</div>
+      {count !== undefined && count > 0 && <span className={cx("text-[13px] text-[#94a3b8]", MONO)}>{count}</span>}
+      {action && <div className="ml-auto">{action}</div>}
+    </div>
+  );
+}
+
+function AddLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="rounded text-[13.5px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+      {children}
+    </button>
+  );
+}
+
+function EmptyLine({ children }: { children: ReactNode }) {
+  return <p className="rounded-[9px] bg-[#f8fafc] px-3.5 py-3 text-[14px] text-[#64748b]">{children}</p>;
+}
+
+function RailBlock({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="[&+&]:mt-6">
+      <div className="mb-2 flex items-center">
+        <div className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[#64748b]">{title}</div>
+        {action && <div className="ml-auto flex items-center gap-3">{action}</div>}
+      </div>
+      <dl className="grid gap-y-[7px]">{children}</dl>
+    </div>
+  );
+}
+
+function KV({ label, children, mono }: { label: string; children: ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex min-w-0 items-baseline gap-3">
+      <dt className="shrink-0 text-[14px] text-[#64748b]">{label}</dt>
+      <dd className={cx("ml-auto min-w-0 break-words text-right text-[14px] font-medium text-[#0f172a] [overflow-wrap:anywhere]", mono && MONO)}>{children}</dd>
+    </div>
+  );
+}
+
+const muted = (s: string) => <span className="font-normal text-[#94a3b8]">{s}</span>;
+
+/**
+ * The week as it reads: a window ending at midnight that the next day picks up at 00:00 is one
+ * overnight shift ("9:30p–6a"), so the morning half is folded into the evening it belongs to.
+ */
+function displayWeek(days: Schedule["days"]) {
+  const out = days.map((w) => [...w].sort((a, b) => a.start.localeCompare(b.start)).map((x) => ({ ...x })));
+  for (let i = 0; i < 7; i++) {
+    const last = out[i][out[i].length - 1];
+    const next = out[(i + 1) % 7];
+    if (last && /^23:5[89]/.test(last.end) && next[0]?.start.startsWith("00:00") && next[0] !== last) {
+      last.end = next[0].end;
+      next.shift();
+    }
+  }
+  return out;
+}
+
+export function ClientProfile({ personId, manage, editHref, contacts, diagnoses, archivedDiagnoses, locations, funding, schedule, hasAvailability, demographics: d, caseManager: cm, photo, history, initialSection }: ProfileProps) {
   const [drawer, setDrawer] = useState<{ section: SectionKey; row: Record<string, unknown> | null } | null>(null);
   const [editingWeek, setEditingWeek] = useState(false);
-  const current = sections.find((s) => s.key === openKey) ?? sections[0];
-  const rows = entities[openKey] ?? [];
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const add = (section: SectionKey) => setDrawer({ section, row: null });
+  const edit = (section: SectionKey, row: object) => setDrawer({ section, row: row as Record<string, unknown> });
+
+  useEffect(() => {
+    if (!initialSection) return;
+    document.getElementById(`profile-${initialSection}`)?.scrollIntoView({ block: "start" });
+  }, [initialSection]);
+
+  // What intake still lacks. Nothing renders when the file is complete.
+  const missing: { key: string; label: string; open?: () => void; href?: string }[] = [];
+  if (contacts.length === 0) missing.push({ key: "contacts", label: "Emergency contact", open: () => add("contacts") });
+  if (diagnoses.length === 0) missing.push({ key: "diagnoses", label: "Diagnosis", open: () => add("diagnoses") });
+  if (!cm.name) missing.push({ key: "casemanager", label: "Case manager", href: editHref });
+  if (funding.length === 0) missing.push({ key: "funding", label: "Funding source", open: () => add("funding") });
+  if (locations.length === 0) missing.push({ key: "locations", label: "Care location", open: () => add("locations") });
+  if (!hasAvailability) missing.push({ key: "availability", label: "Weekly availability", open: () => setEditingWeek(true) });
 
   return (
-    <div className={cx("relative grid min-h-0 flex-1 gap-0 lg:-mb-28", wide ? "lg:grid-cols-1" : "lg:grid-cols-[420px_minmax(0,1fr)]")}>
-      {/* The section list scrolls on its own, so picking a section never moves the whole page. */}
-      <div className={cx("border-line py-4 lg:min-h-0 lg:overflow-y-auto lg:pr-4 lg:pb-6", wide && "hidden")}>
-        <div className="rounded-2xl bg-card-soft p-6">
-          <div className="mb-4 flex items-center">
-            <div className="text-[17px] font-semibold text-text-strong">General information</div>
-            {manage && (
-              <Link href={editHref} className="ml-auto text-muted-foreground hover:text-text-strong" aria-label="Edit general information">
-                <Icon.edit size={15} />
-              </Link>
-            )}
+    <div className="grid gap-8 pb-24 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 space-y-8">
+        {missing.length > 0 && (
+          <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-[10px] bg-[#fffbeb] px-4 py-3 text-[14px] text-[#92400e]">
+            <span className="font-medium">Missing from intake:</span>
+            {missing.map((m, i) => (
+              <span key={m.key} className="inline-flex items-baseline">
+                {manage && m.open ? (
+                  <button type="button" onClick={m.open} className="font-medium text-[#b45309] underline decoration-[#fcd34d] underline-offset-2 hover:decoration-[#b45309]">{m.label}</button>
+                ) : manage && m.href ? (
+                  <Link href={m.href} className="font-medium text-[#b45309] underline decoration-[#fcd34d] underline-offset-2 hover:decoration-[#b45309]">{m.label}</Link>
+                ) : <span>{m.label}</span>}
+                {i < missing.length - 1 && <span aria-hidden="true">,</span>}
+              </span>
+            ))}
           </div>
-          {general.map((f) => (
-            <div key={f.label} className="flex items-center gap-3.5 py-3">
-              {f.avatar
-                ? <span className="shrink-0">{avatarNode}</span>
-                : f.icon && <span className="shrink-0 self-start pt-[2px] text-text-strong">{(() => { const I = Icon[f.icon]; return <I size={20} />; })()}</span>}
-              <div className="min-w-0">
-                <div className="text-[15px] leading-snug text-muted-foreground">{f.label}</div>
-                <div className="min-w-0 break-words text-[15px] font-medium leading-snug text-text-strong">{f.value}</div>
-              </div>
+        )}
+
+        {/* Contacts */}
+        <section>
+          <SectionHead id="contacts" title="Contacts" count={contacts.length} action={manage && <AddLink onClick={() => add("contacts")}>+ Add contact</AddLink>} />
+          {contacts.length === 0 ? <EmptyLine>No emergency contact on file. At least one is expected before services start.</EmptyLine> : (
+            <div className="space-y-2">
+              {contacts.map((c) => (
+                <div key={c.id} className="flex items-start gap-3 rounded-[9px] bg-[#f8fafc] px-3.5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-[14.5px] font-semibold text-[#0f172a]">{c.name}</span>
+                      <span className="text-[14px] text-[#64748b]">{c.relationship}</span>
+                      {c.isPrimary && <Tag tone="primary">Primary</Tag>}
+                      {c.isLegalRepresentative && <Tag tone="legal">Legal rep</Tag>}
+                    </div>
+                    {(c.phone || c.email) && (
+                      <div className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-[14px] text-[#0f172a]">
+                        {c.phone && <a href={`tel:${c.phone}`} className={cx("hover:underline", MONO)}>{c.phone}</a>}
+                        {c.email && <a href={`mailto:${c.email}`} className="min-w-0 break-all hover:underline">{c.email}</a>}
+                      </div>
+                    )}
+                    {c.notes && <div className="mt-1 text-[13.5px] text-[#64748b]">{c.notes}</div>}
+                  </div>
+                  {manage && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <TextAction onClick={() => edit("contacts", c)}>Edit</TextAction>
+                      <DeleteButton personId={personId} section="contacts" id={c.id} />
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          )}
+        </section>
 
-        <nav aria-label="Profile sections" className="mt-4">
-          {sections.map((s) => {
-            const on = s.key === openKey;
-            return (
-              <button
-                key={s.key}
-                type="button"
-                onClick={() => setOpenKey(s.key)}
-                aria-current={on ? "true" : undefined}
-                className={cx(
-                  "flex w-full items-center gap-2.5 border-b border-line-soft px-4 py-4 text-left text-[15px] transition-colors",
-                  on ? "bg-tab-hover font-medium text-primary shadow-[inset_3px_0_0_var(--primary)]" : "text-text hover:bg-tab-hover",
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                {s.alert ? (
-                  <span className="flex h-[17px] min-w-[18px] items-center justify-center rounded-full bg-danger-soft px-1.5 text-[13px] font-medium text-danger">!</span>
-                ) : s.count > 0 ? (
-                  <span className={cx("flex h-[20px] min-w-[21px] items-center justify-center rounded-full px-1.5 text-[13px] tabular-nums", on ? "bg-card text-primary" : "bg-panel text-muted-foreground")}>{s.count}</span>
-                ) : null}
-                {s.done && <Icon.checkCircle size={16} className={cx("shrink-0", on ? "text-primary" : "text-ok")} />}
-                <Icon.chevronRight size={15} className="shrink-0 text-hint" />
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+        {/* Diagnoses */}
+        <section>
+          <SectionHead id="diagnoses" title="Diagnoses" count={diagnoses.length} action={manage && <AddLink onClick={() => add("diagnoses")}>+ Add diagnosis</AddLink>} />
+          {diagnoses.length === 0 ? <EmptyLine>No diagnosis recorded. Payers ask for the ICD-10 code that justifies the service.</EmptyLine> : (
+            <div>
+              {diagnoses.map((dx) => (
+                <div key={dx.id} className="group flex min-h-[38px] items-center gap-3 rounded-[8px] px-3 py-1.5 hover:bg-[#f8fafc]">
+                  <span className={cx("w-[74px] shrink-0 text-[14px] font-medium text-[#0f172a]", MONO)}>{dx.icdCode}</span>
+                  <span className="min-w-0 flex-1 text-[14.5px] text-[#0f172a]">{shorthand(dx.description)}</span>
+                  {manage && (
+                    <span className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
+                      <ArchiveDiagnosisButton personId={personId} id={dx.id} compact />
+                      <TextAction onClick={() => edit("diagnoses", dx)}>Edit</TextAction>
+                      <DeleteButton personId={personId} section="diagnoses" id={dx.id} />
+                    </span>
+                  )}
+                  <span className={cx("hidden w-[72px] shrink-0 text-right text-[13px] text-[#64748b] sm:inline", MONO)}>{fmtMonthYear(dx.diagnosedOn) ?? ""}</span>
+                  <span className="w-[60px] shrink-0 text-right">{dx.isPrimary && <Tag tone="primary">Primary</Tag>}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {archivedDiagnoses.length > 0 && <div className="mt-2 px-3"><ArchivedDiagnoses personId={personId} manage={manage} items={archivedDiagnoses} /></div>}
+        </section>
 
-      {/* The divider is the control: the whole line lights up, not just the small circle. */}
-      <button
-        type="button"
-        onClick={() => setWide((v) => !v)}
-        aria-label={wide ? "Show general information" : "Hide general information"}
-        aria-expanded={!wide}
-        className={cx("group absolute inset-y-0 z-10 hidden w-5 -translate-x-1/2 justify-center lg:flex", wide ? "left-0" : "left-[420px]")}
-      >
-        <span className="h-full w-px bg-line transition-colors group-hover:bg-primary" />
-        <span className="absolute top-5 flex size-6 items-center justify-center rounded-full border border-line bg-card text-muted-foreground shadow-sm transition-colors group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground">
-          <Icon.chevronRight size={13} className={wide ? "" : "rotate-180"} />
-        </span>
-      </button>
+        {/* Care locations */}
+        <section>
+          <SectionHead id="locations" title="Care locations" count={locations.length} action={manage && <AddLink onClick={() => add("locations")}>+ Add location</AddLink>} />
+          {locations.length === 0 ? <EmptyLine>No care location recorded, so notes fall back to the address on the record.</EmptyLine> : (
+            <div className="space-y-2">
+              {locations.map((l) => {
+                const street = [l.address1, l.address2, [l.city, [l.state, l.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", ");
+                return (
+                  <div key={l.id} className="flex items-start gap-3 rounded-[9px] bg-[#f8fafc] px-3.5 py-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="text-[14.5px] font-semibold text-[#0f172a]">{l.label || LOC_LABEL[l.type] || l.type}</span>
+                        <span className={cx("text-[13px] text-[#64748b]", MONO)}>POS {l.posCode}</span>
+                        {l.isDefault && <Tag tone="primary">Default</Tag>}
+                      </div>
+                      <div className="mt-1 text-[14px] text-[#334155]">{street || muted("No street address")}</div>
+                    </div>
+                    {manage && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <TextAction onClick={() => edit("locations", l)}>Edit</TextAction>
+                        <DeleteButton personId={personId} section="locations" id={l.id} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
-      <div className={cx("min-w-0 py-5 lg:min-h-0 lg:overflow-y-auto lg:pb-28", wide ? "lg:pl-5" : "lg:pl-8")}>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="text-[16.5px] font-semibold text-text-strong">{current?.label}</div>
-          <div className="ml-auto flex items-center gap-2">
-            {manage && current?.key === "availability" && (
-              <button
-                type="button"
-                onClick={() => setEditingWeek(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-card px-3.5 text-[16.5px] font-medium text-text-strong hover:bg-hover"
-              >
-                <Icon.edit size={15} />Edit availability
-              </button>
-            )}
-            {manage && current?.editable && current.key !== "availability" && (
-              <button
-                type="button"
-                onClick={() => setDrawer({ section: current.editable!, row: null })}
-                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-card px-3.5 text-[16.5px] font-medium text-text-strong hover:bg-hover"
-              >
-                <Icon.plus size={14} />{current.addLabel ?? "Add"}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {rows.length === 0 ? (
-          blanks[openKey] === "" ? null : <p className="text-[14.5px] italic text-hint">{blanks[openKey] ?? "Nothing recorded yet."}</p>
-        ) : (
-          rows.map((e) => (
-            <article key={e.id} className="mb-3 flex max-w-[960px] items-start gap-4 rounded-xl border border-line px-5 py-4 transition-colors last:mb-0 hover:border-primary hover:bg-primary-soft">
-              <div className="grid min-w-0 flex-1 gap-3">
-                {e.fields.map((f, i) => (
-                  <div key={i} className="flex min-w-0 gap-2.5">
-                    {f.icon && <span className="mt-[2px] shrink-0 text-muted-foreground">{(() => { const I = Icon[f.icon]; return <I size={17} />; })()}</span>}
-                    <div className="min-w-0">
-                      <div className="text-[13.5px] text-muted-foreground">{f.label}</div>
-                      <div className="min-w-0 break-words text-[15px] font-semibold text-text-strong">{f.value}</div>
+        {/* Weekly availability */}
+        <section>
+          <SectionHead id="availability" title="Weekly availability" action={manage && <AddLink onClick={() => setEditingWeek(true)}>{hasAvailability ? "Edit availability" : "+ Add availability"}</AddLink>} />
+          {!hasAvailability ? <EmptyLine>No availability recorded. Scheduling has no idea when this person is free.</EmptyLine> : (
+            <>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
+                {displayWeek(schedule.days).map((windows, i) => (
+                  <div key={i} className="rounded-[8px] bg-[#f8fafc] px-2 py-2.5 text-center">
+                    <div className="text-[13px] font-semibold text-[#0f172a]">{DAY_SHORT[i]}</div>
+                    <div className={cx("mt-1.5 grid gap-0.5 text-[12.5px] text-[#334155]", MONO)}>
+                      {windows.length === 0 ? <span className="text-[#94a3b8]">None</span> : windows.map((w, j) => (
+                        <span key={j} title={`${fullTime(w.start)}–${fullTime(w.end)}`}>{shortTime(w.start)}–{shortTime(w.end)}</span>
+                      ))}
                     </div>
                   </div>
                 ))}
               </div>
-              {e.chips && <div className="flex shrink-0 flex-wrap gap-1.5">{e.chips}</div>}
-              {manage && current?.editable && current.key !== "availability" && e.raw && (
-                <div className="flex shrink-0 gap-1.5">
-                  {e.actions}
-                  <button type="button" onClick={() => setDrawer({ section: current.editable!, row: e.raw! })} aria-label="Edit" className="flex size-10 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong"><Icon.edit size={20} /></button>
-                  <DeleteButton personId={personId} section={current.editable} id={e.id} />
-                </div>
-              )}
-            </article>
-          ))
-        )}
-
-        {extras[openKey] && <div className="mt-4">{extras[openKey]}</div>}
+              <p className="mt-2 text-[13px] text-[#64748b]">
+                Central time. From <span className={MONO}>{fmtDay(schedule.startDate)}</span>{schedule.endDate ? <> to <span className={MONO}>{fmtDay(schedule.endDate)}</span></> : <> on</>}.
+              </p>
+            </>
+          )}
+        </section>
       </div>
+
+      {/* Summary rail */}
+      <aside className="order-first min-w-0 lg:order-none lg:sticky lg:top-4 lg:self-start">
+        <div className="rounded-[12px] bg-[#f8fafc] p-[18px] shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
+          <RailBlock title="Demographics" action={manage && <Link href={editHref} className="text-[13.5px] font-medium text-primary hover:underline">Edit</Link>}>
+            {photo && <div className="mb-1 flex items-center gap-3"><dt className="text-[14px] text-[#64748b]">Photo</dt><dd className="ml-auto">{photo}</dd></div>}
+            <KV label="Legal name">{d.legalName}</KV>
+            <KV label="DOB" mono>{fmtDay(d.dob)}{d.age !== null && ` (${d.age})`}</KV>
+            <KV label="Sex at birth">{d.sex ?? muted("Not recorded")}</KV>
+            <KV label="Phone" mono>{d.phone ? <a href={`tel:${d.phone}`} className="hover:underline">{d.phone}</a> : muted("Not recorded")}</KV>
+            <KV label="PMI" mono>{d.pmi}</KV>
+            <KV label="Admitted" mono>{fmtDay(d.admitted) ?? muted("Not recorded")}</KV>
+          </RailBlock>
+
+          <RailBlock title="Case manager" action={manage && cm.name && <Link href={editHref} className="text-[13.5px] font-medium text-primary hover:underline">Edit</Link>}>
+            {cm.name ? (
+              <>
+                <KV label="Name">{cm.name}</KV>
+                {cm.county && <KV label="County">{cm.county} County</KV>}
+                <KV label="Phone" mono>{cm.phone ? <a href={`tel:${cm.phone}`} className="hover:underline">{cm.phone}</a> : muted("Not recorded")}</KV>
+                <KV label="Email">{cm.email ? <a href={`mailto:${cm.email}`} className="hover:underline">{cm.email}</a> : muted("Not recorded")}</KV>
+              </>
+            ) : manage ? (
+              <Link href={editHref} className="text-[14px] text-[#64748b] hover:text-primary hover:underline">Add case manager</Link>
+            ) : <span className="text-[14px] text-[#94a3b8]">No case manager recorded</span>}
+          </RailBlock>
+
+          <RailBlock title="Funding" action={manage && <AddLink onClick={() => add("funding")}>+ Add</AddLink>}>
+            {funding.length === 0 ? <span className="text-[14px] text-[#94a3b8]">No funding source recorded</span> : funding.map((f, i) => (
+              <div key={f.id} className={cx("group grid gap-y-[7px]", i > 0 && "mt-3")}>
+                <KV label="Payer">{f.payer}</KV>
+                <KV label="Program">{f.waiver ? `${f.waiver} waiver` : "No waiver"} ({PRIORITY[f.priority] ?? f.priority})</KV>
+                <KV label="Effective" mono>{fmtDay(f.startDate)} – {f.endDate ? fmtDay(f.endDate) : "open"}</KV>
+                {f.memberId && <KV label="Member ID" mono>{f.memberId}</KV>}
+                {manage && (
+                  <div className="-mr-1 flex justify-end gap-1">
+                    <TextAction onClick={() => edit("funding", f)}>Edit</TextAction>
+                    <DeleteButton personId={personId} section="funding" id={f.id} />
+                  </div>
+                )}
+              </div>
+            ))}
+          </RailBlock>
+
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="mt-6 flex h-10 w-full items-center gap-2 rounded-[9px] bg-white px-3.5 text-left text-[14px] font-medium text-[#0f172a] shadow-[0_0_0_1px_rgba(15,23,42,0.06)] hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span className="flex-1">Profile change history</span>
+            <span className={cx("text-[13px] text-[#64748b]", MONO)}>{history.length}</span>
+            <Icon.chevronRight size={14} className="text-[#94a3b8]" />
+          </button>
+        </div>
+      </aside>
 
       {editingWeek && <AvailabilityEditor personId={personId} initial={schedule} onDone={() => setEditingWeek(false)} />}
 
-      {drawer && (
-        <ProfileDrawer
-          personId={personId}
-          section={drawer.section}
-          row={drawer.row}
-          onDone={() => setDrawer(null)}
-        />
-      )}
+      {drawer && <ProfileDrawer personId={personId} section={drawer.section} row={drawer.row} onDone={() => setDrawer(null)} />}
+
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent side="right" className="w-full overflow-y-auto p-0 data-[side=right]:sm:max-w-[760px]">
+          <SheetTitle className="border-b border-line px-5 py-3.5 text-[15px] font-medium text-text-strong">Profile change history</SheetTitle>
+          <div className="px-5 py-4">
+            {history.length === 0 ? <p className="text-[14px] text-[#64748b]">Nothing has been recorded against this profile yet.</p> : <ProfileHistory rows={history} />}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
@@ -211,7 +391,7 @@ function DeleteButton({ personId, section, id }: { personId: string; section: Se
     return r;
   }, {});
   if (!confirming) {
-    return <button type="button" onClick={() => setConfirming(true)} aria-label="Remove" className="flex size-10 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-danger-soft hover:text-danger"><Icon.trash size={20} /></button>;
+    return <TextAction danger onClick={() => setConfirming(true)}>Remove</TextAction>;
   }
   return (
     <form action={submit} className="flex items-center gap-1.5">
