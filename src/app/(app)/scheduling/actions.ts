@@ -9,6 +9,8 @@ import { audited } from "@/db/audited";
 import { getAgreement } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
 import { checkEligibility } from "@/lib/shift-eligibility";
+import { guardrailFor, suggestReplacement } from "@/lib/shift-guardrail-server";
+import type { GuardrailCheck } from "@/lib/shift-guardrail";
 import { fromLocalInput } from "@/lib/format";
 import { fieldErrors, formToObject, shiftSchema, type ActionState } from "@/lib/validation";
 
@@ -38,6 +40,13 @@ export async function createShifts(_prev: ActionState, fd: FormData): Promise<Ac
     }
   }
   if (dates.length === 0) return { errors: { date: "That combination lands on no dates before the agreement ends." } };
+  // The 245D guardrail runs on every date before anything is written, so a blocked caregiver
+  // cannot be published by skipping the drawer.
+  for (const iso of dates) {
+    const g = await guardrailFor(d.staffId, d.personId, fromLocalInput(`${iso}T${d.start}`), fromLocalInput(`${iso}T${d.end}`));
+    const blocker = g?.checks.find((c) => c.state === "blocker");
+    if (blocker) return { errors: { staffId: `${blocker.label}: ${blocker.detail}` }, message: `Not eligible on ${iso}. ${blocker.label}: ${blocker.detail}` };
+  }
   const seriesId = dates.length > 1 ? randomUUID() : null;
   const created: string[] = [];
   await db.transaction(async (tx) => {
@@ -171,4 +180,50 @@ export async function saveCalendarSettings(_prev: ActionState, fd: FormData): Pr
   revalidatePath("/scheduling");
   revalidatePath("/scheduling/settings");
   return { ok: true, message: "Calendar settings saved." };
+}
+
+/**
+ * The Schedule drawer's live 245D eligibility check (Dec 9, 2026): the same rule `createShifts`
+ * enforces, plus a cleared replacement from the client's care team when this caregiver is blocked.
+ */
+export async function checkShiftDraft(input: { staffId: string; personId: string; date: string; start: string; end: string }): Promise<{
+  checks: GuardrailCheck[]; blocked: boolean; pending: boolean; staffName: string;
+  suggestion: { staffId: string; name: string; hours: number; cap: number } | null;
+} | null> {
+  await requireAbility("schedule");
+  if (!input.staffId || !input.personId || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.start) || !/^\d{2}:\d{2}$/.test(input.end)) return null;
+  const startAt = fromLocalInput(`${input.date}T${input.start}`);
+  let endAt = fromLocalInput(`${input.date}T${input.end}`);
+  if (endAt <= startAt) endAt = new Date(endAt.getTime() + 86_400_000);
+  const g = await guardrailFor(input.staffId, input.personId, startAt, endAt);
+  if (!g) return null;
+  const suggestion = g.blocked || g.pending ? await suggestReplacement(input.personId, startAt, endAt, input.staffId) : null;
+  return { checks: g.checks, blocked: g.blocked, pending: g.pending, staffName: g.staffName, suggestion };
+}
+
+/** "Record ›" on the orientation row: logs today's (or the given) orientation date for this pair. The audit log keeps who signed it. */
+export async function recordOrientation(staffId: string, personId: string, date: string): Promise<{ ok?: boolean; message: string }> {
+  const user = await requireAbility("schedule");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { message: "Choose the orientation date." };
+  const db = await getDb();
+  const [a] = await db.select().from(schema.assignments).where(and(eq(schema.assignments.staffId, staffId), eq(schema.assignments.personId, personId), eq(schema.assignments.active, true))).limit(1);
+  if (!a) return { message: "Add this caregiver to the client's care team first." };
+  await audited(db, { userId: user.id }).update(schema.assignments, a.id, { orientedOn: date });
+  revalidatePath("/scheduling");
+  revalidatePath(`/staff/${staffId}`);
+  revalidatePath(`/clients/${personId}`);
+  revalidatePath("/clock");
+  return { ok: true, message: "Orientation recorded." };
+}
+
+/** Schedule settings: whether a missing client orientation blocks publishing or shows as Pending. */
+export async function setOrientationBlocks(on: boolean): Promise<{ message: string }> {
+  const user = await requireAbility("settings");
+  const db = await getDb();
+  const [org] = await db.select().from(schema.organizations).limit(1);
+  if (!org) return { message: "No organisation on file." };
+  await audited(db, { userId: user.id }).update(schema.organizations, org.id, { orientationBlocksScheduling: on });
+  revalidatePath("/scheduling/settings");
+  revalidatePath("/scheduling");
+  return { message: on ? "A missing orientation now blocks publishing." : "A missing orientation now shows as Pending and does not block." };
 }
