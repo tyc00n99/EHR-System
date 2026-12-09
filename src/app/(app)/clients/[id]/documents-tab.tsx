@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Download, FileText, Loader2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { PdfPages } from "@/components/pdf-pages";
@@ -25,6 +25,8 @@ type Row = {
   kind: "required" | "extra" | "archived";
   title: string;
   sub: string;
+  /** The Cadence column: "Yearly", "Every 6 mos", "At intake", "As needed". */
+  every: string;
   renews: { text: string; mono: boolean; warn: boolean };
   status: { tone: Tone; label: string };
   doc: ClientDocument | null;
@@ -70,9 +72,10 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
   const required: Row[] = useMemo(() => items.map((it) => {
     const due = it.status === "due_soon" || it.status === "overdue";
     return {
-      key: `req:${it.type.id}`, kind: "required", title: it.type.label, sub: shortCadence(it.type.renewMonths),
-      renews: it.status === "missing" || it.type.renewMonths == null
-        ? { text: it.type.renewMonths == null ? "One-time" : "As needed", mono: false, warn: false }
+      key: `req:${it.type.id}`, kind: "required", title: it.type.label, sub: "", every: shortCadence(it.type.renewMonths),
+      // A missing document that renews has no date yet: a dash, never "As needed" (user, Dec 9, 2026).
+      renews: it.type.renewMonths == null ? { text: "One-time", mono: false, warn: false }
+        : it.status === "missing" ? { text: "—", mono: false, warn: false }
         : { text: fmtDate(it.renewBy), mono: true, warn: due },
       status: it.status === "missing" ? { tone: "missing", label: "Missing" } : it.status === "overdue" ? { tone: "due", label: "Overdue" } : it.status === "due_soon" ? { tone: "due", label: "Due soon" } : { tone: "ok", label: "On file" },
       doc: it.latest, typeId: it.type.id, cadence: cadenceLabel(it.type.renewMonths), renewBy: it.renewBy,
@@ -83,8 +86,8 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
     const t = typeOf(d);
     const when = kind === "archived" && d.archivedAt ? `Archived ${fmtDate(d.archivedAt)}` : fmtDate(d.effectiveOn ?? d.createdAt);
     return {
-      key: `doc:${d.id}`, kind, title: cleanTitle(d.title), sub: `${t?.label ?? "Other file"} · ${when}`,
-      renews: { text: kind === "archived" ? "Not tracked" : "As needed", mono: false, warn: false },
+      key: `doc:${d.id}`, kind, title: cleanTitle(d.title), sub: `${t?.label ?? "Other file"} · ${when}`, every: "As needed",
+      renews: { text: "—", mono: false, warn: false },
       status: kind === "archived" ? { tone: "archived", label: "Archived" } : { tone: "ok", label: "On file" },
       doc: d, typeId: t?.id ?? fallbackType, cadence: t ? cadenceLabel(t.renewMonths) : "As needed", renewBy: null,
     };
@@ -158,28 +161,43 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
               <div className="mt-3 text-[15px] font-medium text-text-strong">No documents yet</div>
               <p className="mt-1 text-[14px] text-[#64748b]">{orgName} has not set a required list, and nothing has been uploaded for this client.</p>
             </div>
-          ) : sections.map((s) => (
-            <section key={s.title} className="mb-10 last:mb-0">
-              <div className="mb-2 flex items-baseline gap-2 px-3">
-                <div className="text-[15px] font-semibold leading-6 text-text-strong">{s.title}</div>
-                <span className="font-[family-name:var(--font-plex-mono)] text-[13px] [font-variant-numeric:tabular-nums] text-[#94a3b8]">{s.count}</span>
-              </div>
-              {s.columns && s.rows.length > 0 && (
-                <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-x-4 px-3 pb-1 text-[13px] font-medium text-[#64748b] sm:grid-cols-[minmax(0,1fr)_128px_112px_84px]">
-                  <span>Document</span><span className="hidden sm:block">Renews</span><span>Status</span><span className="hidden sm:block" />
-                </div>
-              )}
-              {s.rows.length === 0 ? (
-                <p className="px-3 py-3 text-[14px] text-[#64748b]">{
-                  view === "due" ? "Nothing renews in the next 30 days." : view === "archived" ? "Nothing archived." : s.title === "Additional files" ? "No other files. Medical orders, correspondence and anything staff should read before a shift go here." : `${orgName} has not set a required list yet.`
-                }</p>
-              ) : s.rows.map((r) => (
-                <DocRow key={r.key} row={r} active={current?.key === r.key} manage={manage} personId={personId}
-                  onOpen={() => { if (r.doc) setSelected(current?.key === r.key ? null : r.key); else if (manage) setUpload(r.typeId); }}
-                  onUpload={() => setUpload(r.typeId)} />
-              ))}
-            </section>
-          ))}
+          ) : (
+            // A framed table capped at 900px (user's pick "A", Dec 9, 2026): the columns sit beside the
+            // names instead of across the screen, and group rows carry the section titles.
+            <div className="max-w-[900px] overflow-hidden rounded-[12px] border border-[#e5e7eb]">
+              <table className="w-full table-auto border-separate sm:table-fixed border-spacing-0 text-[14px]">
+                <thead>
+                  <tr className="bg-[#f8fafc] text-left text-[13px] text-[#64748b]">
+                    <th className="border-b border-[#e5e7eb] px-3.5 py-2.5 font-medium">Document</th>
+                    <th className="hidden border-b border-[#e5e7eb] px-3.5 py-2.5 font-medium sm:table-cell sm:w-[112px]">Cadence</th>
+                    <th className="hidden border-b border-[#e5e7eb] px-3.5 py-2.5 font-medium sm:table-cell sm:w-[128px]">Renews</th>
+                    <th className="border-b border-[#e5e7eb] w-[104px] px-3.5 py-2.5 font-medium">Status</th>
+                    {manage && <th className="w-[84px] border-b border-[#e5e7eb] px-3.5 py-2.5"><span className="sr-only">Action</span></th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sections.map((s) => (
+                    <Fragment key={s.title}>
+                      <tr>
+                        <td colSpan={manage ? 5 : 4} className="border-b border-[#f1f5f9] bg-[#fcfcfd] px-3.5 py-2 text-[13.5px] font-semibold text-text-strong">
+                          {s.title}<span className="ml-2 font-[family-name:var(--font-plex-mono)] text-[13px] font-normal [font-variant-numeric:tabular-nums] text-[#94a3b8]">{s.count}</span>
+                        </td>
+                      </tr>
+                      {s.rows.length === 0 ? (
+                        <tr><td colSpan={manage ? 5 : 4} className="border-b border-[#f1f5f9] px-3.5 py-3 text-[14px] text-[#64748b]">{
+                          view === "due" ? "Nothing renews in the next 30 days." : view === "archived" ? "Nothing archived." : s.title === "Additional files" ? "No other files. Medical orders, correspondence and anything staff should read before a shift go here." : `${orgName} has not set a required list yet.`
+                        }</td></tr>
+                      ) : s.rows.map((r) => (
+                        <DocRow key={r.key} row={r} active={current?.key === r.key} manage={manage} personId={personId}
+                          onOpen={() => { if (r.doc) setSelected(current?.key === r.key ? null : r.key); else if (manage) setUpload(r.typeId); }}
+                          onUpload={() => setUpload(r.typeId)} />
+                      ))}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {current?.doc && (
@@ -226,35 +244,33 @@ function StatusText({ status }: { status: Row["status"] }) {
 
 function DocRow({ row: r, active, manage, personId, onOpen, onUpload }: { row: Row; active: boolean; manage: boolean; personId: string; onOpen: () => void; onUpload: () => void }) {
   const clickable = Boolean(r.doc) || manage;
+  const td = "border-b border-[#f1f5f9] px-3.5 py-2.5 align-middle";
   return (
-    <div
-      role={clickable ? "button" : undefined}
+    <tr
       tabIndex={clickable ? 0 : undefined}
-      aria-pressed={r.doc ? active : undefined}
+      aria-selected={r.doc ? active : undefined}
       onClick={clickable ? onOpen : undefined}
       onKeyDown={(e) => { if (clickable && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onOpen(); } }}
-      className={cx(
-        "grid grid-cols-[minmax(0,1fr)_96px] items-center gap-x-4 rounded-[8px] px-3 py-3 outline-none transition-colors focus-visible:shadow-[inset_0_0_0_1px_#0098c0] sm:grid-cols-[minmax(0,1fr)_128px_112px_84px]",
-        clickable && "cursor-pointer",
-        active ? "bg-[#eff9fc] shadow-[inset_3px_0_0_#0098c0]" : "hover:bg-[#f8fafc]",
-      )}
+      className={cx("outline-none transition-colors focus-visible:bg-[#f8fafc] [&:last-child>td]:border-b-0", clickable && "cursor-pointer", active ? "bg-[#eff9fc]" : "hover:bg-[#f8fafc]")}
     >
-      <div className="min-w-0">
-        <div className="text-[14.5px] font-medium text-text-strong sm:truncate">{r.title}</div>
-        <div className="mt-0.5 text-[13px] text-[#64748b] sm:truncate">{r.sub}</div>
-      </div>
-      <span className={cx("hidden whitespace-nowrap text-[13px] sm:block", r.renews.mono && "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]", r.renews.warn ? "text-[#b45309]" : r.renews.mono ? "text-text-strong" : "text-[#64748b]")}>{r.renews.text}</span>
-      <StatusText status={r.status} />
+      <td className={cx(td, active && "shadow-[inset_3px_0_0_#0098c0]")}>
+        <div className="font-medium text-text-strong sm:truncate">{r.title}</div>
+        {r.sub && <div className="mt-0.5 text-[13px] text-[#64748b] sm:truncate">{r.sub}</div>}
+        <div className="mt-0.5 text-[13px] text-[#64748b] sm:hidden">{r.every}{r.renews.text !== "—" && ` · ${r.renews.text}`}</div>
+      </td>
+      <td className={cx(td, "hidden whitespace-nowrap text-[13.5px] text-[#64748b] sm:table-cell")}>{r.every}</td>
+      <td className={cx(td, "hidden whitespace-nowrap text-[13.5px] sm:table-cell", r.renews.mono && "font-[family-name:var(--font-plex-mono)] text-[13px] [font-variant-numeric:tabular-nums]", r.renews.warn ? "text-[#b45309]" : r.renews.mono ? "text-text-strong" : "text-[#64748b]")}>{r.renews.text}</td>
+      <td className={cx(td, "whitespace-nowrap")}><StatusText status={r.status} /></td>
       {manage && (
-        <span className="col-span-2 mt-1 text-right sm:col-span-1 sm:mt-0" onClick={(e) => e.stopPropagation()}>
+        <td className={cx(td, "text-right")} onClick={(e) => e.stopPropagation()}>
           {r.kind === "required" ? (
             <button type="button" onClick={onUpload} className={cx("text-[13.5px] font-medium hover:underline", r.doc ? "text-[#475569]" : "text-primary")}>{r.doc ? "Replace" : "+ Add"}</button>
           ) : r.doc && (
             <ArchiveDocument id={r.doc.id} personId={personId} archived={r.kind === "archived"} />
           )}
-        </span>
+        </td>
       )}
-    </div>
+    </tr>
   );
 }
 
