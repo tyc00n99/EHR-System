@@ -2,18 +2,23 @@
 
 import { noteHash } from "@/lib/client-sign/note-hash";
 import Anthropic from "@anthropic-ai/sdk";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
 import { getVisitRecord } from "@/db/queries";
-import { addAddendum, lockedMessage } from "@/billing/notes";
+import { addAddendum, lockedMessage, signedLockMessage } from "@/billing/notes";
 import { aiConfigured, explainAiError } from "@/lib/ai/extract-agreement";
 import { requireAbility, requireUser } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
+import { formatIncident, formatOutcomeEntry, NO_INCIDENT, OUTCOME_STATUSES, parseIncident, parseOutcomeEntry, type OutcomeStatus } from "@/lib/note-fields";
+import { applyRollingRule, baselinesFor, scoreNarrative } from "@/lib/audit-protection";
+import { WARN_PCT } from "@/lib/note-similarity";
 import { documentationSchema, fieldErrors, formToObject, medAdminSchema, type ActionState } from "@/lib/validation";
 
 const { visits, goalResponses, goalEntries, medicationAdministrations, people } = schema;
+
+const shortDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" });
 
 function revalidateVisit(id: string, personId: string) {
   revalidatePath(`/visits/${id}`);
@@ -33,10 +38,56 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
   const v = record.visit;
   if (!user.abilities.includes("edit_visits") && v.staffId !== user.staffId) return { message: "This is not your visit." };
   if (v.status === "void") return { message: "Voided notes cannot be documented." };
-  const locked = lockedMessage(v);
+  const locked = signedLockMessage(v);
   if (locked) return { message: locked };
 
+  // The statute-backed structure (Dec 9, 2026). Each active outcome carries a status and the
+  // caregiver's own words for today; the status rides at the front of the progress-log line.
+  const outcomeRows = record.activeGoals.map((g) => {
+    const raw = String(fd.get(`goal_status_${g.id}`) ?? "");
+    const status = (OUTCOME_STATUSES as readonly string[]).includes(raw) ? (raw as OutcomeStatus) : null;
+    const text = String(fd.get(`goal_response_${g.id}`) ?? fd.get(`goalline_${g.id}`) ?? "").trim().slice(0, 1900);
+    return { goal: g, status, text };
+  });
+  // The incident attestation: the exact "no incident" sentence, or a reported incident's lines.
+  const incidentKind = String(fd.get("incidentKind") ?? "");
+  const when = (k: string) => { const raw = String(fd.get(k) ?? ""); if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return ""; const [d, t] = raw.split("T"); const [h, m] = t.split(":").map(Number); return `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"} CT`; };
+  const incidentNote = incidentKind === "none" ? NO_INCIDENT
+    : incidentKind === "report" ? formatIncident({ what: String(fd.get("incidentWhat") ?? ""), action: String(fd.get("incidentAction") ?? ""), legalRep: when("incidentLegalRep") || parseIncident(v.incidentNote).report.legalRep, caseManager: when("incidentCaseManager") || parseIncident(v.incidentNote).report.caseManager })
+    : v.incidentNote;
+
   const db = await getDb();
+  if (d.staffSign) {
+    // Signing needs the whole record: every outcome judged in today's words, the narrative, the
+    // level of assistance and an explicit incident attestation.
+    const missing: string[] = [];
+    if (!d.shiftNote.trim()) missing.push("the progress narrative");
+    if (!d.interactionLevel) missing.push("the level of assistance");
+    if (incidentKind !== "none" && !(incidentKind === "report" && String(fd.get("incidentWhat") ?? "").trim() && String(fd.get("incidentAction") ?? "").trim())) missing.push("the incident attestation");
+    for (const o of outcomeRows) {
+      if (!o.status) missing.push(`a status for "${o.goal.title}"`);
+      else if (o.status !== "N/A" && o.text.length < 10) missing.push(`today's response for "${o.goal.title}"`);
+    }
+    if (missing.length) return { message: `Before signing, add ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` and ${missing.length - 3} more` : ""}.` };
+    // No copy-forward: a narrative or outcome response that matches another note word for word is refused.
+    const [clone] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.personId, v.personId), ne(visits.id, v.id), eq(visits.shiftNote, d.shiftNote.trim()))).limit(1);
+    if (clone) return { message: "This narrative matches an earlier note word for word. Write what happened on this visit." };
+    for (const o of outcomeRows) {
+      if (!o.status || o.status === "N/A") continue;
+      const past = await db.select({ body: goalEntries.body }).from(goalEntries).where(and(eq(goalEntries.goalId, o.goal.id), ne(goalEntries.visitId, v.id))).orderBy(desc(goalEntries.recordedAt)).limit(400);
+      const mine = o.text.toLowerCase().replace(/\s+/g, " ");
+      if (past.some((p) => parseOutcomeEntry(p.body).text.toLowerCase().replace(/\s+/g, " ") === mine)) return { message: `Today's response for "${o.goal.title}" matches an earlier note word for word. Describe this visit.` };
+    }
+  }
+
+  // Audit Protection: score the narrative against the caregiver's recent notes. At 75% or more the
+  // signature waits until the narrative changes or the caregiver confirms it reflects this visit.
+  const attest = fd.get("similarityAttest") === "true";
+  const scored = d.staffSign && d.shiftNote.trim() ? scoreNarrative(d.shiftNote, await baselinesFor(db, v)) : null;
+  if (scored && scored.pct >= WARN_PCT && !attest) {
+    return { message: `Audit protection: this narrative matches the ${shortDay.format(scored.match!.clockInAt)} note closely (${scored.pct}% text overlap). Add one specific detail from today, or confirm it reflects today's visit.` };
+  }
+
   await db.transaction(async (tx) => {
     const w = audited(tx, { userId: user.id });
     const lat = Number(fd.get("lat")), lng = Number(fd.get("lng"));
@@ -45,6 +96,7 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
       skills: d.skills,
       activities: d.activities,
       shiftNote: d.shiftNote || null,
+      incidentNote,
       staffSignedAt: d.staffSign ? new Date() : v.staffSignedAt,
       // Submitting accepts the note. Supervisors review in batches and return the ones they reject.
       approvedAt: d.staffSign ? new Date() : v.approvedAt,
@@ -52,21 +104,30 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
       returnedAt: d.staffSign ? null : v.returnedAt,
       returnedBy: d.staffSign ? null : v.returnedBy,
       returnReason: d.staffSign ? null : v.returnReason,
+      ...(scored ? {
+        maxSimilarityPct: scored.pct,
+        matchedSessionId: scored.match?.id ?? null,
+        auditProtectionTriggered: scored.pct >= WARN_PCT,
+        similarityAttestedAt: scored.pct >= WARN_PCT && attest ? new Date() : null,
+      } : {}),
       noteSavedAt: new Date(),
       noteSavedBy: user.id,
       noteSavedLat: Number.isFinite(lat) && fd.get("lat") ? lat : v.noteSavedLat,
       noteSavedLng: Number.isFinite(lng) && fd.get("lng") ? lng : v.noteSavedLng,
       updatedBy: user.id,
     });
-    // Outcomes this visit addressed (Sept 22, 2026): one log row per ticked outcome, carrying the
-    // caregiver's optional line. Unticking removes the row. Nothing here is required.
-    const addressed = new Set(fd.getAll("goal_addressed[]").map(String));
-    for (const g of record.activeGoals) {
-      const existing = record.entries.find((x) => x.goalId === g.id);
-      if (!addressed.has(g.id)) { if (existing) await w.delete(goalEntries, existing.id); continue; }
-      const body = String(fd.get(`goalline_${g.id}`) ?? "").trim().slice(0, 2000) || null;
+    // One progress-log row per outcome given a status on this visit; no status removes the row.
+    for (const o of outcomeRows) {
+      const existing = record.entries.find((x) => x.goalId === o.goal.id);
+      if (!o.status) {
+        // A line logged before statuses existed has none; keep it (and its wording) rather than drop it.
+        if (existing && !parseOutcomeEntry(existing.body).status && o.text) { if ((existing.body ?? "") !== o.text) await w.update(goalEntries, existing.id, { body: o.text }); }
+        else if (existing) await w.delete(goalEntries, existing.id);
+        continue;
+      }
+      const body = formatOutcomeEntry(o.status, o.text);
       if (existing) { if (existing.body !== body) await w.update(goalEntries, existing.id, { body }); }
-      else await w.insert(goalEntries, { goalId: g.id, visitId: v.id, body, recordedBy: user.id });
+      else await w.insert(goalEntries, { goalId: o.goal.id, visitId: v.id, body, recordedBy: user.id });
     }
     for (const { q } of record.questions) {
       const raw = fd.get(`goal_${q.id}`);
@@ -78,6 +139,11 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
       else await w.insert(goalResponses, { visitId: v.id, questionId: q.id, response, note });
     }
   });
+  if (scored) {
+    // The rolling rule never blocks the signature that was just saved.
+    try { if (await applyRollingRule(db, { userId: user.id }, v.staffId)) revalidatePath("/tasks"); }
+    catch (err) { console.error("audit protection rule failed", err instanceof Error ? err.message : "unknown"); }
+  }
   revalidateVisit(v.id, v.personId);
   return { message: d.staffSign ? "Documentation signed and saved." : "Documentation saved." };
 }
@@ -172,9 +238,9 @@ export async function recordMedAdmin(_prev: ActionState, fd: FormData): Promise<
   const [existing] = await db.select().from(medicationAdministrations).where(and(eq(medicationAdministrations.medicationId, d.medicationId), eq(medicationAdministrations.scheduledDate, d.scheduledDate), eq(medicationAdministrations.scheduledTime, d.scheduledTime))).limit(1);
   const touched = [d.visitId, existing?.visitId].filter((x): x is string => !!x);
   if (touched.length) {
-    const lockedRows = await db.select({ lockedAt: visits.lockedAt }).from(visits).where(inArray(visits.id, touched));
-    const hit = lockedRows.find((r) => r.lockedAt);
-    if (hit) return { message: lockedMessage(hit)! };
+    const lockedRows = await db.select({ lockedAt: visits.lockedAt, staffSignedAt: visits.staffSignedAt, returnedAt: visits.returnedAt }).from(visits).where(inArray(visits.id, touched));
+    const hit = lockedRows.map(signedLockMessage).find(Boolean);
+    if (hit) return { message: hit };
   }
   const w = audited(db, { userId: user.id });
   const values = { status: d.status, note: d.note ?? null, givenAt: d.status === "given" ? new Date() : null, recordedBy: user.id, staffId: user.staffId, visitId: d.visitId ?? null };
@@ -228,3 +294,21 @@ export async function addNoteAddendum(visitId: string, body: string): Promise<Ac
   revalidateVisit(v.id, v.personId);
   return { message: "Addendum added." };
 }
+
+/**
+ * The matched note behind an Audit Protection warning. Re-scores on the server and returns the
+ * earlier note's text only when the overlap is at the warning line, so the form cannot be used to
+ * read back past notes.
+ */
+export async function auditMatch(visitId: string, text: string): Promise<{ pct: number; match?: { id: string; date: string; author: string; text: string } }> {
+  const user = await requireUser();
+  const db = await getDb();
+  const [v] = await db.select().from(visits).where(eq(visits.id, visitId)).limit(1);
+  if (!v) return { pct: 0 };
+  if (!user.abilities.includes("edit_visits") && v.staffId !== user.staffId) return { pct: 0 };
+  const scored = scoreNarrative(text.slice(0, 20000), await baselinesFor(db, v));
+  if (!scored.match || scored.pct < WARN_PCT) return { pct: scored.pct };
+  const [s] = await db.select({ firstName: schema.staff.firstName, lastName: schema.staff.lastName }).from(schema.staff).where(eq(schema.staff.id, scored.match.staffId)).limit(1);
+  return { pct: scored.pct, match: { id: scored.match.id, date: longDay.format(scored.match.clockInAt), author: s ? `${s.firstName} ${s.lastName}` : "", text: scored.match.text } };
+}
+const longDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" });

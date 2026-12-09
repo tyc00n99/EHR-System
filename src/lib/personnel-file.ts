@@ -75,6 +75,7 @@ const SPECS: Spec[] = [
   // The two first-contact items are dates, not papers (user, Sept 28, 2026): recording the date satisfies them; an observation note can be attached but is not required.
   { type: "first_supervised_contact", group: GROUPS.contact, required: true, renews: "never", dateOnly: true },
   { type: "first_unsupervised_contact", group: GROUPS.contact, required: true, renews: "never", dateOnly: true },
+  { type: "medication_admin", group: GROUPS.extras, required: false, renews: "expiry" },
   { type: "drivers_license", group: GROUPS.extras, required: false, renews: "expiry" },
   { type: "other", group: GROUPS.extras, required: false, renews: "expiry" },
 ];

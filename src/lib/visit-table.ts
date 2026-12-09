@@ -40,7 +40,10 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam, det
     (skip === "client" || !fClient.length || fClient.includes(v.personId)) && (skip === "staff" || !fStaff.length || fStaff.includes(v.staffId)) && (skip === "service" || !fService.length || fService.includes(serviceKey(v))) && matchesState(v);
   const all = inRange.filter(({ visit: v }) => passes(v));
   // Unsigned notes under every filter except Status, so a one-click "Unsigned (N)" can say how many it will show.
-  const unsignedAny = inRange.filter(({ visit: v }) => v.status === "completed" && !v.clientSignedAt && (!fClient.length || fClient.includes(v.personId)) && (!fStaff.length || fStaff.includes(v.staffId)) && (!fService.length || fService.includes(serviceKey(v)))).length;
+  const scoped = inRange.filter(({ visit: v }) => (!fClient.length || fClient.includes(v.personId)) && (!fStaff.length || fStaff.includes(v.staffId)) && (!fService.length || fService.includes(serviceKey(v))));
+  const unsignedAny = scoped.filter(({ visit: v }) => v.status === "completed" && !v.clientSignedAt).length;
+  // The Notes reader's status segment (Dec 9, 2026): All / Unsigned / Returned, counted in the same scope.
+  const scopeCounts = { all: scoped.length, unsigned: unsignedAny, returned: scoped.filter(({ visit: v }) => Boolean(v.returnedAt)).length };
 
   const count = <K,>(skip: "client" | "staff" | "service", pick: (r: Row) => { k: K; label: string; hint?: string }): PillOption[] => {
     const m = new Map<K, { label: string; hint?: string; n: number }>();
@@ -83,5 +86,5 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam, det
     inPoint: { lat: v.clockInLat, lng: v.clockInLng, accuracy: v.clockInAccuracyM }, outPoint: v.clockOutLat != null && v.clockOutLng != null ? { lat: v.clockOutLat, lng: v.clockOutLng, accuracy: v.clockOutAccuracyM } : null,
     clientSignedIso: v.clientSignedAt?.toISOString() ?? null, unsignedReason: v.clientUnsignedReason, returnReason: v.returnedAt ? v.returnReason : null, locked: Boolean(v.lockedAt),
   };
-  return { rows, filters, options, presets, range, totals, details, rules, unsignedAny, single: { staff: fStaff.length === 1 ? fStaff[0] : staffId ?? null, service: fService.length === 1 ? all[0]?.visit.serviceCode ?? null : null } };
+  return { rows, filters, options, presets, range, totals, details, rules, unsignedAny, scopeCounts, single: { staff: fStaff.length === 1 ? fStaff[0] : staffId ?? null, service: fService.length === 1 ? all[0]?.visit.serviceCode ?? null : null } };
 }

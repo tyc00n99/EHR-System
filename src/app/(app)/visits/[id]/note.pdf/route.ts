@@ -15,7 +15,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!person || !allowed) notFound();
   // The key changes with the note itself, so a fresh edit or signature renders anew.
   // "named" versions the cache so notes rendered before PDFs carried their title are rendered again.
-  const key = contentKey([id, record.visit, person.firstName, person.lastName, "named"]);
+  const key = contentKey([id, record.visit, person.firstName, person.lastName, "named", "medicaid-dec2026-7"]);
   let buffer = await cachedPdfAnywhere(key);
   if (!buffer) { buffer = (await buildNotesPdf(person, { visitId: id })).buffer; rememberPdfEverywhere(key, buffer); }
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(record.visit.clockInAt);

@@ -3,7 +3,9 @@ import { getOrganization, getPerson, listVisits, notesDetailForVisits } from "@/
 import type { Person } from "@/db/schema";
 import { fromLocalInput } from "@/lib/format";
 import { registerPdfFonts } from "@/lib/pdf-fonts";
-import { NotesPdf, type PdfNote } from "./notes-pdf";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import type { Organization } from "@/db/schema";
+import { NotesPdf, SummaryPdf, type PdfNote } from "./notes-pdf";
 import { notesDocName } from "@/lib/pdf-names";
 import type { TimesheetGroup } from "./timesheet-pdf";
 
@@ -36,7 +38,7 @@ export async function buildNotesPdf(person: Person, filter: NotesPdfFilter) {
   }
   const dates = notes.map((n) => chicagoDate(n.clockInAt)).sort();
   const name = notesDocName({ clients: [`${person.firstName} ${person.lastName}`], from: from ?? dates[0] ?? chicagoDate(new Date()), to: to ?? dates[dates.length - 1] ?? chicagoDate(new Date()), count: visitId ? 1 : notes.length });
-  const buffer = await renderToBuffer(NotesPdf({ org, person, rows: notes, range: { from, to, code: code ?? "" }, summary, title: name }));
+  const buffer = await renderNumbered(org, person, notes, { from, to, code: code ?? "" }, name, summary);
   return { buffer, notes, name };
 }
 
@@ -53,9 +55,12 @@ async function toPdfNotes(personId: string, rows: VisitRow[]): Promise<PdfNote[]
     agreementStart: r.agreementStart,
     agreementEnd: r.agreementEnd,
     authorizedUnits: r.authorizedUnits,
+    plan: detail.plan.get(r.visit.id) ?? [],
     outcomes: detail.responses.get(r.visit.id) ?? [],
     meds: detail.admins.get(chicagoDate(r.visit.clockInAt)) ?? [],
     edits: detail.edits.get(r.visit.id) ?? 0,
+    postSignEdits: detail.postSignEdits.get(r.visit.id) ?? 0,
+    countersignedBy: detail.countersigners.get(r.visit.id) ?? null,
     approvedByName: detail.approvers.get(r.visit.id) ?? null,
   }));
 }
@@ -81,5 +86,35 @@ export async function buildNotesPdfForVisits(rows: VisitRow[], span?: { from: st
   const dates = notes.map((n) => chicagoDate(n.clockInAt));
   const clients = [...new Set(notes.map((n) => `${n.person!.firstName} ${n.person!.lastName}`))];
   const name = notesDocName({ clients, from: span?.from ?? dates[0], to: span?.to ?? dates[dates.length - 1], count: notes.length });
-  return { buffer: await renderToBuffer(NotesPdf({ org, person: first, rows: notes, range: { from: null, to: null, code: "" }, title: name })), name };
+  return { buffer: await renderNumbered(org, first, notes, { from: null, to: null, code: "" }, name), name };
+}
+
+/**
+ * Renders each note on its own and joins them, stamping "Page X of Y" counted within each note at the
+ * foot of its pages. react-pdf's `render` prop would do this in one pass but does not draw in this
+ * bundle, so the numbers are added afterwards with pdf-lib, in the footer's place and size.
+ */
+async function renderNumbered(org: Organization, person: Person, notes: PdfNote[], range: { from: string | null; to: string | null; code: string }, title: string, summary?: { groups: TimesheetGroup[]; from: Date; to: Date }) {
+  if (notes.length === 0 && !summary) return renderToBuffer(NotesPdf({ org, person, rows: notes, range, title }));
+  const out = await PDFDocument.create();
+  const font = await out.embedFont(StandardFonts.TimesRoman);
+  for (const n of notes) {
+    const part = await PDFDocument.load(await renderToBuffer(NotesPdf({ org, person, rows: [n], range, title })));
+    const pages = await out.copyPages(part, part.getPageIndices());
+    pages.forEach((pg, i) => {
+      const label = `Page ${i + 1} of ${pages.length}`;
+      const size = 7.5;
+      // The footer rule sits 26pt above the bottom edge with a 46pt margin; the number sits under it, right-aligned.
+      pg.drawText(label, { x: pg.getWidth() - 46 - font.widthOfTextAtSize(label, size), y: 31.8, size, font, color: rgb(0, 0, 0) });
+      // And in the running header's right-hand space, level with RECIPIENT and DOS (top 24pt, 7.5pt type).
+      pg.drawText(label, { x: pg.getWidth() - 46 - font.widthOfTextAtSize(label, size), y: pg.getHeight() - 24 - 7, size, font, color: rgb(0, 0, 0) });
+      out.addPage(pg);
+    });
+  }
+  if (summary && summary.groups.length > 0) {
+    const part = await PDFDocument.load(await renderToBuffer(SummaryPdf({ org, person, summary })));
+    for (const pg of await out.copyPages(part, part.getPageIndices())) out.addPage(pg);
+  }
+  out.setTitle(title); out.setAuthor(org.name); out.setProducer("EVVora"); out.setCreator("EVVora");
+  return Buffer.from(await out.save());
 }

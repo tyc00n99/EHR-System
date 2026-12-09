@@ -71,6 +71,7 @@ export function gearGroups(abilities: readonly string[]): GearGroup[] {
   const runItems: GearGroup["items"] = [
     ...(has("billing") ? [{ href: "/owner", label: "Agency performance", icon: "trend" as IconName }] : []),
     ...(has("review") ? [
+      { href: "/tasks", label: "Admin tasks", icon: "audit" as IconName },
       { href: "/agreements", label: "Authorizations", icon: "doc" as IconName },
       { href: "/compliance", label: "Compliance", icon: "audit" as IconName },
       { href: "/reports", label: "Reports", icon: "chart" as IconName },

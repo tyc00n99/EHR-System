@@ -74,6 +74,15 @@ export function lockedMessage(v: { lockedAt: Date | null }): string | null {
   return v.lockedAt ? `This note was approved for billing on ${fmtDate(v.lockedAt)} and can no longer be changed. Add an addendum instead.` : null;
 }
 
+/**
+ * "Sign & lock record" (Dec 9, 2026, the user's choice): once the caregiver signs, the documentation
+ * is locked. Anything to add goes in an addendum; returning the note unlocks it for the caregiver to
+ * correct and sign again. Billing approval (`lockedAt`) is the stronger, permanent lock above this one.
+ */
+export function signedLockMessage(v: { lockedAt: Date | null; staffSignedAt: Date | null; returnedAt: Date | null }): string | null {
+  return lockedMessage(v) ?? (v.staffSignedAt && !v.returnedAt ? "This record was signed and locked. Add an addendum, or ask the office to return the note to change it." : null);
+}
+
 /** Records an addendum to a note. Allowed on any note, and the only way to add to a locked one. */
 export async function addAddendum(db: Executor, actor: Actor & { userId: string }, visitId: string, body: string) {
   const text = body.trim();

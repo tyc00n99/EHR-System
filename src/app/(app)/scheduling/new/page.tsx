@@ -17,7 +17,7 @@ export default async function NewEventPage({ searchParams }: PageProps<"/schedul
   const forms: FormAgreement[] = agreements.map((a) => ({
     id: a.agreement.id,
     personId: a.person.id,
-    label: `${labelForCode(a.agreement.serviceCode, a.agreement.modifiers)} · ${a.agreement.serviceCode}${a.agreement.modifiers.length ? " " + a.agreement.modifiers.join(" ") : ""}`,
+    label: `${labelForCode(a.agreement.serviceCode, a.agreement.modifiers)}, ${a.agreement.serviceCode}${a.agreement.modifiers.length ? " " + a.agreement.modifiers.join(" ") : ""}`,
     dates: `${fmtDate(a.agreement.startDate)} – ${fmtDate(a.agreement.endDate)}`,
   }));
 

@@ -80,7 +80,7 @@ export function BulkForm({
           disabled={pending || selected.length === 0}
           className="flex h-10 items-center rounded-lg bg-danger px-4 text-[14.5px] font-medium text-white enabled:hover:opacity-90 disabled:opacity-40"
         >
-          {pending ? "Cancelling…" : `Cancel event${selected.length === 1 ? "" : "s"}${selected.length ? ` · ${selected.length}` : ""}`}
+          {pending ? "Cancelling…" : `Cancel event${selected.length === 1 ? "" : "s"}${selected.length ? ` (${selected.length})` : ""}`}
         </button>
       </header>
 

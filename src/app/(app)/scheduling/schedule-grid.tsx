@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { prefetchNoteBytes } from "@/components/note-bytes";
+import { useSearchParams } from "next/navigation";
+import { useDraftShift } from "./draft-store";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
@@ -22,6 +24,8 @@ export interface GridEvent {
   title: string;                // the other participant
   service: string;
   code: string;
+  /** The service's schedule colour (src/lib/schedule-colors.ts); falls back to the app-wide hue. */
+  color?: string;
   status: "scheduled" | "in_progress" | "completed" | "cancelled" | "missed";
   /** The note a completed shift produced; clicking the chip opens it in place rather than the shift drawer. */
   visitId?: string | null;
@@ -66,43 +70,46 @@ export interface GridDay {
   today: boolean;
 }
 
-const STATUS: Record<GridEvent["status"], { chip: string; note?: string }> = {
-  scheduled: { chip: "border-line bg-card" },
-  in_progress: { chip: "border-ok bg-ok-soft", note: "In progress" },
-  completed: { chip: "border-line bg-panel", note: "Completed" },
-  cancelled: { chip: "border-danger bg-danger-soft", note: "Cancelled" },
-  missed: { chip: "border-warn bg-warn-soft", note: "Missed" },
+const STATUS: Record<GridEvent["status"], { chip: string; label?: string; labelCls?: string }> = {
+  scheduled: { chip: "bg-[#f8fafc]" },
+  in_progress: { chip: "bg-ok-soft", label: "Live", labelCls: "text-ok" },
+  completed: { chip: "bg-[#f8fafc]", label: "Done", labelCls: "text-muted-foreground" },
+  cancelled: { chip: "bg-danger-soft/60", label: "Cancelled", labelCls: "text-danger" },
+  missed: { chip: "bg-warn-soft", label: "Missed", labelCls: "text-warn" },
 };
 
+/**
+ * The week as a clean seven-column grid (Dec 9, 2026, the user's mockup): participants down the
+ * left, days across the top with today tinted, and one quiet chip per event. A chip carries the
+ * explicit time range, the other participant, the short service name (IHS w/o training, Night
+ * supervision, Homemaker w/ cares) and a calm status word: Done, Live, Missed. Its left edge is the
+ * service colour, so a service reads the same everywhere. No cell borders: the space does the work.
+ */
 export function ScheduleGrid({
-  rows, days, events, axisLabel, emptyLabel, canCreate,
+  rows, days, events, emptyLabel, canCreate,
 }: {
   rows: GridRow[];
   days: GridDay[];
   events: GridEvent[];
-  axisLabel: string;
+  axisLabel?: string;
   emptyLabel: string;
   canCreate: boolean;
 }) {
   useWarmNotes(events);
   const [menu, setMenu] = useState<string | null>(null);
-  const cols = `256px repeat(${days.length}, minmax(150px, 1fr))`;
+  const draft = useDraftShift();
+  const sp = useSearchParams();
+  const composeHref = (date: string, row: string) => { const n = new URLSearchParams(sp.toString()); n.set("compose", "1"); n.set("date", date); n.set("row", row); n.delete("shift"); return `/scheduling?${n}`; };
+  const cols = `220px repeat(${days.length}, minmax(140px, 1fr))`;
 
   return (
-    <div className="min-w-0 flex-1 overflow-auto">
-      <div className="min-w-[980px]">
-        {/* Column headings. The reference tints today's column from the header down. */}
-        <div className="sticky top-0 z-10 grid border-b border-line bg-panel" style={{ gridTemplateColumns: cols }}>
-          <div className="flex items-center gap-2 border-r border-line px-4 py-2">
-            <span className="text-[14.5px] font-semibold text-text-strong">{axisLabel}</span>
-            <span className="rounded bg-primary-soft px-1.5 text-[13px] font-medium text-primary">{rows.length} total</span>
-          </div>
+    <div className="min-w-0 flex-1 overflow-auto px-6 pb-10">
+      <div className="min-w-[1080px]">
+        <div className="sticky top-0 z-10 grid gap-2 border-b border-line-soft bg-page py-2" style={{ gridTemplateColumns: cols }}>
+          <div />
           {days.map((d) => (
-            <div
-              key={d.date}
-              className={cx("border-r border-line px-4 py-2 text-[14px] last:border-r-0", d.today ? "bg-primary-soft font-semibold text-primary" : "text-muted-foreground")}
-            >
-              {d.label}
+            <div key={d.date} className={cx("rounded-lg py-2 text-center text-[14.5px]", d.today ? "bg-primary-soft font-semibold text-primary" : "text-muted-foreground")}>
+              {d.label}{d.today && " (Today)"}
             </div>
           ))}
         </div>
@@ -110,38 +117,28 @@ export function ScheduleGrid({
         {rows.length === 0 && <p className="px-4 py-10 text-center text-[14px] text-muted-foreground">{emptyLabel}</p>}
 
         {rows.map((r) => (
-          <div key={r.id} className="grid border-b border-line" style={{ gridTemplateColumns: cols }}>
-            <div className="relative border-r border-line px-4 py-3">
-              <div className="flex items-start gap-1.5">
-                <Link href={r.href} className="min-w-0 flex-1 text-[14.5px] font-semibold text-text-strong hover:underline">
-                  {r.name}
-                </Link>
+          <div key={r.id} className="grid gap-2 border-b border-line-soft py-3" style={{ gridTemplateColumns: cols }}>
+            <div className="relative pr-2 pt-1">
+              <div className="flex items-start gap-1">
+                <Link href={r.href} className="min-w-0 flex-1 text-[16px] font-semibold text-text-strong hover:underline">{r.name}</Link>
                 <button
                   type="button"
                   onClick={() => setMenu((m) => (m === r.id ? null : r.id))}
                   aria-label={`Actions for ${r.name}`}
-                  className="-mr-1 flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-hover hover:text-text-strong"
+                  className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-hover hover:text-text-strong"
                 >
                   ⋮
                 </button>
               </div>
-              {r.meta && <div className="mt-0.5 text-[13px] text-muted-foreground">{r.meta}</div>}
-
+              {r.meta && <div className="mt-0.5 text-[14px] text-muted-foreground">{r.meta}</div>}
               {menu === r.id && (
-                <div className="absolute left-4 top-10 z-20 w-52 rounded-lg border border-line bg-card py-1 shadow-lg">
+                <div className="absolute left-0 top-9 z-20 w-52 rounded-lg border border-line bg-card py-1 shadow-lg">
                   {[
                     { label: "Availability", href: `${r.href}?tab=profile&section=availability` },
-                    { label: "Authorized hours", href: `${r.href}?tab=profile&section=authorizations` },
+                    { label: "Authorized hours", href: `${r.href}?tab=overview` },
                     { label: "Bulk cancel", href: `/scheduling/bulk?row=${r.id}` },
                   ].map((a) => (
-                    <Link
-                      key={a.label}
-                      href={a.href}
-                      onClick={() => setMenu(null)}
-                      className="block px-3 py-1.5 text-[14px] text-text hover:bg-hover"
-                    >
-                      {a.label}
-                    </Link>
+                    <Link key={a.label} href={a.href} onClick={() => setMenu(null)} className="block px-3 py-1.5 text-[14px] text-text hover:bg-hover">{a.label}</Link>
                   ))}
                 </div>
               )}
@@ -149,37 +146,44 @@ export function ScheduleGrid({
 
             {days.map((d) => {
               const cell = events.filter((e) => e.rowId === r.id && e.date === d.date);
+              const preview = draft && draft.date === d.date && (draft.personId === r.id || draft.staffId === r.id) ? draft : null;
               const off = r.unavailable?.includes(d.date);
               return (
-                <div key={d.date} className={cx("group/cell relative min-h-[116px] border-r border-line p-1.5 last:border-r-0", d.today && "bg-primary-soft/40")}>
-                  {off && cell.length === 0 && (
-                    <div className="rounded-md bg-panel px-2 py-1.5 text-[13px] text-muted-foreground">Unavailable</div>
+                <div key={d.date} className={cx("group/cell relative flex min-h-[92px] flex-col gap-2 rounded-lg", d.today && "bg-primary-soft/30 p-1")}>
+                  {preview && (
+                    <div className={cx("rounded-md border border-l-[3px] px-3 py-2", preview.blocked ? "border-warn border-l-warn bg-warn-soft/60" : "border-dashed border-primary border-l-primary bg-white")}>
+                      <span className="flex items-baseline gap-2">
+                        <span className={cx("font-[family-name:var(--font-plex-mono)] text-[13.5px]", preview.blocked ? "text-warn" : "text-text")}>{preview.time}{preview.blocked ? " Blocked" : ""}</span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-[15px] font-semibold text-text-strong">{preview.personId === r.id ? preview.staffName : "Draft"}</span>
+                      <span className="block truncate text-[14px] text-muted-foreground">New draft shift</span>
+                    </div>
                   )}
+                  {cell.length === 0 && !preview && <div className="flex flex-1 items-center justify-center rounded-lg bg-[#f8fafc]/70 text-[14px] text-[#b8bcc6] group-hover/cell:hidden" title={off ? "No availability this day" : undefined}>Off</div>}
                   {cell.map((e) => {
                     const s = STATUS[e.status];
-                    const chipCls = cx("mb-1.5 block w-full rounded-md border px-2 py-1.5 text-left transition-colors hover:border-primary", s.chip);
+                    const chipCls = cx("block w-full rounded-md border-l-[3px] px-3 py-2 text-left transition-shadow hover:shadow-sm", s.chip);
                     const body = (<>
-                      <span className="flex items-center gap-1.5">
-                        <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: serviceColor(e.code) }} />
-                        <span className="ident truncate text-[13px] text-muted-foreground">{e.time}</span>
+                      <span className="flex items-baseline gap-2">
+                        <span className="font-[family-name:var(--font-plex-mono)] text-[13.5px] text-text">{e.time}</span>
+                        {s.label && <span className={cx("ml-auto text-[13px] font-medium", s.labelCls)}>{s.label}</span>}
                       </span>
-                      <span className={cx("mt-0.5 block truncate text-[14px] font-medium text-text-strong", e.status === "cancelled" && "line-through")}>
-                        {e.title}
-                      </span>
-                      <span className="block truncate text-[13px] text-muted-foreground">{s.note ?? e.service}</span>
+                      <span className={cx("mt-0.5 block truncate text-[15px] font-semibold text-text-strong", e.status === "cancelled" && "line-through")}>{e.title}</span>
+                      <span className="block text-[14px] leading-snug text-muted-foreground">{e.service}</span>
                     </>);
-                    // A completed shift opens its note right here (user, Sept 28, 2026); anything else opens the shift drawer.
+                    const style = { borderLeftColor: e.status === "missed" ? "var(--warn)" : e.status === "in_progress" ? "var(--ok)" : e.color ?? serviceColor(e.code) };
                     return e.status === "completed" && e.visitId ? (
-                      <button key={e.id} type="button" onClick={() => openNote(e.visitId!)} onMouseEnter={() => prefetchNoteBytes(e.visitId!)} title="Open the note" className={chipCls}>{body}</button>
+                      <button key={e.id} type="button" style={style} onClick={() => openNote(e.visitId!)} onMouseEnter={() => prefetchNoteBytes(e.visitId!)} title="Open the note" className={chipCls}>{body}</button>
                     ) : (
-                      <Link key={e.id} href={`/scheduling?shift=${e.id}`} scroll={false} className={chipCls}>{body}</Link>
+                      <Link key={e.id} href={`/scheduling?shift=${e.id}`} style={style} scroll={false} className={chipCls}>{body}</Link>
                     );
                   })}
                   {canCreate && (
                     <Link
-                      href={`/scheduling/new?date=${d.date}&row=${r.id}`}
+                      href={composeHref(d.date, r.id)}
+                      scroll={false}
                       aria-label={`Add an event for ${r.name} on ${d.label}`}
-                      className="absolute inset-x-1.5 bottom-1.5 hidden items-center justify-center rounded-md border border-dashed border-line py-1 text-[13px] text-muted-foreground group-hover/cell:flex hover:border-primary hover:text-primary"
+                      className="hidden items-center justify-center rounded-md border border-dashed border-line py-1 text-[13px] text-muted-foreground group-hover/cell:flex hover:border-primary hover:text-primary"
                     >
                       <Icon.plus size={13} />
                     </Link>
