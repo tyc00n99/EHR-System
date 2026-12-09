@@ -523,6 +523,15 @@ export const visits = pgTable(
     /** For a manual note: the address a supervisor chose or typed for each end of the visit, beside the point it resolved to. */
     clockInAddress: text("clock_in_address"),
     clockOutAddress: text("clock_out_address"),
+    /**
+     * Audit Protection (Dec 9, 2026), written when the caregiver signs: the highest text overlap of
+     * this narrative with their recent notes (`src/lib/note-similarity.ts`), which note it matched,
+     * whether the warning fired, and when the caregiver confirmed it reflects this visit anyway.
+     */
+    maxSimilarityPct: integer("max_similarity_pct"),
+    matchedSessionId: uuid("matched_session_id"),
+    auditProtectionTriggered: boolean("audit_protection_triggered").notNull().default(false),
+    similarityAttestedAt: timestamp("similarity_attested_at", { withTimezone: true }),
 
     status: visitStatus("status").notNull().default("in_progress"),
     evvStatus: evvStatus("evv_status").notNull().default("pending"),
@@ -2103,5 +2112,38 @@ export const clientSignChallenges = pgTable(
     uniqueIndex("client_sign_challenges_token_idx").on(t.tokenHash),
     index("client_sign_challenges_visit_idx").on(t.visitId),
     check("client_sign_challenges_purpose_chk", sql`${t.purpose} in ('register', 'sign_visit')`),
+  ],
+);
+
+/**
+ * Admin tasks (Dec 9, 2026). Work the app raises for the office on its own, starting with the note
+ * similarity pattern: 2 or more of a caregiver's last 7 signed notes at 80% or higher overlap. One
+ * open task per kind and subject (`dedupe_key`), updated in place rather than repeated.
+ */
+export const adminTasks = pgTable(
+  "admin_tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").notNull(),
+    /** "needs_review" or "blocker": the dot on the list. */
+    severity: text("severity").notNull().default("needs_review"),
+    status: text("status").notNull().default("open"),
+    dedupeKey: text("dedupe_key").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    staffId: uuid("staff_id").references(() => staff.id),
+    personId: uuid("person_id").references(() => people.id),
+    /** The note that tripped the rule most recently. */
+    visitId: uuid("visit_id").references(() => visits.id),
+    hits: integer("hits").notNull().default(0),
+    resolutionNote: text("resolution_note"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [
+    index("admin_tasks_status_idx").on(t.status),
+    uniqueIndex("admin_tasks_open_key_idx").on(t.dedupeKey).where(sql`${t.status} = 'open'`),
+    check("admin_tasks_status_chk", sql`${t.status} in ('open', 'resolved')`),
   ],
 );

@@ -491,6 +491,13 @@ Clients co-sign a finished note with Face ID / Touch ID on their own phone throu
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Audit Protection: note anti-cloning (December 9, 2026)
+- `src/lib/note-similarity.ts` is pure and shared by browser and server: punctuation-stripped word tokens, Jaccard of three-word shingles averaged with cosine of word counts, 0 to 100. 75% warns, 80% counts as a hit; the escalation rule is 2 or more hits in the caregiver's last 7 signed, completed notes. Tests in `src/evv/__tests__/note-similarity.test.ts`.
+- Baselines (`baselinesFor` in `src/lib/audit-protection.ts`): the same caregiver's last 7 completed notes for this client written before this visit, topped up with their notes for other clients. The service record only receives **hashed fingerprints**, never the text (caregivers cannot browse past notes); `auditMatch` returns the matched note's text only once the server scores it at 75% or more.
+- In the form: amber frame, overlapping phrases marked in the textarea (a mirrored backdrop behind a transparent textarea), the alert card with the matched note and a prompt for one detail from today, and Sign disabled until the narrative drops below 75% or "Confirm reflects today's visit" is pressed (the confirmation is tied to that exact text). `saveDocumentation` repeats the check on sign and refuses without `similarityAttest`. Word-for-word copies are still refused outright.
+- On sign the visit stores `max_similarity_pct`, `matched_session_id`, `audit_protection_triggered`, `similarity_attested_at` (migration `0044_audit_protection`), then `applyRollingRule` opens or updates one open `admin_tasks` row per caregiver (`dedupe_key note_similarity:<staffId>`, partial unique index on open rows). Notes signed before this shipped have no score and count as clean.
+- `/tasks` (gear menu, `review` ability) is Admin tasks: Open / Resolved, the rule banner, the 7-score strip, baseline vs flagged note with overlaps marked, a coaching note saved on blur, Message, Return note (uses `returnNote`) and Mark coached & resolve. The word "SIRS" is never used; the feature is "Audit Protection".
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
