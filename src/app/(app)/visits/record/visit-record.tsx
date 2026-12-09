@@ -75,7 +75,7 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
           questions={r.questions.map(({ q, goal }) => ({ id: q.id, prompt: q.prompt, goal: goal.title, response: r.responses.find((x) => x.questionId === q.id)?.response ?? "", note: r.responses.find((x) => x.questionId === q.id)?.note ?? "" }))}
         />
 
-        <SignaturePanel visitId={v.id} status={v.status} clientSignedAt={v.clientSignedAt ? fmtDateTime(v.clientSignedAt) : null} unsignedReason={v.clientUnsignedReason} staffSignedAt={v.staffSignedAt ? fmtDateTime(v.staffSignedAt) : null} approvedAt={v.approvedAt ? fmtDateTime(v.approvedAt) : null} approverEmail={r.approverEmail} canApprove={office && !billingLocked} hasNote={Boolean(v.shiftNote)} returnedAt={v.returnedAt ? fmtDateTime(v.returnedAt) : null} returnedBy={r.returnedByName} returnReason={v.returnReason} />
+        <SignaturePanel visitId={v.id} status={v.status} clientSignedAt={v.clientSignedAt ? fmtDateTime(v.clientSignedAt) : null} clientSignMethod={v.clientSignMethod} clientName={person.preferredName || person.firstName} unsignedReason={v.clientUnsignedReason} staffSignedAt={v.staffSignedAt ? fmtDateTime(v.staffSignedAt) : null} approvedAt={v.approvedAt ? fmtDateTime(v.approvedAt) : null} approverEmail={r.approverEmail} canApprove={office && !billingLocked} hasNote={Boolean(v.shiftNote)} returnedAt={v.returnedAt ? fmtDateTime(v.returnedAt) : null} returnedBy={r.returnedByName} returnReason={v.returnReason} />
 
         <Addenda visitId={v.id} canAdd={v.status !== "void" && (office || v.staffId === user.staffId)} items={r.addenda.map((a) => ({ id: a.id, body: a.body, author: a.name, at: fmtDateTime(a.createdAt) }))} />
 

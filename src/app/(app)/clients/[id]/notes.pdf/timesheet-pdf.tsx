@@ -192,7 +192,7 @@ function TimesheetPage({ org, person, g, days }: { org: Organization; person: Pe
         <View style={s.row}>
           <View style={[s.sigCell, { flex: 2 }]}><Text style={s.sigVal}>{person.firstName} {person.lastName}</Text></View>
           <View style={[s.sigCell, { flex: 1.2 }]}><Text style={s.sigVal}>{person.pmi}</Text></View>
-          <View style={[s.sigCell, { flex: 2.4 }]}>{clientSigned ? <><Text style={s.sigScript}>{person.firstName} {person.lastName}</Text><Text style={s.sigNote}>Signed with private client code on each note</Text></> : <Text style={s.sigNote}> </Text>}</View>
+          <View style={[s.sigCell, { flex: 2.4 }]}>{clientSigned ? <><Text style={s.sigScript}>{person.firstName} {person.lastName}</Text><Text style={s.sigNote}>{g.notes.some((n) => n.clientSignMethod === "passkey_biometric") ? "Verified on each note w/ private client PIN or Face ID" : "Signed with private client code on each note"}</Text></> : <Text style={s.sigNote}> </Text>}</View>
           <View style={[s.sigCell, { flex: 1.6 }]}><Text style={s.sigVal}>{clientSigned && lastClient ? dt.format(lastClient) : " "}</Text></View>
         </View>
       </View>
