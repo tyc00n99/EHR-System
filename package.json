@@ -15,7 +15,8 @@
     "db:org": "tsx scripts/rename-org.ts",
     "db:staff-name": "tsx scripts/rename-staff.ts",
     "test": "node --import tsx --test \"src/evv/__tests__/*.test.ts\"",
-    "evv:backfill": "tsx scripts/evv-backfill.ts"
+    "evv:backfill": "tsx scripts/evv-backfill.ts",
+    "hhax:phase1": "tsx scripts/hhax-phase1-test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.123.0",
