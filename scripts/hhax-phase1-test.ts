@@ -9,7 +9,8 @@
  * Safety:
  *  - Refuses to run unless HHAX_ENVIRONMENT is "sandbox" and the base URL is the sandbox host.
  *  - Never prints the client secret, the access token, response bodies or any patient data. It
- *    prints only the test id, HTTP status, transaction id, EVVMSID and pass/fail.
+ *    prints only the test id, HTTP status, transaction id, EVVMSID, pass/fail and, for an error
+ *    response, the HHAX error codes and a short scrubbed error message (see `errorSummary`).
  *  - Every request is spaced at least 200 ms apart (HHAX allows five calls a second), the same
  *    spacing the adapter uses.
  *
@@ -18,7 +19,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { FetchHhaxTransport, HHAX_BASE_URLS, readTransaction, toHhaxCaregiver, toHhaxVisit, transactionIdFrom, type HttpRequest, type HttpResult } from "../src/evv/adapters/hhax-minnesota";
+import { FetchHhaxTransport, HHAX_BASE_URLS, hhaxCodesIn, readTransaction, toHhaxCaregiver, toHhaxVisit, transactionIdFrom, type HttpRequest, type HttpResult } from "../src/evv/adapters/hhax-minnesota";
 import type { OutboundCaregiver, OutboundExtras, OutboundVisit } from "../src/evv/adapters/types";
 
 /* ---------------------------------------------------------------- configuration */
@@ -151,12 +152,42 @@ function visit(o: { key: string; patient: Patient; start: string; end: string; c
 
 /* ---------------------------------------------------------------- runner */
 
-interface Row { id: string; name: string; expected: string; actual: string; tx: string; evvmsid: string; pass: boolean }
+interface Row { id: string; name: string; expected: string; actual: string; tx: string; evvmsid: string; pass: boolean; error?: ErrorInfo }
+interface ErrorInfo { codes: string[]; message: string }
+
+/**
+ * The HHAX error codes and error message text from an error body, never the body itself. Only
+ * string fields named like a message are kept, and anything that could echo request data (long
+ * digit runs other than HHAX codes, emails, dates) is masked before it is printed.
+ */
+function errorSummary(body: unknown): ErrorInfo {
+  const codes = new Set(hhaxCodesIn(body));
+  const messages: string[] = [];
+  const walkBody = (o: unknown) => {
+    if (Array.isArray(o)) { o.forEach(walkBody); return; }
+    if (!o || typeof o !== "object") return;
+    for (const [k, v] of Object.entries(o)) {
+      if (/^(error)?code$/i.test(k) && (typeof v === "string" || typeof v === "number") && String(v).length <= 12) codes.add(String(v));
+      else if (/^(title|detail|message|errormessage|description|reason)$/i.test(k) && typeof v === "string" && v.trim()) messages.push(v.trim());
+      else walkBody(v);
+    }
+  };
+  if (typeof body === "string") messages.push(body.trim());
+  else walkBody(body);
+  const scrub = (t: string) => t
+    .replace(/[^\s@]+@[^\s@]+/g, "[email]")
+    .replace(/\b\d{1,4}[-/]\d{1,2}[-/]\d{1,4}(T[\d:.]+Z?)?\b/g, "[date]")
+    .replace(/\d{6,}/g, (m) => (/^10[12]\d{3}$/.test(m) ? m : "[number]"))
+    .replace(/\s+/g, " ");
+  const message = scrub([...new Set(messages)].join(" · ")).slice(0, 300);
+  return { codes: [...codes], message };
+}
 const rows: Row[] = [];
 
 function record(row: Row) {
   rows.push(row);
   console.log(`${row.pass ? "PASS" : "FAIL"}  ${row.id.padEnd(6)} ${row.name.padEnd(28)} HTTP ${row.actual.padEnd(4)} tx ${row.tx || "-"}  evvmsid ${row.evvmsid || "-"}`);
+  if (row.error) console.log(`      HHAX error: code ${row.error.codes.join(", ") || "-"}  ${row.error.message || "(no message)"}`);
 }
 
 /** Every value of a field named evvmsid anywhere in a response body. Bodies themselves are never printed. */
@@ -179,14 +210,15 @@ async function main() {
   /** One request. Network errors come back as status 0 with no detail that could carry data. */
   async function send(req: Omit<HttpRequest, "timeoutMs" | "bearer">, auth = true): Promise<HttpResult> {
     try { return await transport.send({ ...req, bearer: auth ? token : undefined, timeoutMs: cfg.timeoutMs }); }
-    catch (e) { return { status: 0, body: e instanceof Error ? e.name : "error" }; }
+    catch (e) { return { status: 0, body: e instanceof Error ? (e.cause instanceof Error ? `${e.name}/${(e.cause as NodeJS.ErrnoException).code ?? e.cause.name}` : e.name) : "error" }; }
   }
 
   /** A step that expects one status and a transaction id. */
   async function step(id: string, name: string, expected: number, req: Omit<HttpRequest, "timeoutMs" | "bearer">): Promise<string> {
     const res = await send(req);
     const tx = res.status >= 200 && res.status < 500 ? transactionIdFrom(res.body) ?? "" : "";
-    record({ id, name, expected: String(expected), actual: String(res.status), tx, evvmsid: "", pass: res.status === expected && !!tx });
+    const error = res.status >= 400 || res.status === 0 ? errorSummary(res.body) : undefined;
+    record({ id, name, expected: String(expected), actual: String(res.status), tx, evvmsid: "", pass: res.status === expected && !!tx, error });
     return tx;
   }
 
@@ -201,7 +233,9 @@ async function main() {
       if (waited < 30_000) await sleep(3_000);
     }
     const ids = res.status === 200 ? evvmsidsIn(res.body) : [];
-    record({ id, name, expected: "200", actual: String(res.status), tx, evvmsid: ids.join(", "), pass: res.status === 200 && ids.length > 0 });
+    const ack = readTransaction(res.status, res.body);
+    const error = res.status >= 400 || res.status === 0 || ack.kind === "rejected" ? errorSummary(res.body) : undefined;
+    record({ id, name, expected: "200", actual: String(res.status), tx, evvmsid: ids.join(", "), pass: res.status === 200 && ids.length > 0 && ack.kind !== "rejected", error });
     return ids;
   }
 
@@ -210,7 +244,9 @@ async function main() {
   // 1-001 Authenticate
   const auth = await send({ method: "POST", path: "/identity/connect/token", form: { grant_type: "client_credentials", client_id: cfg.clientId, client_secret: cfg.secret, scope: cfg.scope } }, false);
   token = (auth.body as { access_token?: string } | null)?.access_token ?? "";
-  record({ id: "1-001", name: "Authenticate", expected: "200", actual: String(auth.status), tx: "", evvmsid: "", pass: auth.status === 200 && !!token });
+  // The token body is never inspected beyond access_token; on failure only the OAuth error fields are read.
+  const authError = token ? undefined : auth.status === 0 ? { codes: [], message: `no HTTP response (network ${String(auth.body)}): the host did not answer` } : { codes: [String((auth.body as { error?: unknown } | null)?.error ?? "-")], message: String((auth.body as { error_description?: unknown } | null)?.error_description ?? "").slice(0, 200) };
+  record({ id: "1-001", name: "Authenticate", expected: "200", actual: String(auth.status), tx: "", evvmsid: "", pass: auth.status === 200 && !!token, error: authError });
   if (!token) { summary(); process.exit(1); }
 
   // 2-001 Create caregiver; 3-001 update the same record's hire date.
@@ -257,6 +293,12 @@ function summary() {
   console.log(`\n| ${head.join(" | ")} |`);
   console.log(`| ${head.map(() => "---").join(" | ")} |`);
   for (const r of body) console.log(`| ${r.map(esc).join(" | ")} |`);
+  const errs = rows.filter((r) => r.error);
+  if (errs.length) {
+    console.log(`\n| Test | HTTP | HHAX error code | Message |`);
+    console.log(`| --- | --- | --- | --- |`);
+    for (const r of errs) console.log(`| ${r.id} | ${r.actual} | ${esc(r.error!.codes.join(", ") || "-")} | ${esc(r.error!.message || "-")} |`);
+  }
   const passed = rows.filter((r) => r.pass).length;
   console.log(`\n${passed} of ${rows.length} passed.`);
 }
