@@ -3,6 +3,7 @@
 import { CircleHelp, X } from "lucide-react";
 import { FilterMenu } from "@/components/filter-menu";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Badge, Button, Field, FormError, Input, Select, Textarea, cx } from "@/components/kit";
@@ -139,6 +140,7 @@ export function LifePlan({ personId, personName, goals, manage, days, activities
             {manage && nextReview && reviewDue && (
               <RailAction onClick={() => open(nextReview.id, true)} after={<span className={cx("text-[14px]", reviewDue.getTime() < now + 30 * DAY ? "text-warn" : "text-muted-foreground")}>Due {shortDate(reviewDue)}</span>} title={nextReview.title}>Record 90-day review</RailAction>
             )}
+            {manage && <Link href={`/clients/${personId}/progress-review`} className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-[15.5px] font-medium text-text-strong hover:bg-hover"><span>Progress review</span><span className="text-[14px] text-muted-foreground">Semi-annual</span></Link>}
             <RailAction onClick={() => printAddendum(personName, active)}>Print addendum summary</RailAction>
           </div>
         </aside>
