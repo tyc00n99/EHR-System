@@ -4,6 +4,7 @@
  * Face ID on the client record, beside the signing code: which phones can sign, a way to set up a
  * new one (a QR code the client scans with their own phone), and Revoke for a lost phone.
  */
+import { AnimatedQr } from "@/components/animated-qr";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -69,8 +70,8 @@ export function ClientPasskeys({ personId, firstName, passkeys, manage }: { pers
           {enroll ? (
             <div className="space-y-3 text-[13.5px]">
               <p className="text-muted-foreground">Ask {firstName} to scan this with the camera on their own phone, then tap Enable. The link works for 10 minutes and only once.</p>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL made on the server */}
-              <img src={enroll.qrDataUrl} alt="QR code for the client to scan" width={240} height={240} className="mx-auto rounded-[12px] border border-line" />
+              { }
+              <AnimatedQr value={enroll.enrollUrl} size={240} label="QR code for the client to scan" className="mx-auto rounded-[12px] border border-line" />
               <button type="button" onClick={() => navigator.clipboard.writeText(enroll.enrollUrl).then(() => toast.success("Link copied."), () => toast.error("Could not copy."))} className={LINK}>Copy link</button>
               <p className="text-muted-foreground">Face ID stays on {firstName}&apos;s phone. EVVora never receives a face or fingerprint.</p>
             </div>

@@ -5,6 +5,7 @@
  * texted link), or their private 6-digit code typed on this phone. The code path is the existing
  * one, passed in as `pin`, so it works exactly as before.
  */
+import { AnimatedQr } from "@/components/animated-qr";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Loader2, MessageSquare, RefreshCw, ScanFace } from "lucide-react";
@@ -105,14 +106,14 @@ function FaceIdPanel({ visitId, clientName }: { visitId: string; clientName?: st
   const expired = left === 0;
   return (
     <div className="flex flex-wrap items-start gap-4 text-[13px]">
-      {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL made on the server */}
-      <img src={link.qrDataUrl} alt="QR code for the client to scan" width={168} height={168} className={cx("rounded-[10px] border border-line", expired && "opacity-30")} />
+      { }
+      <AnimatedQr value={link.signUrl} size={168} label="QR code for the client to scan" className={cx("rounded-[10px] border border-line", expired && "opacity-30")} />
       <div className="min-w-0 flex-1 space-y-2">
         <p className="font-medium text-text-strong">{expired ? "This link expired." : `Ask ${who} to scan this with their phone's camera.`}</p>
         {!link.hasPasskey && !expired && <p className="text-muted-foreground">Face ID is not set up for {who} yet. Their phone asks for their 6-digit code once, then Face ID from then on.</p>}
         {!expired && (
           <p className="flex items-center gap-1.5 text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" /> Waiting for {who} to sign · {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} left
+            <Loader2 className="size-3.5 animate-spin" /> Waiting for {who} to sign, {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} left
           </p>
         )}
         <div className="flex flex-wrap gap-2">
