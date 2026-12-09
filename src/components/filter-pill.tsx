@@ -232,13 +232,10 @@ export function CompactDateRange({ label, presets, current, onApply, trigger, tr
             <button type="button" role="tab" aria-selected={custom} onClick={() => setCustom(true)} className={seg(custom)}>Custom</button>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 px-2.5 pb-2 text-[12.5px]">
-          {[["Start", from, !pending], ["End", pending ? "" : to, pending]].map(([k, v, on]) => (
-            <span key={k as string} className={cx("flex h-8 min-w-0 flex-1 flex-col justify-center rounded-md border px-2 leading-tight", custom && on ? "border-primary ring-2 ring-primary-soft" : "border-line")}>
-              <span className="text-[10.5px] font-medium uppercase tracking-[0.04em] text-muted-foreground">{k as string}</span>
-              <span className="truncate tabular-nums text-text-strong">{pending && k === "End" ? "Pick a day" : fmt(v as string)}</span>
-            </span>
-          ))}
+        <div className="flex items-center gap-2 px-3.5 pb-2.5 text-[13px] tabular-nums">
+          <span className={cx(pending ? "font-medium text-text-strong" : "text-text")}>{fmt(from)}</span>
+          <span aria-hidden className="text-muted-foreground">–</span>
+          <span className={cx(pending ? "text-muted-foreground" : "text-text")}>{pending ? "Pick an end day" : fmt(to)}</span>
         </div>
         <div className="flex justify-center border-t border-line px-2.5 pt-2">
           <Month ym={ym} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setYm(shiftMonth(ym, -1))} onNext={() => setYm(shiftMonth(ym, 1))} />
