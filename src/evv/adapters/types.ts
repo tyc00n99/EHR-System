@@ -64,6 +64,11 @@ export interface OutboundExtras {
   scheduleStartUtc: string | null;
   scheduleEndUtc: string | null;
   edit: { reasonCode: string; actionCode: string; notes: string | null } | null;
+  /** A visit that did not happen: DHS missed-visit reason 600–609 and action 501–506. No clock data is sent with it. */
+  missed?: { reasonCode: string; actionCode: string; notes: string | null } | null;
+  /** HHAX v2 `MemberV2`: optional admission id and date of birth (YYYY-MM-DD) beside the PMI. */
+  memberAdmissionId?: string | null;
+  memberDateOfBirth?: string | null;
   residingCaregiver: boolean;
   performedTasks: string[];
   billing: { invoiceNumber: string; totalBilledAmount: number; totalUnitsBilled: number; contractRate: number; diagnosisCodes: string[] } | null;
@@ -81,6 +86,8 @@ export interface OutboundCaregiver {
   email: string | null;
   phone: string | null;
   umpi: string | null;
+  /** YYYY-MM-DD. HHAX's default `1900-01-02` is sent when unset. */
+  hireDate?: string | null;
   address: OutboundAddress;
 }
 

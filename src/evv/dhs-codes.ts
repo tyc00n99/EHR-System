@@ -89,6 +89,8 @@ export const DHS_EDIT_ACTION_CODES = Object.keys(DHS_EDIT_ACTIONS) as [DhsEditAc
 
 export const isDhsEditReason = (c: unknown): c is DhsEditReason => typeof c === "string" && c in DHS_EDIT_REASONS;
 export const isDhsEditAction = (c: unknown): c is DhsEditAction => typeof c === "string" && c in DHS_EDIT_ACTIONS;
+export const isDhsMissedReason = (c: unknown): c is DhsMissedReason => typeof c === "string" && c in DHS_MISSED_REASONS;
+export const isDhsMissedAction = (c: unknown): c is DhsMissedAction => typeof c === "string" && c in DHS_MISSED_ACTIONS;
 
 /** The default action when a supervisor reviewed and approved the change, which is every EVVora edit. */
 export const DEFAULT_EDIT_ACTION: DhsEditAction = "123";
@@ -165,11 +167,13 @@ export const HHAX_PAYER_INITIALS = {
   MINN: "Financial Management Services FFS",
   MIHH: "Home Health FFS",
   MICS: "Community First Services and Supports (PCA) FFS",
+  MNCS: "HHAX sandbox test payer",
   BCMP: "Blue Cross MN",
   HPMP: "HealthPartners MN",
   HHMP: "Hennepin Health MN",
   ICMP: "IMCare Itasca MN",
   MDMP: "Medica MN",
+  MOHP: "Medica One Health Plan",
   PWMP: "PrimeWest MN",
   SCMP: "South Country Health Alliance MN",
   UCMP: "UCare MN",
