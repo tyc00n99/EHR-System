@@ -139,6 +139,7 @@ export async function clockOut(_prev: ActionState, fd: FormData): Promise<Action
     clockOutAt,
     clientSignedAt,
     clientUnsignedReason,
+    clientSignMethod: d.unableToSign ? "unable" : "pin",
     clockOutLat: d.lat,
     clockOutLng: d.lng,
     clockOutAccuracyM: d.accuracy ?? null,

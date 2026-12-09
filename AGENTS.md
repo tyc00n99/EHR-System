@@ -479,6 +479,16 @@ The user's "balanced" pick of three mockups (`/mnt/project-files/client-overview
   - **Login** (`login-tab.tsx`): bands for Account, Permissions (role buttons, locked for your own login), Password & access, and Recent sign-ins (times only). Password & access offers `sendLoginReset` when Resend is configured, a temporary password, and Turn off / Reactivate.
 - Notes listed inside the Next.js marker block are deleted by `next dev`. Write them above it.
 
+## Client Face ID signing (December 9, 2026)
+Clients co-sign a finished note with Face ID / Touch ID on their own phone through WebAuthn passkeys. The 6-digit code and "unable to sign" paths are unchanged and stay the fallback.
+- Logic lives in `src/lib/client-sign/` (`service.ts` takes db + time so `src/evv/__tests__/client-sign.test.ts` drives it with a software P-256 authenticator, no stubs). Routes under `/api/client-sign/*` are thin. Public pages are `(sign)/sign/[token]` and `(sign)/sign/enroll/[token]`.
+- Tables `client_passkeys` (public key, counter, revoke) and `client_sign_challenges` (one row per link; only the token's SHA-256 is stored; 10 min enroll / 5 min sign; single use). Migration `0043_client_passkeys`. `visits` gained `client_sign_method` (pin / passkey_biometric / sms_link / unable), `client_sign_credential_id`, `client_signed_note_hash`.
+- The signature is bound to `noteHash` (visitId, personId, clock times, units, code, modifiers, note text). Changing any of these after the link was made fails the signature.
+- A client with no passkey can enrol from a signing link only after entering their own code (5 tries), so a caregiver cannot enrol their own face. Challenges carry a kind prefix (`reg:`, `reg-pin:`, `auth:`) so one ceremony's challenge cannot be replayed into another.
+- iPhone Safari only shows Face ID straight from a tap: the pages fetch WebAuthn options ahead of time, never between the tap and the prompt.
+- rpID is `evvorahealth.com` in production (`WEBAUTHN_RP_ID/RP_NAME/ORIGIN`); never change it, passkeys are bound to it. `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` are env-driven for future native apps.
+- Printed note: "… CT — Verified w/ client Passkey (Face ID)" or "… CT — Verified w/ private client PIN".
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

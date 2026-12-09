@@ -5,6 +5,7 @@ import { Check, Loader2, Lock, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, Field, FormError, Input, Select, Textarea, cx } from "@/components/kit";
 import { X } from "lucide-react";
+import { ClientSignChooser } from "./client-sign-chooser";
 import { INTERACTION_LEVELS } from "@/lib/templates";
 import type { ActionState } from "@/lib/validation";
 import { AssistantChat } from "@/components/assistant/assistant-chat";
@@ -167,7 +168,7 @@ export function RecordForm({ visitId, personFirst, locked, lockedLabel, aiReady 
   );
 }
 
-export function SignaturePanel({ visitId, status, clientSignedAt, unsignedReason, staffSignedAt, approvedAt, approverEmail, returnedAt, returnedBy, returnReason, canApprove, hasNote }: { visitId: string; status: string; clientSignedAt: string | null; unsignedReason: string | null; staffSignedAt: string | null; approvedAt: string | null; approverEmail: string | null; returnedAt: string | null; returnedBy: string | null; returnReason: string | null; canApprove: boolean; hasNote: boolean }) {
+export function SignaturePanel({ visitId, status, clientSignedAt, clientSignMethod, clientName, unsignedReason, staffSignedAt, approvedAt, approverEmail, returnedAt, returnedBy, returnReason, canApprove, hasNote }: { visitId: string; status: string; clientSignedAt: string | null; clientSignMethod?: string | null; clientName?: string | null; unsignedReason: string | null; staffSignedAt: string | null; approvedAt: string | null; approverEmail: string | null; returnedAt: string | null; returnedBy: string | null; returnReason: string | null; canApprove: boolean; hasNote: boolean }) {
   const [code, setCode] = useState("");
   const [reason, setReason] = useState("");
   const [pending, start] = useTransition();
@@ -179,8 +180,8 @@ export function SignaturePanel({ visitId, status, clientSignedAt, unsignedReason
         <li className="flex flex-wrap items-center gap-2"><Step done={Boolean(staffSignedAt)} /><span className="font-medium">Caregiver</span><span className="text-muted-foreground">{staffSignedAt ? `signed ${staffSignedAt}` : "not yet signed. Sign from the form above."}</span></li>
         <li className="flex flex-wrap items-center gap-2">
           <Step done={Boolean(clientSignedAt)} /><span className="font-medium">Client</span>
-          {clientSignedAt ? <span className="text-muted-foreground">signed with code {clientSignedAt}</span> : status === "completed" ? (
-            <span className="flex flex-wrap items-center gap-2"><span className="text-muted-foreground">{unsignedReason ? `not signed: ${unsignedReason}.` : "not signed."} Hand the phone to the person:</span><Input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6-digit code" className="h-8 w-32 text-center tabular-nums tracking-[0.2em]" /><Button variant="outline" className="h-8" disabled={pending || code.length !== 6} onClick={() => run(() => signVisitWithCode(visitId, code))}>Sign</Button></span>
+          {clientSignedAt ? <span className="text-muted-foreground">{clientSignMethod === "passkey_biometric" ? "signed with Face ID on their phone" : "signed with code"} {clientSignedAt}</span> : status === "completed" ? (
+            <span className="flex flex-wrap items-center gap-2"><span className="text-muted-foreground">{unsignedReason ? `not signed: ${unsignedReason}.` : "not signed."}</span><ClientSignChooser visitId={visitId} clientName={clientName} pin={<span className="flex flex-wrap items-center gap-2"><span className="text-muted-foreground">Hand the phone to the person:</span><Input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6-digit code" className="h-8 w-32 text-center tabular-nums tracking-[0.2em]" /><Button variant="outline" className="h-8" disabled={pending || code.length !== 6} onClick={() => run(() => signVisitWithCode(visitId, code))}>Sign</Button></span>} /></span>
           ) : <span className="text-muted-foreground">signs at clock-out.</span>}
         </li>
         <li className="flex flex-wrap items-center gap-2">

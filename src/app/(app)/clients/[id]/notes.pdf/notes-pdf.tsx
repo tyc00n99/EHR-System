@@ -45,6 +45,8 @@ export interface PdfNote {
   renderingId: string;
   staffSignedAt: Date | null;
   clientSignedAt: Date | null;
+  /** "passkey_biometric" when the client signed with Face ID on their own phone; otherwise the code. */
+  clientSignMethod?: string | null;
   clientUnsignedReason: string | null;
   noteSavedAt: Date | null;
   noteSavedLat: number | null;
@@ -227,7 +229,7 @@ export function NotesPdf({ org, person, rows, range, summary, title }: { org: Or
                   <View style={v.clientSignedAt ? s.sigBox : s.sigBoxEmpty}>
                     <Text style={v.clientSignedAt ? s.sigBy : s.sigByEmpty}>{v.clientSignedAt ? "Electronically signed by:" : v.clientUnsignedReason ? `Not signed · ${v.clientUnsignedReason}` : "Awaiting signature"}</Text>
                     <Text style={v.clientSignedAt ? s.sigName : s.sigNameEmpty}>{v.clientSignedAt ? pName : " "}</Text>
-                    <Text style={s.sigId}>{v.clientSignedAt ? `${dt.format(v.clientSignedAt)} CT · verified with private client code` : " "}</Text>
+                    <Text style={s.sigId}>{v.clientSignedAt ? `${dt.format(v.clientSignedAt).replace(",", "")} CT — ${v.clientSignMethod === "passkey_biometric" ? "Verified w/ client Passkey (Face ID)" : "Verified w/ private client PIN"}` : " "}</Text>
                   </View>
                   <Text style={s.sigK}>Client signature</Text>
                 </View>
