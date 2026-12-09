@@ -1,41 +1,204 @@
 "use client";
 
-import { useState } from "react";
-import { DocumentTextChip } from "@/components/document-text-chip";
-import { MarginSection } from "@/components/chart";
+import { useEffect, useMemo, useState } from "react";
+import { Download, FileText, Loader2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { DocumentTypesEditor } from "../../settings/document-types";
-import { MarginFold } from "@/components/margin-fold";
-import { Icon } from "@/components/icons";
+import { PdfPages } from "@/components/pdf-pages";
 import { cx } from "@/components/kit";
 import type { ClientDocument, DocumentType } from "@/db/schema";
 import { cadenceLabel, typeIdOf, type ChecklistItem } from "@/lib/client-documents";
 import { fmtDate } from "@/lib/format";
+import { DocumentTypesEditor } from "../../settings/document-types";
 import { PreviewButton } from "./doc-preview";
 import { ArchiveDocument, DeleteDocument, DocumentUpload } from "./documents";
 
 /**
- * The client's documents as a checklist of what this agency requires (set under Settings), then
- * everything else and the archive folded away. Colour is spent on one thing: a renewal that is due.
+ * The client's documents as one quiet compliance list (user, Dec 9, 2026): what the agency requires,
+ * then anything else on file, on a white canvas with no table frame and no rules between rows.
+ * Clicking a row that has a file opens the file itself in a sheet beside the list.
  */
-export function DocumentsTab({ personId, items, others, archived, types, summary, manage, canEditTypes, orgName, aiReady }: {
+
+type View = "all" | "required" | "due" | "archived";
+type Tone = "ok" | "due" | "missing" | "archived";
+type Row = {
+  key: string;
+  kind: "required" | "extra" | "archived";
+  title: string;
+  sub: string;
+  renews: { text: string; mono: boolean; warn: boolean };
+  status: { tone: Tone; label: string };
+  doc: ClientDocument | null;
+  typeId: string;
+  cadence: string;
+  renewBy: string | null;
+};
+
+const STATUS: Record<Tone, string> = {
+  ok: "text-[#047857]",
+  due: "text-[#b45309]",
+  missing: "text-[#64748b]",
+  archived: "text-[#64748b]",
+};
+
+/** "Yearly", "Every 6 mos", "At intake": the cadence as a short subline. */
+function shortCadence(renewMonths: number | null): string {
+  if (renewMonths == null) return "At intake";
+  if (renewMonths === 12) return "Yearly";
+  if (renewMonths % 12 === 0) return `Every ${renewMonths / 12} yrs`;
+  if (renewMonths < 12) return `Every ${renewMonths} mos`;
+  return cadenceLabel(renewMonths);
+}
+
+/** Titles are shown clean: a file extension typed into the title is not part of the name. */
+const cleanTitle = (t: string) => t.replace(/\.(pdf|png|jpe?g|heic|webp|gif|docx?|txt)$/i, "");
+const fileKind = (mime: string) => (mime === "application/pdf" ? "PDF" : mime.startsWith("image/") ? "Image" : mime.includes("word") ? "Word document" : "File");
+const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
+
+export function DocumentsTab({ personId, items, others, archived, types, uploaders, manage, canEditTypes, orgName, today }: {
   personId: string; items: ChecklistItem[]; others: ClientDocument[]; archived: ClientDocument[]; types: DocumentType[];
-  summary: { onFile: number; total: number; overdue: number; dueSoon: number; missing: number }; manage: boolean; canEditTypes: boolean; orgName: string; aiReady: boolean;
+  uploaders: Record<string, string>; manage: boolean; canEditTypes: boolean; orgName: string; today: string;
 }) {
+  const [view, setView] = useState<View>("all");
+  const [selected, setSelected] = useState<string | null>(null);
   const [upload, setUpload] = useState<string | null>(null);
   // The required list opens in a window here rather than sending the person to Settings (user, Sept 24, 2026).
   const [editingList, setEditingList] = useState(false);
-  const open = (typeId: string) => setUpload((v) => (v === typeId ? null : typeId));
-  const labelOf = (d: ClientDocument) => types.find((t) => t.id === typeIdOf(d, types))?.label ?? "Other file";
+
+  const typeOf = (d: ClientDocument) => types.find((t) => t.id === typeIdOf(d, types));
   const fallbackType = types.find((t) => t.active && !t.required)?.id ?? types.find((t) => t.active)?.id ?? "";
 
+  const required: Row[] = useMemo(() => items.map((it) => {
+    const due = it.status === "due_soon" || it.status === "overdue";
+    return {
+      key: `req:${it.type.id}`, kind: "required", title: it.type.label, sub: shortCadence(it.type.renewMonths),
+      renews: it.status === "missing" || it.type.renewMonths == null
+        ? { text: it.type.renewMonths == null ? "One-time" : "As needed", mono: false, warn: false }
+        : { text: fmtDate(it.renewBy), mono: true, warn: due },
+      status: it.status === "missing" ? { tone: "missing", label: "Missing" } : it.status === "overdue" ? { tone: "due", label: "Overdue" } : it.status === "due_soon" ? { tone: "due", label: "Due soon" } : { tone: "ok", label: "On file" },
+      doc: it.latest, typeId: it.type.id, cadence: cadenceLabel(it.type.renewMonths), renewBy: it.renewBy,
+    };
+  }), [items]);
+
+  const fileRow = (d: ClientDocument, kind: "extra" | "archived"): Row => {
+    const t = typeOf(d);
+    const when = kind === "archived" && d.archivedAt ? `Archived ${fmtDate(d.archivedAt)}` : fmtDate(d.effectiveOn ?? d.createdAt);
+    return {
+      key: `doc:${d.id}`, kind, title: cleanTitle(d.title), sub: `${t?.label ?? "Other file"} · ${when}`,
+      renews: { text: kind === "archived" ? "Not tracked" : "As needed", mono: false, warn: false },
+      status: kind === "archived" ? { tone: "archived", label: "Archived" } : { tone: "ok", label: "On file" },
+      doc: d, typeId: t?.id ?? fallbackType, cadence: t ? cadenceLabel(t.renewMonths) : "As needed", renewBy: null,
+    };
+  };
+  const extras = others.map((d) => fileRow(d, "extra"));
+  const archivedRows = archived.map((d) => fileRow(d, "archived"));
+
+  const onFile = required.filter((r) => r.status.tone !== "missing").length;
+  const dueRows = required.filter((r) => r.status.tone === "due");
+  const sections: { title: string; count: string; rows: Row[]; columns?: boolean }[] =
+    view === "all" ? [{ title: "Required paperwork", count: `${onFile} of ${required.length}`, rows: required, columns: true }, { title: "Additional files", count: String(extras.length), rows: extras }]
+    : view === "required" ? [{ title: "Required paperwork", count: `${onFile} of ${required.length}`, rows: required, columns: true }]
+    : view === "due" ? [{ title: "Due soon or overdue", count: String(dueRows.length), rows: dueRows, columns: true }]
+    : [{ title: "Archived", count: String(archivedRows.length), rows: archivedRows, columns: true }];
+
+  // The rows that open in the sheet, in screen order, so ↑ ↓ step through what the person sees.
+  const openable = sections.flatMap((s) => s.rows).filter((r) => r.doc);
+  const current = openable.find((r) => r.key === selected) ?? null;
+
+  useEffect(() => {
+    if (!current) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (document.querySelector("[role=dialog]")) return;
+      if (e.key === "Escape") { setSelected(null); return; }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const i = openable.findIndex((r) => r.key === current.key);
+      const next = openable[i + (e.key === "ArrowDown" ? 1 : -1)];
+      if (next) { (document.activeElement as HTMLElement | null)?.blur(); setSelected(next.key); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [current, openable]);
+
+  const tabs: { key: View; label: string; count: string; warn?: boolean }[] = [
+    { key: "all", label: "All", count: String(required.length + extras.length) },
+    { key: "required", label: "Required", count: `${onFile}/${required.length}` },
+    { key: "due", label: "Due soon", count: String(dueRows.length), warn: dueRows.length > 0 },
+    { key: "archived", label: "Archived", count: String(archivedRows.length) },
+  ];
+  const nothingAtAll = required.length === 0 && extras.length === 0 && archivedRows.length === 0;
+
   return (
-    <div>
-      {upload && manage && (
-        <div className="mb-5 rounded-xl border border-line p-4">
-          <div className="mb-3 flex items-center justify-between"><div className="text-[15px] font-semibold text-text-strong">Upload a document</div><button type="button" onClick={() => setUpload(null)} className="text-[13px] hover:underline">Close</button></div>
-          <DocumentUpload key={upload} personId={personId} types={types} defaultTypeId={upload} onDone={() => setUpload(null)} />
+    <div className="[font-feature-settings:'cv02','cv03','cv04','cv11']">
+      {/* One toolbar row: views left, the two actions right. No search: the list is short by nature. */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Documents view" className="flex flex-wrap items-center gap-1">
+          {tabs.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={view === t.key} onClick={() => { setView(t.key); setSelected(null); }}
+              className={cx("inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[13.5px] font-medium transition-colors", view === t.key ? "bg-[#f1f5f9] text-text-strong" : "text-[#475569] hover:bg-[#f8fafc] hover:text-text-strong")}>
+              {t.label}
+              <span className={cx("font-[family-name:var(--font-plex-mono)] text-[13px] [font-variant-numeric:tabular-nums]", t.warn ? "text-[#b45309]" : "text-[#94a3b8]")}>{t.count}</span>
+            </button>
+          ))}
         </div>
+        {(manage || canEditTypes) && (
+          <div className="flex items-center gap-2">
+            {canEditTypes && <button type="button" onClick={() => setEditingList(true)} className="inline-flex h-8 items-center rounded-[8px] px-3 text-[13.5px] font-medium text-text hover:bg-[#f8fafc]">Edit list</button>}
+            {manage && <button type="button" onClick={() => setUpload(items[0]?.type.id ?? fallbackType)} className="inline-flex h-8 items-center rounded-[8px] bg-primary px-3 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover">+ Upload</button>}
+          </div>
+        )}
+      </div>
+
+      <div className={cx("grid items-start gap-8", current && "lg:grid-cols-[minmax(0,1fr)_420px]")}>
+        <div className="min-w-0">
+          {nothingAtAll ? (
+            <div className="py-16 text-center">
+              <FileText className="mx-auto size-6 text-[#94a3b8]" aria-hidden />
+              <div className="mt-3 text-[15px] font-medium text-text-strong">No documents yet</div>
+              <p className="mt-1 text-[14px] text-[#64748b]">{orgName} has not set a required list, and nothing has been uploaded for this client.</p>
+            </div>
+          ) : sections.map((s) => (
+            <section key={s.title} className="mb-10 last:mb-0">
+              <div className="mb-2 flex items-baseline gap-2 px-3">
+                <div className="text-[15px] font-semibold leading-6 text-text-strong">{s.title}</div>
+                <span className="font-[family-name:var(--font-plex-mono)] text-[13px] [font-variant-numeric:tabular-nums] text-[#94a3b8]">{s.count}</span>
+              </div>
+              {s.columns && s.rows.length > 0 && (
+                <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-x-4 px-3 pb-1 text-[13px] font-medium text-[#64748b] sm:grid-cols-[minmax(0,1fr)_128px_112px_84px]">
+                  <span>Document</span><span className="hidden sm:block">Renews</span><span>Status</span><span className="hidden sm:block" />
+                </div>
+              )}
+              {s.rows.length === 0 ? (
+                <p className="px-3 py-3 text-[14px] text-[#64748b]">{
+                  view === "due" ? "Nothing renews in the next 30 days." : view === "archived" ? "Nothing archived." : s.title === "Additional files" ? "No other files. Medical orders, correspondence and anything staff should read before a shift go here." : `${orgName} has not set a required list yet.`
+                }</p>
+              ) : s.rows.map((r) => (
+                <DocRow key={r.key} row={r} active={current?.key === r.key} manage={manage} personId={personId}
+                  onOpen={() => { if (r.doc) setSelected(current?.key === r.key ? null : r.key); else if (manage) setUpload(r.typeId); }}
+                  onUpload={() => setUpload(r.typeId)} />
+              ))}
+            </section>
+          ))}
+        </div>
+
+        {current?.doc && (
+          <>
+            {/* Below lg the sheet slides over the list; the veil is there only to close it. */}
+            <button type="button" aria-label="Close preview" onClick={() => setSelected(null)} className="fixed inset-0 z-40 bg-black/10 lg:hidden" />
+            <PreviewSheet key={current.key} row={current} doc={current.doc} personId={personId} manage={manage} today={today} addedBy={uploaders[current.doc.id] ?? ""}
+              onClose={() => setSelected(null)} onUpload={() => setUpload(current.typeId)} />
+          </>
+        )}
+      </div>
+
+      {upload && manage && (
+        <Dialog open onOpenChange={(o) => { if (!o) setUpload(null); }}>
+          <DialogContent showCloseButton className="block w-[calc(100%-2rem)] p-6 sm:max-w-[760px]">
+            <DialogTitle className="mb-4 text-[17px] font-semibold text-text-strong">Upload a document</DialogTitle>
+            <DocumentUpload key={upload} personId={personId} types={types} defaultTypeId={upload} onDone={() => setUpload(null)} />
+          </DialogContent>
+        </Dialog>
       )}
 
       {canEditTypes && editingList && (
@@ -47,84 +210,128 @@ export function DocumentsTab({ personId, items, others, archived, types, summary
           </DialogContent>
         </Dialog>
       )}
+    </div>
+  );
+}
 
-      {/* The count rides on the label (user's pick "B", Sept 24, 2026): the label says Required, the list says what,
-          and the record is the agency's by definition, so the margin carries nothing else unless a renewal is due. */}
-      <MarginSection
-        label="Required"
-        labelAfter={summary.total > 0 && <span className="font-medium normal-case tracking-normal">· {summary.onFile} of {summary.total}</span>}
-        note={summary.total === 0 ? `${orgName} has not set a required list yet.` : (summary.dueSoon > 0 || summary.overdue > 0) && (
-          <span className="block font-medium text-warn">{[summary.overdue > 0 && `${summary.overdue} overdue`, summary.dueSoon > 0 && `${summary.dueSoon} renew${summary.dueSoon === 1 ? "s" : ""} soon`].filter(Boolean).join(" · ")}</span>
-        )}
-        action={(manage || canEditTypes) && (<span className="flex items-center gap-2">
-          {/* The required list is agency policy; editing it is a real action, not a phrase in a sentence (user, Sept 21). */}
-          {canEditTypes && <button type="button" onClick={() => setEditingList(true)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 text-[13px] font-medium text-text hover:bg-tab-hover"><Icon.settings size={13} /> Edit required list</button>}
-          {manage && <button type="button" onClick={() => open(items[0]?.type.id ?? fallbackType)} className="inline-flex h-8 items-center rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover">Upload</button>}
-        </span>)}
-      >
-        {items.length === 0 ? (
-          <p className="py-2 text-[14px] text-muted-foreground">Nothing is required yet. An administrator sets the list under Settings.</p>
-        ) : items.map((it) => {
-          const onFile = it.status !== "missing";
-          const due = it.status === "due_soon" || it.status === "overdue";
-          return (
-            <div key={it.type.id} className="group grid grid-cols-[22px_minmax(0,1fr)_auto] items-start gap-x-4 border-t border-line-soft py-3.5 first:border-t-0">
-              <span className={cx("mt-0.5 inline-flex size-[22px] items-center justify-center rounded-md border-[1.5px]", onFile ? "border-text-strong bg-text-strong" : "border-line")} aria-label={onFile ? "On file" : "Nothing on file"}>{onFile && <Icon.check size={14} className="text-white" />}</span>
-              <div className="min-w-0">
-                <div className="text-[15px] font-medium leading-snug text-text-strong">{it.type.label}</div>
-                {it.documents.map((d, i) => (
-                  <div key={d.id} className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-                    <PreviewButton variant="inline" href={`/clients/${personId}/documents/${d.id}`} title={d.title} mime={d.mimeType} />
-                    <span>· {d.effectiveOn ? `effective ${fmtDate(d.effectiveOn)}` : `uploaded ${fmtDate(d.createdAt)}`}</span>
-                    {i === 0 && it.renewBy && <span className={cx(due && "font-medium text-warn")}>· {it.status === "overdue" ? "was due" : due ? "renew by" : "next by"} {fmtDate(it.renewBy)}</span>}
-                    {d.note && <span>· {d.note}</span>}
-                    {manage && <DocumentTextChip kind="client" id={d.id} ownerId={personId} hasText={Boolean(d.extractedText)} summary={d.extractionSummary} aiReady={aiReady} />}
-                    {manage && <span className="ml-1 inline-flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><ArchiveDocument id={d.id} personId={personId} archived={false} icon /><DeleteDocument id={d.id} personId={personId} icon /></span>}
-                  </div>
-                ))}
-              </div>
-              <span className="whitespace-nowrap pt-0.5 text-[13.5px] text-muted-foreground">
-                {cadenceLabel(it.type.renewMonths).toLowerCase()}
-                {manage && <> · <button type="button" onClick={() => open(it.type.id)} className="font-medium text-text-strong underline decoration-line underline-offset-[3px] hover:decoration-text-strong">{onFile ? "replace" : "add"}</button></>}
-              </span>
-            </div>
-          );
-        })}
-      </MarginSection>
+function Dot({ tone }: { tone: Tone }) {
+  return tone === "missing" || tone === "archived"
+    ? <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full ring-1 ring-inset ring-[#94a3b8]" />
+    : <span aria-hidden className={cx("inline-block size-1.5 shrink-0 rounded-full", tone === "ok" ? "bg-[#047857]" : "bg-[#b45309]")} />;
+}
 
-      <MarginFold label="Other files" note="Medical orders, correspondence, anything staff should read before a shift." summary={others.length ? <span className="font-medium text-text-strong">{others.length} file{others.length === 1 ? "" : "s"}</span> : "None yet"}>
-        <FileRows personId={personId} docs={others} manage={manage} groupBy={labelOf} />
-      </MarginFold>
+function StatusText({ status }: { status: Row["status"] }) {
+  return <span className={cx("inline-flex items-center gap-1.5 text-[13.5px]", STATUS[status.tone])}><Dot tone={status.tone} />{status.label}</span>;
+}
 
-      {archived.length > 0 && (
-        <MarginFold label="Archived" note="Kept for the record, restorable any time." summary={<span className="font-medium text-text-strong">{archived.length} document{archived.length === 1 ? "" : "s"}</span>}>
-          <FileRows personId={personId} docs={archived} manage={manage} groupBy={(d) => (d.archivedAt ? `Archived ${fmtDate(d.archivedAt)}` : "Archived earlier")} />
-        </MarginFold>
+function DocRow({ row: r, active, manage, personId, onOpen, onUpload }: { row: Row; active: boolean; manage: boolean; personId: string; onOpen: () => void; onUpload: () => void }) {
+  const clickable = Boolean(r.doc) || manage;
+  return (
+    <div
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      aria-pressed={r.doc ? active : undefined}
+      onClick={clickable ? onOpen : undefined}
+      onKeyDown={(e) => { if (clickable && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onOpen(); } }}
+      className={cx(
+        "grid grid-cols-[minmax(0,1fr)_96px] items-center gap-x-4 rounded-[8px] px-3 py-3 outline-none transition-colors focus-visible:shadow-[inset_0_0_0_1px_#0098c0] sm:grid-cols-[minmax(0,1fr)_128px_112px_84px]",
+        clickable && "cursor-pointer",
+        active ? "bg-[#eff9fc] shadow-[inset_3px_0_0_#0098c0]" : "hover:bg-[#f8fafc]",
+      )}
+    >
+      <div className="min-w-0">
+        <div className="text-[14.5px] font-medium text-text-strong sm:truncate">{r.title}</div>
+        <div className="mt-0.5 text-[13px] text-[#64748b] sm:truncate">{r.sub}</div>
+      </div>
+      <span className={cx("hidden whitespace-nowrap text-[13px] sm:block", r.renews.mono && "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]", r.renews.warn ? "text-[#b45309]" : r.renews.mono ? "text-text-strong" : "text-[#64748b]")}>{r.renews.text}</span>
+      <StatusText status={r.status} />
+      {manage && (
+        <span className="col-span-2 mt-1 text-right sm:col-span-1 sm:mt-0" onClick={(e) => e.stopPropagation()}>
+          {r.kind === "required" ? (
+            <button type="button" onClick={onUpload} className={cx("text-[13.5px] font-medium hover:underline", r.doc ? "text-[#475569]" : "text-primary")}>{r.doc ? "Replace" : "+ Add"}</button>
+          ) : r.doc && (
+            <ArchiveDocument id={r.doc.id} personId={personId} archived={r.kind === "archived"} />
+          )}
+        </span>
       )}
     </div>
   );
 }
 
-/** Files under small group headings: the icon opens the file, then the title, then restore or archive and delete. */
-function FileRows({ personId, docs, manage, groupBy }: { personId: string; docs: ClientDocument[]; manage: boolean; groupBy: (d: ClientDocument) => string }) {
-  const groups = new Map<string, ClientDocument[]>();
-  for (const d of docs) { const k = groupBy(d); groups.set(k, [...(groups.get(k) ?? []), d]); }
-  if (docs.length === 0) return <p className="pt-3 text-[14px] text-muted-foreground">Nothing here yet.</p>;
-  return (
-    <div className="mt-2">
-      {[...groups.entries()].map(([heading, list]) => (
-        <div key={heading}>
-          <div className="pb-1.5 pt-3 text-[12.5px] font-medium uppercase tracking-[0.06em] text-hint">{heading}</div>
-          {list.map((d) => (
-            <div key={d.id} className="flex items-center gap-3 border-t border-line-soft py-2">
-              <PreviewButton variant="icon" href={`/clients/${personId}/documents/${d.id}`} title={d.title} mime={d.mimeType} />
-              <span className="min-w-0 truncate text-[14px] font-medium text-text-strong">{d.title}</span>
-              <span className="text-[13px] text-muted-foreground">{d.effectiveOn ? fmtDate(d.effectiveOn) : fmtDate(d.createdAt)}</span>
-              {manage && <span className="ml-auto flex gap-1.5"><ArchiveDocument id={d.id} personId={personId} archived={Boolean(d.archivedAt)} icon /><DeleteDocument id={d.id} personId={personId} icon /></span>}
-            </div>
-          ))}
-        </div>
-      ))}
+/** The file itself beside the list: a real viewer, four facts, and what to do next. */
+function PreviewSheet({ row, doc, personId, manage, today, addedBy, onClose, onUpload }: {
+  row: Row; doc: ClientDocument; personId: string; manage: boolean; today: string; addedBy: string; onClose: () => void; onUpload: () => void;
+}) {
+  const href = `/clients/${personId}/documents/${doc.id}`;
+  const isPdf = doc.mimeType === "application/pdf";
+  const isImage = doc.mimeType.startsWith("image/");
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const left = row.renewBy ? dayDiff(today, row.renewBy) : null;
+  const renews = row.renewBy
+    ? <span className={cx("font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]", row.status.tone === "due" ? "text-[#b45309]" : "text-text-strong")}>{fmtDate(row.renewBy)}{row.status.tone === "due" && left != null && ` (${left < 0 ? `${-left}d overdue` : `${left}d`})`}</span>
+    : <span className="text-[#64748b]">{row.renews.text}</span>;
+  const subtitle = [fileKind(doc.mimeType), row.renewBy ? `Renews ${fmtDate(row.renewBy)}` : row.kind === "required" ? "One-time" : row.kind === "archived" ? "Archived" : null].filter(Boolean).join(" · ");
+  const fallback = (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <FileText className="size-7 text-[#94a3b8]" aria-hidden />
+      <p className="text-[13.5px] text-[#475569]">{failed ? "This file could not be shown here." : `A ${fileKind(doc.mimeType).toLowerCase()} cannot be previewed in the browser.`}</p>
+      <a href={href} download className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13.5px] font-medium text-text-strong shadow-[0_0_0_1px_rgba(15,23,42,0.08)] hover:bg-[#f8fafc]"><Download className="size-3.5" aria-hidden /> Download</a>
     </div>
+  );
+
+  return (
+    <aside
+      aria-label={`${row.title} preview`}
+      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[420px] flex-col overflow-y-auto bg-[#f8fafc] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_0_0_1px_rgba(15,23,42,0.05)] animate-in slide-in-from-right duration-200 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:max-h-[calc(100vh-2rem)] lg:rounded-[12px] lg:animate-none"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="text-[16px] font-semibold text-text-strong">{row.title}</span>
+            <StatusText status={row.status} />
+          </div>
+          <div className="mt-0.5 text-[13px] text-[#64748b]">{subtitle}</div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close preview" className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#64748b] hover:bg-[#eef2f6] hover:text-text-strong"><X className="size-4" /></button>
+      </div>
+
+      <div className="mt-4 overflow-hidden rounded-[10px] bg-[#e9eef4]">
+        <div className="flex h-9 items-center justify-between px-3 text-[13px] text-[#64748b]">
+          <span className="font-[family-name:var(--font-plex-mono)]">{fileKind(doc.mimeType)}</span>
+          {(isPdf || isImage) && <PreviewButton variant="fullscreen" href={href} title={row.title} mime={doc.mimeType} />}
+        </div>
+        <div className="relative h-[360px] px-1 pb-1 lg:h-[300px]">
+          {isPdf ? (
+            <>
+              {!ready && <div className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] text-[#64748b]"><Loader2 className="size-4 animate-spin" aria-hidden /> Opening…</div>}
+              <PdfPages src={href} fit="width" onFirstPage={() => setReady(true)} />
+            </>
+          ) : isImage && !failed ? (
+            // eslint-disable-next-line @next/next/no-img-element -- private, auth-gated file
+            <img src={href} alt={row.title} onError={() => setFailed(true)} className="size-full rounded-[8px] object-contain" />
+          ) : fallback}
+        </div>
+      </div>
+
+      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-[13.5px]">
+        <div><dt className="text-[#64748b]">Effective</dt><dd className="mt-0.5 font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums] text-text-strong">{fmtDate(doc.effectiveOn ?? doc.createdAt)}</dd></div>
+        <div><dt className="text-[#64748b]">Renews</dt><dd className="mt-0.5">{renews}</dd></div>
+        <div><dt className="text-[#64748b]">Cadence</dt><dd className="mt-0.5 text-text-strong">{row.kind === "required" ? row.cadence : "As needed"}</dd></div>
+        <div><dt className="text-[#64748b]">Added by</dt><dd className="mt-0.5 truncate text-text-strong">{addedBy || "Unknown"}<span className="text-[#64748b]"> · {fmtDate(doc.createdAt)}</span></dd></div>
+      </dl>
+
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-6">
+        {manage && <span className="[&_button]:inline-flex [&_button]:h-8 [&_button]:items-center [&_button]:rounded-[8px] [&_button]:bg-white [&_button]:px-3 [&_button]:text-[13.5px] [&_button]:text-text-strong [&_button]:no-underline [&_button]:shadow-[0_0_0_1px_rgba(15,23,42,0.08)] [&_button:hover]:bg-[#f1f5f9]"><ArchiveDocument id={doc.id} personId={personId} archived={Boolean(doc.archivedAt)} /></span>}
+        <a href={href} download className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13.5px] font-medium text-text-strong shadow-[0_0_0_1px_rgba(15,23,42,0.08)] hover:bg-[#f1f5f9]"><Download className="size-3.5" aria-hidden /> Download</a>
+        {manage && row.kind === "archived" && <span className="px-1"><DeleteDocument id={doc.id} personId={personId} /></span>}
+        {manage && row.kind !== "archived" && (
+          <button type="button" onClick={onUpload} className="ml-auto inline-flex h-8 items-center gap-1 rounded-[8px] bg-primary px-3 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover">
+            {row.renewBy ? "Upload renewal" : "Replace file"}
+          </button>
+        )}
+      </div>
+      <p className="mt-3 hidden text-[13px] text-[#94a3b8] lg:block">↑ ↓ to step through files · Esc to close</p>
+    </aside>
   );
 }
