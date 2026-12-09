@@ -67,7 +67,7 @@ export function mirrorManualVisit(row: Visit, user: CurrentUser) {
 }
 
 /** A supervisor edited times or place on the note: the EVV visit gets a correction with the same reason. */
-export function mirrorEdit(visitId: string, user: CurrentUser, reason: string, changes: Record<string, { from: unknown; to: unknown }>) {
+export function mirrorEdit(visitId: string, user: CurrentUser, reason: string, changes: Record<string, { from: unknown; to: unknown }>, dhsReasonCode?: string) {
   return safely("edit", async () => {
     const ctx = await ctxFor(user);
     const evv = await loadVisit(ctx, visitId);
@@ -77,7 +77,7 @@ export function mirrorEdit(visitId: string, user: CurrentUser, reason: string, c
     if (changes.clockOutAt) patch.clockOutAt = new Date(changes.clockOutAt.to as Date).toISOString();
     if (changes.placeOfService) patch.locationType = locationTypeFor(String(changes.placeOfService.to));
     if (!Object.keys(patch).length) return;
-    await correctVisit(ctx, visitId, { reasonCode: "SUPERVISOR_REVIEW", explanation: reason.length >= 10 ? reason : `${reason} (edited on the 245D note)`, changes: patch });
+    await correctVisit(ctx, visitId, { reasonCode: "SUPERVISOR_REVIEW", ...(dhsReasonCode ? { dhsReasonCode } : {}), explanation: reason.length >= 10 ? reason : `${reason} (edited on the 245D note)`, changes: patch });
     sendSoon(ctx, visitId);
   });
 }

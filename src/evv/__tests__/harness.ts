@@ -62,6 +62,11 @@ async function tenant(db: Db, tag: string, home: { lat: number; lng: number }): 
   const [org] = await db.insert(schema.organizations).values({ name: `Org ${tag}`, taxId: `41-000000${tag === "A" ? 1 : 2}`, umpi: `A00000000${tag === "A" ? 1 : 2}`, npi: null }).returning();
   const [st] = await db.insert(schema.staff).values({ firstName: "Care", lastName: `Giver${tag}`, dob: "1990-01-01", gender: "female", ssnEncrypted: "x", ssnLast4: "1234", payRate: "20.00", address1: "1 St", city: "Minneapolis", zip: "55401", npi: `1${tag === "A" ? "111111111" : "222222222"}`, hireDate: "2025-01-01", title: "DSP" }).returning();
   const [st2] = await db.insert(schema.staff).values({ firstName: "Other", lastName: `Giver${tag}`, dob: "1990-01-01", gender: "male", ssnEncrypted: "x", ssnLast4: "5678", payRate: "20.00", address1: "1 St", city: "Minneapolis", zip: "55401", umpi: `B00000000${tag === "A" ? 1 : 2}`, hireDate: "2025-01-01", title: "DSP" }).returning();
+  // Both caregivers are cleared and trained, so billing's staff-qualification point passes by default.
+  for (const s of [st, st2]) await db.insert(schema.staffCredentials).values([
+    { staffId: s.id, type: "background_study_results", title: "NetStudy 2.0 cleared", completedOn: "2025-01-01" },
+    { staffId: s.id, type: "annual_training", title: "Annual training", completedOn: "2026-01-02" },
+  ]);
   const [admin] = await db.insert(schema.users).values({ email: `admin-${tag}@example.test`, passwordHash: "x", role: "admin" }).returning();
   const [dspUser] = await db.insert(schema.users).values({ email: `dsp-${tag}@example.test`, passwordHash: "x", role: "dsp", staffId: st.id }).returning();
   const [p] = await db.insert(schema.people).values({ firstName: "Client", lastName: tag, dob: "1980-05-05", pmi: String(pmiSeq++), waiverProgram: "CADI", county: "Hennepin", caseManagerName: "CM", status: "active" }).returning();

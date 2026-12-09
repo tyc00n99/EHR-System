@@ -18,6 +18,11 @@ export interface EvvFacts {
   submission: string | null;
   openExceptions: number;
   evvVisitId: string | null;
+  /** Captured by hand, or corrected after capture: confirmed, but not real-time. */
+  manual?: boolean;
+  corrected?: boolean;
+  /** Recorded as shared care (1:2 or more). */
+  sharedCare?: boolean;
 }
 
 /** How hard EVV problems bite. From the payer profile (`evvAggregatorRecord`) and the EVV policy. */
@@ -53,9 +58,15 @@ export interface ReadinessFacts {
   unitsUsed: number;
   /** Of `unitsUsed`, units belonging to earlier notes that are not billed yet. */
   unitsPendingEarlier?: number;
+  /** CMS place-of-service code on the note. */
+  placeOfService?: string;
+  /** The caregiver's NetStudy clearance and annual training, for the date of service. */
+  qualification?: { backgroundClearedOn: string | null; annualTrainingOn: string | null; hireDate: string };
+  /** Hours this caregiver's completed notes add up to on the date of service. */
+  dayHours?: number;
 }
 
-export interface Overlap { visitId: string; personName: string; at: Date }
+export interface Overlap { visitId: string; personName: string; at: Date; end?: Date | null }
 
 /** The primary coverage in force on a date. Secondary and tertiary payers are not billed yet. */
 export function coverageFor(date: string, rows: Coverage[]): Coverage | null {
@@ -73,6 +84,10 @@ export function resolvePayer(c: Coverage | null, defaultPayerId: string | null):
   if (c.waiver || /\b(MA|MHCP|DHS)\b|medical assistance|minnesota health care/i.test(c.payerName)) return defaultPayerId;
   return null;
 }
+
+const EXPECTED_POS = new Set(["12", "99"]);
+const RATIO_MODIFIERS = new Set(["UN", "UP", "UQ", "UR", "US"]);
+const addYear = (iso: string) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10); };
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("|") === [...b].sort().join("|");
 
@@ -117,6 +132,21 @@ export function readiness(f: ReadinessFacts): Check[] {
   for (const o of f.overlaps.caregiver) block("caregiver_overlap", `The caregiver is also on ${o.personName}'s note at ${fmtTime(o.at)}`, `?visit=${o.visitId}`);
   for (const o of f.overlaps.service) block("duplicate_service", `Overlaps another ${f.serviceCode} note for this client at ${fmtTime(o.at)}`, `?visit=${o.visitId}`);
 
+  if (f.placeOfService && !EXPECTED_POS.has(f.placeOfService)) warn("place_of_service", `POS ${f.placeOfService} on the note; 245D home and community services bill POS 12 or 99`, note);
+  if (f.evv.recorded && f.evv.sharedCare !== undefined) {
+    const ratio = f.modifiers.find((m) => RATIO_MODIFIERS.has(m));
+    if (f.evv.sharedCare && !ratio) block("ratio_modifier", "Shared care (1:2 or more) but the service carries no ratio modifier", agFix);
+    if (!f.evv.sharedCare && ratio) block("ratio_modifier", `Ratio modifier ${ratio} on a 1:1 visit`, agFix);
+  }
+  if (f.qualification) {
+    const q = f.qualification;
+    const staffFix = `/staff/${f.staffId}?tab=compliance`;
+    if (!q.backgroundClearedOn || q.backgroundClearedOn > f.date) block("staff_background", "No NetStudy 2.0 clearance on file for the date of service", staffFix);
+    const due = addYear(q.annualTrainingOn ?? q.hireDate);
+    if (due < f.date) block("staff_training", `Annual training lapsed ${due}`, staffFix);
+  }
+  if (f.dayHours !== undefined && f.dayHours > 16) (f.dayHours > 24 ? block : warn)("impossible_day", `The caregiver has ${f.dayHours.toFixed(1)} h of notes on ${f.date}`, note);
+
   const e = f.evv;
   const evvFix = e.evvVisitId ? `/evv?tab=queue&visit=${e.evvVisitId}` : note;
   const agg = f.evvPolicy.aggregator;
@@ -150,12 +180,12 @@ export function findOverlaps(spans: Span[]): Map<string, { caregiver: Overlap[];
     for (let j = i + 1; j < live.length && live[j].start < a.end!; j++) {
       const b = live[j];
       if (a.staffId === b.staffId && !(a.sharedCare && b.sharedCare)) {
-        get(a.visitId).caregiver.push({ visitId: b.visitId, personName: b.personName, at: b.start });
-        get(b.visitId).caregiver.push({ visitId: a.visitId, personName: a.personName, at: a.start });
+        get(a.visitId).caregiver.push({ visitId: b.visitId, personName: b.personName, at: b.start, end: b.end });
+        get(b.visitId).caregiver.push({ visitId: a.visitId, personName: a.personName, at: a.start, end: a.end });
       }
       if (a.personId === b.personId && a.serviceCode === b.serviceCode) {
-        get(a.visitId).service.push({ visitId: b.visitId, personName: b.personName, at: b.start });
-        get(b.visitId).service.push({ visitId: a.visitId, personName: a.personName, at: a.start });
+        get(a.visitId).service.push({ visitId: b.visitId, personName: b.personName, at: b.start, end: b.end });
+        get(b.visitId).service.push({ visitId: a.visitId, personName: a.personName, at: a.start, end: a.end });
       }
     }
   }
