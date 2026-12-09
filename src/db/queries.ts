@@ -728,3 +728,11 @@ export async function listRecentLogins(userId: string, limit = 3) {
   const db = await getDb();
   return db.select({ at: schema.auditLog.at }).from(schema.auditLog).where(and(eq(schema.auditLog.actorUserId, userId), eq(schema.auditLog.action, "login"))).orderBy(desc(schema.auditLog.at)).limit(limit);
 }
+
+/** Login ids for these staff records (only active logins), so a care-team row can open a direct message. */
+export async function userIdsForStaff(staffIds: string[]): Promise<Map<string, string>> {
+  if (staffIds.length === 0) return new Map();
+  const db = await getDb();
+  const rows = await db.select({ id: users.id, staffId: users.staffId }).from(users).where(and(inArray(users.staffId, staffIds), eq(users.active, true)));
+  return new Map(rows.filter((r) => r.staffId).map((r) => [r.staffId as string, r.id]));
+}

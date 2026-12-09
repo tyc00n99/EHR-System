@@ -1,14 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { DEFAULT_THEME, THEME_BOOT } from "@/components/theme-switcher";
 import { cn } from "@/lib/utils";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
+// The interface face is Geist (Dec 9, 2026, user's pick over Inter, Libre Franklin and Public Sans).
+const geist = localFont({
+  variable: "--font-geist",
   display: "swap",
+  src: [
+    { path: "../fonts/Geist-variable.woff2", weight: "100 900", style: "normal" },
+    { path: "../fonts/Geist-variable-italic.woff2", weight: "100 900", style: "italic" },
+  ],
 });
 
 const ibmPlexMono = localFont({
@@ -35,7 +38,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning data-theme={DEFAULT_THEME} className={cn("h-full", inter.variable, ibmPlexMono.variable)}>
+    <html lang="en" suppressHydrationWarning data-theme={DEFAULT_THEME} className={cn("h-full", geist.variable, ibmPlexMono.variable)}>
       <body className="min-h-full">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {children}
