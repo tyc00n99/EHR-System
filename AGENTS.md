@@ -491,6 +491,14 @@ Clients co-sign a finished note with Face ID / Touch ID on their own phone throu
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Progress review (December 9, 2026)
+Programming → Progress review (`/clients/[id]/progress-review`, Tycoon's "final-3" mockup), linked from the Programming rail. Needs `manage_people`.
+- **Numbers are compiled, never stored while drafting.** `compileProgressReview` in `src/db/progress-review-queries.ts` reads the window's completed notes (count, clock hours, units against authorizations prorated to the window), the MAR (doses due counted from the first day the client's MAR holds anything, so a mid-period start is not charged), incidents written on notes (`incidentNote`, ignoring "None"), and per-outcome ratings against the equal-length period before. Pure helpers live in `src/lib/progress-review.ts`.
+- **Met / Partial / Refused come from existing data, no new rating column.** Per visit and outcome (`rateVisit`): Met = every answered question yes; Partial = some yes; Not met = none yes (printed only when non-zero); Refused = none yes, or no questions, and the caregiver's line on that outcome says refused/declined; a tick with no questions and no refusal is "addressed" and unrated. Outcome-only goals therefore show "Worked on in N visits" rather than a percent.
+- `progress_reviews` (migration `0044`) holds only the coordinator's draft JSON (`ProgressReviewDraft`: summaries, recommendations, the clinical note, print flags, Case Manager / Guardian notes, an optional DM co-signer) and, once finalized, a frozen `snapshot` of the compiled numbers and signers. A finalized row is never edited; saving again inserts a new draft for the same window. Every write is audited.
+- **Clinical & Coordination Notes is one card, never split into DC and DM.** Roles come from the author's staff job title (`rolesFromTitle`: Designated coordinator, Designated manager, or DC/DM). Both roles → "Single signature on PDF" and one combined signature block. Coordinator only → an optional co-sign menu of active Designated Managers, printed as an unsigned co-sign line.
+- The PDF (`/clients/[id]/progress-review.pdf?review=<id>`, `review-pdf.tsx`) uses the note's faces (Charter, Great Vibes) and prints no statute numbers, no citations and no middots. A draft prints from live numbers with "Draft" in the header.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

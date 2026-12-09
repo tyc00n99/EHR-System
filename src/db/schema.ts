@@ -820,6 +820,37 @@ export const goalReviews = pgTable(
 );
 export type GoalReview = typeof goalReviews.$inferSelect;
 
+/**
+ * Semi-annual / annual progress reviews (Dec 9, 2026). The numbers are compiled from notes, the MAR
+ * and outcome answers on screen; this row holds only what a coordinator wrote or chose — summaries,
+ * recommendations, the clinical and coordination note, external notes and the print flags — plus,
+ * once finalized, a frozen snapshot of the compiled numbers so the exported PDF never drifts.
+ * A finalized row is never edited: saving again starts a new draft for the same window.
+ */
+export const progressReviews = pgTable(
+  "progress_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    /** semi_annual | annual */
+    kind: text("kind").notNull().default("semi_annual"),
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    /** draft | final */
+    status: text("status").notNull().default("draft"),
+    /** The coordinator's edits: see `ProgressReviewDraft` in src/lib/progress-review.ts. */
+    draft: jsonb("draft").notNull().default({}),
+    /** The compiled numbers as they stood when the review was finalized. */
+    snapshot: jsonb("snapshot"),
+    authorUserId: uuid("author_user_id").references(() => users.id),
+    finalizedAt: timestamp("finalized_at", { withTimezone: true }),
+    finalizedBy: uuid("finalized_by").references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [index("progress_reviews_person_idx").on(t.personId, t.periodStart, t.periodEnd)],
+);
+export type ProgressReview = typeof progressReviews.$inferSelect;
+
 // ---------- scheduling ----------
 
 export const shifts = pgTable(
