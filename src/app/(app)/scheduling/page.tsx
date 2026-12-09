@@ -10,6 +10,7 @@ import { MonthGrid } from "./month-grid";
 import { ScheduleGrid, type GridDay, type GridEvent, type GridRow } from "./schedule-grid";
 import { ScheduleToolbar, type ToolbarState } from "./schedule-toolbar";
 import { ShiftSheet } from "./shift-sheet";
+import { ShiftComposer } from "./shift-composer";
 
 export const metadata = { title: "Schedule" };
 
@@ -211,6 +212,18 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
             events={events}
             emptyLabel={mode === "team" ? "No caregivers match these filters." : "No clients match these filters."}
             canCreate={manage}
+          />
+        )}
+        {manage && one("compose") === "1" && (
+          <ShiftComposer
+            key={`${one("row")}|${date}`}
+            clients={people.filter((p) => p.status !== "discharged").map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`, meta: p.waiverProgram ?? "" }))}
+            staff={staffRows.filter((s) => s.active).map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}`, title: s.title }))}
+            agreements={agreements.filter((a) => a.agreement.status === "active").map((a) => ({ id: a.agreement.id, personId: a.agreement.personId, label: serviceShort(a.agreement.serviceCode, a.agreement.modifiers), short: a.agreement.serviceCode }))}
+            defaultDate={date}
+            defaultPerson={mode === "clients" ? one("row") : ""}
+            defaultStaff={mode === "team" ? one("row") : ""}
+            today={today}
           />
         )}
       </div>

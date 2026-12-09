@@ -91,6 +91,9 @@ export const credentialType = pgEnum("credential_type", [
   "drivers_license",
   "auto_insurance",
   "other",
+  // Medication administration training (Dec 9, 2026): checked by the scheduler when a shift
+  // overlaps the client's scheduled medication times.
+  "medication_admin",
 ]);
 
 // ---------- shared columns ----------
@@ -131,6 +134,11 @@ export const organizations = pgTable("organizations", {
   otDailyHours: numeric("ot_daily_hours", { precision: 5, scale: 2 }),
   otMultiplier: numeric("ot_multiplier", { precision: 4, scale: 2 }).notNull().default("1.5"),
   workweekStartDay: integer("workweek_start_day").notNull().default(0),
+  /**
+   * Scheduling guardrail (Dec 9, 2026): when true, a caregiver with no client orientation on file
+   * cannot be scheduled with that client; when false the check shows as Pending and publishing goes on.
+   */
+  orientationBlocksScheduling: boolean("orientation_blocks_scheduling").notNull().default(true),
   ...timestamps,
 });
 

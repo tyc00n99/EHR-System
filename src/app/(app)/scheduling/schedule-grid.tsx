@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { prefetchNoteBytes } from "@/components/note-bytes";
+import { useSearchParams } from "next/navigation";
+import { useDraftShift } from "./draft-store";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
@@ -93,6 +95,9 @@ export function ScheduleGrid({
 }) {
   useWarmNotes(events);
   const [menu, setMenu] = useState<string | null>(null);
+  const draft = useDraftShift();
+  const sp = useSearchParams();
+  const composeHref = (date: string, row: string) => { const n = new URLSearchParams(sp.toString()); n.set("compose", "1"); n.set("date", date); n.set("row", row); n.delete("shift"); return `/scheduling?${n}`; };
   const cols = `220px repeat(${days.length}, minmax(140px, 1fr))`;
 
   return (
@@ -139,10 +144,20 @@ export function ScheduleGrid({
 
             {days.map((d) => {
               const cell = events.filter((e) => e.rowId === r.id && e.date === d.date);
+              const preview = draft && draft.date === d.date && (draft.personId === r.id || draft.staffId === r.id) ? draft : null;
               const off = r.unavailable?.includes(d.date);
               return (
                 <div key={d.date} className={cx("group/cell relative flex min-h-[92px] flex-col gap-2 rounded-lg", d.today && "bg-primary-soft/30 p-1", off && cell.length === 0 && "bg-[#f8fafc]/70")}>
-                  {off && cell.length === 0 && <div className="flex flex-1 items-center justify-center text-[14px] text-hint">Off</div>}
+                  {preview && (
+                    <div className={cx("rounded-md border border-l-[3px] px-3 py-2", preview.blocked ? "border-warn border-l-warn bg-warn-soft/60" : "border-dashed border-primary border-l-primary bg-white")}>
+                      <span className="flex items-baseline gap-2">
+                        <span className={cx("font-[family-name:var(--font-plex-mono)] text-[13.5px]", preview.blocked ? "text-warn" : "text-text")}>{preview.time}{preview.blocked ? " Blocked" : ""}</span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-[15px] font-semibold text-text-strong">{preview.personId === r.id ? preview.staffName : "Draft"}</span>
+                      <span className="block truncate text-[14px] text-muted-foreground">New draft shift</span>
+                    </div>
+                  )}
+                  {off && cell.length === 0 && !preview && <div className="flex flex-1 items-center justify-center text-[14px] text-hint">Off</div>}
                   {cell.map((e) => {
                     const s = STATUS[e.status];
                     const chipCls = cx("block w-full rounded-md border-l-[3px] px-3 py-2 text-left transition-shadow hover:shadow-sm", s.chip);
@@ -163,7 +178,8 @@ export function ScheduleGrid({
                   })}
                   {canCreate && (
                     <Link
-                      href={`/scheduling/new?date=${d.date}&row=${r.id}`}
+                      href={composeHref(d.date, r.id)}
+                      scroll={false}
                       aria-label={`Add an event for ${r.name} on ${d.label}`}
                       className="hidden items-center justify-center rounded-md border border-dashed border-line py-1 text-[13px] text-muted-foreground group-hover/cell:flex hover:border-primary hover:text-primary"
                     >

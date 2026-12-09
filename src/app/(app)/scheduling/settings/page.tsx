@@ -5,7 +5,7 @@ import { requireAbility } from "@/lib/auth";
 import { codeWithModifiers, serviceShort } from "@/lib/note-fields";
 import { Icon } from "@/components/icons";
 import { listCancellationReasons } from "../actions";
-import { CalendarSettings, CancellationReasons, EventTypes, SettingsRow } from "./settings-panels";
+import { CalendarSettings, CancellationReasons, EventTypes, OrientationSetting, SettingsRow } from "./settings-panels";
 
 export const metadata = { title: "Schedule settings" };
 
@@ -52,6 +52,10 @@ export default async function ScheduleSettingsPage() {
 
       <SettingsRow title="Cancellation reasons" hint="Shown when cancelling a visit">
         <CancellationReasons reasons={reasons.map((r) => ({ id: r.id, label: r.label, active: r.active }))} />
+      </SettingsRow>
+
+      <SettingsRow title="Eligibility guardrail" hint="Checked on every shift before it publishes">
+        <OrientationSetting blocks={org?.orientationBlocksScheduling ?? true} />
       </SettingsRow>
 
       <SettingsRow title="Authorized event types" hint="Synced from clients' active service agreements. Read only." last>
