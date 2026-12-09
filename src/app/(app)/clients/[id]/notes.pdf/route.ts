@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
-import { canViewPerson, getPerson } from "@/db/queries";
+import { canViewPerson, getPerson, listVisits } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
-import { buildNotesPdf } from "./build";
+import { buildNotesPdf, buildNotesPdfForVisits } from "./build";
 
 import { pdfDisposition } from "@/lib/pdf-names";
 
@@ -13,6 +13,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const sp = new URL(req.url).searchParams;
   const visitId = sp.get("visit");
   const from = sp.get("from"), to = sp.get("to");
+  // ?ids= prints only the notes ticked on the Sessions tab, still limited to this client.
+  const ids = new Set((sp.get("ids") ?? "").split(",").filter((s) => /^[0-9a-f-]{36}$/.test(s)));
+  if (ids.size) {
+    const picked = (await listVisits({ personId: id, limit: 5000 })).filter((r) => ids.has(r.visit.id));
+    const built = await buildNotesPdfForVisits(picked);
+    if (!built) return new Response("No finished notes in this selection.", { status: 404 });
+    return new Response(new Uint8Array(built.buffer), { headers: { "Content-Type": "application/pdf", "Content-Disposition": pdfDisposition("attachment", built.name), "Cache-Control": "no-store" } });
+  }
   const { buffer, name } = await buildNotesPdf(person, { code: sp.get("code"), visitId, from, to, staffId: /^[0-9a-f-]{36}$/.test(sp.get("staff") ?? "") ? sp.get("staff") : null });
   return new Response(new Uint8Array(buffer), {
     headers: {

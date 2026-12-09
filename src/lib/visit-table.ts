@@ -20,7 +20,14 @@ const list = (sp: Params, k: string) => (typeof sp[k] === "string" ? String(sp[k
  * another window); client, caregiver, service and status filters narrow the rows in that range;
  * the pill options carry counts from the whole range so a filter never hides its own choices.
  */
-export async function buildVisitTable({ sp, personId, staffId, defaultParam }: { sp: Params; personId?: string; staffId?: string; defaultParam?: string }) {
+/** What the client Sessions tab's inspection sheet reads for one note, beyond the table row. */
+export interface VisitDetail {
+  staffTitle: string | null; note: string | null; submittedIso: string | null; clockInIso: string; clockOutIso: string | null;
+  inPoint: { lat: number; lng: number; accuracy: number | null } | null; outPoint: { lat: number; lng: number; accuracy: number | null } | null;
+  clientSignedIso: string | null; unsignedReason: string | null; returnReason: string | null; locked: boolean;
+}
+
+export async function buildVisitTable({ sp, personId, staffId, defaultParam, detail }: { sp: Params; personId?: string; staffId?: string; defaultParam?: string; detail?: boolean }) {
   const hasRange = ["period", "week", "month", "from"].some((k) => typeof sp[k] === "string");
   const rules = await getPayRules();
   const range: VisitRange = resolveVisitRange(hasRange || !defaultParam ? sp : Object.fromEntries(new URLSearchParams(defaultParam)), rules);
@@ -32,6 +39,8 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam }: {
   const passes = (v: Row["visit"], skip?: "client" | "staff" | "service") =>
     (skip === "client" || !fClient.length || fClient.includes(v.personId)) && (skip === "staff" || !fStaff.length || fStaff.includes(v.staffId)) && (skip === "service" || !fService.length || fService.includes(serviceKey(v))) && matchesState(v);
   const all = inRange.filter(({ visit: v }) => passes(v));
+  // Unsigned notes under every filter except Status, so a one-click "Unsigned (N)" can say how many it will show.
+  const unsignedAny = inRange.filter(({ visit: v }) => v.status === "completed" && !v.clientSignedAt && (!fClient.length || fClient.includes(v.personId)) && (!fStaff.length || fStaff.includes(v.staffId)) && (!fService.length || fService.includes(serviceKey(v)))).length;
 
   const count = <K,>(skip: "client" | "staff" | "service", pick: (r: Row) => { k: K; label: string; hint?: string }): PillOption[] => {
     const m = new Map<K, { label: string; hint?: string; n: number }>();
@@ -68,5 +77,11 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam }: {
   const filters: VisitFilters = { client: fClient, staff: fStaff, service: fService, state, rangeParam: range.param, rangeLabel: range.label, from: range.from, to: range.to };
   const completed = all.filter((r) => r.visit.status === "completed");
   const totals = { visits: all.length, units: completed.reduce((n, r) => n + r.visit.units, 0), minutes: completed.reduce((n, r) => n + (r.visit.clockOutAt ? minutesBetween(r.visit.clockInAt, r.visit.clockOutAt) : 0), 0), unsigned: completed.filter((r) => !r.visit.clientSignedAt).length };
-  return { rows, filters, options, presets, range, totals, single: { staff: fStaff.length === 1 ? fStaff[0] : staffId ?? null, service: fService.length === 1 ? all[0]?.visit.serviceCode ?? null : null } };
+  const details: Record<string, VisitDetail> = {};
+  if (detail) for (const { visit: v, staffTitle } of all) details[v.id] = {
+    staffTitle: staffTitle ?? null, note: v.shiftNote, submittedIso: (v.noteSavedAt ?? v.staffSignedAt)?.toISOString() ?? null, clockInIso: v.clockInAt.toISOString(), clockOutIso: v.clockOutAt?.toISOString() ?? null,
+    inPoint: { lat: v.clockInLat, lng: v.clockInLng, accuracy: v.clockInAccuracyM }, outPoint: v.clockOutLat != null && v.clockOutLng != null ? { lat: v.clockOutLat, lng: v.clockOutLng, accuracy: v.clockOutAccuracyM } : null,
+    clientSignedIso: v.clientSignedAt?.toISOString() ?? null, unsignedReason: v.clientUnsignedReason, returnReason: v.returnedAt ? v.returnReason : null, locked: Boolean(v.lockedAt),
+  };
+  return { rows, filters, options, presets, range, totals, details, rules, unsignedAny, single: { staff: fStaff.length === 1 ? fStaff[0] : staffId ?? null, service: fService.length === 1 ? all[0]?.visit.serviceCode ?? null : null } };
 }
