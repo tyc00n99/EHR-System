@@ -19,6 +19,9 @@ const day = new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit",
 const chicagoDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
 const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
 
+/** The six EVV elements as the rail names them. */
+const evvLabel = (k: string, idType: string) => (k === "Client" ? "Client PMI" : k === "Staff" ? `Staff ${idType.toUpperCase()}` : k);
+
 function Cell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0 px-4 py-3">
@@ -39,15 +42,17 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
   const serviceTypeId = r.program?.serviceTypeId ?? null;
   const office = user.abilities.includes("edit_visits");
   const billingLocked = Boolean(v.lockedAt);
-  const locked = v.status === "void" || billingLocked;
+  // Sign & lock (Dec 9, 2026): a signed record is read-only until the office returns it.
+  const signedLocked = !billingLocked && Boolean(v.staffSignedAt) && !v.returnedAt;
+  const locked = v.status === "void" || billingLocked || signedLocked;
   const medDate = chicagoDay.format(v.clockInAt);
   const evv = evvElements(v);
   const evvValues: Record<string, string> = {
     Service: v.serviceCode,
     Client: v.pmi,
     Date: day.format(v.clockInAt),
-    Location: v.clockInLat != null ? "GPS" : "Missing",
-    Staff: v.renderingIdType.toUpperCase(),
+    Location: v.clockInLat != null ? `POS ${v.placeOfService} GPS` : "Missing",
+    Staff: `${v.renderingIdType.toUpperCase()} ${v.renderingId}`,
     Times: v.clockOutAt ? `${time.format(v.clockInAt)}–${time.format(v.clockOutAt)}` : "Open",
   };
   const postSignEdits = v.staffSignedAt ? edits.filter((e) => e.edit.editedAt > v.staffSignedAt!).length : 0;
@@ -117,7 +122,7 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
           personFirst={person.preferredName || person.firstName}
           medDate={medDate}
           locked={locked}
-          lockedLabel={billingLocked ? null : "Voided. Read only."}
+          lockedLabel={billingLocked ? null : v.status === "void" ? "Voided. Read only." : `Signed and locked ${fmtDateTime(v.staffSignedAt)}. Add an addendum below, or ask the office to return the note to change it.`}
           aiReady={aiConfigured() && (office || v.staffId === user.staffId)}
           completed={v.status === "completed"}
           manual={v.manualEntry}
@@ -149,7 +154,7 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
           }}
           baselines={baselines}
           visitDay={new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }).format(v.clockInAt)}
-          evv={{ items: evv.items.map((i) => ({ ...i, v: i.ok ? evvValues[i.k] : "Missing" })), verified: evv.verified, postSignEdits }}
+          evv={{ items: evv.items.map((i) => ({ ...i, k: evvLabel(i.k, v.renderingIdType), v: i.ok ? evvValues[i.k] : "Missing" })), verified: evv.verified, postSignEdits }}
         />
 
         <ReviewLine visitId={v.id} approvedAt={v.approvedAt ? fmtDateTime(v.approvedAt) : null} returnedAt={v.returnedAt ? fmtDateTime(v.returnedAt) : null} returnedBy={r.returnedByName} returnReason={v.returnReason} canApprove={office && !billingLocked} hasNote={Boolean(v.shiftNote)} />

@@ -3,7 +3,7 @@ import { getOrganization, listAgreementsWithUsage, listAllStaffAvailability, lis
 import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { fmtDayTime, fromLocalInput } from "@/lib/format";
-import { serviceShort } from "@/lib/note-fields";
+import { codeWithModifiers, serviceShort } from "@/lib/note-fields";
 import { chicagoDate } from "@/lib/pay-period";
 import type { ActionGroup } from "./action-items";
 import { MonthGrid } from "./month-grid";
@@ -79,7 +79,8 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     time: timeRange(r.shift.startAt, r.shift.endAt),
     title: mode === "team" ? `${r.personFirst} ${r.personLast}` : `${r.staffFirst} ${r.staffLast}`,
     service: serviceShort(r.serviceCode, r.modifiers),
-    code: r.serviceCode,
+    // Colour by code and modifiers, so S5135 UC and S5135 UA read as two services, as in Schedule settings.
+    code: codeWithModifiers(r.serviceCode, r.modifiers),
     status: r.shift.status,
     visitId: r.visitId,
   }));

@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
 import { getVisitRecord } from "@/db/queries";
-import { addAddendum, lockedMessage } from "@/billing/notes";
+import { addAddendum, lockedMessage, signedLockMessage } from "@/billing/notes";
 import { aiConfigured, explainAiError } from "@/lib/ai/extract-agreement";
 import { requireAbility, requireUser } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
@@ -38,7 +38,7 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
   const v = record.visit;
   if (!user.abilities.includes("edit_visits") && v.staffId !== user.staffId) return { message: "This is not your visit." };
   if (v.status === "void") return { message: "Voided notes cannot be documented." };
-  const locked = lockedMessage(v);
+  const locked = signedLockMessage(v);
   if (locked) return { message: locked };
 
   // The statute-backed structure (Dec 9, 2026). Each active outcome carries a status and the
@@ -238,9 +238,9 @@ export async function recordMedAdmin(_prev: ActionState, fd: FormData): Promise<
   const [existing] = await db.select().from(medicationAdministrations).where(and(eq(medicationAdministrations.medicationId, d.medicationId), eq(medicationAdministrations.scheduledDate, d.scheduledDate), eq(medicationAdministrations.scheduledTime, d.scheduledTime))).limit(1);
   const touched = [d.visitId, existing?.visitId].filter((x): x is string => !!x);
   if (touched.length) {
-    const lockedRows = await db.select({ lockedAt: visits.lockedAt }).from(visits).where(inArray(visits.id, touched));
-    const hit = lockedRows.find((r) => r.lockedAt);
-    if (hit) return { message: lockedMessage(hit)! };
+    const lockedRows = await db.select({ lockedAt: visits.lockedAt, staffSignedAt: visits.staffSignedAt, returnedAt: visits.returnedAt }).from(visits).where(inArray(visits.id, touched));
+    const hit = lockedRows.map(signedLockMessage).find(Boolean);
+    if (hit) return { message: hit };
   }
   const w = audited(db, { userId: user.id });
   const values = { status: d.status, note: d.note ?? null, givenAt: d.status === "given" ? new Date() : null, recordedBy: user.id, staffId: user.staffId, visitId: d.visitId ?? null };

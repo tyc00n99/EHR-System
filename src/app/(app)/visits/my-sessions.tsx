@@ -75,7 +75,7 @@ export async function MySessions({ staffId, openVisit }: { staffId: string; open
                 {live ? (
                   <>
                     <span className="rounded-full bg-ok-soft px-2.5 py-0.5 text-[13.5px] font-medium text-ok">In progress</span>
-                    <Link href="/clock" className="flex h-9 items-center rounded-lg bg-primary px-3.5 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover">Finish and clock out</Link>
+                    <Link href="/clock" className="flex h-9 items-center rounded-lg bg-primary px-3.5 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover">Finish &amp; clock out</Link>
                   </>
                 ) : v.returnedAt ? (
                   <>

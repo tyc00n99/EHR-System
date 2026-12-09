@@ -12,8 +12,8 @@ export const metadata = { title: "Schedule settings" };
 /**
  * Schedule settings as one stacked sheet (Dec 9, 2026, the user's mockup): a "‹ Schedule" pill and
  * the title with Save changes, then three groups down one column. Calendar hours and days, the
- * cancellation reasons with an on/off switch each, and the authorized event types, which are read
- * from the clients' active service agreements and cannot be edited here.
+ * authorized event types (read from the clients' active service agreements, not editable here),
+ * the cancellation reasons as removable chips, and the eligibility guardrail switch.
  */
 export default async function ScheduleSettingsPage() {
   await requireAbility("schedule");
@@ -50,17 +50,18 @@ export default async function ScheduleSettingsPage() {
         />
       </SettingsRow>
 
-      <SettingsRow title="Cancellation reasons" hint="Shown when cancelling a visit">
+      <SettingsRow title="Authorized event types" hint="Colors and labels derived from active authorizations. Read only.">
+        <EventTypes services={services} />
+      </SettingsRow>
+
+      <SettingsRow title="Cancellation reasons" hint="Shown when canceling a shift">
         <CancellationReasons reasons={reasons.map((r) => ({ id: r.id, label: r.label, active: r.active }))} />
       </SettingsRow>
 
-      <SettingsRow title="Eligibility guardrail" hint="Checked on every shift before it publishes">
+      <SettingsRow title="Eligibility guardrail" hint="Checked on every shift before it publishes" last>
         <OrientationSetting blocks={org?.orientationBlocksScheduling ?? true} />
       </SettingsRow>
 
-      <SettingsRow title="Authorized event types" hint="Synced from clients' active service agreements. Read only." last>
-        <EventTypes services={services} />
-      </SettingsRow>
     </div>
   );
 }

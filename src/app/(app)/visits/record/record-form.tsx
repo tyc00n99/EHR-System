@@ -8,7 +8,8 @@ import { DateTimeInput } from "@/components/time-input";
 import { ClientSignChooser } from "./client-sign-chooser";
 import { AuditAlert, MarkedTextarea, useAuditProtection, type AuditBaseline } from "./audit-protection";
 import { INTERACTION_LEVELS } from "@/lib/templates";
-import { MED_STATUSES, OUTCOME_STATUSES, ampm, routeLabel, type OutcomeStatus } from "@/lib/note-fields";
+import { MED_STATUSES, OUTCOME_STATUSES, ampm, composeMedLog, medLogComplete, parseMedLog, routeLabel, type MedLog, type OutcomeStatus } from "@/lib/note-fields";
+import { TimeInput } from "@/components/time-input";
 import type { ActionState } from "@/lib/validation";
 import { AssistantChat } from "@/components/assistant/assistant-chat";
 import { Dictation } from "@/components/assistant/dictation";
@@ -20,7 +21,7 @@ import { acceptNote, cleanDictation, draftProgressReview, recordMedAdmin, return
  * today's response, the progress narrative with the level of assistance and one support checklist,
  * the medication record, and an explicit incident attestation. A footer carries the entry time, the
  * staff signature and the client's code; a rail checks that everything required is there before the
- * record can be signed. Citations appear here, for staff; they never print on the PDF.
+ * record can be signed. No statute numbers appear here or on the PDF; the checks are named in plain words.
  */
 
 export interface FormOutcome { id: string; title: string; outcome: string | null; method: string | null; status: OutcomeStatus | ""; response: string; questions: { id: string; prompt: string; response: string; note: string }[] }
@@ -30,15 +31,10 @@ export interface FormIncident { kind: "none" | "report" | "unknown"; what: strin
 const SOFT = "bg-[#f8fafc]";
 const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
 const LABEL = "text-[13px] font-semibold uppercase tracking-[0.08em] text-text-strong";
-const CITE = cx("text-[12.5px] text-muted-foreground", MONO);
 
-function SectionHead({ n, title, cite }: { n: number; title: string; cite: string }) {
-  return (
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-      <span className={LABEL}>{n}. {title}</span>
-      <span className={CITE}>{cite}</span>
-    </div>
-  );
+/** Section headings carry no statute numbers (Dec 9, 2026): plain words only, on screen and on paper. */
+function SectionHead({ n, title }: { n: number; title: string }) {
+  return <div className="mb-3"><span className={LABEL}>{n}. {title}</span></div>;
 }
 
 export function RecordForm({
@@ -122,16 +118,16 @@ export function RecordForm({
   const checks = useMemo(() => {
     const outcomesOk = outcomes.every((o) => status[o.id] && (status[o.id] === "N/A" || (response[o.id] ?? "").trim().length >= 10));
     const methodsOk = outcomes.every((o) => (o.method ?? "").trim());
-    const marOk = meds.every((m) => { const s = medState[`${m.id}_${m.time}`]; return s?.status && (s.status === "given" || s.note.trim()); });
+    const marOk = meds.every((m) => { const s = medState[`${m.id}_${m.time}`]; return s?.status && (s.status === "given" || medLogComplete(parseMedLog(s.note))); });
     const incidentOk = incidentKind === "none" || (incidentKind === "report" && what.trim().length > 0 && action.trim().length > 0);
     return [
-      { key: "ids", title: "Identifiers, times and entry date", cite: "§ 256B.4912 Subd. 12", ok: completed, need: true, detail: completed ? `Start and stop times with AM/PM, a separate entry date (${footer.entry}), staff title and ${footer.renderingId} locked.` : "The visit is still open. Times lock at clock-out." },
-      { key: "clone", title: "Individualized response", cite: "MN Rules 9505.2175", ok: outcomesOk && note.trim().length >= 40, need: true, detail: "Copy-forward is off. Each active outcome needs a status and today's own words; a response that repeats an earlier note is refused at signing." },
-      { key: "method", title: "Support plan method alignment", cite: "§ 245D.071 Subd. 4", ok: methodsOk, need: false, detail: outcomes.length ? (methodsOk ? "Outcomes and methods come straight from the current support plan addendum." : "One or more outcomes has no method in the addendum. Add it on the Programming tab.") : "No active outcomes in the support plan." },
-      { key: "mar", title: "Medication record complete", cite: "§ 245D.05 Subd. 2", ok: marOk, need: true, detail: meds.length ? "Every scheduled dose has a status, and any dose not administered has a refusal or notification log." : "No doses were scheduled for this date." },
-      { key: "incident", title: "Affirmative incident check", cite: "§ 245D.06 Subd. 1", ok: incidentOk, need: true, detail: "An explicit statement is required even when nothing happened. A reported incident records the immediate action and the 24-hour notifications." },
-      { key: "assist", title: "Narrative and assistance", cite: "CBSM IHS", ok: Boolean(interaction) && note.trim().length > 0, need: true, detail: "A contemporaneous narrative in plain English and the level of assistance given." },
-      { key: "super", title: "Supervisor countersignature", cite: "9505.2175 / § 256B.073", ok: true, need: false, detail: footer.supervisor },
+      { key: "ids", title: "Identifiers, times and entry date", ok: completed, need: true, detail: completed ? `Start and stop times with AM/PM, a separate entry date (${footer.entry}), staff title and ${footer.renderingId} locked.` : "The visit is still open. Times lock at clock-out." },
+      { key: "clone", title: "Individualized response, no copy-forward", ok: outcomesOk && note.trim().length >= 40, need: true, detail: "Copy-forward is off. Each active outcome needs a status and today's own words; a response that repeats an earlier note is refused at signing." },
+      { key: "method", title: "Support plan method alignment", ok: methodsOk, need: false, detail: outcomes.length ? (methodsOk ? "Outcomes and methods come straight from the current support plan addendum." : "One or more outcomes has no method in the addendum. Add it on the Programming tab.") : "No active outcomes in the support plan." },
+      { key: "mar", title: "Medication record complete", ok: marOk, need: true, detail: meds.length ? "Every scheduled dose has a status and route, and any dose not administered says what happened, who was notified and when." : "No doses were scheduled for this date." },
+      { key: "incident", title: "Affirmative incident check", ok: incidentOk, need: true, detail: "An explicit statement is required even when nothing happened. A reported incident records the immediate action and the 24-hour notifications." },
+      { key: "assist", title: "Narrative and assistance", ok: Boolean(interaction) && note.trim().length > 0, need: true, detail: "A contemporaneous narrative in plain English and the level of assistance given." },
+      { key: "super", title: "Supervisor countersignature", ok: true, need: false, detail: footer.supervisor },
     ];
   }, [outcomes, status, response, meds, medState, incidentKind, what, action, note, interaction, completed, footer.entry, footer.renderingId, footer.supervisor]);
   const ready = checks.every((c) => !c.need || c.ok);
@@ -145,12 +141,12 @@ export function RecordForm({
         {chosenActivities.map((a) => <input key={a} type="hidden" name="activities[]" value={a} />)}
         <input type="hidden" name="incidentKind" value={incidentKind === "unknown" ? "" : incidentKind} />
         <FormError message={state.errors ? state.message : undefined} />
-        {locked && lockedLabel && <div className="flex items-center gap-2 rounded-md bg-ok-soft px-3 py-2 text-[13px] text-ok"><Lock className="size-3.5" /> {lockedLabel}</div>}
+        {locked && lockedLabel && <div className="flex items-center gap-2 rounded-md bg-[#f8fafc] px-3 py-2 text-[13.5px] text-text"><Lock className="size-3.5 shrink-0" /> {lockedLabel}</div>}
 
         <fieldset disabled={locked} className="space-y-7">
           {/* 1. Outcomes */}
           <section>
-            <SectionHead n={1} title="Support plan outcomes, methods and client response" cite="§ 245D.071 Subd. 4 and § 245D.095" />
+            <SectionHead n={1} title="Support plan outcomes, methods and client response" />
             {outcomes.length === 0 && <p className={cx("rounded-lg px-4 py-3 text-[14px] text-muted-foreground", SOFT)}>No active outcomes in {personFirst}&apos;s support plan addendum.</p>}
             <div className="space-y-2.5">
               {outcomes.map((o, i) => (
@@ -200,7 +196,7 @@ export function RecordForm({
                 <span className={LABEL}>2. Contemporaneous progress narrative and assistance</span>
                 <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-warn">Audit protection triggered</span>
               </div>
-            ) : <SectionHead n={2} title="Contemporaneous progress narrative and assistance" cite="MN Rules 9505.2175 and CBSM IHS" />}
+            ) : <SectionHead n={2} title="Contemporaneous progress narrative and assistance" />}
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="mr-auto text-[13.5px] text-muted-foreground">What {personFirst} did, the support given, and progress. Objective, past tense, in English.</span>
               {!locked && <Dictation onText={(t) => setNote((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} clean={aiReady ? (spoken) => cleanDictation(visitId, spoken) : undefined} />}
@@ -251,13 +247,13 @@ export function RecordForm({
 
           {/* 3. MAR */}
           <section className="border-t border-line-soft pt-6">
-            <SectionHead n={3} title="Medication administration record (MAR)" cite="§ 245D.05 Subd. 1a and 2" />
+            <SectionHead n={3} title="Medication administration record (MAR)" />
             {meds.length === 0 ? <p className={cx("rounded-lg px-4 py-3 text-[14px] text-muted-foreground", SOFT)}>No doses scheduled on this date.</p> : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] text-left text-[14px]">
                   <thead>
                     <tr className="text-[12.5px] uppercase tracking-[0.08em] text-muted-foreground">
-                      {["Time", "Medication", "Dose", "Route", "Status", "Refusal / notification log"].map((h) => <th key={h} className="border-b border-line-soft pb-2 pr-3 font-medium">{h}</th>)}
+                      {["Time", "Medication", "Dose", "Route", "Status", "Refusal / omission notification"].map((h) => <th key={h} className="border-b border-line-soft pb-2 pr-3 font-medium">{h}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -272,14 +268,14 @@ export function RecordForm({
                           <td className="py-2 pr-3">{m.dose}</td>
                           <td className="py-2 pr-3">{routeLabel(m.route)}</td>
                           <td className="py-2 pr-3">
-                            <Select aria-label={`Status for ${m.name} at ${ampm(m.time)}`} value={cur.status} disabled={medPending} onChange={(ev) => { const next = { ...cur, status: ev.target.value }; setMedState((c) => ({ ...c, [k]: next })); if (next.status === "given" || next.note.trim()) recordMed(m, next); }} className={cx("h-8 w-40 text-[14px]", cur.status === "given" ? "text-ok" : cur.status ? "text-warn" : "text-muted-foreground")}>
+                            <Select aria-label={`Status for ${m.name} at ${ampm(m.time)}`} value={cur.status} disabled={medPending} onChange={(ev) => { const next = { ...cur, status: ev.target.value }; setMedState((c) => ({ ...c, [k]: next })); if (next.status === "given" || medLogComplete(parseMedLog(next.note))) recordMed(m, next); }} className={cx("h-8 w-40 text-[14px]", cur.status === "given" ? "text-ok" : cur.status ? "text-warn" : "text-muted-foreground")}>
                               <option value="">Not recorded</option>
                               {MED_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                             </Select>
                           </td>
                           <td className="py-2">
                             {needsLog ? (
-                              <Input value={cur.note} onChange={(ev) => setMedState((c) => ({ ...c, [k]: { ...cur, note: ev.target.value } }))} onBlur={() => { if (cur.note.trim()) recordMed(m, cur); }} placeholder="Required: what happened, who was notified" className={cx("h-8 text-[13.5px]", !cur.note.trim() && "border-warn")} />
+                              <MedLogFields initial={parseMedLog(cur.note)} onChange={(l) => setMedState((c) => ({ ...c, [k]: { ...cur, note: composeMedLog(l) } }))} onCommit={(l) => { if (medLogComplete(l)) recordMed(m, { ...cur, note: composeMedLog(l) }); }} label={`${m.name} at ${ampm(m.time)}`} />
                             ) : <span className="text-muted-foreground">{cur.status === "given" ? "None required" : ""}</span>}
                           </td>
                         </tr>
@@ -293,7 +289,7 @@ export function RecordForm({
 
           {/* 4. Incident */}
           <section className="border-t border-line-soft pt-6">
-            <SectionHead n={4} title="Safety and incident attestation" cite="§ 245D.06 Subd. 1" />
+            <SectionHead n={4} title="Safety and incident attestation" />
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <label className="flex cursor-pointer items-center gap-2 text-[14.5px]"><input type="radio" name="incidentRadio" checked={incidentKind === "none"} onChange={() => setIncidentKind("none")} className="size-4 accent-[var(--text-strong)]" /><span className={incidentKind === "none" ? "font-semibold text-text-strong" : ""}>No incident occurred during this service</span></label>
               <label className="flex cursor-pointer items-center gap-2 text-[14.5px]"><input type="radio" name="incidentRadio" checked={incidentKind === "report"} onChange={() => setIncidentKind("report")} className="size-4 accent-[var(--text-strong)]" /><span className={incidentKind === "report" ? "font-semibold text-text-strong" : "text-muted-foreground"}>Report incident (24-hour case manager and legal representative log)</span></label>
@@ -321,53 +317,98 @@ export function RecordForm({
             <span className="text-muted-foreground">Entry timestamp: <span className={cx("font-semibold text-text-strong", MONO)}>{footer.entry}</span></span>
             <span className="text-muted-foreground">Staff signature: <span className="font-semibold text-text-strong">{footer.staff}, {footer.staffTitle}</span> <span className={MONO}>{footer.renderingId}</span></span>
             <span className="ml-auto flex flex-wrap items-center gap-2">
-              {footer.clientSigned && <span className="text-ok">Client signed {footer.clientSigned}{footer.clientSignMethod === "passkey_biometric" ? " with Face ID" : " with PIN"}</span>}
+              <span className="text-muted-foreground">Client verification: {footer.clientSigned
+                ? <span className="font-semibold text-ok">{footer.clientSignMethod === "passkey_biometric" ? "Face ID" : "PIN"}, {footer.clientSigned}</span>
+                : completed
+                  ? <a href="#client-verification" className="font-semibold text-text-strong underline-offset-2 hover:underline">Face ID QR or 6-digit PIN</a>
+                  : <span className="font-semibold text-text-strong">at clock-out</span>}</span>
+              {locked ? <span className="flex items-center gap-1.5 font-semibold text-text-strong"><Lock className="size-3.5" />{defaults.staffSigned ? "Signed and locked" : "Read only"}</span> : <>
               <Button type="submit" variant="outline" disabled={pending}>{pending ? "Saving" : "Save draft"}</Button>
-              <Button type="submit" name="staffSign" value="true" disabled={pending || !ready || auditHold} title={auditHold ? "Edit the narrative or confirm it reflects today's visit" : ready ? undefined : "Complete the items on the readiness checklist first"} className="h-9 gap-1.5 bg-text-strong px-4 text-white hover:bg-text-strong/90"><Check className="size-4" />{defaults.staffSigned ? "Re-sign record" : "Sign record"}</Button>
+              <Button type="submit" name="staffSign" value="true" disabled={pending || !ready || auditHold} title={auditHold ? "Edit the narrative or confirm it reflects today's visit" : ready ? undefined : "Complete the items on the readiness checklist first"} className="h-9 gap-1.5 bg-text-strong px-4 text-white hover:bg-text-strong/90"><Check className="size-4" />{defaults.staffSigned ? "Re-sign & lock record" : "Sign & lock record"}</Button>
+              </>}
             </span>
           </div>
+        </fieldset>
+        {/* Outside the fieldset: the client still co-signs after the caregiver has signed and locked. */}
           {completed && !footer.clientSigned && (
-            <div className={cx("rounded-xl px-4 py-3", SOFT)}>
-              <div className="text-[14px] font-semibold text-text-strong">Client signature</div>
+            <div id="client-verification" className={cx("scroll-mt-4 rounded-xl px-4 py-3", SOFT)}>
+              <div className="text-[14px] font-semibold text-text-strong">Client verification</div>
               <p className="text-[13.5px] text-muted-foreground">{footer.unsignedReason ? `Not signed at clock-out: ${footer.unsignedReason}.` : "Not signed yet."}</p>
               <ClientSignChooser visitId={visitId} clientName={footer.clientName} pin={
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-[13.5px] text-muted-foreground">Hand the phone to {footer.clientName}:</span>
-                  <Input value={pin} onChange={(ev) => setPin(ev.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="off" placeholder="6 digits" aria-label="Client six-digit code" className={cx("h-9 w-32 text-center tracking-[0.3em]", MONO)} />
+                  <PinPair value={pin} onChange={setPin} />
                   <Button type="button" variant="outline" className="h-9" disabled={signing || pin.length !== 6} onClick={signWithPin}>Sign</Button>
                 </span>
               } />
             </div>
           )}
           {manual && <p className="text-[13.5px] text-muted-foreground">This visit was entered manually, so a supervisor countersignature is required before it is billed.</p>}
-        </fieldset>
       </form>
 
       {/* Audit readiness rail. */}
       <aside className={cx("h-fit rounded-xl p-5 xl:sticky xl:top-4", "bg-[#f7f6f2]")}>
-        <div className="mb-3 text-[13px] font-semibold uppercase tracking-[0.1em] text-text-strong">Statutory and audit readiness</div>
+        <div className="mb-3 text-[13px] font-semibold uppercase tracking-[0.1em] text-text-strong">Audit readiness</div>
         <ul className="divide-y divide-line-soft">
           {checks.map((c) => (
             <li key={c.key} className="py-3 first:pt-0">
               <div className="flex flex-wrap items-baseline gap-x-2">
                 {c.ok ? <Check className="size-4 shrink-0 translate-y-0.5 text-ok" aria-label="Done" /> : <Circle className={cx("size-3.5 shrink-0 translate-y-0.5", c.need ? "text-warn" : "text-muted-foreground")} aria-label="Not yet" />}
                 <span className="text-[14.5px] font-semibold text-text-strong">{c.title}</span>
-                <span className={cx("ml-auto", CITE)}>{c.cite}</span>
               </div>
               <p className="mt-1 pl-6 text-[13.5px] leading-5 text-muted-foreground">{c.detail}</p>
             </li>
           ))}
         </ul>
         <div className="mt-4 rounded-lg border border-line-soft bg-card p-3.5">
-          <div className="mb-2 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-text-strong">21st Century Cures Act EVV ({evv.verified} of 6 verified)</div>
+          <div className="mb-2 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-text-strong">EVV ({evv.verified} / 6 verified)</div>
           <ol className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
             {evv.items.map((it, i) => (
               <li key={it.k} className={it.ok ? "text-text" : "text-warn"}>{i + 1}. {it.k}: <span className="font-semibold">{it.v}</span></li>
             ))}
           </ol>
         </div>
-        <a href={`/visits/${visitId}/note.pdf`} target="_blank" rel="noreferrer" className="mt-4 flex h-10 items-center justify-center rounded-lg border border-line bg-card text-[14px] font-medium hover:bg-hover">Preview printable Medicaid PDF</a>
+        <a href={`/visits/${visitId}/note.pdf`} target="_blank" rel="noreferrer" className="mt-4 flex h-10 items-center justify-center rounded-lg border border-line bg-card text-[14px] font-medium hover:bg-hover">Preview printable Medicaid PDF →</a>
       </aside>
+    </div>
+  );
+}
+
+/** The client's 6-digit code as two masked groups of three, so a bystander cannot read it off the screen. */
+function PinPair({ value, onChange }: { value: string; onChange(v: string): void }) {
+  const second = useRef<HTMLInputElement>(null);
+  const first = useRef<HTMLInputElement>(null);
+  const a = value.slice(0, 3);
+  const b = value.slice(3, 6);
+  const box = cx("h-9 w-[4.5rem] text-center tracking-[0.35em] [-webkit-text-security:disc]", MONO);
+  return (
+    <span className="inline-flex items-center gap-1.5" role="group" aria-label="Client six-digit code">
+      <Input ref={first} value={a} inputMode="numeric" autoComplete="off" aria-label="Code, first three digits" placeholder="•••" className={box}
+        onChange={(ev) => { const d = ev.target.value.replace(/\D/g, "").slice(0, 6); onChange((d + b).slice(0, 6)); if (d.length >= 3) second.current?.focus(); }} />
+      <span aria-hidden className="text-muted-foreground">+</span>
+      <Input ref={second} value={b} inputMode="numeric" autoComplete="off" aria-label="Code, last three digits" placeholder="•••" className={box}
+        onChange={(ev) => onChange((a + ev.target.value.replace(/\D/g, "")).slice(0, 6))}
+        onKeyDown={(ev) => { if (ev.key === "Backspace" && !b) first.current?.focus(); }} />
+    </span>
+  );
+}
+
+const to24 = (t: string) => { const m = t.match(/^(\d{1,2}):(\d{2}) ([AP]M)$/); if (!m) return ""; const h = (Number(m[1]) % 12) + (m[3] === "PM" ? 12 : 0); return `${String(h).padStart(2, "0")}:${m[2]}`; };
+
+/** Refusal / omission notification log for one dose: what happened, who was told, and when. */
+function MedLogFields({ initial, onChange, onCommit, label }: { initial: MedLog; onChange(l: MedLog): void; onCommit(l: MedLog): void; label: string }) {
+  // Kept here while it is typed: the stored note only holds "who" and "when" once both are given.
+  const [value, setValue] = useState(initial);
+  const set = (patch: Partial<MedLog>, commit = false) => { const next = { ...value, ...patch }; setValue(next); onChange(next); if (commit) onCommit(next); };
+  const missing = !medLogComplete(value);
+  return (
+    <div className="grid min-w-[300px] gap-1.5">
+      <Input aria-label={`What happened, ${label}`} value={value.what} onChange={(ev) => set({ what: ev.target.value })} onBlur={() => onCommit(value)} placeholder="Required: what happened" className={cx("h-8 text-[13.5px]", !value.what.trim() && "border-warn")} />
+      <div className="flex gap-1.5">
+        <Input aria-label={`Who was notified, ${label}`} value={value.who} onChange={(ev) => set({ who: ev.target.value })} onBlur={() => onCommit(value)} placeholder="Who was notified" className={cx("h-8 flex-1 text-[13.5px]", !value.who.trim() && "border-warn")} />
+        <TimeInput aria-label={`When they were notified, ${label}`} value={to24(value.when)} onChange={(ev) => set({ when: ev.target.value ? ampm(ev.target.value) : "" }, true)} placeholder="When" className="w-32" />
+      </div>
+      {missing && <span className="text-[12.5px] text-warn">Say what happened, who was notified and when.</span>}
     </div>
   );
 }
