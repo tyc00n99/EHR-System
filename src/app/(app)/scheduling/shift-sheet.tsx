@@ -34,10 +34,10 @@ export function ShiftSheet({ shift, office }: { shift: { id: string; status: str
         <div className="space-y-4 px-5 py-5 text-[13px]">
           <div className="flex flex-wrap gap-1"><Badge tone={shift.status === "completed" ? "ok" : shift.status === "cancelled" ? "neutral" : shift.status === "missed" ? "danger" : shift.status === "in_progress" ? "accent" : "accent"}>{shift.status.replace("_", " ")}</Badge>{shift.seriesId && <Badge>repeats weekly</Badge>}</div>
           <dl className="space-y-2">
-            <div className="flex gap-3"><dt className="w-24 text-muted-foreground">When</dt><dd className="font-medium text-text-strong">{fmt.format(new Date(shift.start))} – {new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: "America/Chicago" }).format(new Date(shift.end))} <span className="font-normal text-muted-foreground">· {hours} h</span></dd></div>
+            <div className="flex gap-3"><dt className="w-24 text-muted-foreground">When</dt><dd className="font-medium text-text-strong">{fmt.format(new Date(shift.start))} – {new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: "America/Chicago" }).format(new Date(shift.end))} <span className="font-normal text-muted-foreground">{hours} h</span></dd></div>
             <div className="flex gap-3"><dt className="w-24 text-muted-foreground">Caregiver</dt><dd><Link href={`/staff/${shift.staffId}`} className="text-primary hover:underline">{shift.staff}</Link></dd></div>
             <div className="flex gap-3"><dt className="w-24 text-muted-foreground">Client</dt><dd><Link href={`/clients/${shift.personId}`} className="text-primary hover:underline">{shift.client}</Link></dd></div>
-            <div className="flex gap-3"><dt className="w-24 text-muted-foreground">Service</dt><dd>{shift.service} <span className="text-muted-foreground">· {shift.agreementNumber}</span></dd></div>
+            <div className="flex gap-3"><dt className="w-24 text-muted-foreground">Service</dt><dd>{shift.service} <span className="text-muted-foreground">SA {shift.agreementNumber}</span></dd></div>
             {shift.note && <div className="flex gap-3"><dt className="w-24 text-muted-foreground">Note</dt><dd>{shift.note}</dd></div>}
             <div className="flex gap-3"><dt className="w-24 text-muted-foreground">Visit</dt><dd>{shift.visitId ? <Link href={`/visits/${shift.visitId}`} className="text-primary hover:underline">Open the service record</Link> : <span className="text-muted-foreground">Not clocked in yet</span>}</dd></div>
           </dl>

@@ -16,7 +16,7 @@ function gps(lat: number | null, lng: number | null, acc: number | null) {
   if (lat == null || lng == null) return null;
   return (
     <a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" className="tabular-nums text-primary hover:underline">
-      {lat.toFixed(5)}, {lng.toFixed(5)}{acc != null && <span className="text-muted-foreground"> · ±{Math.round(acc)} m</span>}
+      {lat.toFixed(5)}, {lng.toFixed(5)}{acc != null && <span className="text-muted-foreground">, ±{Math.round(acc)} m</span>}
     </a>
   );
 }
@@ -40,15 +40,15 @@ export default async function VisitPage({ params, searchParams }: PageProps<"/vi
       <PageHeader
         eyebrow={<><Crumb href="/visits">Notes</Crumb><CrumbSep /><Crumb href={`/clients/${person.id}`}>{fullName(person)}</Crumb><CrumbSep /><Crumb>{fmtDateTime(v.clockInAt)}</Crumb></>}
         icon={<PageIcon text={`${person.firstName[0]}${person.lastName[0]}`} tone={v.status === "completed" ? "ok" : v.status === "void" ? "neutral" : "accent"} />}
-        title={`Note · ${fullName(person)}`}
+        title={`Note, ${fullName(person)}`}
         meta={<>
           <Badge tone={v.status === "completed" ? "ok" : v.status === "void" ? "neutral" : "accent"}>{v.status.replace("_", " ")}</Badge>
           <Badge tone={evvTone[v.evvStatus]}>EVV {v.evvStatus}</Badge>
           {v.manualEntry && <Badge tone="warn">manual entry</Badge>}
           {edits.length > 0 && <Badge tone="warn">{edits.length} edit{edits.length === 1 ? "" : "s"}</Badge>}
           {v.status === "completed" && (v.clientSignedAt ? <Badge tone="ok">client signed</Badge> : <Badge tone="danger">unsigned</Badge>)}
-          <span className="text-hint">·</span>
-          <span>{fmtDateTime(v.clockInAt)}{duration != null && ` · ${duration} min`}</span>
+          <span className="text-hint" aria-hidden> </span>
+          <span>{fmtDateTime(v.clockInAt)}{duration != null && `, ${duration} min`}</span>
         </>}
       />
 
@@ -62,8 +62,8 @@ export default async function VisitPage({ params, searchParams }: PageProps<"/vi
             { icon: "id", label: "PMI #", value: <span className="tabular-nums">{v.pmi}</span> },
             { icon: "code", label: "Service code", value: <span className="tabular-nums">{v.serviceCode}{v.modifiers.length ? <span className="text-muted-foreground"> {v.modifiers.join(" ")}</span> : ""}</span> },
             { icon: "units", label: "Units", value: <span className="tabular-nums">{v.units} <span className="text-muted-foreground">× {agreement.unitMinutes >= 1440 ? "1 day" : `${agreement.unitMinutes} min`}</span></span> },
-            { icon: "pin", label: "Place of service", value: <span><span className="tabular-nums">{v.placeOfService}</span>{pos && <span className="text-muted-foreground"> · {pos.label}</span>}</span> },
-            { icon: "user", label: "Rendering staff", value: <span>{s.firstName} {s.lastName}<span className="text-muted-foreground tabular-nums"> · {v.renderingIdType.toUpperCase()} {v.renderingId}</span></span> },
+            { icon: "pin", label: "Place of service", value: <span><span className="tabular-nums">{v.placeOfService}</span>{pos && <span className="text-muted-foreground">, {pos.label}</span>}</span> },
+            { icon: "user", label: "Rendering staff", value: <span>{s.firstName} {s.lastName}<span className="text-muted-foreground tabular-nums">, {v.renderingIdType.toUpperCase()} {v.renderingId}</span></span> },
             { icon: "doc", label: "Authorization", value: agreement.agreementNumber },
           ]} />
           <div className="my-2 border-t border-line-soft" />

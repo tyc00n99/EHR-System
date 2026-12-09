@@ -21,6 +21,7 @@ export const CREDENTIAL_TYPES: { type: CredentialType; label: string; cite: stri
   { type: "cpr", label: "CPR certification", cite: "License holder policy", renews: "expiry" },
   { type: "drivers_license", label: "Driver's license", cite: "License holder policy", renews: "expiry" },
   { type: "auto_insurance", label: "Auto insurance", cite: "License holder policy", renews: "expiry" },
+  { type: "medication_admin", label: "Medication administration certification", cite: "245D.09, subd. 4a", renews: "expiry" },
   { type: "other", label: "Other training or certificate", cite: "", renews: "expiry" },
 ];
 

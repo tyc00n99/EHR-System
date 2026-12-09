@@ -592,3 +592,47 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 /* Messages runs flush left across the whole width rather than in the centred 1440px column (user, Oct 18). */
 .mx-auto:has(> [data-full-bleed]) { max-width: none; margin-left: 0; }
+
+/* ---- Client signature motion (Dec 9, 2026) ----
+   Face ID QR and 6-digit code. Only transform, opacity, border-color and stroke-dashoffset move;
+   nothing animates layout, nothing blurs, nothing bounces, nothing loops while idle. */
+:root { --sig-out: cubic-bezier(0.16, 1, 0.3, 1); --sig-in: cubic-bezier(0.4, 0, 1, 1); --sig-ok: #047857; --sig-bad: #dc2626; }
+@keyframes sig-qr-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes sig-tl { from { transform: translate(-3px, -3px); } to { transform: translate(0, 0); } }
+@keyframes sig-tr { from { transform: translate(3px, -3px); } to { transform: translate(0, 0); } }
+@keyframes sig-bl { from { transform: translate(-3px, 3px); } to { transform: translate(0, 0); } }
+@keyframes sig-br { from { transform: translate(3px, 3px); } to { transform: translate(0, 0); } }
+@keyframes sig-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sig-settle { from { opacity: 0.4; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sig-shake { 0% { transform: translateX(0); } 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } 100% { transform: translateX(0); } }
+@keyframes sig-glide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+@keyframes sig-pop { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: scale(1); } }
+@keyframes sig-ring { from { opacity: 0.5; transform: scale(0.88); } to { opacity: 0; transform: scale(1.45); } }
+@keyframes sig-check { from { stroke-dashoffset: 14; } to { stroke-dashoffset: 0; } }
+
+.sig-qr-in { animation: sig-qr-in 220ms var(--sig-out) both; }
+.sig-br-tl { animation: sig-tl 220ms var(--sig-out) both; }
+.sig-br-tr { animation: sig-tr 220ms var(--sig-out) both; }
+.sig-br-bl { animation: sig-bl 220ms var(--sig-out) both; }
+.sig-br-br { animation: sig-br 220ms var(--sig-out) both; }
+.sig-dim { transition: opacity 180ms var(--sig-out); }
+.sig-pill { animation: sig-fade 180ms var(--sig-out) both; }
+.sig-thumb { transition: transform 180ms var(--sig-out); }
+.sig-slot { transition: border-color 180ms var(--sig-out); }
+.sig-settle { animation: sig-settle 110ms var(--sig-out) both; }
+.sig-shake { animation: sig-shake 220ms var(--sig-out); }
+.sig-glide { animation: sig-glide 900ms var(--sig-out) infinite; }
+.sig-receipt { animation: sig-settle 240ms var(--sig-out) both; }
+.sig-badge { animation: sig-pop 240ms var(--sig-out) both; }
+.sig-badge-ring { animation: sig-ring 240ms var(--sig-out) both; }
+.sig-check { stroke-dasharray: 14; animation: sig-check 200ms var(--sig-out) 80ms both; }
+
+/* Reduced motion: no travel, no scale, no shake. Colour, opacity and the words still say what
+   happened, so every state stays clear. */
+@media (prefers-reduced-motion: reduce) {
+  .sig-qr-in, .sig-pill, .sig-receipt, .sig-badge { animation: sig-fade 120ms linear both !important; }
+  .sig-br-tl, .sig-br-tr, .sig-br-bl, .sig-br-br, .sig-settle, .sig-shake, .sig-badge-ring { animation: none !important; }
+  .sig-check { animation: none !important; stroke-dashoffset: 0; }
+  .sig-thumb { transition: none !important; }
+  .sig-glide { animation: none !important; transform: none !important; width: 100% !important; opacity: 0.5; }
+}

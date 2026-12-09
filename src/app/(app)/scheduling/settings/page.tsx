@@ -1,64 +1,69 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { getOrganization, listAgreementsWithUsage } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
-import { labelForCode } from "@/lib/hcpcs";
-import { cx } from "@/components/kit";
+import { codeWithModifiers, serviceShort } from "@/lib/note-fields";
+import { scheduleColors } from "@/lib/schedule-colors";
 import { Icon } from "@/components/icons";
 import { listCancellationReasons } from "../actions";
-import { CalendarSettings, CancellationReasons, EventTypes } from "./settings-panels";
+import { CalendarSettings, CancellationReasons, EventTypes, OrientationSetting, SettingsRow } from "./settings-panels";
 
 export const metadata = { title: "Schedule settings" };
 
-const TABS = [
-  ["types", "Event types"],
-  ["reasons", "Cancellation reasons"],
-  ["calendar", "Calendar settings"],
-] as const;
-
-export default async function ScheduleSettingsPage({ searchParams }: PageProps<"/scheduling/settings">) {
+/**
+ * Schedule settings as one stacked sheet (Dec 9, 2026, the user's mockup): a "‹ Schedule" pill and
+ * the title with Save changes, then three groups down one column. Calendar hours and days, the
+ * authorized event types (read from the clients' active service agreements, not editable here),
+ * the cancellation reasons as removable chips, and the eligibility guardrail switch.
+ */
+export default async function ScheduleSettingsPage() {
   await requireAbility("schedule");
-  const sp = await searchParams;
-  const tab = typeof sp.tab === "string" && TABS.some(([t]) => t === sp.tab) ? sp.tab : "types";
+  const [org, agreements, reasons, jar] = await Promise.all([getOrganization(), listAgreementsWithUsage(), listCancellationReasons(), cookies()]);
 
-  const [org, agreements, reasons] = await Promise.all([getOrganization(), listAgreementsWithUsage(), listCancellationReasons()]);
-
-  // One card per service the agency is actually authorized to deliver, with how many clients hold it.
-  const byCode = new Map<string, { code: string; label: string; modifiers: string; clients: Set<string> }>();
+  const byKey = new Map<string, { code: string; modifiers: string[]; label: string; clients: Set<string> }>();
   for (const a of agreements) {
     if (a.agreement.status !== "active") continue;
-    const mods = a.agreement.modifiers.join(" ");
-    const key = a.agreement.serviceCode + mods;
-    if (!byCode.has(key)) byCode.set(key, { code: a.agreement.serviceCode, label: labelForCode(a.agreement.serviceCode, a.agreement.modifiers), modifiers: mods, clients: new Set() });
-    byCode.get(key)!.clients.add(a.agreement.personId);
+    const key = codeWithModifiers(a.agreement.serviceCode, a.agreement.modifiers);
+    if (!byKey.has(key)) byKey.set(key, { code: a.agreement.serviceCode, modifiers: a.agreement.modifiers, label: serviceShort(a.agreement.serviceCode, a.agreement.modifiers, { ratio: true }), clients: new Set() });
+    byKey.get(key)!.clients.add(a.agreement.personId);
   }
-  const services = [...byCode.values()].map((s) => ({ code: s.code, label: s.label, modifiers: s.modifiers, clients: s.clients.size })).sort((a, b) => a.label.localeCompare(b.label));
+  const services = [...byKey.values()]
+    .map((s) => ({ code: s.code, key: codeWithModifiers(s.code, s.modifiers), label: s.label, clients: s.clients.size }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const colors = scheduleColors(services);
+  const view = jar.get("ehr.schedule.view")?.value;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-3.5">
-        <Link href="/scheduling" aria-label="Back to the schedule" className="flex size-9 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong">
-          <Icon.chevronLeft size={16} />
+    <div className="mx-auto w-full max-w-[1060px] px-6 py-6">
+      <header className="mb-6 flex items-center gap-4">
+        <Link href="/scheduling" className="flex h-10 items-center gap-1 rounded-lg bg-[#f8fafc] px-3.5 text-[14.5px] font-medium text-text-strong hover:bg-hover">
+          <Icon.chevronLeft size={15} />Schedule
         </Link>
-        <h1 className="text-[26px] leading-none">Schedule Settings</h1>
+        <h1 className="mr-auto text-[28px] leading-none">Schedule settings</h1>
+        <button form="calendar-settings" className="flex h-10 items-center rounded-lg bg-primary px-4 text-[14.5px] font-medium text-primary-foreground hover:bg-primary-hover">Save changes</button>
       </header>
 
-      <nav className="flex shrink-0 gap-1.5 px-6 pt-4">
-        {TABS.map(([key, label]) => (
-          <Link
-            key={key}
-            href={`/scheduling/settings?tab=${key}`}
-            className={cx("flex h-9 items-center rounded-lg px-3.5 text-[15px] font-medium", tab === key ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-hover hover:text-text")}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <SettingsRow title="Calendar hours & days" hint="Default visible window on weekly grids">
+        <CalendarSettings
+          startHour={org?.scheduleStartHour ?? 6}
+          endHour={org?.scheduleEndHour ?? 21}
+          days={org?.scheduleDays ?? [0, 1, 2, 3, 4, 5, 6]}
+          defaultView={view === "daily" || view === "monthly" ? view : "weekly"}
+        />
+      </SettingsRow>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-        {tab === "types" && <EventTypes services={services} />}
-        {tab === "reasons" && <CancellationReasons reasons={reasons.map((r) => ({ id: r.id, label: r.label, active: r.active }))} />}
-        {tab === "calendar" && <CalendarSettings startHour={org?.scheduleStartHour ?? 6} endHour={org?.scheduleEndHour ?? 21} days={org?.scheduleDays ?? [0, 1, 2, 3, 4, 5, 6]} />}
-      </div>
+      <SettingsRow title="Authorized event types" hint="Colors and labels derived from active authorizations. Read only.">
+        <EventTypes services={services.map((x) => ({ ...x, color: colors.get(x.key) }))} />
+      </SettingsRow>
+
+      <SettingsRow title="Cancellation reasons" hint="Shown when canceling a shift">
+        <CancellationReasons reasons={reasons.map((r) => ({ id: r.id, label: r.label, active: r.active }))} />
+      </SettingsRow>
+
+      <SettingsRow title="Eligibility guardrail" hint="Checked on every shift before it publishes" last>
+        <OrientationSetting blocks={org?.orientationBlocksScheduling ?? true} />
+      </SettingsRow>
+
     </div>
   );
 }

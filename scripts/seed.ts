@@ -136,6 +136,15 @@ async function main() {
     }
   };
   await personnelFile(sam, adminUser.id);
+  // Sam passes the scheduler's medication check (Dec 9, 2026); Amara, on overnights, has no Med Cert yet.
+  {
+    const completedOn = addMonths(today, -3);
+    const cred = await w.insert(staffCredentials, { staffId: sam.id, type: "medication_admin", title: "Medication administration training", completedOn, expiresOn: addMonths(completedOn, 12), instructor: "Registered nurse, North Star Training Cooperative", hours: "4.0" });
+    const path = `staff/${sam.id}/${cred.id}.pdf`;
+    const bytes = samplePdf(`Medication administration training - ${sam.firstName} ${sam.lastName}`);
+    await putFile(path, bytes, "application/pdf");
+    await w.insert(staffDocuments, { staffId: sam.id, category: "training_certificate", title: "Medication administration training", fileName: "medication_admin.pdf", filePath: path, mimeType: "application/pdf", sizeBytes: bytes.byteLength, credentialId: cred.id, uploadedBy: adminUser.id });
+  }
   await personnelFile(amara, adminUser.id);
   await personnelFile(admin, adminUser.id);
 
