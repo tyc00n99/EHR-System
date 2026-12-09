@@ -66,7 +66,7 @@ export function FilterPill({ label, value, options, onApply, single, search, sum
   );
 }
 
-export interface DatePreset { label: string; param: string; hint?: string; group?: string }
+export interface DatePreset { label: string; param: string; hint?: string; group?: string; short?: string }
 
 const DAY = 86_400_000;
 const utc = (iso: string) => Date.parse(iso + "T00:00:00Z");
@@ -192,4 +192,64 @@ export function DateRangePill({ label, presets, current, onApply, trigger, trigg
       </PopoverContent>
     </Popover>
   </>);
+}
+
+/**
+ * The compact range picker (Dec 9, 2026, user: "just custom with a calendar, last or current pay
+ * period, smaller, more software-like"). A segmented control picks a preset at once; Custom is the
+ * one-month calendar under it — first click the start, second the end, then Apply.
+ */
+export function CompactDateRange({ label, presets, current, onApply, trigger, triggerClassName }: { label: string; presets: DatePreset[]; current: { param: string; from: string; to: string }; onApply: (param: string) => void; trigger?: ReactNode; triggerClassName?: string }) {
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState(current.from);
+  const [to, setTo] = useState(current.to);
+  const [pending, setPending] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const today = chicagoToday();
+  const [ym, setYm] = useState(monthKey(current.to || today));
+  const active = presets.find((p) => p.param === current.param);
+  const reset = () => { setFrom(current.from); setTo(current.to); setPending(false); setCustom(!active); setYm(monthKey(current.to || today)); };
+  const pick = (d: string) => {
+    setCustom(true);
+    if (!pending) { setFrom(d); setTo(d); setPending(true); return; }
+    const a = d < from ? d : from, b = d < from ? from : d;
+    setFrom(a); setTo(b); setPending(false);
+  };
+  const days = from && to && !pending ? Math.round((utc(to) - utc(from)) / DAY) + 1 : 0;
+  const fmt = (iso: string) => iso ? shortDay.format(new Date(utc(iso))) : "—";
+  const seg = (on: boolean) => cx("h-7 flex-1 whitespace-nowrap rounded-[6px] px-2 text-[13px] font-medium transition-colors", on ? "bg-white text-text-strong shadow-[0_1px_2px_rgba(15,23,42,0.12),0_0_0_1px_rgba(15,23,42,0.06)]" : "text-muted-foreground hover:text-text-strong");
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) reset(); }}>
+      <PopoverTrigger render={<button type="button" aria-label={`Dates: ${label}`} className={triggerClassName ?? "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[13.5px]"} />}>
+        {trigger ?? <><span className="truncate">{label}</span><ChevronDown size={14} aria-hidden className="shrink-0 opacity-70" /></>}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[300px] gap-0 rounded-xl p-0 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22),0_0_0_1px_rgba(15,23,42,0.08)]">
+        <div className="p-2.5 pb-2">
+          <div role="tablist" aria-label="Date range" className="flex gap-0.5 rounded-lg bg-[#f1f5f9] p-0.5">
+            {presets.map((p) => (
+              <button key={p.param} type="button" role="tab" aria-selected={!custom && active?.param === p.param} onClick={() => { onApply(p.param); setOpen(false); }} title={p.hint ? `${p.label} · ${p.hint}` : p.label} className={seg(!custom && active?.param === p.param)}>{p.short ?? p.label}</button>
+            ))}
+            <button type="button" role="tab" aria-selected={custom} onClick={() => setCustom(true)} className={seg(custom)}>Custom</button>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 px-2.5 pb-2 text-[12.5px]">
+          {[["Start", from, !pending], ["End", pending ? "" : to, pending]].map(([k, v, on]) => (
+            <span key={k as string} className={cx("flex h-8 min-w-0 flex-1 flex-col justify-center rounded-md border px-2 leading-tight", custom && on ? "border-primary ring-2 ring-primary-soft" : "border-line")}>
+              <span className="text-[10.5px] font-medium uppercase tracking-[0.04em] text-muted-foreground">{k as string}</span>
+              <span className="truncate tabular-nums text-text-strong">{pending && k === "End" ? "Pick a day" : fmt(v as string)}</span>
+            </span>
+          ))}
+        </div>
+        <div className="flex justify-center border-t border-line px-2.5 pt-2">
+          <Month ym={ym} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setYm(shiftMonth(ym, -1))} onNext={() => setYm(shiftMonth(ym, 1))} />
+        </div>
+        <div className="flex items-center gap-2 border-t border-line px-2.5 py-2 text-[12.5px] text-muted-foreground">
+          <span className="tabular-nums">{pending ? "Pick the last day" : days ? `${days} ${days === 1 ? "day" : "days"}` : ""}</span>
+          <span className="flex-1" />
+          <button type="button" onClick={() => setOpen(false)} className="h-7 rounded-md px-2.5 text-[13px] font-medium text-text hover:bg-tab-hover">Cancel</button>
+          <button type="button" disabled={pending || !from || !to || (!custom && !!active)} onClick={() => { onApply(`from=${from}&to=${to}`); setOpen(false); }} className="h-7 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40">Apply</button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 }
