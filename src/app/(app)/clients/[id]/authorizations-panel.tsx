@@ -38,7 +38,7 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
   const cols = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(160px,240px)_84px_150px]";
   const row = (a: AuthorizationItem) => {
     const pace = authorizationPace(a, today);
-    const fill = pace.tone === "hot" ? "bg-danger" : "bg-gray-400";
+    const fill = pace.tone === "hot" ? "bg-danger" : "bg-primary";
     return (
       <>
         <span className="min-w-0">
@@ -53,7 +53,7 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
           <span className="ident mt-1.5 flex justify-between text-[12.5px] text-muted-foreground"><span>{a.unitsUsed.toLocaleString()} of {a.authorizedUnits.toLocaleString()} used</span><span>{Math.round(pace.used * 100)}%</span></span>
         </span>
         <span className="ident hidden text-[14px] font-medium text-text-strong md:block">{Math.round(pace.hoursLeft).toLocaleString()} h</span>
-        <span className={cx("col-start-2 row-start-1 text-right text-[13.5px] font-medium md:col-start-auto md:row-start-auto", pace.tone === "hot" ? "text-danger" : pace.tone === "ok" ? "text-text-strong" : "text-muted-foreground")}>{pace.label}</span>
+        <span className={cx("col-start-2 row-start-1 text-right text-[13.5px] font-medium md:col-start-auto md:row-start-auto", pace.tone === "hot" ? "text-danger" : pace.tone === "ok" ? "text-ok" : pace.tone === "low" ? "text-warn" : "text-muted-foreground")}>{pace.label}</span>
       </>
     );
   };

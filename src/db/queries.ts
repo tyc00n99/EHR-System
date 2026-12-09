@@ -736,3 +736,10 @@ export async function userIdsForStaff(staffIds: string[]): Promise<Map<string, s
   const rows = await db.select({ id: users.id, staffId: users.staffId }).from(users).where(and(inArray(users.staffId, staffIds), eq(users.active, true)));
   return new Map(rows.filter((r) => r.staffId).map((r) => [r.staffId as string, r.id]));
 }
+
+/** The client's own Messages channel (one per client), for "Message care team". */
+export async function clientChannelId(personId: string): Promise<string | null> {
+  const db = await getDb();
+  const [row] = await db.select({ id: schema.chatChannels.id }).from(schema.chatChannels).where(eq(schema.chatChannels.personId, personId)).limit(1);
+  return row?.id ?? null;
+}

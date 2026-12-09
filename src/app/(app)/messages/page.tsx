@@ -1,3 +1,4 @@
+import { clientChannelId } from "@/db/queries";
 import type { Metadata } from "next";
 import {
   channelAudience, ensureChannelHome, ensureClientChannels, isOffice, listConversations, listDmMessages, listMentions,
@@ -18,13 +19,18 @@ type Tab = "home" | "recent" | "unread" | "me";
  * right. The URL is the state: `?dm=<userId>` or `?thread=<id>`, plus `?tab=`. `?with=` is the
  * older name for `?dm=` and still works.
  */
-export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ with?: string; dm?: string; thread?: string; channel?: string; tab?: string; side?: string }> }) {
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ with?: string; dm?: string; thread?: string; channel?: string; person?: string; tab?: string; side?: string }> }) {
   const user = await requireUser();
   const sp = await searchParams;
   const me: Me = { userId: user.id, role: user.role, abilities: user.abilities, staffId: user.staffId };
   const tab: Tab = sp.tab === "recent" || sp.tab === "unread" || sp.tab === "me" ? sp.tab : "home";
 
   await ensureClientChannels(user.id);
+  // "Message care team" on a client record links here by person; open that client's channel.
+  if (sp.person && !sp.channel) {
+    const id = await clientChannelId(sp.person);
+    if (id) sp.channel = id;
+  }
   // Who is working today: office staff only, since a caregiver messages management, not colleagues.
   const [conversations, contacts, channels, mentions, onShift] = await Promise.all([
     listConversations(me), listMessageContacts(me), visibleChannels(me), listMentions(me), isOffice(me) ? listOnShift() : Promise.resolve([]),
