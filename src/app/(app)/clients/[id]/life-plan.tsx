@@ -101,7 +101,7 @@ export function LifePlan({ personId, personName, goals, manage, days, activities
   const tabs: [View, string, number][] = [["active", "Active outcomes", active.length], ["met", "Met", done.length], ["activities", "Daily activities", activities.length]];
 
   return (
-    <div>
+    <div className="pb-28">
       <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="flex items-center gap-5" role="tablist">
           {tabs.map(([k, label, n]) => (
@@ -121,14 +121,14 @@ export function LifePlan({ personId, personName, goals, manage, days, activities
           ) : active.length === 0 ? (
             <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">Every outcome is met or closed.</p>
           ) : ordered.map(([k, list], i) => (
-            <section key={k} className={cx(i > 0 && "mt-7")}>
-              <div className="mb-3 border-b border-line pb-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{areaLabel(k)} · {list.length} outcome{list.length === 1 ? "" : "s"}</div>
-              <div className="grid gap-4 md:grid-cols-2">{list.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>
+            <section key={k} className={cx(i > 0 && "mt-6")}>
+              <div className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{areaLabel(k)}</div>
+              <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">{list.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>
             </section>
           )))}
           {view === "met" && (done.length === 0
             ? <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">No outcome has been met or closed yet.</p>
-            : <div className="grid gap-4 md:grid-cols-2">{done.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>)}
+            : <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">{done.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>)}
           {view === "activities" && library && <div className="rounded-xl border border-line">{library}</div>}
         </div>
 
@@ -209,19 +209,19 @@ function OutcomeCard({ g, days, now, onOpen }: { g: GoalView; days: number; now:
   const overdue = g.targetDate && g.status === "active" && isoToDate(g.targetDate).getTime() < now;
   const firstLine = g.outcome?.split(/(?<=[.!?])\s/)[0]?.trim();
   return (
-    <button type="button" onClick={onOpen} className={cx("flex flex-col rounded-xl border bg-card p-5 text-left transition-shadow hover:shadow-md", attention ? "border-warn/50" : "border-line")}>
-      <span className="flex items-center justify-between gap-3 text-[14px]">
+    <button type="button" onClick={onOpen} className={cx("flex flex-col rounded-xl border bg-card px-4 py-3.5 text-left transition-shadow hover:shadow-md", attention ? "border-warn/50" : "border-line")}>
+      <span className="flex items-center justify-between gap-3 text-[13px]">
         <span className={cx("flex items-center gap-2 font-medium", attention ? "text-warn" : st.tone === "ok" ? "text-ok" : st.tone === "danger" ? "text-danger" : "text-muted-foreground")}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>
         <span className={cx(overdue ? "font-medium text-danger" : "text-muted-foreground")}>{g.targetDate ? `Target ${shortDate(isoToDate(g.targetDate))}` : "Ongoing"}</span>
       </span>
-      <span className="mt-2 text-[17px] font-semibold leading-snug text-text-strong">{g.title}</span>
-      {firstLine && <span className="mt-1 line-clamp-2 text-[14.5px] leading-snug text-muted-foreground">{firstLine.replace(/\.$/, "")}.</span>}
+      <span className="mt-1.5 text-[15.5px] font-semibold leading-snug text-text-strong">{g.title}</span>
+      {firstLine && <span className="mt-0.5 line-clamp-2 text-[13.5px] leading-snug text-muted-foreground">{firstLine.replace(/\.$/, "")}.</span>}
       {latest && (
-        <span className={cx("mt-3 block border-l-[3px] px-4 py-2.5 text-[14.5px] leading-snug", attention ? "border-warn bg-warn-soft/60 text-warn" : "border-line bg-panel text-text")}>
-          “{latest.note}” — {latest.by.split(" ")[0]}, {shortDate(latest.reviewedAt)}
+        <span className={cx("mt-2.5 block border-l-[3px] px-3 py-2 text-[13.5px] leading-snug", attention ? "border-warn bg-warn-soft/60 text-warn" : "border-line bg-panel text-text")}>
+          <span className="line-clamp-3">“{latest.note}” — {latest.by.split(" ")[0]}, {shortDate(latest.reviewedAt)}</span>
         </span>
       )}
-      <span className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-3 text-[14px]" style={{ marginTop: latest || firstLine ? 16 : undefined }}>
+      <span className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-2.5 text-[13px]" style={{ marginTop: 12 }}>
         <span className="text-muted-foreground">{count} · {stat}</span>
         <span className="font-medium text-primary">{attention ? "Log & review →" : "Open →"}</span>
       </span>
