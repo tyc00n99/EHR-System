@@ -133,7 +133,9 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
   const nothingAtAll = required.length === 0 && extras.length === 0 && archivedRows.length === 0;
 
   return (
-    <div className="[font-feature-settings:'cv02','cv03','cv04','cv11']">
+    // The tab sits centred at the table's width; opening a file widens the frame by the sheet's width,
+    // so the table slides left and the sheet grows in beside it, both animated (user, Dec 9, 2026).
+    <div className={cx("mx-auto w-full transition-[max-width] duration-300 ease-out [font-feature-settings:'cv02','cv03','cv04','cv11']", current ? "lg:max-w-[1352px]" : "lg:max-w-[900px]")}>
       {/* One toolbar row: views left, the two actions right. No search: the list is short by nature. */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Documents view" className="flex flex-wrap items-center gap-1">
@@ -153,7 +155,7 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
         )}
       </div>
 
-      <div className={cx("grid items-start gap-8", current && "lg:grid-cols-[minmax(0,1fr)_420px]")}>
+      <div className={cx("grid items-start gap-8 [overflow-x:clip] lg:transition-[grid-template-columns,column-gap] lg:duration-300 lg:ease-out", current ? "lg:grid-cols-[minmax(0,1fr)_420px]" : "lg:grid-cols-[minmax(0,1fr)_0px] lg:gap-x-0")}>
         <div className="min-w-0">
           {nothingAtAll ? (
             <div className="py-16 text-center">
@@ -164,7 +166,7 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
           ) : (
             // A framed table capped at 900px (user's pick "A", Dec 9, 2026): the columns sit beside the
             // names instead of across the screen, and group rows carry the section titles.
-            <div className="max-w-[900px] overflow-hidden rounded-[12px] border border-[#e5e7eb]">
+            <div className="overflow-hidden rounded-[12px] border border-[#e5e7eb]">
               <table className="w-full table-auto border-separate sm:table-fixed border-spacing-0 text-[14px]">
                 <thead>
                   <tr className="bg-[#f8fafc] text-left text-[13px] text-[#64748b]">
@@ -299,7 +301,7 @@ function PreviewSheet({ row, doc, personId, manage, today, addedBy, onClose, onU
   return (
     <aside
       aria-label={`${row.title} preview`}
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[420px] flex-col overflow-y-auto bg-[#f8fafc] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_0_0_1px_rgba(15,23,42,0.05)] animate-in slide-in-from-right duration-200 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:max-h-[calc(100vh-2rem)] lg:rounded-[12px] lg:animate-none"
+      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[420px] flex-col overflow-y-auto bg-[#f8fafc] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_0_0_1px_rgba(15,23,42,0.05)] animate-in slide-in-from-right duration-200 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:w-[420px] lg:min-w-[420px] lg:max-h-[calc(100vh-2rem)] lg:rounded-[12px] lg:animate-none"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
