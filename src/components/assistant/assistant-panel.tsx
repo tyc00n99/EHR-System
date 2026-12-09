@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowUp, CornerDownLeft, Sparkles } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { cx } from "@/components/kit";
 import { DEFAULT_ASSISTANT_MODEL } from "@/lib/ai/assistant/models";
 import { ModelPicker } from "./model-picker";
 import type { Ability } from "@/lib/abilities";
@@ -28,11 +30,47 @@ function homeSuggestions(abilities: readonly Ability[]): Suggestion[] {
   ];
 }
 
-export function HomeAssistant({ abilities, name, now }: { abilities: readonly Ability[]; name: string; now: number }) {
+/** A person the home box can find: a client this login may open, or an active team member. */
+export interface DirectoryEntry { kind: "client" | "staff"; id: string; name: string; first: string; href: string; title?: string | null; /** Every name they go by, for matching. */ search?: string }
+
+type Option =
+  | { type: "ask"; key: string; text: string }
+  | { type: "open"; key: string; entry: DirectoryEntry }
+  | { type: "question"; key: string; text: string; prompt: string };
+
+/** What people ask about a client or a caregiver: the name goes in full so the lookup finds them. */
+function questionsFor(e: DirectoryEntry): { text: string; prompt: string }[] {
+  if (e.kind === "client") return [
+    { text: `How many units does ${e.first} have left?`, prompt: `How many units does ${e.name} have left on each authorization, and when will they run out at the current pace?` },
+    { text: `Draft ${e.first}'s progress review for last month`, prompt: `Draft a progress review for ${e.name} covering last month, from the notes on file.` },
+    { text: `Who has worked with ${e.first} this month?`, prompt: `Which caregivers have worked with ${e.name} this month, and how many hours each?` },
+    { text: `Is anything missing from ${e.first}'s record?`, prompt: `Is anything missing or overdue in ${e.name}'s record: notes, signatures, documents, authorizations?` },
+  ];
+  return [
+    { text: `What is on ${e.first}'s schedule this week?`, prompt: `What is on ${e.name}'s schedule this week?` },
+    { text: `Which of ${e.first}'s notes still need attention?`, prompt: `Which of ${e.name}'s notes are unsigned, returned or missing?` },
+    { text: `Is ${e.first}'s personnel file complete?`, prompt: `Is ${e.name}'s personnel file complete? What is missing or due soon?` },
+  ];
+}
+
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+function matches(directory: readonly DirectoryEntry[], q: string) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return directory
+    .filter((e) => { const n = fold(`${e.name} ${e.search ?? ""}`).split(/\s+/); return words.every((w) => n.some((part) => part.startsWith(w))); })
+    .slice(0, 4);
+}
+
+export function HomeAssistant({ abilities, name, now, directory = [] }: { abilities: readonly Ability[]; name: string; now: number; directory?: readonly DirectoryEntry[] }) {
+  const router = useRouter();
   const [draft, setDraft] = useState("");
   const [opener, setOpener] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [model, setModel] = useState(DEFAULT_ASSISTANT_MODEL);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const suggestions = homeSuggestions(abilities);
   const start = (q: string) => { if (!q.trim()) return; setOpener(q.trim()); setStarted(true); };
 
@@ -42,64 +80,109 @@ export function HomeAssistant({ abilities, name, now }: { abilities: readonly Ab
     </div>
   );
 
-  // Dec 7, 2026 (user: "the grey background, the formatting… I want it to seem like something a
-  // senior software designer would create"): no shadows, no grey fills, no icon tiles. One white
-  // plane, hairline rules, a left-aligned column, and type doing the work.
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center px-6 pb-[8vh]">
-      <div className="w-full max-w-[760px]">
-        <p className="text-[13px] font-medium uppercase tracking-[0.14em] text-muted-foreground tabular-nums">{todayLabel(now)}</p>
-        <p className="mt-3 text-[40px] font-medium leading-[44px] tracking-[-0.035em] text-text-strong">{greeting(now)}, {name}.</p>
+  // Dec 9, 2026 (user's pick "3" of four mockups): the box is the whole page. Type a client or a
+  // caregiver and it offers their record and the questions people ask about them; anything else
+  // is a question. Empty, it offers the usual starting points.
+  const found = matches(directory, draft);
+  const people: Option[] = found.map((e) => ({ type: "open", key: `o-${e.id}`, entry: e }));
+  const asks: Option[] = found[0] ? questionsFor(found[0]).map((q, i) => ({ type: "question", key: `q-${i}`, ...q })) : [];
+  const starters: Option[] = draft.trim() ? [] : suggestions.map((s) => ({ type: "question", key: `s-${s.label}`, text: s.label, prompt: s.prompt }));
+  const typed: Option[] = draft.trim() && !found.length ? [{ type: "ask", key: "ask", text: draft.trim() }] : [];
+  const options = [...typed, ...people, ...asks, ...starters];
+  const shown = open && options.length > 0;
+  const cur = Math.min(active, options.length - 1);
 
-        {/* own-focus: the field's border is the focus cue, not the global outline. */}
-        <form
-          className="own-focus mt-8 rounded-[10px] border border-line bg-page transition-colors focus-within:border-text-strong"
-          onSubmit={(e) => { e.preventDefault(); start(draft); }}
-        >
-          <textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start(draft); } }}
-            rows={3}
-            autoFocus
-            placeholder="Ask about your agency, or ask for a draft"
-            aria-label="Message the assistant"
-            className="block w-full resize-none bg-transparent px-4 pt-3.5 text-[16px] leading-6 text-text-strong placeholder:text-hint focus:outline-none"
-          />
-          <div className="flex items-center gap-2 border-t border-line px-2 py-1.5">
-            <span className="px-2 text-[13px] text-muted-foreground">Reads your agency&apos;s records</span>
-            <span className="flex-1" />
+  const choose = (o: Option | undefined) => {
+    if (!o) return start(draft);
+    if (o.type === "open") return router.push(o.entry.href);
+    start(o.type === "ask" ? o.text : o.prompt);
+  };
+
+  const row = (o: Option, i: number) => {
+    const on = shown && i === cur;
+    const base = cx("flex w-full items-center gap-3 px-4 py-2.5 text-left text-[15px]", on && "bg-primary-soft");
+    const props = { id: `home-opt-${i}`, role: "option" as const, "aria-selected": on, onMouseEnter: () => setActive(i), onMouseDown: (e: React.MouseEvent) => e.preventDefault(), onClick: () => choose(o) };
+    if (o.type === "open") return (
+      <button key={o.key} type="button" {...props} className={base}>
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-medium text-primary-foreground">{initials(o.entry.name)}</span>
+        <span className="min-w-0 flex-1 truncate"><span className="font-medium text-text-strong">{o.entry.name}</span><span className="text-[13px] text-muted-foreground"> · {o.entry.kind === "client" ? "client" : (o.entry.title || "team")} · open record</span></span>
+        {on && <CornerDownLeft className="size-4 text-muted-foreground" />}
+      </button>
+    );
+    return (
+      <button key={o.key} type="button" {...props} className={base}>
+        <Sparkles className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate text-text-strong">{o.type === "ask" ? <>Ask: <span className="font-medium">{o.text}</span></> : o.text}</span>
+        {on && <CornerDownLeft className="size-4 text-muted-foreground" />}
+      </button>
+    );
+  };
+
+  let n = 0;
+  const section = (label: string | null, list: Option[]) => list.length ? (
+    <div key={label ?? "typed"}>
+      {label && <div className="px-4 pb-1 pt-3 text-[13px] text-muted-foreground">{label}</div>}
+      {list.map((o) => row(o, n++))}
+    </div>
+  ) : null;
+
+  return (
+    <div className="flex flex-1 flex-col items-center px-6 pt-[18vh]">
+      <div className="w-full max-w-[720px]">
+        <p className="text-center text-[30px] font-semibold leading-9 tracking-[-0.025em] text-text-strong">{greeting(now)}, {name}</p>
+
+        <div className="relative mt-7">
+          {/* own-focus: the field's border and halo are the focus cue, not the global outline. */}
+          <form
+            className={cx("own-focus flex items-center gap-2 border bg-page py-2 pl-5 pr-2 transition-[border-color,box-shadow]",
+              shown ? "rounded-t-[14px] border-primary shadow-[0_0_0_4px_var(--color-primary-soft)]" : "rounded-[14px] border-line focus-within:border-primary focus-within:shadow-[0_0_0_4px_var(--color-primary-soft)]")}
+            onSubmit={(e) => { e.preventDefault(); choose(shown ? options[cur] : undefined); }}
+          >
+            <input
+              value={draft}
+              onChange={(e) => { setDraft(e.target.value); setActive(0); setOpen(true); }}
+              onFocus={() => setOpen(true)}
+              onClick={() => setOpen(true)}
+              onBlur={() => setOpen(false)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" && options.length) { e.preventDefault(); setOpen(true); setActive((cur + 1) % options.length); }
+                else if (e.key === "ArrowUp" && options.length) { e.preventDefault(); setOpen(true); setActive((cur - 1 + options.length) % options.length); }
+                else if (e.key === "Escape") setOpen(false);
+              }}
+              autoFocus
+              role="combobox"
+              aria-expanded={shown}
+              aria-controls="home-options"
+              aria-activedescendant={shown ? `home-opt-${cur}` : undefined}
+              aria-label="Find a client or caregiver, or ask a question"
+              placeholder="Find a client or caregiver, or ask anything"
+              className="h-10 min-w-0 flex-1 bg-transparent text-[17px] text-text-strong placeholder:text-hint focus:outline-none"
+            />
             <ModelPicker value={model} onChange={setModel} />
-            <button type="submit" disabled={!draft.trim()} aria-label="Send" className="flex size-8 shrink-0 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85 disabled:opacity-20">
+            <button type="submit" disabled={!draft.trim() && !shown} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground hover:bg-primary-hover disabled:opacity-30">
               <ArrowUp className="size-4" />
             </button>
-          </div>
-        </form>
-
-        <ol className="mt-10 border-t border-line">
-          {suggestions.map((s, i) => (
-            <li key={s.label} className="border-b border-line">
-              <button type="button" onClick={() => start(s.prompt)} className="group grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-baseline gap-x-3 py-3.5 text-left">
-                <span className="text-[13px] font-medium text-muted-foreground tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-                <span className="min-w-0 sm:flex sm:items-baseline sm:gap-4">
-                  <span className="block text-[15px] font-medium text-text-strong group-hover:underline group-hover:underline-offset-4">{s.label}</span>
-                  {s.detail && <span className="block text-[13px] text-muted-foreground">{s.detail}</span>}
-                </span>
-                <ArrowRight className="size-4 self-center text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-text-strong" />
-              </button>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-5 text-[13px] text-muted-foreground">Answers link to the records they come from. Nothing is saved until you review it.</p>
+          </form>
+          {shown && (
+            <div id="home-options" role="listbox" className="absolute inset-x-0 top-full z-20 max-h-[55vh] overflow-y-auto rounded-b-[14px] border border-t-0 border-primary bg-page pb-2 shadow-[0_0_0_4px_var(--color-primary-soft),0_16px_32px_rgba(0,0,0,0.08)]">
+              {section(null, typed)}
+              {section(found.length > 1 ? "People" : null, people)}
+              {section(found[0] ? `Ask about ${found[0].first}` : null, asks)}
+              {section("Try asking", starters)}
+            </div>
+          )}
+        </div>
+        <p className="mt-5 text-center text-[13px] text-muted-foreground">Type a client, a caregiver, or a question. Answers link to the records they come from.</p>
       </div>
     </div>
   );
 }
 
+function initials(name: string) {
+  return name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+}
+
 function greeting(now: number) {
   const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: "America/Chicago" }).format(now));
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
-function todayLabel(now: number) {
-  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Chicago" }).format(now);
 }

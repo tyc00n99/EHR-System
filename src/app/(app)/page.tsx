@@ -5,7 +5,7 @@ import { COMPLIANCE, reasonLabel } from "@/evv/labels";
 import { listVisitsForStaff } from "@/evv/review";
 import { Icon } from "@/components/icons";
 import { Badge, Card, cx as cxh, LinkButton, Notice, StatTile } from "@/components/kit";
-import { getOpenVisitForStaff, getStaff, listAssignmentsForStaff, listCredentials, listPeople, listShifts, listVisits, staffPeriodTotals } from "@/db/queries";
+import { getOpenVisitForStaff, getStaff, listAssignmentsForStaff, listCredentials, listPeople, listShifts, listStaff, listVisits, staffPeriodTotals } from "@/db/queries";
 import { listConversations } from "@/db/message-queries";
 import { labelForCode } from "@/lib/hcpcs";
 import { requireUser } from "@/lib/auth";
@@ -15,7 +15,7 @@ import { fmtDate, fmtDateTime, fullName, nowMs } from "@/lib/format";
 import { currentPayPeriod } from "@/lib/pay-period";
 import { getPayRules } from "@/db/pay-queries";
 import { VisitSheet } from "./visits/record/visit-sheet";
-import { HomeAssistant } from "@/components/assistant/assistant-panel";
+import { HomeAssistant, type DirectoryEntry } from "@/components/assistant/assistant-panel";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 
@@ -257,12 +257,21 @@ async function CaregiverHome({ staffId, userId, name, day }: { staffId: string; 
  * user's request). The counters, the board and the recent notes it used to carry all live where
  * they are acted on: the Review queue, the Schedule, and Notes.
  */
-function OfficeHome({ user, abilities }: { user: { staffName: string | null; email: string }; abilities: readonly Ability[] }) {
+async function OfficeHome({ user, abilities }: { user: { staffName: string | null; email: string }; abilities: readonly Ability[] }) {
   const firstName = user.staffName?.split(" ")[0] ?? user.email.split("@")[0];
   if (!aiConfigured()) return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
       <p className="text-[32px] font-bold tracking-tight text-primary">Welcome, {firstName}</p>
     </div>
   );
-  return <HomeAssistant abilities={abilities} name={firstName} now={nowMs()} />;
+  // The box finds people as you type (Dec 9, 2026, user's pick "3"): only who this login may open.
+  const [people, team] = await Promise.all([
+    abilities.includes("all_clients") ? listPeople() : Promise.resolve([]),
+    abilities.includes("view_team") ? listStaff(true) : Promise.resolve([]),
+  ]);
+  const directory: DirectoryEntry[] = [
+    ...people.filter((p) => p.status !== "discharged").map((p) => ({ kind: "client" as const, id: p.id, name: fullName(p), first: p.preferredName || p.firstName, href: `/clients/${p.id}`, search: `${p.firstName} ${p.pmi ?? ""}` })),
+    ...team.map((s) => ({ kind: "staff" as const, id: s.id, name: fullName(s), first: s.firstName, href: `/staff/${s.id}`, title: s.title ?? null })),
+  ];
+  return <HomeAssistant abilities={abilities} name={firstName} now={nowMs()} directory={directory} />;
 }
