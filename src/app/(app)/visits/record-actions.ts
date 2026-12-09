@@ -12,9 +12,13 @@ import { aiConfigured, explainAiError } from "@/lib/ai/extract-agreement";
 import { requireAbility, requireUser } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { formatIncident, formatOutcomeEntry, NO_INCIDENT, OUTCOME_STATUSES, parseIncident, parseOutcomeEntry, type OutcomeStatus } from "@/lib/note-fields";
+import { applyRollingRule, baselinesFor, scoreNarrative } from "@/lib/audit-protection";
+import { WARN_PCT } from "@/lib/note-similarity";
 import { documentationSchema, fieldErrors, formToObject, medAdminSchema, type ActionState } from "@/lib/validation";
 
 const { visits, goalResponses, goalEntries, medicationAdministrations, people } = schema;
+
+const shortDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" });
 
 function revalidateVisit(id: string, personId: string) {
   revalidatePath(`/visits/${id}`);
@@ -76,6 +80,14 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
     }
   }
 
+  // Audit Protection: score the narrative against the caregiver's recent notes. At 75% or more the
+  // signature waits until the narrative changes or the caregiver confirms it reflects this visit.
+  const attest = fd.get("similarityAttest") === "true";
+  const scored = d.staffSign && d.shiftNote.trim() ? scoreNarrative(d.shiftNote, await baselinesFor(db, v)) : null;
+  if (scored && scored.pct >= WARN_PCT && !attest) {
+    return { message: `Audit protection: this narrative matches the ${shortDay.format(scored.match!.clockInAt)} note closely (${scored.pct}% text overlap). Add one specific detail from today, or confirm it reflects today's visit.` };
+  }
+
   await db.transaction(async (tx) => {
     const w = audited(tx, { userId: user.id });
     const lat = Number(fd.get("lat")), lng = Number(fd.get("lng"));
@@ -92,6 +104,12 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
       returnedAt: d.staffSign ? null : v.returnedAt,
       returnedBy: d.staffSign ? null : v.returnedBy,
       returnReason: d.staffSign ? null : v.returnReason,
+      ...(scored ? {
+        maxSimilarityPct: scored.pct,
+        matchedSessionId: scored.match?.id ?? null,
+        auditProtectionTriggered: scored.pct >= WARN_PCT,
+        similarityAttestedAt: scored.pct >= WARN_PCT && attest ? new Date() : null,
+      } : {}),
       noteSavedAt: new Date(),
       noteSavedBy: user.id,
       noteSavedLat: Number.isFinite(lat) && fd.get("lat") ? lat : v.noteSavedLat,
@@ -121,6 +139,11 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
       else await w.insert(goalResponses, { visitId: v.id, questionId: q.id, response, note });
     }
   });
+  if (scored) {
+    // The rolling rule never blocks the signature that was just saved.
+    try { if (await applyRollingRule(db, { userId: user.id }, v.staffId)) revalidatePath("/tasks"); }
+    catch (err) { console.error("audit protection rule failed", err instanceof Error ? err.message : "unknown"); }
+  }
   revalidateVisit(v.id, v.personId);
   return { message: d.staffSign ? "Documentation signed and saved." : "Documentation saved." };
 }
@@ -271,3 +294,21 @@ export async function addNoteAddendum(visitId: string, body: string): Promise<Ac
   revalidateVisit(v.id, v.personId);
   return { message: "Addendum added." };
 }
+
+/**
+ * The matched note behind an Audit Protection warning. Re-scores on the server and returns the
+ * earlier note's text only when the overlap is at the warning line, so the form cannot be used to
+ * read back past notes.
+ */
+export async function auditMatch(visitId: string, text: string): Promise<{ pct: number; match?: { id: string; date: string; author: string; text: string } }> {
+  const user = await requireUser();
+  const db = await getDb();
+  const [v] = await db.select().from(visits).where(eq(visits.id, visitId)).limit(1);
+  if (!v) return { pct: 0 };
+  if (!user.abilities.includes("edit_visits") && v.staffId !== user.staffId) return { pct: 0 };
+  const scored = scoreNarrative(text.slice(0, 20000), await baselinesFor(db, v));
+  if (!scored.match || scored.pct < WARN_PCT) return { pct: scored.pct };
+  const [s] = await db.select({ firstName: schema.staff.firstName, lastName: schema.staff.lastName }).from(schema.staff).where(eq(schema.staff.id, scored.match.staffId)).limit(1);
+  return { pct: scored.pct, match: { id: scored.match.id, date: longDay.format(scored.match.clockInAt), author: s ? `${s.firstName} ${s.lastName}` : "", text: scored.match.text } };
+}
+const longDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" });

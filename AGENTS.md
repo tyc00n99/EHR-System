@@ -489,7 +489,6 @@ Clients co-sign a finished note with Face ID / Touch ID on their own phone throu
 - rpID is `evvorahealth.com` in production (`WEBAUTHN_RP_ID/RP_NAME/ORIGIN`); never change it, passkeys are bound to it. `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` are env-driven for future native apps.
 - Printed note: "… CT — Verified w/ client Passkey (Face ID)" or "… CT — Verified w/ private client PIN".
 
-<!-- BEGIN:nextjs-agent-rules -->
 
 ## Client signature motion (December 9, 2026)
 Built to Tycoon's two motion-spec mockups. `visits/record/client-sign-chooser.tsx` owns the whole Client signature block; `record-form.tsx` passes the unchanged `signVisitWithCode` action as `signWithCode` and, once signed, `signed` (the receipt shows with no animation).
@@ -498,6 +497,15 @@ Built to Tycoon's two motion-spec mockups. `visits/record/client-sign-chooser.ts
 - 6-digit code: 3+3 slots, each digit legible 350 ms then masked to a dot, Show/Hide. Desktop slots are inputs found by id (refs inside handlers built in render trip the compiler lint); focus follows the next empty slot from an effect. Phones get display-only slots and a 3x4 pad, so the OS keyboard never opens. Verifying is a 2px hairline under the slots; a mismatch is red borders and a 220 ms damped shake, cleared by the next keystroke.
 - `src/lib/haptics.ts` is the haptic hook: `navigator.vibrate(12)` on the web, Capacitor Haptics or a `haptic` WKScriptMessageHandler when wrapped, or `setHapticHandler`.
 - The record form's fieldset carries `min-w-0`: a fieldset's default min-width is its content, which pushed the record past a phone's width.
+
+## Scheduling guardrail (December 9, 2026)
+- `src/lib/shift-guardrail.ts` (pure, tested) runs three checks for a caregiver, client and window: NetStudy 2.0 clearance (`background_study_results` on file) plus annual training current on the shift date; Medication Admin Cert, only when the client's active MAR times fall inside the window (overnight shifts pick up next-morning doses), using the new `medication_admin` credential type (personnel file extras); and orientation to the client (`assignments.orientedOn`). Not on the care team is its own blocker.
+- Orientation is a blocker unless the agency turns off `organizations.orientation_blocks_scheduling` (Schedule settings, "Eligibility guardrail"); off, it shows Pending and publishes. `checkEligibility` (swaps) follows the same setting. Migration `0045_scheduling_guardrail`.
+- `guardrailFor` / `suggestReplacement` in `src/lib/shift-guardrail-server.ts` load the facts; `createShifts` runs the guardrail on every date before writing, so the UI cannot be bypassed. The replacement is the care-team member with no blocker or pending item, no clash, and the fewest hours in that workweek, shown against the agency's weekly overtime line.
+- UI: `?compose=1&date=&row=` on `/scheduling` opens the "Schedule shift" drawer beside the grid (`shift-composer.tsx`), from the toolbar button and the cell "+". The draft is drawn in its grid cell (`draft-store.ts`), amber "Blocked" when a blocker exists. `/scheduling/new` (the full-page form) is still there and is enforced by the same server check.
+- Shipping this blocks any caregiver without a recorded Med Cert from shifts that cover a client's scheduled meds. Record Med Certs in each personnel file.
+
+<!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
 

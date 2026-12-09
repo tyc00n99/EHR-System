@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Icon } from "@/components/icons";
 import { cx, Select } from "@/components/kit";
 import { serviceColor } from "@/components/chart";
-import { saveCalendarSettings, saveCancellationReason, setCancellationReasonActive } from "../actions";
+import { saveCalendarSettings, saveCancellationReason, setCancellationReasonActive, setOrientationBlocks } from "../actions";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SOFT = "bg-[#f8fafc]";
@@ -159,5 +159,26 @@ export function EventTypes({ services }: { services: { code: string; key: string
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Whether a caregiver with no orientation to the client can still be published (shows Pending). */
+export function OrientationSetting({ blocks }: { blocks: boolean }) {
+  const [on, setOn] = useState(blocks);
+  const [pending, start] = useTransition();
+  return (
+    <div className={cx("flex items-center gap-3 rounded-lg px-3.5 py-3", SOFT)}>
+      <div className="min-w-0 flex-1">
+        <div className="text-[15px] text-text-strong">Missing client orientation blocks publishing</div>
+        <div className="text-[13.5px] text-muted-foreground">{on ? "A caregiver must be oriented to the client before a shift can publish." : "The check shows as Pending and the shift publishes. Record the orientation before the visit."}</div>
+      </div>
+      <button
+        type="button" role="switch" aria-checked={on} aria-label="Missing client orientation blocks publishing" disabled={pending}
+        onClick={() => start(async () => { const next = !on; setOn(next); const r = await setOrientationBlocks(next); toast.message(r.message); })}
+        className={cx("relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60", on ? "bg-primary" : "bg-gray-300")}
+      >
+        <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", on ? "left-[22px]" : "left-0.5")} />
+      </button>
+    </div>
   );
 }

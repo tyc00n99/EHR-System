@@ -11,6 +11,8 @@ import { codeWithModifiers, deliveryFor, evvElements, parseIncident, parseOutcom
 import { RecordForm, ReviewLine } from "./record-form";
 import { CloseSheetButton } from "./close-button";
 import { Addenda } from "./addenda";
+import { getDb } from "@/db";
+import { baselinesFor, fingerprints } from "@/lib/audit-protection";
 
 const time = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: "America/Chicago" });
 const day = new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", year: "numeric", timeZone: "America/Chicago" });
@@ -58,6 +60,9 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
   const supervisor = v.manualEntry
     ? (v.manualEvidenceAt ? `Countersigned ${fmtDateTime(v.manualEvidenceAt)}. Required because this visit was entered manually.` : "Required: this visit was entered manually and has not been countersigned yet.")
     : "Not required. Real-time EVV captured this visit.";
+
+  // Audit Protection: hashed fingerprints of the caregiver's recent notes, never their text.
+  const baselines = locked ? [] : fingerprints(await baselinesFor(await getDb(), v));
 
   return (
     <div className="flex min-h-full flex-col bg-white">
@@ -143,6 +148,8 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
             unsignedReason: v.clientUnsignedReason,
             supervisor,
           }}
+          baselines={baselines}
+          visitDay={new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/Chicago" }).format(v.clockInAt)}
           evv={{ items: evv.items.map((i) => ({ ...i, v: i.ok ? evvValues[i.k] : "Missing" })), verified: evv.verified, postSignEdits }}
         />
 

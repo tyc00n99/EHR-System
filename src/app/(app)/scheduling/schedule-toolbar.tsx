@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FilterMenu } from "@/components/filter-menu";
 import { Icon } from "@/components/icons";
@@ -52,6 +52,8 @@ export function ScheduleToolbar({ state, services, canManage, groups, periodLabe
   groups: ActionGroup[];
   periodLabel: string;
 }) {
+  const sp = useSearchParams();
+  const composeLink = (() => { const n = new URLSearchParams(sp.toString()); n.set("compose", "1"); n.set("date", state.date); n.delete("row"); n.delete("shift"); return `/scheduling?${n}`; })();
   const router = useRouter();
   const go = (patch: Record<string, string>) => {
     const p = new URLSearchParams({ mode: state.mode, view: state.view, date: state.date, q: state.q, code: state.code, status: state.status, staff: state.staff, ...patch });
@@ -73,7 +75,7 @@ export function ScheduleToolbar({ state, services, canManage, groups, periodLabe
           <Link href="/scheduling/settings" className={cx("flex h-10 items-center rounded-lg px-4 text-[14.5px] font-medium text-text-strong hover:bg-hover", SOFT)}>Settings</Link>
         )}
         {canManage && (
-          <Link href={`/scheduling/new?date=${state.date}`} className="flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-[14.5px] font-medium text-primary-foreground hover:bg-primary-hover">
+          <Link href={composeLink} scroll={false} className="flex h-10 items-center gap-1.5 rounded-lg bg-primary px-4 text-[14.5px] font-medium text-primary-foreground hover:bg-primary-hover">
             <Icon.plus size={15} />Schedule visit
           </Link>
         )}
