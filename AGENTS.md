@@ -533,6 +533,13 @@ Built to Tycoon's three billing mockups. `/billing` is three steps (`?step=1|2|3
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Notes table, exception-first (December 10, 2026)
+Built to Tycoon's two mockups (`notes-table-1-fullwidth.png`, `notes-table-2-pdf-drawer.png`). `/visits` renders `visits/notes-table.tsx`; the Dec 9 split reader (`notes-reader.tsx`) is deleted.
+- Header: title, one-line subtitle, Export filtered PDF (`review`) and + Manual note. Toolbar: date frame (Current pay period, Last pay period, Last 30 days, or Custom dates), a "Needs attention (N)" chip and an "Unsigned (N)" chip that toggle `?state=attention|unsigned`, Service / Caregiver / Status facets, and a "/" filter that narrows loaded rows (client, PMI, caregiver, service, note preview). No search button.
+- **Exception-only colour.** A clean row prints "Signed" and "GPS" in quiet `#9ca3af`. Only exceptions get a pill: orange `● Unsigned`, `! Manual (<DHS code>)`; red `✕ Returned`, `✕ Rejected` (aggregator), `✕ No clock-out GPS`. The DHS code comes from `manualReasonCode` in `src/lib/manual-note.ts` (a 2xx code named in the reason, else the manual-note category's code); with neither it says "Manual" and invents nothing.
+- "Needs attention" is one rule in `buildVisitTable` (`needsAttention`), mirrored in `/reports/visits.pdf`: returned, manual, rejected, or a completed note unsigned or without clock-out GPS. Void notes never count.
+- Clicking a row opens the real Daily Service Note (`/visits/[id]/note.pdf` through `PdfPages`, never an iframe) in a 590px sheet on the right, which slides in over 240ms (`.notes-sheet` in globals.css, off under reduced motion) and is a full-width drawer below `lg`. While it is open the Note and Inspect columns hide and cells tighten so every row stays on one line. ↑ ↓ step, Esc closes, `?open=<id>` survives a reload. The batch bar appears only once a row is ticked: Export PDF, Export CSV, Return (one reason for every ticked note), Clear.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

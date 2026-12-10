@@ -15,6 +15,8 @@ export interface VisitRow {
   serviceLabel: string; serviceKey: string; serviceCode: string; units: number;
   status: "in_progress" | "completed" | "void"; manual: boolean; returned: boolean; edits: number; signed: boolean;
   evv: "pending" | "exported" | "accepted" | "rejected";
+  /** Filled by buildVisitTable for the Notes table (Dec 10, 2026). */
+  pmi?: string; clockOutIso?: string | null; preview?: string; manualReason?: string | null; gps?: "ok" | "missing";
 }
 
 export interface VisitFilters { client: string[]; staff: string[]; service: string[]; state: string; rangeParam: string; rangeLabel: string; from: string; to: string }

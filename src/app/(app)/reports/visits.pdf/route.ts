@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   const key = (v: { serviceCode: string; modifiers: string[] }) => `${v.serviceCode}${v.modifiers.length ? " " + v.modifiers.join(" ") : ""}`;
   const filtered = rows.filter(({ visit: v }) =>
     (!service || service.split(",").includes(key(v))) && (!staffId || staffId.split(",").includes(v.staffId)) &&
-    (state === "unsigned" ? v.status === "completed" && !v.clientSignedAt : state === "returned" ? Boolean(v.returnedAt) : state === "manual" ? v.manualEntry : true));
+    (state === "attention" ? v.status !== "void" && (Boolean(v.returnedAt) || v.manualEntry || v.evvStatus === "rejected" || (v.status === "completed" && (!v.clientSignedAt || v.clockOutLat == null))) : state === "open" ? v.status === "in_progress" : state === "unsigned" ? v.status === "completed" && !v.clientSignedAt : state === "returned" ? Boolean(v.returnedAt) : state === "manual" ? v.manualEntry : true));
   const picked = ids.size ? rows.filter((r) => ids.has(r.visit.id)) : filtered;
   // Ticked rows are named by the notes they hold; a whole range by the range that was chosen.
   const built = await buildNotesPdfForVisits(picked, ids.size ? undefined : { from: range.from, to: range.to });

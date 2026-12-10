@@ -32,10 +32,13 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam, det
   const rules = await getPayRules();
   const range: VisitRange = resolveVisitRange(hasRange || !defaultParam ? sp : Object.fromEntries(new URLSearchParams(defaultParam)), rules);
   const fClient = personId ? [] : list(sp, "client"), fStaff = staffId ? [] : list(sp, "staff"), fService = list(sp, "service");
-  const state = typeof sp.state === "string" && ["unsigned", "returned", "manual", "open"].includes(sp.state) ? sp.state : "";
+  const state = typeof sp.state === "string" && ["unsigned", "returned", "manual", "open", "attention"].includes(sp.state) ? sp.state : "";
   const inRange = await listVisits({ personId, staffId, from: range.start, to: range.end, limit });
   type Row = (typeof inRange)[number];
-  const matchesState = (v: Row["visit"]) => state === "unsigned" ? v.status === "completed" && !v.clientSignedAt : state === "returned" ? Boolean(v.returnedAt) : state === "manual" ? v.manualEntry : state === "open" ? v.status === "in_progress" : true;
+  // A note needs attention when it carries an orange or red flag: unsigned, returned, entered by
+  // hand, rejected by the aggregator, or missing its clock-out GPS (Dec 10, 2026, exception-first Notes).
+  const needsAttention = (v: Row["visit"]) => v.status !== "void" && (Boolean(v.returnedAt) || v.manualEntry || v.evvStatus === "rejected" || (v.status === "completed" && (!v.clientSignedAt || v.clockOutLat == null)));
+  const matchesState = (v: Row["visit"]) => state === "attention" ? needsAttention(v) : state === "unsigned" ? v.status === "completed" && !v.clientSignedAt : state === "returned" ? Boolean(v.returnedAt) : state === "manual" ? v.manualEntry : state === "open" ? v.status === "in_progress" : true;
   const passes = (v: Row["visit"], skip?: "client" | "staff" | "service") =>
     (skip === "client" || !fClient.length || fClient.includes(v.personId)) && (skip === "staff" || !fStaff.length || fStaff.includes(v.staffId)) && (skip === "service" || !fService.length || fService.includes(serviceKey(v))) && matchesState(v);
   const all = inRange.filter(({ visit: v }) => passes(v));
@@ -43,7 +46,7 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam, det
   const scoped = inRange.filter(({ visit: v }) => (!fClient.length || fClient.includes(v.personId)) && (!fStaff.length || fStaff.includes(v.staffId)) && (!fService.length || fService.includes(serviceKey(v))));
   const unsignedAny = scoped.filter(({ visit: v }) => v.status === "completed" && !v.clientSignedAt).length;
   // The Notes reader's status segment (Dec 9, 2026): All / Unsigned / Returned, counted in the same scope.
-  const scopeCounts = { all: scoped.length, unsigned: unsignedAny, returned: scoped.filter(({ visit: v }) => Boolean(v.returnedAt)).length };
+  const scopeCounts = { all: scoped.length, unsigned: unsignedAny, returned: scoped.filter(({ visit: v }) => Boolean(v.returnedAt)).length, attention: scoped.filter(({ visit: v }) => needsAttention(v)).length };
 
   const count = <K,>(skip: "client" | "staff" | "service", pick: (r: Row) => { k: K; label: string; hint?: string }): PillOption[] => {
     const m = new Map<K, { label: string; hint?: string; n: number }>();
@@ -72,10 +75,12 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam, det
     { label: "This month", hint: span(resolveVisitRange({ month: today.slice(0, 7) }, rules)), param: rangeParamFor("month", at(today)) },
     { label: "Last month", hint: span(resolveVisitRange({ month: lastMonthDay.slice(0, 7) }, rules)), param: rangeParamFor("month", at(lastMonthDay)) },
   ];
+  const preview = (t: string | null) => { const x = (t ?? "").replace(/\s+/g, " ").trim(); return x.length > 220 ? `${x.slice(0, 220)}…` : x; };
   const rows: VisitRow[] = all.map(({ visit: v, personFirst, personLast, staffFirst, staffLast, editCount }) => ({
     id: v.id, clockIn: fmtDateTime(v.clockInAt), day: fmtDate(v.clockInAt), time: `${fmtTime(v.clockInAt)}${v.clockOutAt ? ` – ${fmtTime(v.clockOutAt)}` : ""}`, clockInIso: v.clockInAt.toISOString(),
     minutes: v.clockOutAt ? minutesBetween(v.clockInAt, v.clockOutAt) : null, client: `${personFirst} ${personLast}`, personId: v.personId, staff: `${staffFirst} ${staffLast}`, staffId: v.staffId,
     serviceLabel: labelForCode(v.serviceCode, v.modifiers), serviceKey: serviceKey(v), serviceCode: v.serviceCode, units: v.units, status: v.status, manual: v.manualEntry, returned: Boolean(v.returnedAt), edits: editCount, signed: Boolean(v.clientSignedAt), evv: v.evvStatus,
+    pmi: v.pmi, clockOutIso: v.clockOutAt?.toISOString() ?? null, preview: preview(v.shiftNote), manualReason: v.manualEntry ? v.manualEntryReason : null, gps: v.clockOutAt && v.clockOutLat == null && !v.manualEntry ? "missing" : "ok",
   }));
   const filters: VisitFilters = { client: fClient, staff: fStaff, service: fService, state, rangeParam: range.param, rangeLabel: range.label, from: range.from, to: range.to };
   const completed = all.filter((r) => r.visit.status === "completed");

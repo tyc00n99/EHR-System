@@ -636,3 +636,12 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .sig-thumb { transition: none !important; }
   .sig-glide { animation: none !important; transform: none !important; width: 100% !important; opacity: 0.5; }
 }
+
+/* Notes table PDF sheet (Dec 10, 2026): slides in from the right in 240ms; nothing moves under reduced motion. */
+@keyframes notes-sheet-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes notes-sheet-in-phone { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes notes-veil-in { from { opacity: 0; } to { opacity: 1; } }
+.notes-sheet { animation: notes-sheet-in-phone 240ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.notes-sheet-veil { animation: notes-veil-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@media (min-width: 1024px) { .notes-sheet { animation-name: notes-sheet-in; } }
+@media (prefers-reduced-motion: reduce) { .notes-sheet, .notes-sheet-veil { animation: none; } }
