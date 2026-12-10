@@ -205,7 +205,7 @@ export function ChannelDialog({ channel, group, contacts, meId, onClose, onSaved
       </button>
 
       <div className="mt-5">
-        <Label>Members · {members.size + 1}</Label>
+        <Label>Members ({members.size + 1})</Label>
         <SearchBox value={q} onChange={setQ} placeholder="Find people to add" />
         <div className="-mx-2 mt-2 max-h-64 overflow-y-auto">
           <div className="flex items-center gap-3 rounded-lg px-2 py-2 opacity-70">
@@ -224,7 +224,7 @@ export function ChannelDialog({ channel, group, contacts, meId, onClose, onSaved
       <Actions>
         {editing && <button className="mr-auto h-10 rounded-lg px-3 text-[15px] font-medium text-danger hover:bg-danger-soft" onClick={archive} disabled={pending}>Archive channel</button>}
         <button className={plainBtn} onClick={onClose}>Cancel</button>
-        <button className={primaryBtn} disabled={pending || !name.trim()} onClick={save}>{pending ? "Saving…" : editing ? "Save" : group ? `Create group · ${members.size + 1} people` : "Create channel"}</button>
+        <button className={primaryBtn} disabled={pending || !name.trim()} onClick={save}>{pending ? "Saving…" : editing ? "Save" : group ? `Create group (${members.size + 1} people)` : "Create channel"}</button>
       </Actions>
     </Window>
   );

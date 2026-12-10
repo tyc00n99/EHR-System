@@ -3,10 +3,12 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from "d
 import { abilitiesFor } from "@/lib/auth";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 import { hasAbility } from "@/lib/abilities";
+import { labelForCode } from "@/lib/hcpcs";
+import { shortService } from "@/lib/short-service";
 import { audited } from "./audited";
 import { getDb, schema } from "./index";
 
-const { messages, users, staff, people, assignments, shifts, visits, chatChannels, chatChannelMembers, chatThreads, chatReads, messageMentions, messageAttachments, messageReactions, shiftSwaps } = schema;
+const { messages, users, staff, people, assignments, shifts, visits, chatChannels, chatChannelMembers, chatThreads, chatReads, chatPins, messageMentions, messageAttachments, messageReactions, shiftSwaps } = schema;
 
 /** A user someone can message, with the name the roster knows them by. */
 export interface MessageContact {
@@ -147,8 +149,12 @@ export interface ChannelInfo {
   personId: string | null;
 }
 
-/** Team channels are hidden (see below); flip to bring them back. */
-const SHOW_TEAM_CHANNELS = false;
+/**
+ * Team channels (All Staff, Overnight leads) came back on Dec 10, 2026 with the Sequoia redesign:
+ * only admins and supervisors create them and choose their members; caregivers see one only when
+ * they were added to it.
+ */
+const SHOW_TEAM_CHANNELS = true;
 
 /**
  * Channels this person can see.
@@ -334,6 +340,8 @@ export interface SwapCard {
   startAt: string;
   endAt: string;
   clientName: string;
+  /** The authorized service the shift is booked under, in short form ("IHS w/ training"). */
+  service: string | null;
   fromName: string;
   toName: string;
   /** The colleague is assigned to the client and oriented to them, so the swap can be approved. */
@@ -347,6 +355,8 @@ export interface ChatMessage {
   sender: MessageContact;
   body: string;
   at: string;
+  /** Direct messages only: when the recipient opened it (drives the "Read 11:43 AM" receipt). */
+  readAt: string | null;
   mentions: { userId: string; name: string }[];
   attachments: { id: string; fileName: string; contentType: string; sizeBytes: number }[];
   reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
@@ -357,7 +367,7 @@ export interface ChatMessage {
 
 const KINDS = new Set(["text", "voice", "swap"]);
 
-async function enrich(rows: { id: string; senderId: string; body: string; kind: string; createdAt: Date }[], meId: string): Promise<ChatMessage[]> {
+async function enrich(rows: { id: string; senderId: string; body: string; kind: string; createdAt: Date; readAt?: Date | null }[], meId: string): Promise<ChatMessage[]> {
   if (rows.length === 0) return [];
   const db = await getDb();
   const ids = rows.map((r) => r.id);
@@ -392,6 +402,7 @@ async function enrich(rows: { id: string; senderId: string; body: string; kind: 
       sender: people.get(r.senderId) ?? { ...FORMER, userId: r.senderId },
       body: r.body,
       at: r.createdAt.toISOString(),
+      readAt: r.readAt ? r.readAt.toISOString() : null,
       mentions: ments.filter((m) => m.messageId === r.id).map((m) => ({ userId: m.userId, name: people.get(m.userId)?.name ?? "Former login" })),
       attachments: files.filter((f) => f.messageId === r.id).map((f) => ({ id: f.id, fileName: f.fileName, contentType: f.contentType, sizeBytes: f.sizeBytes })),
       reactions: [...byEmoji.values()],
@@ -404,8 +415,9 @@ async function enrich(rows: { id: string; senderId: string; body: string; kind: 
 /** Swap requests behind these messages, with the names and the oriented check the card shows. */
 async function listSwaps(messageIds: string[]): Promise<Map<string, SwapCard>> {
   const db = await getDb();
-  const rows = await db.select({ w: shiftSwaps, s: shifts, firstName: people.firstName, lastName: people.lastName })
+  const rows = await db.select({ w: shiftSwaps, s: shifts, firstName: people.firstName, lastName: people.lastName, code: schema.serviceAgreements.serviceCode, modifiers: schema.serviceAgreements.modifiers })
     .from(shiftSwaps).innerJoin(shifts, eq(shiftSwaps.shiftId, shifts.id)).innerJoin(people, eq(shifts.personId, people.id))
+    .leftJoin(schema.serviceAgreements, eq(shifts.serviceAgreementId, schema.serviceAgreements.id))
     .where(inArray(shiftSwaps.messageId, messageIds));
   if (rows.length === 0) return new Map();
   const staffIds = [...new Set(rows.flatMap((r) => [r.w.fromStaffId, r.w.toStaffId]))];
@@ -415,13 +427,14 @@ async function listSwaps(messageIds: string[]): Promise<Map<string, SwapCard>> {
     namedUsers(rows.map((r) => r.w.decidedBy).filter((x): x is string => Boolean(x))),
   ]);
   const nameOf = new Map(names.map((n) => [n.id, `${n.firstName} ${n.lastName}`.trim()]));
-  return new Map(rows.map(({ w, s, firstName, lastName }) => [w.messageId, {
+  return new Map(rows.map(({ w, s, firstName, lastName, code, modifiers }) => [w.messageId, {
     id: w.id,
     status: (["pending", "approved", "declined", "withdrawn"].includes(w.status) ? w.status : "pending") as SwapCard["status"],
     shiftId: s.id,
     startAt: s.startAt.toISOString(),
     endAt: s.endAt.toISOString(),
     clientName: `${firstName} ${lastName}`.trim(),
+    service: code ? shortService(labelForCode(code, modifiers ?? [])) : null,
     fromName: nameOf.get(w.fromStaffId) ?? "Former staff",
     toName: nameOf.get(w.toStaffId) ?? "Former staff",
     toOriented: oriented.some((o) => o.staffId === w.toStaffId && o.personId === s.personId && Boolean(o.orientedOn)),
@@ -429,7 +442,7 @@ async function listSwaps(messageIds: string[]): Promise<Map<string, SwapCard>> {
   }]));
 }
 
-const MSG_COLS = { id: messages.id, senderId: messages.senderId, body: messages.body, kind: messages.kind, createdAt: messages.createdAt };
+const MSG_COLS = { id: messages.id, senderId: messages.senderId, body: messages.body, kind: messages.kind, createdAt: messages.createdAt, readAt: messages.readAt };
 
 export async function listThreadMessages(threadId: string, meId: string, limit = 500): Promise<ChatMessage[]> {
   const db = await getDb();
@@ -600,4 +613,225 @@ export async function countUnread(me: Me): Promise<number> {
   const channels = await visibleChannels(me);
   const threads = await listThreadSummaries(me, channels.map((c) => c.id));
   return (dm?.n ?? 0) + threads.reduce((n, t) => n + t.unread, 0);
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * The Sequoia inbox, pins, receipts and the Details sheet (Dec 10, 2026).
+ * ------------------------------------------------------------------------------------------- */
+
+export type InboxTarget = { kind: "dm" | "channel" | "thread"; id: string };
+
+/** One row of the flat conversation list: a person, a channel's own conversation, or a named thread. */
+export interface InboxRow {
+  key: string;
+  target: InboxTarget;
+  title: string;
+  initials: string;
+  /** A channel (client care team or agency channel) rather than a person. */
+  team: boolean;
+  /** The client behind a care-team channel. */
+  personId: string | null;
+  /** For a named thread: the channel it lives in. */
+  context: string | null;
+  preview: string;
+  /** ISO time of the last message, or null when nobody has written yet. */
+  lastAt: string | null;
+  unread: number;
+}
+
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "–";
+/** A client channel's short name in lists ("Hal Team"); an agency channel keeps its own name. */
+export const teamTitle = (c: Pick<ChannelInfo, "name" | "personId">) => (c.personId ? `${c.name.split(" ")[0]} Team` : c.name);
+
+/**
+ * Every conversation this person can open, as one flat list: direct messages, each visible
+ * channel's own conversation, and named threads. Newest first; channels nobody has written in yet
+ * come last. Visibility is exactly `visibleChannels`, so this never shows more than the old list.
+ */
+export async function listInbox(me: Me): Promise<InboxRow[]> {
+  const [dms, channels] = await Promise.all([listConversations(me), visibleChannels(me)]);
+  const threads = await listThreadSummaries(me, channels.map((c) => c.id));
+  const byId = new Map(channels.map((c) => [c.id, c]));
+  const rows: InboxRow[] = dms.map((d) => ({
+    key: `dm:${d.contact.userId}`, target: { kind: "dm", id: d.contact.userId }, title: d.contact.name, initials: d.contact.initials, team: false, personId: null, context: null,
+    preview: `${d.lastFromMe ? "You: " : ""}${d.lastBody || "Sent an attachment"}`, lastAt: d.lastAt.toISOString(), unread: d.unread,
+  }));
+  const homes = new Set<string>();
+  for (const t of threads) {
+    const c = byId.get(t.channelId);
+    if (!c) continue;
+    const home = isChannelHome(t.title);
+    if (home) homes.add(c.id);
+    const said = t.lastBody !== null || t.lastSender ? `${t.lastFromMe ? "You" : t.lastSender}: ${t.lastBody || "Sent an attachment"}` : null;
+    if (home && !said) { homes.delete(c.id); continue; }
+    rows.push({
+      key: home ? `channel:${c.id}` : `thread:${t.id}`,
+      target: home ? { kind: "channel", id: c.id } : { kind: "thread", id: t.id },
+      title: home ? teamTitle(c) : t.title,
+      initials: initialsOf(c.name),
+      team: true, personId: c.personId, context: home ? null : teamTitle(c),
+      preview: said ?? "No messages yet", lastAt: said ? t.lastAt : null, unread: t.unread,
+    });
+  }
+  for (const c of channels) {
+    if (homes.has(c.id)) continue;
+    rows.push({ key: `channel:${c.id}`, target: { kind: "channel", id: c.id }, title: teamTitle(c), initials: initialsOf(c.name), team: true, personId: c.personId, context: null, preview: "No messages yet", lastAt: null, unread: 0 });
+  }
+  return rows.sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? "") || a.title.localeCompare(b.title));
+}
+
+/** This person's pins, oldest first, as their keys ("dm:<id>" / "channel:<id>"). */
+export async function listPinKeys(userId: string): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.select({ kind: chatPins.kind, targetId: chatPins.targetId }).from(chatPins).where(eq(chatPins.userId, userId)).orderBy(asc(chatPins.position), asc(chatPins.createdAt));
+  return rows.map((r) => `${r.kind}:${r.targetId}`);
+}
+
+/** How far each other reader has read a thread: the "Read by Sam, Amara" line under my last message. */
+export async function threadReads(threadId: string, meId: string): Promise<{ userId: string; name: string; at: string }[]> {
+  const db = await getDb();
+  const rows = await db.select({ userId: chatReads.userId, at: chatReads.lastReadAt }).from(chatReads).where(and(eq(chatReads.threadId, threadId), ne(chatReads.userId, meId)));
+  const names = await namedUsers(rows.map((r) => r.userId));
+  return rows.map((r) => ({ userId: r.userId, name: names.get(r.userId)?.name ?? "Former login", at: r.at.toISOString() }));
+}
+
+/**
+ * Whether `me` may write to a conversation, and why not. The one gate `postMessage` and the swap
+ * request use. A client channel is open only to staff actively assigned to that client and to
+ * office logins (`visibleChannels`); nobody can add anyone else to it.
+ */
+export async function writeProblem(me: Me, target: { to?: string | null; threadId?: string | null }): Promise<string | null> {
+  if (Boolean(target.to) === Boolean(target.threadId)) return "Choose a person or a thread.";
+  if (target.to) return dmProblemFor(me, target.to);
+  return (await threadFor(me, target.threadId!)) ? null : "That thread is not open to you.";
+}
+
+/** Can `me` send a direct message to `recipientId`? Caregivers write to management only. */
+export async function dmProblemFor(me: Pick<Me, "userId" | "role">, recipientId: string): Promise<string | null> {
+  if (recipientId === me.userId) return "That is you.";
+  const db = await getDb();
+  const [r] = await db.select({ role: users.role, active: users.active }).from(users).where(eq(users.id, recipientId));
+  if (!r || !r.active) return "That person no longer has a login.";
+  if (me.role === "dsp" && r.role === "dsp") return "Caregivers message management, not each other.";
+  return null;
+}
+
+/** Whether `me` may change a channel's name or members. Never for a client's care-team channel. */
+export async function channelEditProblem(me: Me, channelId: string): Promise<string | null> {
+  const ch = await channelFor(me, channelId);
+  if (!ch) return "That channel is not open to you.";
+  if (ch.personId) return "A client's care team follows their assignments. Assign or unassign staff from the client record.";
+  return ch.canManage ? null : "Only a channel manager can change this channel.";
+}
+
+const ZONE_FMT = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", ...o });
+
+export interface CareMember { userId: string | null; name: string; role: string; status: string; on: boolean }
+export interface SharedFile { id: string; fileName: string; contentType: string; sizeBytes: number; at: string }
+
+export type ConversationDetails =
+  | { kind: "client"; personId: string; name: string; pmi: string; waiver: string | null; team: CareMember[]; files: SharedFile[] }
+  | { kind: "channel"; name: string; members: CareMember[]; files: SharedFile[] }
+  | { kind: "person"; userId: string; name: string; role: string; clients: string[]; shifts: { label: string; client: string }[]; files: SharedFile[] };
+
+const roleOf = (r: { title: string | null; role: string }) => r.title ?? (r.role === "admin" ? "Administrator" : r.role === "supervisor" ? "Supervisor" : "Direct support");
+
+/** Today's state for these caregivers: on shift now, or the time of their next shift today. */
+async function shiftStatus(staffIds: string[], personId: string | null, now = new Date()): Promise<Map<string, { status: string; on: boolean }>> {
+  const out = new Map<string, { status: string; on: boolean }>();
+  if (staffIds.length === 0) return out;
+  const db = await getDb();
+  const [open, next] = await Promise.all([
+    db.select({ staffId: visits.staffId }).from(visits).where(and(inArray(visits.staffId, staffIds), eq(visits.status, "in_progress"), isNull(visits.clockOutAt), ...(personId ? [eq(visits.personId, personId)] : []))),
+    db.select({ staffId: shifts.staffId, startAt: shifts.startAt }).from(shifts)
+      .where(and(inArray(shifts.staffId, staffIds), eq(shifts.status, "scheduled"), gt(shifts.startAt, now), lt(shifts.startAt, new Date(now.getTime() + 7 * 86_400_000)), ...(personId ? [eq(shifts.personId, personId)] : [])))
+      .orderBy(asc(shifts.startAt)),
+  ]);
+  for (const v of open) out.set(v.staffId, { status: "On shift", on: true });
+  const today = ZONE_FMT({ year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  for (const s of next) {
+    if (out.has(s.staffId)) continue;
+    const sameDay = ZONE_FMT({ year: "numeric", month: "2-digit", day: "2-digit" }).format(s.startAt) === today;
+    const time = ZONE_FMT({ hour: "numeric", minute: "2-digit" }).format(s.startAt);
+    out.set(s.staffId, { status: sameDay ? time : `${ZONE_FMT({ weekday: "short" }).format(s.startAt)} ${time}`, on: false });
+  }
+  return out;
+}
+
+async function filesWhere(messageIds: string[]): Promise<SharedFile[]> {
+  if (messageIds.length === 0) return [];
+  const db = await getDb();
+  const rows = await db.select({ id: messageAttachments.id, fileName: messageAttachments.fileName, contentType: messageAttachments.contentType, sizeBytes: messageAttachments.sizeBytes, at: messageAttachments.createdAt, kind: messages.kind })
+    .from(messageAttachments).innerJoin(messages, eq(messageAttachments.messageId, messages.id))
+    .where(inArray(messageAttachments.messageId, messageIds)).orderBy(desc(messageAttachments.createdAt)).limit(30);
+  // Voice notes are conversation, not documents.
+  return rows.filter((r) => r.kind !== "voice").map((r) => ({ id: r.id, fileName: r.fileName, contentType: r.contentType, sizeBytes: r.sizeBytes, at: r.at.toISOString() }));
+}
+
+/**
+ * The Details sheet: for a client's care team, the client, who is on the team and their shift
+ * today, and the files shared in the channel; for an agency channel, its members and files; for a
+ * person, their role, assigned clients, next shifts and the files the two of you exchanged.
+ * Every branch first checks that `me` can open the conversation, and shows nothing more than the
+ * conversation's own readers already see.
+ */
+export async function conversationDetails(me: Me, target: InboxTarget): Promise<ConversationDetails | null> {
+  const db = await getDb();
+  if (target.kind === "dm") {
+    const contact = (await namedUsers([target.id])).get(target.id);
+    if (!contact) return null;
+    const mine = await db.select({ id: messages.id }).from(messages).where(and(isNull(messages.threadId), or(
+      and(eq(messages.senderId, me.userId), eq(messages.recipientId, target.id)),
+      and(eq(messages.senderId, target.id), eq(messages.recipientId, me.userId)),
+    )));
+    if (mine.length === 0 && (await dmProblemFor(me, target.id))) return null;
+    const [u] = await db.select({ staffId: users.staffId }).from(users).where(eq(users.id, target.id));
+    let clients: string[] = [];
+    let upcoming: { label: string; client: string }[] = [];
+    if (u?.staffId) {
+      // A caregiver sees only the clients they share; office staff see the whole caseload.
+      const assigned = await db.select({ personId: people.id, first: people.firstName, last: people.lastName }).from(assignments).innerJoin(people, eq(assignments.personId, people.id))
+        .where(and(eq(assignments.staffId, u.staffId), eq(assignments.active, true)));
+      const visible = isOffice(me) ? null : new Set((await visibleChannels(me)).map((c) => c.personId).filter(Boolean));
+      const shown = assigned.filter((a) => !visible || visible.has(a.personId));
+      clients = shown.map((a) => `${a.first} ${a.last}`.trim()).sort();
+      const now = new Date();
+      const rows = await db.select({ startAt: shifts.startAt, endAt: shifts.endAt, personId: shifts.personId, first: people.firstName, last: people.lastName }).from(shifts).innerJoin(people, eq(shifts.personId, people.id))
+        .where(and(eq(shifts.staffId, u.staffId), eq(shifts.status, "scheduled"), gt(shifts.endAt, now), lt(shifts.startAt, new Date(now.getTime() + 7 * 86_400_000))))
+        .orderBy(asc(shifts.startAt)).limit(5);
+      upcoming = rows.filter((r) => !visible || visible.has(r.personId)).map((r) => ({
+        label: `${ZONE_FMT({ weekday: "short", month: "short", day: "numeric" }).format(r.startAt)}, ${ZONE_FMT({ hour: "numeric", minute: "2-digit" }).format(r.startAt)} to ${ZONE_FMT({ hour: "numeric", minute: "2-digit" }).format(r.endAt)}`,
+        client: `${r.first} ${r.last}`.trim(),
+      }));
+    }
+    return { kind: "person", userId: target.id, name: contact.name, role: roleOf(contact), clients, shifts: upcoming, files: await filesWhere(mine.map((m) => m.id)) };
+  }
+
+  let channelId = target.id;
+  if (target.kind === "thread") {
+    const t = await threadFor(me, target.id);
+    if (!t) return null;
+    channelId = t.channel.id;
+  }
+  const ch = await channelFor(me, channelId);
+  if (!ch) return null;
+  const threadIds = (await db.select({ id: chatThreads.id }).from(chatThreads).where(eq(chatThreads.channelId, ch.id))).map((t) => t.id);
+  const msgIds = threadIds.length ? (await db.select({ id: messages.id }).from(messages).where(inArray(messages.threadId, threadIds))).map((m) => m.id) : [];
+  const files = await filesWhere(msgIds);
+
+  if (ch.personId) {
+    const [p] = await db.select({ first: people.firstName, last: people.lastName, pmi: people.pmi, waiver: people.waiverProgram }).from(people).where(eq(people.id, ch.personId));
+    if (!p) return null;
+    const team = await db.select({ staffId: staff.id, first: staff.firstName, last: staff.lastName, title: staff.title, userId: users.id, role: users.role })
+      .from(assignments).innerJoin(staff, eq(assignments.staffId, staff.id)).leftJoin(users, and(eq(users.staffId, staff.id), eq(users.active, true)))
+      .where(and(eq(assignments.personId, ch.personId), eq(assignments.active, true), eq(staff.active, true)));
+    const status = await shiftStatus(team.map((t) => t.staffId), ch.personId);
+    return {
+      kind: "client", personId: ch.personId, name: `${p.first} ${p.last}`.trim(), pmi: p.pmi, waiver: p.waiver ?? null, files,
+      team: team.map((t) => ({ userId: t.userId, name: `${t.first} ${t.last}`.trim(), role: roleOf({ title: t.title, role: t.role ?? "dsp" }), status: status.get(t.staffId)?.status ?? "", on: status.get(t.staffId)?.on ?? false }))
+        .sort((a, b) => Number(b.on) - Number(a.on) || a.name.localeCompare(b.name)),
+    };
+  }
+  const audience = await channelAudience(ch.id);
+  return { kind: "channel", name: ch.name, files, members: audience.map((a) => ({ userId: a.userId, name: a.name, role: roleOf(a), status: "", on: false })) };
 }

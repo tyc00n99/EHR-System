@@ -554,6 +554,15 @@ Built to Tycoon's two mockups. `/billing` is four tabs (`?tab=queue|sent|denials
 - `/api/cron/billing-poll` (every 3 hours, `CRON_SECRET`) and the Sent tab's Poll Waystar both call `pollClaimStatus`. Resend Corrected on a denial sends a frequency 7 claim through the same adapter.
 - Tests: `src/billing/__tests__/` (node:test like the rest of the repo, not Vitest).
 
+## Messages: Continuity sheet and Sequoia layout (December 10, 2026)
+Built to Tycoon's two approved screenshots. Apple's blue (`--imsg-*` in globals.css) is used inside Messages only.
+- **Pill + Continuity sheet.** `MessagesPill` shows bottom-left on every app page except `/messages` ("All caught up" / blue "N unread") and opens `continuity-sheet.tsx`: a 900×676 floating sheet (a full drawer on phones) with the inbox and one conversation, loaded through `sheet-actions.ts`; ⤢ opens the same conversation at `/messages`, ✕ or Esc closes.
+- **`/messages` is three zones**: a frosted 292px rail (All | Unread, search, up to three pinned circles from `chat_pins`, migration `0050_messages_pins`, per user), the white conversation stage, and the ⓘ Details sheet (`details.tsx`: client PMI | waiver, Open Chart / Schedule, care team with today's shift, shared documents; for a person their role, shared clients, shifts and files). No hairlines; surfaces are told apart by tone and shadow.
+- **Bubbles** (`bubbles.tsx`): outgoing blue gradient, incoming `#efeee9`, Tapbacks 👍 ❤️ 😂 ‼️ ❓ (older reactions still display), "Read 11:43 AM" on DMs and "Read by …" in channels from `chat_reads`. The shift swap is an inline card with Decline / Approve Swap.
+- **Team channels are back** (`SHOW_TEAM_CHANNELS = true`). Client care team membership still comes only from active assignments (plus office logins); nobody can add or remove people on a client channel, and only `review` can create channels. Caregivers message management only. `writeProblem`, `dmProblemFor` and `channelEditProblem` in `message-queries.ts` are the rules; `src/evv/__tests__/messages-access.test.ts` proves them.
+- **Voice** (`voice.tsx`): dictate to text (live waveform, ✓ to keep) or send a voice note (waveform bubble with a collapsible transcript). Audio goes to `POST /api/messages/transcribe` (`src/lib/transcribe.ts`): signed-in only, 4 MB cap, Deepgram `nova-3-medical` with medical keyterms when `DEEPGRAM_API_KEY` is set, otherwise 501 and the browser's own recognition is used. The key stays server-side, nothing is logged but the status, and no PHI goes in a URL. Set the key only after a BAA with Deepgram.
+- **Attachments**: drop anywhere on the conversation ("Drop to attach"), paste with ⌘V, chips with upload progress; images open in a lightbox and PDFs through `PdfPages`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## Marketing site rebuilt on the design-taste skill (December 10, 2026)

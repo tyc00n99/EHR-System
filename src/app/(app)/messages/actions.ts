@@ -5,12 +5,12 @@ import { and, asc, eq, inArray, isNull, like } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
-import { canCreateChannels, channelAudience, channelFor, channelMemberIds, listSwapOptions, threadFor, type Me, type SwapOption } from "@/db/message-queries";
+import { canCreateChannels, channelAudience, channelEditProblem, channelFor, channelMemberIds, dmProblemFor, listSwapOptions, threadFor, writeProblem, type Me, type SwapOption } from "@/db/message-queries";
 import { hasAbility } from "@/lib/abilities";
 import { checkEligibility, hasClash } from "@/lib/shift-eligibility";
 import { putFile } from "@/lib/storage";
 import { requireUser, type CurrentUser } from "@/lib/auth";
-import { REACTIONS } from "./reactions";
+import { LEGACY_REACTIONS, REACTIONS } from "./reactions";
 import { MAX_FILE_BYTES, MAX_FILES, pendingPrefix } from "./upload/shared";
 
 const MAX_BODY = 4000;
@@ -38,14 +38,7 @@ type Result<T = object> = ({ ok: true } & T) | { error: string };
 const meOf = (u: CurrentUser): Me => ({ userId: u.id, role: u.role, abilities: u.abilities, staffId: u.staffId });
 
 /** Can `me` send a direct message to `recipientId`? Caregivers write to management only. */
-async function dmProblem(me: CurrentUser, recipientId: string): Promise<string | null> {
-  if (recipientId === me.id) return "That is you.";
-  const db = await getDb();
-  const [r] = await db.select({ role: schema.users.role, active: schema.users.active }).from(schema.users).where(eq(schema.users.id, recipientId));
-  if (!r || !r.active) return "That person no longer has a login.";
-  if (me.role === "dsp" && r.role === "dsp") return "Caregivers message management, not each other.";
-  return null;
-}
+const dmProblem = (me: CurrentUser, recipientId: string) => dmProblemFor({ userId: me.id, role: me.role }, recipientId);
 
 /**
  * Post a message, to a person (`to`) or into a channel thread (`thread`), with optional @mentions
@@ -67,7 +60,8 @@ export async function postMessage(form: FormData): Promise<Result> {
   if (files.length > MAX_FILES) return { error: `Attach up to ${MAX_FILES} files at a time.` };
   const big = files.find((f) => f.size > MAX_FILE_BYTES);
   if (big) return { error: `${big.name} is over 10 MB.` };
-  if (Boolean(to) === Boolean(threadId)) return { error: "Choose a person or a thread." };
+  const problem = await writeProblem(me, { to, threadId });
+  if (problem) return { error: problem };
   // A voice note is its recording plus the transcript as the body (the transcript may be empty
   // when the browser cannot transcribe); it must carry exactly one audio file.
   const kind = form.get("kind") === "voice" ? "voice" : "text";
@@ -76,8 +70,6 @@ export async function postMessage(form: FormData): Promise<Result> {
   // Who may be mentioned: the person on the other end, or whoever can read the thread.
   let allowed: Set<string>;
   if (to) {
-    const problem = await dmProblem(user, to);
-    if (problem) return { error: problem };
     allowed = new Set([to]);
   } else {
     const t = await threadFor(me, threadId!);
@@ -233,8 +225,8 @@ export async function createChannel(input: ChannelInput): Promise<Result<{ chann
 /** Change a channel's name, look, lock and members. Members not in the new list are removed. */
 export async function updateChannel(channelId: string, input: ChannelInput): Promise<Result> {
   const user = await requireUser();
-  const ch = await channelFor(meOf(user), channelId);
-  if (!ch?.canManage) return { error: "Only a channel manager can change this channel." };
+  const editProblem = await channelEditProblem(meOf(user), channelId);
+  if (editProblem) return { error: editProblem };
   const c = cleanChannel(input);
   if (typeof c === "string") return { error: c };
   const wanted = new Set(await activeUserIds(c.memberIds));
@@ -301,7 +293,7 @@ async function touch(tx: Tx, threadId: string, userId: string, at: Date) {
 /** Add my reaction, or take it back if I already gave that one. */
 export async function toggleReaction(messageId: string, emoji: string): Promise<Result> {
   const user = await requireUser();
-  if (!(REACTIONS as readonly string[]).includes(emoji)) return { error: "That reaction is not offered." };
+  if (!(REACTIONS as readonly string[]).includes(emoji) && !(LEGACY_REACTIONS as readonly string[]).includes(emoji)) return { error: "That reaction is not offered." };
   if (!(await readable(user, messageId))) return { error: "That message is not open to you." };
   const db = await getDb();
   const [row] = await db.select({ id: schema.messageReactions.id }).from(schema.messageReactions)
@@ -338,7 +330,7 @@ export async function replyInThread(messageId: string): Promise<Result<{ threadI
 const fmtShift = (start: Date, end: Date) => {
   const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" }).format(start);
   const t = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(d);
-  return `${day} · ${t(start)} to ${t(end)}`;
+  return `${day}, ${t(start)} to ${t(end)}`;
 };
 
 /**
@@ -423,4 +415,31 @@ export async function swapOptions(personId: string | null): Promise<Result<{ opt
   const user = await requireUser();
   if (!user.staffId) return { error: "Only a caregiver with shifts can ask to swap one." };
   return { ok: true, options: await listSwapOptions(user.staffId, personId) };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Pins (Dec 10, 2026): up to three conversations as circles above the list.
+ * ------------------------------------------------------------------------------------------- */
+
+const MAX_PINS = 3;
+
+/** Pin or unpin a direct message or a channel. Only conversations this person can open can be pinned. */
+export async function togglePin(kind: "dm" | "channel", targetId: string): Promise<Result<{ pinned: boolean }>> {
+  const user = await requireUser();
+  if (!/^[0-9a-f-]{36}$/.test(targetId)) return { error: "That conversation is not open to you." };
+  const me = meOf(user);
+  if (kind === "channel" ? !(await channelFor(me, targetId)) : await dmProblem(user, targetId)) return { error: "That conversation is not open to you." };
+  const db = await getDb();
+  const mine = await db.select().from(schema.chatPins).where(eq(schema.chatPins.userId, user.id));
+  const w = audited(db, { userId: user.id });
+  const existing = mine.find((p) => p.kind === kind && p.targetId === targetId);
+  if (existing) {
+    await w.delete(schema.chatPins, existing.id);
+    revalidatePath("/messages");
+    return { ok: true, pinned: false };
+  }
+  if (mine.length >= MAX_PINS) return { error: `Pin up to ${MAX_PINS} conversations. Unpin one first.` };
+  await w.insert(schema.chatPins, { userId: user.id, kind, targetId, position: Math.max(-1, ...mine.map((p) => p.position)) + 1 });
+  revalidatePath("/messages");
+  return { ok: true, pinned: true };
 }

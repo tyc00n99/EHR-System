@@ -1,41 +1,44 @@
 "use client";
 
 import { MessageCircle } from "lucide-react";
-import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { cx } from "@/components/kit";
 
+// The sheet carries the whole conversation UI; load it the first time someone opens it.
+const ContinuitySheet = dynamic(() => import("@/app/(app)/messages/continuity-sheet").then((m) => m.ContinuitySheet), { ssr: false });
+
 /**
- * The Messages door (user's pick "C", Oct 16, 2026): a pill pinned bottom-left, mirroring the
- * corner hub on the right: blue circle, unread badge, "Messages" and a line. Home only (user,
- * Oct 18); every other page reaches Messages through the hub. On phones it is the circle alone.
+ * The Messages door (Dec 10, 2026): a pill pinned bottom-left on every screen. "All caught up"
+ * when nothing is waiting, a blue pill with the count when something is. Pressing it opens the
+ * floating Continuity sheet above it, so a reply never means leaving the page you are on. On
+ * Messages itself the pill steps aside. On phones it is the circle alone.
  */
 export function MessagesPill({ unread }: { unread: number }) {
   const path = usePathname();
-  if (path !== "/") return null;
-  const label = unread ? `Messages, ${unread} unread` : "Messages";
+  const [open, setOpen] = useState(false);
+  if (path === "/messages" || path.startsWith("/messages/")) return null;
+  const label = unread ? `Messages, ${unread} unread` : "Messages, all caught up";
   return (
-    <Link
-      href="/messages"
-      aria-label={label}
-      title="Messages"
-      className={cx(
-        "fixed bottom-7 left-7 z-30 flex items-center gap-3 rounded-full border border-line bg-card shadow-[0_8px_24px_rgba(15,23,42,0.14)] transition-colors hover:bg-tab-hover",
-        "h-16 p-[9px] md:pr-6",
-      )}
-    >
-      <span className="relative grid size-[46px] shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-        <MessageCircle className="size-6" strokeWidth={2} />
-        {unread > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-card bg-danger px-1 text-[12px] font-bold leading-none text-white">
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
-      </span>
-      <span className="hidden leading-[1.2] md:block">
-        <span className="block text-[16px] font-semibold text-text-strong">Messages</span>
-        <span className="block text-[13px] text-text">{unread ? `${unread} unread` : "You are all caught up"}</span>
-      </span>
-    </Link>
+    <>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-label={label} aria-expanded={open} title="Messages"
+        className={cx(
+          "fixed bottom-6 left-[26px] z-40 flex items-center gap-2.5 rounded-full shadow-[0_8px_24px_rgba(15,23,42,0.16)] transition-colors",
+          "h-[46px] p-[6px] md:pr-5",
+          unread ? "bg-[var(--imsg-blue)] text-white" : "bg-white text-[var(--imsg-ink)]",
+          open && "max-md:hidden",
+        )}>
+        <span className={cx("relative grid size-[34px] shrink-0 place-items-center rounded-full", unread ? "bg-white/20" : "bg-[var(--imsg-sky)] text-[var(--imsg-blue)]")}>
+          <MessageCircle className="size-[18px]" strokeWidth={2} />
+          {unread > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[11px] font-bold leading-none text-[var(--imsg-blue)] md:hidden">{unread > 99 ? "99+" : unread}</span>}
+        </span>
+        <span className="hidden text-left leading-[1.15] md:block">
+          <span className="block text-[14px] font-semibold">Messages</span>
+          <span className={cx("block text-[12px]", unread ? "text-white/85" : "text-[var(--imsg-muted)]")}>{unread ? `${unread} unread` : "All caught up"}</span>
+        </span>
+      </button>
+      {open && <ContinuitySheet onClose={() => setOpen(false)} />}
+    </>
   );
 }
