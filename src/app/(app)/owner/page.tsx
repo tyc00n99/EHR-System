@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PeriodRangePill } from "@/components/period-range-pill";
 import { Badge, Card, Empty, Kpi, PageHeader, Table, Td, Th, Thead, Tr, cx } from "@/components/kit";
 import { TrendChart } from "@/components/trend-chart";
 import { countOpenVisits, listAgreementsWithUsage, listAllCredentials, listPeople, listStaff, periodLines } from "@/db/queries";
@@ -41,7 +42,8 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
   const rules = await getPayRules();
   const period = payPeriodFromParam(typeof sp.period === "string" ? sp.period : undefined, rules);
   const prev = shiftPayPeriod(period, -1, rules);
-  const isCurrent = period.startDate === currentPayPeriod(rules).startDate;
+  const current = currentPayPeriod(rules);
+  const isCurrent = period.startDate === current.startDate;
   const notStarted = period.start > new Date();
   const trendPeriods: PayPeriod[] = recentPayPeriods(6, rules, period);
 
@@ -82,10 +84,10 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
     <div>
       <PageHeader title="Agency performance" meta={<span>Billable revenue against gross pay, how fast authorizations are being used, and what is holding up claims, by pay period.</span>} />
 
-      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-sidebar px-3 py-2">
-        <Link href={q(prev)} aria-label="Previous pay period" className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-hover">‹</Link>
-        <div className="text-[13px] font-medium text-text-strong">{isCurrent ? "Current pay period" : "Pay period"} <span className="font-normal text-muted-foreground">· {period.label}</span></div>
-        <Link href={q(shiftPayPeriod(period, 1, rules))} aria-label="Next pay period" className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-hover">›</Link>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Link href={q(prev)} aria-label="Previous pay period" className="flex size-9 items-center justify-center rounded-[9px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]">‹</Link>
+        <PeriodRangePill base="/owner" period={{ start: period.startDate, end: period.endDate, label: period.label }} presets={[{ label: "This pay period", short: "Pay period", hint: current.label, param: `period=${current.startDate}` }, { label: "Last pay period", short: "Last period", hint: shiftPayPeriod(current, -1, rules).label, param: `period=${shiftPayPeriod(current, -1, rules).startDate}` }]} />
+        <Link href={q(shiftPayPeriod(period, 1, rules))} aria-label="Next pay period" className="flex size-9 items-center justify-center rounded-[9px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]">›</Link>
         {!isCurrent && <Link href="/owner" className="text-[13px] text-primary hover:underline">Jump to current</Link>}
         {open.length > 0 && <span className="ml-auto text-[13px] text-muted-foreground"><span className="font-medium text-primary">{open.length}</span> visit{open.length === 1 ? "" : "s"} in progress right now</span>}
       </div>

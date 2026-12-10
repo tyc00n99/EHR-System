@@ -94,7 +94,7 @@ export function DateInput({ name, value, defaultValue, onChange, required, disab
         <PopoverTrigger render={<button type="button" disabled={disabled} aria-label="Open calendar" className={cx("absolute right-1 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-tab-hover hover:text-text-strong disabled:opacity-40", open && "bg-primary-soft text-primary")} />}>
           <CalendarDays className="size-4" />
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-auto gap-0 p-3">
+        <PopoverContent align="end" className="w-[280px] gap-0 rounded-[16px] border-0 bg-white p-4 shadow-[0_28px_64px_-12px_rgba(15,23,42,0.16),0_6px_18px_-4px_rgba(15,23,42,0.06),0_0_0_1px_rgba(15,23,42,0.03)] ring-0">
           <Month
             ym={month}
             from={iso}
@@ -104,9 +104,9 @@ export function DateInput({ name, value, defaultValue, onChange, required, disab
             onPrev={() => setMonth(shiftMonth(month, -1))}
             onNext={() => setMonth(shiftMonth(month, 1))}
           />
-          <div className="mt-2 flex items-center justify-between border-t border-line-soft pt-2 text-[13px]">
-            <button type="button" onClick={() => { const t = chicagoToday(); if (inRange(t)) { commit(t); setText(null); setOpen(false); } }} className="rounded-md px-2 py-1 font-medium text-primary hover:bg-tab-hover">Today</button>
-            {iso && !required && <button type="button" onClick={() => { commit(""); setText(null); setOpen(false); }} className="rounded-md px-2 py-1 text-muted-foreground hover:bg-tab-hover hover:text-text-strong">Clear</button>}
+          <div className="mt-3 flex items-center justify-between text-[13px]">
+            <button type="button" onClick={() => { const t = chicagoToday(); if (inRange(t)) { commit(t); setText(null); setOpen(false); } }} className="rounded-[9px] bg-[#111827] px-3 py-1 font-semibold text-white hover:bg-black">Today</button>
+            {iso && !required && <button type="button" onClick={() => { commit(""); setText(null); setOpen(false); }} className="rounded-[8px] px-2 py-1 font-medium text-[#6b7280] hover:text-[#111827]">Clear</button>}
           </div>
         </PopoverContent>
       </Popover>

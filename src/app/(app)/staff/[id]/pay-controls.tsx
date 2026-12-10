@@ -43,9 +43,9 @@ export function PayRangePicker({ base, label, prev, next, presets, current }: { 
   const go = (param: string) => router.push(`${base}&${param.replace(/^from=/, "payFrom=").replace("&to=", "&payTo=")}`);
   return (
     <div className="flex items-center gap-1.5">
-      <button type="button" onClick={() => go(prev)} aria-label="Earlier dates" className="flex size-9 items-center justify-center rounded-lg border border-line hover:bg-hover"><Icon.chevronLeft size={16} /></button>
+      <button type="button" onClick={() => go(prev)} aria-label="Earlier dates" className="flex size-9 items-center justify-center rounded-[9px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]"><Icon.chevronLeft size={16} /></button>
       <DateRangePill label={label} presets={presets} current={current} onApply={go} />
-      <button type="button" onClick={() => go(next)} aria-label="Later dates" className="flex size-9 items-center justify-center rounded-lg border border-line hover:bg-hover"><Icon.chevronRight size={16} /></button>
+      <button type="button" onClick={() => go(next)} aria-label="Later dates" className="flex size-9 items-center justify-center rounded-[9px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]"><Icon.chevronRight size={16} /></button>
     </div>
   );
 }

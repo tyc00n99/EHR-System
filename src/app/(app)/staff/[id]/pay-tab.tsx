@@ -56,10 +56,10 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
   const monthStart = today.slice(0, 8) + "01";
   const prevMonthEnd = addDays(monthStart, -1);
   const presets = [
-    { label: "This pay period", hint: current.label, param: q(current) },
-    { label: "Last pay period", hint: last.label, param: q(last) },
-    { label: "This month", hint: periodFromDates(monthStart, today).label, param: `from=${monthStart}&to=${today}` },
-    { label: "Last month", hint: periodFromDates(prevMonthEnd.slice(0, 8) + "01", prevMonthEnd).label, param: `from=${prevMonthEnd.slice(0, 8)}01&to=${prevMonthEnd}` },
+    { label: "This pay period", short: "Pay period", hint: current.label, param: q(current) },
+    { label: "Last pay period", short: "Last period", hint: last.label, param: q(last) },
+    { label: "This month", short: "This month", hint: periodFromDates(monthStart, today).label, param: `from=${monthStart}&to=${today}` },
+    { label: "Last month", short: "Last month", hint: periodFromDates(prevMonthEnd.slice(0, 8) + "01", prevMonthEnd).label, param: `from=${prevMonthEnd.slice(0, 8)}01&to=${prevMonthEnd}` },
   ];
   // The arrows step by the range itself: a whole pay period, or the same number of days for picked dates.
   const span = custom ? Math.round((Date.parse(custom.to) - Date.parse(custom.from)) / 86_400_000) + 1 : 0;

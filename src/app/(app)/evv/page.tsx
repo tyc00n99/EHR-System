@@ -1,70 +1,181 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { redirect } from "next/navigation";
 import { getDb, schema } from "@/db";
+import { getPayRules } from "@/db/pay-queries";
 import { listPeople, listStaff } from "@/db/queries";
-import { defaultOrganizationId, makeCtx } from "@/evv/context";
+import { defaultOrganizationId, getPolicy, makeCtx } from "@/evv/context";
+import { DHS_EDIT_REASONS } from "@/evv/dhs-codes";
 import { hasEvvPermission } from "@/evv/permissions";
 import { complianceSummary } from "@/evv/reporting";
-import { queueCounts, reviewQueue, submissionGroupCounts, visitDetail } from "@/evv/review";
-import { redirect } from "next/navigation";
-import { localDate } from "@/evv/time";
+import { reviewQueue, visitDetail } from "@/evv/review";
+import { localDate, submissionDeadlineFor } from "@/evv/time";
 import { EvvError } from "@/evv/visits";
 import { requireAbility } from "@/lib/auth";
 import { fullName } from "@/lib/format";
-import { ComplianceTab } from "./compliance";
-import { Queue } from "./queue";
-import { getPayRules } from "@/db/pay-queries";
+import { currentPayPeriod } from "@/lib/pay-period";
+import { ComplianceTab, type ComplianceExtras } from "./compliance";
+import { EvvShell, type EvvTab } from "./evv-shell";
+import { QueueView } from "./evv-table";
+import { HhaxLog, type LogRow } from "./hhax-log";
+import { latestSubmissions, toRows } from "./rows";
 import { VisitDrawer } from "./visit-drawer";
-import { EvvSidebar } from "./evv-sidebar";
-import { EvvFrame as Frame } from "./evv-frame";
 
 export const metadata = { title: "EVV" };
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? undefined;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const DAY = 86_400_000;
+const isoAdd = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const shiftMonth = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+const monthEnd = (ym: string) => isoAdd(`${shiftMonth(ym, 1)}-01`, -1);
+const QUEUE_KEYS = ["needsAttention", "rejected", "manualOrCorrected", "staffId", "serviceCode", "personId", "submissionGroup", "approachingDeadline", "openExceptionsOnly", "complianceStatus", "submissionStatus"];
+const SHORT_CODE: Record<string, string> = { "218": "Connectivity loss", "217": "Device unavailable", "219": "Data entry error", "211": "Early or late", "214": "Did not report", "221": "Timesheet received", "222": "Other" };
+const logTime = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
 
 /**
- * Electronic visit verification for the office: the estimated compliance report (the front page)
- * and the review queue, with the EVV sidebar beside both. The rules, policy, provider data and aggregator integration live under Settings. Works at any
- * width — the queue is a list of cards, not a wide table — so a supervisor can clear exceptions
- * from a phone.
+ * Electronic visit verification (Dec 10, 2026, the approved hairline-free spec). Three views share
+ * one header and one date range: Compliance (the front page, with only the visits that need
+ * someone), the Review Queue, and the HHAX Log. `?visit=<id>` opens the correction drawer beside
+ * whichever table is on screen. Only ids and dates travel in the URL. Every number comes from the
+ * EVV services in `src/evv/`; nothing here recomputes compliance.
  */
 export default async function EvvPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireAbility("review");
   const sp = await searchParams;
-  // Compliance is the front page (Oct 19, 2026, user): plain /evv opens the report; any queue
-  // filter in the URL (old links such as ?manualOrCorrected=true) still opens the queue.
-  const queueKeys = Object.keys(sp).filter((k) => !["tab", "visit", "from", "to"].includes(k));
-  const tab = one(sp.tab) ?? (queueKeys.length ? "queue" : "compliance");
+  const rawTab = one(sp.tab);
+  if (rawTab === "settings") redirect("/settings?tab=evv");
+  if (rawTab === "integration") redirect("/settings?tab=integrations");
+  // Old queue links (?manualOrCorrected=true) still open the queue.
+  const tab: EvvTab = rawTab === "queue" || rawTab === "log" ? rawTab : rawTab === "compliance" ? "compliance" : Object.keys(sp).some((k) => QUEUE_KEYS.includes(k)) ? "queue" : "compliance";
+
   const db = await getDb();
   const ctx = makeCtx(db, await defaultOrganizationId(db), user.id);
+  const rules = await getPayRules();
+  const cur = currentPayPeriod(rules);
+  const today = localDate(new Date());
+  const qFrom = one(sp.from), qTo = one(sp.to);
+  const from = qFrom && ISO.test(qFrom) ? qFrom : cur.startDate;
+  const to = qTo && ISO.test(qTo) ? qTo : cur.endDate;
+  const range = { from, to, param: `from=${from}&to=${to}` };
+  const presets = [
+    { label: "Current pay period", short: "Pay period", hint: cur.label, param: `from=${cur.startDate}&to=${cur.endDate}` },
+    { label: "This month", short: "This month", param: `from=${today.slice(0, 7)}-01&to=${monthEnd(today.slice(0, 7))}` },
+    { label: "Last 30 days", short: "30d", param: `from=${isoAdd(today, -29)}&to=${today}` },
+    { label: "Last 90 days", short: "90d", param: `from=${isoAdd(today, -89)}&to=${today}` },
+  ];
+
   const [people, staff] = await Promise.all([listPeople(), listStaff()]);
   const names = {
     person: Object.fromEntries(people.map((p) => [p.id, fullName(p)])),
     staff: Object.fromEntries(staff.map((s) => [s.id, `${s.firstName} ${s.lastName}`])),
   };
 
+  // Every view counts the same exceptions for the "Review Queue (N)" tab.
+  const all = await reviewQueue(ctx, { from, to, limit: "200" });
+  const visible = all.items.filter((v) => v.status !== "voided");
+  const allSubs = await latestSubmissions(ctx, visible.map((v) => v.id));
+  const allRows = toRows(visible, names, allSubs);
+  const exceptions = allRows.filter((r) => r.exception);
+
+  const filter: Record<string, string> = { from, to };
+  for (const k of QUEUE_KEYS) { const v = one(sp[k]); if (v) filter[k] = v; }
+  let queueRows = allRows;
+  if (tab === "queue" && Object.keys(filter).length > 2) {
+    const q = await reviewQueue(ctx, { ...filter, limit: "200" });
+    queueRows = toRows(q.items, names, await latestSubmissions(ctx, q.items.map((v) => v.id)));
+  }
+  // Exceptions first, then newest.
+  queueRows = [...queueRows].sort((a, b) => Number(b.exception) - Number(a.exception) || b.dateIso.localeCompare(a.dateIso));
+  const onScreen = tab === "compliance" ? exceptions : tab === "queue" ? queueRows : [];
+
+  // The drawer.
   const visitId = one(sp.visit);
-  let detail: Awaited<ReturnType<typeof visitDetail>> | null = null;
+  let drawer: React.ReactNode = null;
   if (visitId) {
+    let detail: Awaited<ReturnType<typeof visitDetail>> | null = null;
     try { detail = await visitDetail(ctx, visitId); } catch (e) { if (!(e instanceof EvvError)) throw e; }
+    if (detail) {
+      const base = new URLSearchParams(Object.entries(sp).filter(([k, v]) => k !== "visit" && typeof v === "string") as [string, string][]);
+      const hrefFor = (id: string | null) => { if (!id) return null; const q = new URLSearchParams(base); q.set("visit", id); return `/evv?${q}`; };
+      const i = onScreen.findIndex((r) => r.id === visitId);
+      const person = people.find((p) => p.id === detail.visit.personId);
+      const row = allRows.find((r) => r.id === visitId) ?? toRows([{ ...detail.visit, exceptions: detail.exceptions, overdue: false }], names, await latestSubmissions(ctx, [visitId]))[0];
+      const reviewers = await db.select({ id: schema.users.id, email: schema.users.email, staffId: schema.users.staffId }).from(schema.users).where(and(eq(schema.users.active, true), inArray(schema.users.role, ["admin", "supervisor"])));
+      drawer = (
+        <VisitDrawer
+          key={visitId}
+          detail={detail}
+          person={{ name: names.person[detail.visit.personId] ?? "Client", pmi: detail.visit.memberId, dob: person?.dob ?? null, waiver: person?.waiverProgram ?? null }}
+          caregiver={names.staff[detail.visit.staffId] ?? "Caregiver"}
+          kicker={row?.kicker ?? "Visit"}
+          prevHref={i > 0 ? hrefFor(onScreen[i - 1].id) : null}
+          nextHref={i >= 0 && i < onScreen.length - 1 ? hrefFor(onScreen[i + 1].id) : null}
+          closeHref={`/evv${base.toString() ? `?${base}` : ""}`}
+          canCorrect={hasEvvPermission(user, "evv.correct")}
+          canResubmit={hasEvvPermission(user, "evv.resubmit")}
+          reviewers={reviewers.map((u) => ({ id: u.id, label: (u.staffId && names.staff[u.staffId]) || u.email }))}
+        />
+      );
+    }
   }
-  const users = detail ? await db.select({ id: schema.users.id, email: schema.users.email, staffId: schema.users.staffId }).from(schema.users).where(and(eq(schema.users.active, true), inArray(schema.users.role, ["admin", "supervisor"]))) : [];
-  const drawer = detail ? (
-    <VisitDrawer detail={detail} names={names} reviewers={users.map((u) => ({ id: u.id, label: (u.staffId && names.staff[u.staffId]) || u.email }))} canCorrect={hasEvvPermission(user, "evv.correct")} canResubmit={hasEvvPermission(user, "evv.resubmit")} backHref={`/evv${Object.entries(sp).filter(([k, v]) => k !== "visit" && typeof v === "string").map(([k, v], i) => `${i ? "&" : "?"}${k}=${encodeURIComponent(v as string)}`).join("")}`} />
-  ) : null;
 
-  if (tab === "compliance") {
-    const today = localDate(new Date());
-    const from = one(sp.from) ?? `${today.slice(0, 7)}-01`, to = one(sp.to) ?? today;
-    return <>{drawer}<Frame side={<EvvSidebar screen="compliance" filter={{}} />}><ComplianceTab summary={await complianceSummary(ctx, from, to)} names={names} /></Frame></>;
+  const shell = (children: React.ReactNode) => (
+    <EvvShell tab={tab} range={range} presets={presets} queueCount={exceptions.length} canPoll={hasEvvPermission(user, "evv.manage_integration")} drawer={drawer}>{children}</EvvShell>
+  );
+
+  if (tab === "log") {
+    const s = schema.evvSubmissions;
+    const subs = await db.select({ id: s.id, transactionId: s.transactionId, ref: s.externalReferenceId, status: s.status, operation: s.operation, at: s.updatedAt })
+      .from(s).where(and(eq(s.organizationId, ctx.orgId), gte(s.requestedAt, new Date(`${from}T00:00:00-06:00`)), lte(s.requestedAt, new Date(`${to}T23:59:59-06:00`)))).orderBy(desc(s.updatedAt)).limit(1000);
+    const groups = new Map<string, LogRow & { last: Date; ops: Map<string, number> }>();
+    for (const x of subs) {
+      const key = x.transactionId ?? x.ref ?? x.id.slice(0, 8);
+      const g = groups.get(key) ?? { id: key, at: "", sent: 0, accepted: 0, rejected: 0, pending: 0, action: "", last: x.at, ops: new Map() };
+      g.sent++;
+      if (x.status === "accepted" || x.status === "accepted_with_warning") g.accepted++;
+      else if (["rejected", "correction_required", "permanently_failed"].includes(x.status)) g.rejected++;
+      else if (["submitted", "transmitting"].includes(x.status)) g.pending++;
+      g.ops.set(x.operation, (g.ops.get(x.operation) ?? 0) + 1);
+      if (x.at > g.last) g.last = x.at;
+      groups.set(key, g);
+    }
+    const OP: Record<string, string> = { create: "Create visits", update: "Update visits", void: "Void visits" };
+    const rows: LogRow[] = [...groups.values()].sort((a, b) => b.last.getTime() - a.last.getTime()).slice(0, 200).map(({ last, ops, ...g }) => ({ ...g, at: logTime.format(last), action: OP[[...ops.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ""] ?? "Send visits" }));
+    return shell(<HhaxLog rows={rows} />);
   }
-  // Settings and Integration live under Settings now; keep old links working.
-  if (tab === "settings") redirect("/settings?tab=evv");
-  if (tab === "integration") redirect("/settings?tab=integrations");
 
-  const filter = Object.fromEntries(Object.entries(sp).filter(([k, v]) => k !== "tab" && k !== "visit" && typeof v === "string" && v !== ""));
-  // The table pages on the client, so load up to the schema's cap rather than the default 50.
-  const [queue, counts, groupCounts] = await Promise.all([reviewQueue(ctx, { limit: "200", ...filter }), queueCounts(ctx, filter), submissionGroupCounts(ctx, filter)]);
-  return <>{drawer}<Frame side={<EvvSidebar screen="queue" filter={filter as Record<string, string>} counts={counts} groupCounts={groupCounts} />}><Queue queue={queue} counts={counts} filter={filter as Record<string, string>} names={names} people={people.map((p) => ({ id: p.id, name: fullName(p) }))} staff={staff.map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}` }))} payRules={await getPayRules()} /></Frame></>;
+  if (tab === "queue") {
+    const count = (f: (r: (typeof allRows)[number]) => boolean) => allRows.filter(f).length;
+    const services = [...new Map(allRows.map((r) => [r.serviceCode, r.service])).entries()].map(([value, label]) => ({ value, label, count: count((r) => r.serviceCode === value) }));
+    const staffOpts = [...new Map(allRows.map((r) => [r.staffId, r.caregiver])).entries()].map(([value, label]) => ({ value, label, count: count((r) => r.staffId === value) })).sort((a, b) => a.label.localeCompare(b.label));
+    return shell(
+      <QueueView rows={queueRows} filter={filter} openId={visitId ?? null} staff={staffOpts} services={services}
+        counts={{ attention: exceptions.length, rejected: count((r) => r.sync.kind === "rejected"), manual: count((r) => r.capture.kind === "manual") }} />,
+    );
+  }
+
+  // Compliance: the score, six months of trend, caregivers and edit codes.
+  const endMonth = to.slice(0, 7);
+  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(endMonth, i - 5));
+  const [summary, trend, policy, edits] = await Promise.all([
+    complianceSummary(ctx, from, to),
+    Promise.all(months.map((m) => complianceSummary(ctx, `${m}-01`, monthEnd(m)).then((x) => ({ month: m, percent: x.estimatedCompliancePercent })))),
+    getPolicy(ctx, "MN"),
+    db.select({ staffId: schema.evvVisits.staffId, manual: schema.evvVisits.manualEntry, corrected: schema.evvVisits.corrected, code: schema.evvVisits.editReasonCode, status: schema.evvVisits.status, required: schema.evvVisits.evvRequired })
+      .from(schema.evvVisits).where(and(eq(schema.evvVisits.organizationId, ctx.orgId), gte(schema.evvVisits.serviceDate, from), lte(schema.evvVisits.serviceDate, to), ne(schema.evvVisits.status, "voided"))),
+  ]);
+  const manualByStaff: Record<string, number> = {};
+  const codeCounts = new Map<string, number>([["218", 0], ["207 / 208 / 209", 0]]);
+  for (const e of edits) {
+    if (!e.required || e.status !== "completed" || !(e.manual || e.corrected)) continue;
+    manualByStaff[e.staffId] = (manualByStaff[e.staffId] ?? 0) + 1;
+    if (e.code) { const k = ["207", "208", "209"].includes(e.code) ? "207 / 208 / 209" : e.code; codeCounts.set(k, (codeCounts.get(k) ?? 0) + 1); }
+  }
+  const editCodes = [...codeCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([code, count]) => ({
+    code, count,
+    label: code === "207 / 208 / 209" ? "GPS or missed" : SHORT_CODE[code] ?? (DHS_EDIT_REASONS as Record<string, string>)[code] ?? "",
+  }));
+  const extras: ComplianceExtras = { trend, manualByStaff, editCodes, due: submissionDeadlineFor(to, policy.submissionDeadlineDay) };
+  return shell(<ComplianceTab s={summary} x={extras} exceptions={exceptions} total={allRows.length} allHref={`/evv?tab=queue&from=${from}&to=${to}`} openId={visitId ?? null} />);
 }
-

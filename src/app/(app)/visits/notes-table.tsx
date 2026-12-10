@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, Check, ChevronDown, ChevronUp, Loader2, Minus, Plus, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Loader2, Minus, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { DateInput } from "@/components/date-input";
+import { DateRangePill } from "@/components/filter-pill";
 import { DownloadButton } from "@/components/download-button";
 import { cx } from "@/components/kit";
 import { getNoteBytes, prefetchNoteBytes } from "@/components/note-bytes";
@@ -25,7 +25,7 @@ import type { VisitRow } from "./visits-table";
  */
 
 export interface NotesFilters { service: string; staff: string; state: string; rangeParam: string; rangeLabel: string; from: string; to: string }
-export interface NotesPreset { key: string; label: string; hint: string; param: string }
+export interface NotesPreset { key: string; label: string; short?: string; hint: string; param: string }
 
 const TZ = "America/Chicago";
 const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
@@ -166,7 +166,7 @@ export function NotesTable({ rows, filters, counts, services, staff, presets, ca
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Toolbar: date frame, the two exception toggles, three facets, and the "/" filter on the right. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <DateFrame filters={filters} presets={presets} active={preset} onApply={(rangeParam) => navigate({ rangeParam })} />
+        <DateRangePill label={filters.rangeLabel} presets={presets} current={{ param: filters.rangeParam, from: filters.from, to: filters.to }} onApply={(rangeParam) => navigate({ rangeParam })} />
         <button type="button" aria-pressed={attentionOn} onClick={() => navigate({ state: attentionOn ? "" : "attention" })} className={chip(attentionOn, "err")} title={attentionOn ? "Show all notes" : "Only notes with an orange or red flag"}>
           <span aria-hidden className={cx("size-1.5 rounded-full", counts.attention ? "bg-[#dc2626]" : "bg-[#d1d5db]")} />Needs attention <span className={MONO}>({counts.attention})</span>
         </button>
@@ -333,47 +333,6 @@ function Facet({ label, value, options, onChange }: { label: string; value: stri
               <span className="min-w-0 flex-1 truncate">{o.label}</span>
             </button>
           ))}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-const RANGE_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const YEAR_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-function fmtRange(from: string, to: string) {
-  const a = new Date(`${from}T12:00:00Z`), b = new Date(`${to}T12:00:00Z`);
-  if (from === to) return YEAR_FMT.format(a);
-  return from.slice(0, 4) === to.slice(0, 4) ? `${RANGE_FMT.format(a)} – ${YEAR_FMT.format(b)}` : `${YEAR_FMT.format(a)} – ${YEAR_FMT.format(b)}`;
-}
-
-/** The date frame: three presets, or a start and end date. */
-function DateFrame({ filters, presets, active, onApply }: { filters: NotesFilters; presets: NotesPreset[]; active?: NotesPreset; onApply: (param: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState(filters.from);
-  const [to, setTo] = useState(filters.to);
-  return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) { setFrom(filters.from); setTo(filters.to); } }}>
-      <PopoverTrigger render={<button type="button" className={cx("inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border bg-white px-3 text-[13.5px] hover:bg-[#f7f6f2]", LINE)} />}>
-        <CalendarDays className="size-4 text-[#6b7280]" aria-hidden />
-        <span className="font-semibold text-[#111827]">{fmtRange(filters.from, filters.to)}</span>
-        <span className="text-[#6b7280]">{active?.label ?? "Custom"}</span>
-        <ChevronDown className="size-3.5 text-[#9ca3af]" aria-hidden />
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[340px] p-2">
-        {presets.map((p) => (
-          <button key={p.param} type="button" onClick={() => { setOpen(false); onApply(p.param); }} className={cx("flex w-full items-baseline justify-between rounded-md px-3 py-2 text-left text-[14px] hover:bg-[#f7f6f2]", p.param === filters.rangeParam && "bg-[#eef7fb] text-[#0098c0]")}>
-            <span className="font-medium">{p.label}</span>
-            <span className="text-[12.5px] text-[#6b7280]">{p.hint}</span>
-          </button>
-        ))}
-        <div className="mt-2 border-t border-[#efede8] px-1 pt-3">
-          <div className="mb-2 text-[13px] font-medium text-[#6b7280]">Custom</div>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="grid gap-1 text-[12.5px] text-[#6b7280]">Start date<DateInput value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Start date" /></label>
-            <label className="grid gap-1 text-[12.5px] text-[#6b7280]">End date<DateInput value={to} onChange={(e) => setTo(e.target.value)} aria-label="End date" /></label>
-          </div>
-          <button type="button" disabled={!from || !to || from > to} onClick={() => { setOpen(false); onApply(`from=${from}&to=${to}`); }} className="mt-3 h-9 w-full rounded-lg bg-primary text-[14px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Apply dates</button>
         </div>
       </PopoverContent>
     </Popover>

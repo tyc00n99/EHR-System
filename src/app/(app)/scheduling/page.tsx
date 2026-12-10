@@ -175,7 +175,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
 
   const state: ToolbarState = {
     mode, view, date,
-    rangeLabel,
+    rangeLabel, from, to,
     prev: href({ date: addDays(from, -step) }),
     next: href({ date: addDays(from, step) }),
     today: href({ date: today }),
