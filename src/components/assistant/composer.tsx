@@ -1,0 +1,206 @@
+"use client";
+
+import { useRef, useState, type KeyboardEvent } from "react";
+import { ArrowUp, CornerDownLeft, Square, X } from "lucide-react";
+import { cx } from "@/components/kit";
+import { Dictation } from "./dictation";
+import { EvvoraAiMark } from "./evvora-ai-mark";
+
+/**
+ * The EVVora AI composer (Dec 10, 2026, Tycoon's approved design): a borderless white card with a
+ * soft ambient shadow. "@" (typed or pressed) attaches a client or team member as a chip, which
+ * scopes the lookups to that chart; "/" opens the 245D workflows; the microphone dictates. The
+ * right side carries only the EVVora AI mark and the send square, never a model name.
+ */
+
+/** A person the composer can attach: a client this login may open, or an active team member. */
+export interface DirectoryEntry { kind: "client" | "staff"; id: string; name: string; first: string; href: string; title?: string | null; /** Every name they go by, for matching. */ search?: string }
+
+export interface Workflow { key: string; label: string; detail: string; /** Built from the attached chips; null when the workflow needs a client first. */ prompt: (chips: DirectoryEntry[]) => string | null }
+
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+export function matchDirectory(directory: readonly DirectoryEntry[], q: string, limit = 6) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return directory.slice(0, limit);
+  return directory
+    .filter((e) => { const n = fold(`${e.name} ${e.search ?? ""}`).split(/\s+/); return words.every((w) => n.some((part) => part.startsWith(w))); })
+    .slice(0, limit);
+}
+
+export function initials(name: string) {
+  return name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join("").toUpperCase();
+}
+
+const MENTION = /(^|\s)@([^\s@]{0,40})$/;
+
+export function Composer({ placeholder, directory, workflows, busy, onSubmit, onStop, autoFocus, dock = false }: {
+  placeholder: string;
+  directory: readonly DirectoryEntry[];
+  workflows: Workflow[];
+  busy?: boolean;
+  onSubmit: (text: string, chips: DirectoryEntry[]) => void;
+  onStop?: () => void;
+  autoFocus?: boolean;
+  /** Docked at the foot of a conversation: popovers open upward. */
+  dock?: boolean;
+}) {
+  const [text, setText] = useState("");
+  const [chips, setChips] = useState<DirectoryEntry[]>([]);
+  const [mode, setMode] = useState<null | "mention" | "slash">(null);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  /** A workflow waiting for its client to be picked. */
+  const [pendingFlow, setPendingFlow] = useState<Workflow | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  const people = mode === "mention" ? matchDirectory(directory.filter((d) => !chips.some((c) => c.id === d.id)), query) : [];
+  const flows = mode === "slash" ? workflows.filter((w) => fold(w.label).includes(fold(query))) : [];
+  const count = mode === "mention" ? people.length : flows.length;
+  const cur = Math.min(active, Math.max(0, count - 1));
+
+  const grow = (el: HTMLTextAreaElement | null) => { if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 200)}px`; };
+  const focus = () => setTimeout(() => { box.current?.focus(); grow(box.current); }, 0);
+
+  const read = (value: string) => {
+    setText(value);
+    setActive(0);
+    const m = MENTION.exec(value);
+    if (m && directory.length) { setMode("mention"); setQuery(m[2]); return; }
+    const s = /^\/(\S*)$/.exec(value);
+    if (s && workflows.length) { setMode("slash"); setQuery(s[1]); return; }
+    if (mode) setMode(null);
+  };
+
+  const attach = (e: DirectoryEntry) => {
+    setChips((c) => [...c, e]);
+    setText((t) => t.replace(MENTION, "$1").replace(/\s+$/, (w) => (w ? " " : "")));
+    setMode(null);
+    focus();
+  };
+
+  const runFlow = (w: Workflow) => {
+    setMode(null);
+    const prompt = w.prompt(chips);
+    if (prompt) { send(prompt); return; }
+    // Needs a client: ask for one with the mention list already open.
+    setText("");
+    setMode("mention");
+    setQuery("");
+    setPendingFlow(w);
+    focus();
+  };
+
+  const send = (value = text) => {
+    const v = value.replace(/^\/\S*$/, "").trim();
+    if (busy || !v) return;
+    onSubmit(v, chips);
+    setText("");
+    setChips([]);
+    setMode(null);
+    setPendingFlow(null);
+    setTimeout(() => grow(box.current), 0);
+  };
+
+  const pickMention = (e: DirectoryEntry) => {
+    const flow = pendingFlow;
+    if (flow) {
+      setPendingFlow(null);
+      const prompt = flow.prompt([...chips, e]);
+      setMode(null);
+      if (prompt) { onSubmit(prompt, [...chips, e]); setText(""); setChips([]); return; }
+    }
+    attach(e);
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mode && count) {
+      if (e.key === "ArrowDown") { e.preventDefault(); setActive((cur + 1) % count); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); setActive((cur - 1 + count) % count); return; }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); if (mode === "mention") pickMention(people[cur]); else runFlow(flows[cur]); return; }
+    }
+    if (e.key === "Escape" && mode) { e.preventDefault(); setMode(null); setPendingFlow(null); return; }
+    if (e.key === "Backspace" && !text && chips.length) { setChips((c) => c.slice(0, -1)); return; }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+  };
+
+  const toggle = (m: "mention" | "slash") => {
+    if (mode === m) { setMode(null); setPendingFlow(null); return; }
+    setMode(m); setQuery(""); setActive(0); focus();
+  };
+
+  const tool = "flex size-[30px] items-center justify-center rounded-[8px] bg-[#f3f2ee] text-[14px] font-medium text-[#4b5563] transition-colors hover:bg-[#e9e7e1] hover:text-[#111827] disabled:opacity-40";
+  const open = mode !== null;
+
+  return (
+    <div className="relative w-full">
+      <div className="own-focus rounded-[24px] bg-white px-5 pb-3 pt-4 shadow-[0_1px_2px_rgba(17,24,39,0.04),0_12px_40px_-12px_rgba(17,24,39,0.14)] transition-shadow focus-within:shadow-[0_1px_2px_rgba(17,24,39,0.05),0_16px_48px_-12px_rgba(17,24,39,0.2)]">
+        {chips.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {chips.map((c) => (
+              <span key={c.id} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#f0f9ff] pl-1 pr-1.5 text-[13px] font-medium text-[#075985]">
+                <span className="flex size-5 items-center justify-center rounded-full bg-[#e0f2fe] text-[10px] font-semibold">{initials(c.name)}</span>
+                @{c.name}
+                <button type="button" aria-label={`Remove ${c.name}`} onClick={() => setChips((x) => x.filter((y) => y.id !== c.id))} className="flex size-4 items-center justify-center rounded-full text-[#0369a1] hover:bg-[#e0f2fe]"><X className="size-3" /></button>
+              </span>
+            ))}
+          </div>
+        )}
+        <textarea
+          ref={box}
+          value={text}
+          onChange={(e) => { read(e.target.value); grow(e.target); }}
+          onKeyDown={onKey}
+          onBlur={() => setTimeout(() => { if (document.activeElement !== box.current) { setMode(null); setPendingFlow(null); } }, 150)}
+          autoFocus={autoFocus}
+          rows={1}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls="evvora-ai-menu"
+          aria-activedescendant={open && count ? `evvora-ai-opt-${cur}` : undefined}
+          aria-label="Ask EVVora AI"
+          placeholder={placeholder}
+          className="block max-h-[200px] min-h-[28px] w-full resize-none bg-transparent text-[16px] leading-7 text-[#111827] placeholder:text-[#9ca3af] focus:outline-none"
+        />
+        <div className="mt-3 flex items-center gap-1.5">
+          <button type="button" aria-label="Attach a client or team member" title="Attach a client or team member" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("mention")} disabled={!directory.length} className={cx(tool, mode === "mention" && "bg-[#e0f2fe] text-[#0284c7]")}>@</button>
+          <button type="button" aria-label="Workflows" title="Workflows" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("slash")} disabled={!workflows.length} className={cx(tool, mode === "slash" && "bg-[#e0f2fe] text-[#0284c7]")}>/</button>
+          <Dictation variant="icon" disabled={busy} onText={(t) => { const v = text ? `${text.replace(/\s+$/, "")} ${t}` : t; setText(v); focus(); }} />
+          <span className="flex-1" />
+          <span className="mr-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#374151]"><EvvoraAiMark />EVVora AI</span>
+          {busy
+            ? <button type="button" onClick={onStop} aria-label="Stop" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#111827] text-white hover:bg-black"><Square className="size-3 fill-current" /></button>
+            : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#111827] text-white hover:bg-black disabled:opacity-25"><ArrowUp className="size-4" /></button>}
+        </div>
+      </div>
+
+      {open && (
+        <div id="evvora-ai-menu" role="listbox" className={cx("absolute inset-x-0 z-30 max-h-[50vh] overflow-y-auto rounded-[18px] bg-white p-1.5 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_18px_48px_-12px_rgba(17,24,39,0.22)]", dock ? "bottom-full mb-2" : "top-full mt-2")}>
+          <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[#9ca3af]">
+            {mode === "mention" ? (pendingFlow ? `${pendingFlow.label}: choose a client` : "Attach a client or team member") : "Workflows"}
+          </div>
+          {mode === "mention" && (people.length ? people.map((p, i) => (
+            <button key={p.id} id={`evvora-ai-opt-${i}`} type="button" role="option" aria-selected={i === cur} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(p)}
+              className={cx("flex w-full items-center gap-3 rounded-[12px] px-3 py-2 text-left", i === cur && "bg-[#f5f4f0]")}>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#e0f2fe] text-[11px] font-semibold text-[#075985]">{initials(p.name)}</span>
+              <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-[#111827]">{p.name}</span>
+              <span className="shrink-0 text-[13px] text-[#6b7280]">{p.kind === "client" ? "Client" : p.title || "Team"}</span>
+              {i === cur && <CornerDownLeft className="size-3.5 text-[#9ca3af]" />}
+            </button>
+          )) : <div className="px-3 py-3 text-[14px] text-[#6b7280]">Nobody by that name.</div>)}
+          {mode === "slash" && (flows.length ? flows.map((w, i) => (
+            <button key={w.key} id={`evvora-ai-opt-${i}`} type="button" role="option" aria-selected={i === cur} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => runFlow(w)}
+              className={cx("flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-left", i === cur && "bg-[#f5f4f0]")}>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[#f3f2ee] text-[13px] font-medium text-[#4b5563]">/</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14.5px] font-medium text-[#111827]">{w.label}</span>
+                <span className="block truncate text-[13px] text-[#6b7280]">{w.detail}</span>
+              </span>
+              {i === cur && <CornerDownLeft className="size-3.5 text-[#9ca3af]" />}
+            </button>
+          )) : <div className="px-3 py-3 text-[14px] text-[#6b7280]">No workflow by that name.</div>)}
+        </div>
+      )}
+    </div>
+  );
+}

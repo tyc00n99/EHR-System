@@ -10,6 +10,7 @@ import { ModulePanelProvider } from "@/components/module-panel";
 import { Avatar } from "@/components/kit";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MessagesPill } from "@/components/messages-pill";
+import { HistoryPill } from "@/components/assistant/history-pill";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { NotePreview } from "@/components/note-preview";
 import { Toaster } from "@/components/ui/sonner";
@@ -36,10 +37,10 @@ export function AppShell({ user, orgName, counts, unread, palette, children }: {
   return (
     <ModulePanelProvider>
     <HubProvider homeOpen={!(aiConfigured() && user.abilities.includes("all_clients"))}>
-    <div className="flex h-screen flex-col overflow-hidden bg-page-bg">
+    <div className="app-frame flex h-screen flex-col overflow-hidden bg-page-bg">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-page focus:p-3 focus:text-primary">Skip to content</a>
 
-      <header className="relative flex h-[56px] shrink-0 items-center gap-3 border-b border-line-soft px-4 md:px-5">
+      <header className="app-strip relative flex h-[56px] shrink-0 items-center gap-3 border-b border-line-soft px-4 md:px-5">
         {/* A home button, not a logo (user, Sept 21): the product's mark lives on the login page and
             the app icon. The agency's name sits beside it on desktop; phones keep only the icon. */}
         <HomeLink orgName={orgName} />
@@ -56,6 +57,8 @@ export function AppShell({ user, orgName, counts, unread, palette, children }: {
         )}
         {/* Messages are the bottom-left pill (MessagesPill); the strip carries no chat icon (user, Oct 16, 2026)
             and no Assistant button (user, Oct 18, 2026: the assistant lives on the home screen only). */}
+        {/* EVVora AI's saved summaries; the pill shows itself on the home workspace only. */}
+        {aiConfigured() && user.abilities.includes("all_clients") && <HistoryPill />}
         {gear.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger render={<button aria-label="Agency setup and reports" title="Setup & reports" className="flex size-9 items-center justify-center rounded-lg text-text hover:bg-tab-hover hover:text-text-strong" />}><Settings className="size-[19px]" /></DropdownMenuTrigger>

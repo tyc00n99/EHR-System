@@ -12,7 +12,10 @@ import { attentionItems } from "@/lib/attention";
 import type { CurrentUser } from "@/lib/auth";
 import { buildDocumentChecklist } from "@/lib/client-documents";
 import { buildPersonnelFile, personnelSummary } from "@/lib/personnel-file";
-import type { AssistantContext, AssistantDraft, AssistantSource, DraftKind } from "./types";
+import { compileProgressReview } from "@/db/progress-review-queries";
+import { fmtMoney } from "@/lib/format";
+import { billingSnapshot, evvSnapshot } from "./briefing";
+import type { AssistantContext, AssistantDraft, AssistantSource, AssistantSummary, DraftKind, SummaryLink, SummaryTone } from "./types";
 
 /**
  * The assistant's read-only window onto the record (Oct 18, 2026). Claude never touches the
@@ -45,6 +48,10 @@ export interface ToolScope {
   people: Set<string>;
   /** Ids the model may cite, mapped back to full ids. */
   ids: Map<string, string>;
+  /** Structured answers to lay out on the canvas. */
+  summaries: AssistantSummary[];
+  /** Every lookup's output this turn, so a figure the model quotes can be checked against it. */
+  facts: string[];
 }
 
 function cite(scope: ToolScope, s: AssistantSource): string {
@@ -372,6 +379,150 @@ const schedule = tool({
   },
 });
 
+
+const money = (cents: number) => fmtMoney(cents / 100);
+
+const billingReadiness = tool({
+  name: "get_billing_readiness",
+  description: "Billing for the current pay period, from the same numbers the Billing screen shows: the total ready to send to Waystar, every line held and why (with the fix), claims in flight, and denials or rejections still owed from 835 remittances (CARC/RARC codes, the plain reason, the appeal cutoff). Money is pre-formatted; quote it exactly.",
+  status: () => "Reading billing and remittances",
+  schema: z.object({}),
+  json: obj({}),
+  allowed: (u) => has(u, "billing"),
+  async run(scope) {
+    const { range, ws } = await billingSnapshot();
+    const p = ws.pipeline;
+    cite(scope, { ref: "billing:queue", kind: "billing", label: "Billing queue", href: "/billing?tab=queue" });
+    cite(scope, { ref: "billing:denials", kind: "billing", label: "Denials", href: "/billing?tab=denials" });
+    cite(scope, { ref: "billing:sent", kind: "billing", label: "Sent claims", href: "/billing?tab=sent" });
+    const held = ws.queue.filter((q) => q.attention && !q.excluded);
+    for (const q of held) scope.people.add(q.personId);
+    const heldCents = held.reduce((n, q) => n + q.amountCents, 0);
+    const owed = ws.denials;
+    const owedCents = owed.reduce((n, d) => n + d.deniedCents, 0);
+    return {
+      period: range,
+      readyToBill: money(p.readyCents), readyLines: p.readyCount,
+      heldTotal: money(heldCents), heldLines: held.length,
+      inFlight: money(p.inflightCents), awaiting277CA: p.awaiting277, paidLast30Days: money(p.paid30Cents),
+      owedFromRemittances: money(owedCents), deniedClaims: owed.length,
+      itemsNeedingAction: held.length + owed.length,
+      held: held.slice(0, 25).map((q) => ({
+        ref: cite(scope, { ref: `billing:${remember(scope, q.visitId)}`, kind: "billing", label: q.personName, detail: `${q.date} ${q.service}`, href: q.fix?.href ?? "/billing?tab=queue" }),
+        client: q.personName, date: q.date, service: q.service, code: q.code, units: q.units, amount: money(q.amountCents),
+        problem: q.alert ?? q.kicker, evv: q.evv.label, status: q.status.label, suggestedAction: q.fix?.label.replace(/\s*→\s*$/, "") ?? "Open",
+      })),
+      owed: owed.slice(0, 25).map((d) => ({
+        ref: cite(scope, { ref: `billing:d${short(d.id)}`, kind: "billing", label: d.personName, detail: `${d.date} ${d.service}`, href: "/billing?tab=denials" }),
+        client: d.personName, date: d.date, service: d.service, code: d.code, billed: money(d.billedCents), denied: money(d.deniedCents),
+        icn: d.icn, carc: d.carc, rarc: d.rarc, reason: d.headline, kind: d.kind, authorization: d.agreementNumber, appealCutoff: d.appealCutoff, payer: d.payerName,
+      })),
+    };
+  },
+});
+
+const evvCompliance = tool({
+  name: "get_evv_compliance",
+  description: "MN DHS real-time EVV compliance for the current pay period (EVVora's own estimate, not the DHS determination) against the agency's threshold, with counts of manual or corrected visits, rejections, unsubmitted visits, visits near the submission deadline, and the caregivers with the lowest rates.",
+  status: () => "Checking EVV compliance",
+  schema: z.object({}),
+  json: obj({}),
+  allowed: (u) => has(u, "review"),
+  async run(scope) {
+    const { range, summary, threshold } = await evvSnapshot();
+    cite(scope, { ref: "evv:queue", kind: "evv", label: "EVV review queue", href: "/evv?tab=queue" });
+    cite(scope, { ref: "evv:compliance", kind: "evv", label: "EVV compliance", href: "/evv" });
+    const pctText = summary.estimatedCompliancePercent == null ? "No EVV visits yet" : `${summary.estimatedCompliancePercent.toFixed(1)}%`;
+    return {
+      period: range, realTimeEvv: pctText, thresholdPercent: `${threshold}%`,
+      meetsThreshold: summary.estimatedCompliancePercent == null ? null : summary.estimatedCompliancePercent >= threshold,
+      totals: summary.totals,
+      approachingDeadline: summary.approachingDeadline.count,
+      lowestCaregivers: summary.byCaregiver.filter((c) => c.percent != null).sort((a, b) => (a.percent ?? 0) - (b.percent ?? 0)).slice(0, 5).map((c) => ({ name: c.name, percent: `${c.percent}%`, visits: c.required })),
+    };
+  },
+});
+
+const progressNumbers = tool({
+  name: "get_progress_review_numbers",
+  description: "The compiled numbers for a client's 245D progress review over a period, the same figures the Progress review screen prints: visits, hours, units against the prorated authorization, outcome ratings per outcome (met / partial / not met / refused / addressed, with the earlier equal-length period for comparison), medication adherence from the MAR, incidents written on notes, and short evidence quotes. Use these numbers exactly.",
+  status: () => "Compiling the progress review",
+  schema: z.object({ client_id: z.string(), from: isoDate, to: isoDate }),
+  json: obj({ client_id: str("Client id"), from: str("First day, YYYY-MM-DD"), to: str("Last day, YYYY-MM-DD") }, ["client_id", "from", "to"]),
+  allowed: (u) => has(u, "edit_visits"),
+  async run(scope, i) {
+    const p = await personFor(scope, i.client_id);
+    const d = await compileProgressReview(p.id, p.preferredName || p.firstName, i.from, i.to);
+    const sum = (k: "met" | "partial" | "notMet" | "refused" | "addressed") => d.outcomes.reduce((n, o) => n + o.tally[k], 0);
+    return {
+      client: clientRef(scope, p), period: { from: d.start, to: d.end },
+      serviceDelivery: { visits: d.visits, hours: Math.round(d.hours * 10) / 10, unitsDelivered: d.unitsDelivered, unitsAuthorized: d.unitsAuthorized, pacePercent: d.pacePct },
+      outcomesTotals: { met: sum("met"), partial: sum("partial"), notMet: sum("notMet"), refused: sum("refused"), addressedUnrated: sum("addressed") },
+      outcomes: d.outcomes.map((o) => ({
+        ref: cite(scope, { ref: `goal:${remember(scope, o.goalId)}`, kind: "goal", label: o.title, detail: "Outcome", href: `/clients/${p.id}?tab=lifeplan` }),
+        title: o.title, met: o.tally.met, partial: o.tally.partial, notMet: o.tally.notMet, refused: o.tally.refused, addressed: o.tally.addressed,
+        percentMet: o.pct, earlierPercentMet: o.priorPct,
+      })),
+      medicationAdherence: d.meds,
+      incidents: { count: d.incidents.count, items: d.incidents.items.slice(0, 8).map((x) => ({ date: x.date, text: clip(x.text, 300) })) },
+      evidence: d.evidence.slice(0, 8).map((e) => ({ ref: noteRef(scope, { id: e.visitId, clockInAt: new Date(`${e.date}T12:00:00Z`) }, p.firstName), date: e.date, staff: e.staff, outcome: e.outcome, quote: clip(e.quote, 280) })),
+      notesWithNarrative: d.notesWithNarrative,
+    };
+  },
+});
+
+const TONES = ["danger", "warn", "info", "quiet"] as const satisfies readonly SummaryTone[];
+const linkFrom = (scope: ToolScope, ref: string | undefined, label: string | undefined): SummaryLink | undefined => {
+  if (!ref) return undefined;
+  const s = scope.sources.get(ref.replace(/^\[|\]$/g, ""));
+  if (!s) return undefined;
+  const text = (label ?? "").replace(/\s*(→|->)\s*$/, "").trim().slice(0, 28) || "Open";
+  return { label: text, href: s.href };
+};
+
+const presentSummary = tool({
+  name: "present_summary",
+  description: "Lay out an operational answer (a morning briefing, billing or EVV readiness, what needs attention) on the user's screen: up to three headline figures, then findings grouped under short uppercase kickers, each with an action link to the exact record. Use it once per answer that has figures or a list of items to act on, then add at most one short sentence. Figure values must be copied exactly from a lookup's output. Links are given as refs returned by lookups, never as URLs.",
+  status: () => "Laying out the summary",
+  schema: z.object({
+    figures: z.array(z.object({ label: z.string().min(1).max(60), value: z.string().min(1).max(24), tone: z.enum(TONES) })).max(3),
+    groups: z.array(z.object({
+      kicker: z.string().min(1).max(60),
+      items: z.array(z.object({ tone: z.enum(TONES), lead: z.string().min(1).max(80), text: z.string().min(1).max(400), action_ref: z.string().optional(), action_label: z.string().max(28).optional() })).min(1).max(12),
+    })).max(6),
+    primary_ref: z.string().optional(),
+    primary_label: z.string().max(28).optional(),
+  }),
+  json: obj({
+    figures: { type: "array", description: "Up to three headline numbers, e.g. Ready for Waystar, Items needing action, MN DHS real-time EVV", items: obj({ label: str("Short label under the number"), value: str("The number exactly as a lookup returned it, e.g. $4,820.00 or 95.8%"), tone: { type: "string", enum: TONES, description: "danger for money held or below threshold, warn for at risk, info for healthy totals, quiet otherwise" } }, ["label", "value", "tone"]) },
+    groups: { type: "array", items: obj({
+      kicker: str("Short uppercase heading, e.g. HOLDING TODAY'S WAYSTAR SUBMISSION or OWED FROM 835 REMITTANCES"),
+      items: { type: "array", items: obj({
+        tone: { type: "string", enum: TONES },
+        lead: str("Who or what, usually the client's full name"),
+        text: str("One plain sentence: date, service (IHS, w/, w/o), amount and codes, what is wrong and the fix. No middots."),
+        action_ref: str("Ref of the record the action opens, from a lookup, e.g. billing:3f2a91bc"),
+        action_label: str("Two or three words, e.g. Fix in EVV, Open Auth, Request PIN, Resend Freq 7"),
+      }, ["tone", "lead", "text"]) },
+    }, ["kicker", "items"]) },
+    primary_ref: str("Ref for the one primary link, e.g. billing:queue"),
+    primary_label: str("e.g. Open Billing"),
+  }, ["figures", "groups"]),
+  async run(scope, i) {
+    const facts = scope.facts.join("\n");
+    const unverified = i.figures.filter((f) => !facts.includes(f.value));
+    if (unverified.length) throw new Denied(`These figures do not appear in any lookup this turn: ${unverified.map((f) => f.value).join(", ")}. Run the lookup that gives them and copy the value exactly, or leave the figure out.`);
+    const summary: AssistantSummary = {
+      id: crypto.randomUUID(),
+      figures: i.figures,
+      groups: i.groups.map((g) => ({ kicker: g.kicker.toUpperCase(), items: g.items.map((it) => ({ tone: it.tone, lead: it.lead, text: it.text.replace(/\s*·\s*/g, ", "), action: linkFrom(scope, it.action_ref, it.action_label) })) })),
+      primary: linkFrom(scope, i.primary_ref, i.primary_label),
+    };
+    scope.summaries.push(summary);
+    return { shown: true, note: "The summary is on the user's screen. Do not repeat it. Add at most one short sentence, or nothing." };
+  },
+});
+
 const DRAFT_KINDS = ["progress_review", "progress_summary", "incident_report", "message", "other"] as const satisfies readonly DraftKind[];
 
 const proposeDraft = tool({
@@ -402,7 +553,7 @@ const proposeDraft = tool({
   },
 });
 
-const ALL = [findClients, clientOverview, listNotes, getNote, outcomeProgress, medicationRecord, documentationGaps, reviewQueue, staffOverview, schedule, proposeDraft];
+const ALL = [findClients, clientOverview, listNotes, getNote, outcomeProgress, medicationRecord, documentationGaps, reviewQueue, staffOverview, schedule, billingReadiness, evvCompliance, progressNumbers, presentSummary, proposeDraft];
 type AnyTool = ToolDef<z.ZodType>;
 
 /** The tools this person may use, as the API expects them. Tools they lack are not offered at all. */
@@ -421,7 +572,9 @@ export async function runTool(scope: ToolScope, t: AnyTool, input: unknown): Pro
   const status = t.status(parsed.data);
   if (t.allowed && !t.allowed(scope.user)) return { ok: false, content: "Not permitted for this user.", status };
   try {
-    return { ok: true, content: JSON.stringify(await t.run(scope, parsed.data)), status };
+    const content = JSON.stringify(await t.run(scope, parsed.data));
+    scope.facts.push(content);
+    return { ok: true, content, status };
   } catch (e) {
     if (e instanceof Denied) return { ok: false, content: e.message, status };
     console.error("assistant tool failed", t.name, e instanceof Error ? e.message : "error");

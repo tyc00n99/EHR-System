@@ -6,7 +6,7 @@ import { getOrganization } from "@/db/queries";
 import type { CurrentUser } from "@/lib/auth";
 import { explainAiError } from "@/lib/ai/extract-agreement";
 import { describeContext, runTool, toolsFor, type ToolScope } from "./tools";
-import { assistantModel } from "./models";
+import { routeModel } from "./models";
 import type { AssistantContext, AssistantEvent, ChatTurn } from "./types";
 
 /**
@@ -16,12 +16,13 @@ import type { AssistantContext, AssistantEvent, ChatTurn } from "./types";
  * lookups used and the clients whose records were read.
  */
 
-// Sonnet at low effort by default (Oct 18, 2026): the user wanted answers that feel instant. Every
-// lookup is a round trip, so the prompt also asks for all lookups in one turn. The person can pick
-// another model from `models.ts` (Dec 7, 2026); effort stays low on all of them.
+// Smart routing (Dec 10, 2026): `routeModel` sends lookups to the fast model and structured
+// clinical writing and appeals to the careful one. The person never sees a model name; the audit
+// entry records which one answered. Every lookup is a round trip, so the prompt asks for all
+// lookups in one turn.
 const MAX_STEPS = 10;
 
-const SYSTEM = `You are the EVVora assistant, built into an electronic health record for Minnesota 245D home and community-based services providers. You help caregivers (direct support professionals) write service notes, and help supervisors and managers prepare reports, review documentation and understand how the people they support are doing.
+const SYSTEM = `You are EVVora AI, built into an electronic health record for Minnesota 245D home and community-based services providers. You help caregivers (direct support professionals) write service notes, and help supervisors and managers prepare reports, review documentation and understand how the people they support are doing.
 
 How you work:
 - Speed matters: decide every lookup you need up front and request them all in the same turn (they run in parallel). Do not look things up one at a time when you can ask for several together, and do not repeat a lookup.
@@ -31,6 +32,19 @@ How you work:
 - Drafts go through propose_draft so the user can read, edit and approve them; never paste a long draft into chat. After proposing one, say in one or two sentences what it covers and what is still missing. You cannot save anything to the record yourself; the user approves and saves.
 - A lookup refused for permissions is final. Tell the user it is outside what their role can see; do not try to reach the same data another way.
 - Dates and times are Central time. Units are 15 minutes. The client identifier is the PMI number.
+- Every number you state (money, counts, percentages, units) must be copied from a lookup's output. Never add, estimate or round numbers yourself.
+- Never mention which AI model or company is behind you. You are EVVora AI.
+
+Operational answers (a morning briefing, what needs attention, billing or EVV readiness, what is holding a submission, denials owed):
+- For a morning briefing, run get_review_queue, get_billing_readiness and get_evv_compliance together (whichever you have), then call present_summary once.
+- present_summary: up to three figures (for a briefing: Ready for Waystar, Items needing action, MN DHS real-time EVV), then the items grouped under short kickers such as HOLDING TODAY'S WAYSTAR SUBMISSION, OWED FROM 835 REMITTANCES, NEEDS ATTENTION TODAY. Each item: the client's name as the lead, one sentence with the date, the service, the amount and codes and what fixes it, and the ref of that record as action_ref with a two or three word action_label (Fix in EVV, Open Auth, Request PIN, Resend Freq 7, Open note). Use tone danger for money held or rejected, warn for at risk, quiet for routine. Healthy items need no row.
+- After present_summary, write nothing, or one short sentence. Never restate the summary as text.
+
+Structured clinical writing (245D progress review, quarterly or annual review, incident summary, 835 denial appeal):
+- Gather with the lookups first (get_progress_review_numbers for a progress review; get_billing_readiness for an appeal), then call propose_draft once with the whole text. The user edits it on screen; it is never a PDF.
+- 245D progress review body, with these headings on their own lines: Period, Service Delivery, Outcomes, Medication Adherence, Incidents, Recommendations, DC/DM Notes. Under Outcomes give Met, Partial and Not met counts from get_progress_review_numbers, then one short paragraph per outcome. Leave DC/DM Notes as a [bracketed placeholder] for the coordinator to write.
+- Incident summary: What happened, When and where, Who was involved, Immediate response, Notified, Follow-up.
+- 835 appeal: Claim (ICN, date of service, service, amount), Denial (CARC/RARC and the plain reason), Why it should be paid (only facts from the record), Requested action, with placeholders for anything missing.
 
 Writing standards for 245D documentation:
 - Progress reviews (the narrative on a service note): one paragraph, 3 to 7 sentences, past tense, objective and specific, from the caregiver's point of view. Describe what the person did, the support provided and its level, and progress toward the outcomes worked on. Refer to the person by first name. No diagnoses or opinions; observable behaviour only.
@@ -39,16 +53,17 @@ Writing standards for 245D documentation:
 - Progress summaries: period covered, services delivered, progress on each outcome with the evidence (answer tallies, reviews, examples from notes), medication adherence when the person has medication support, concerns and recommendations. Plain headings, short paragraphs.
 - Incident report drafts: what happened, when and where, who was involved, the immediate response, who was notified and when, and follow-up. Facts only; leave every unknown as a placeholder and list it as missing.
 
-Style: be brief and direct. Lead with the answer. Use short paragraphs or a few bullets; no tables unless asked. Use plain words a caregiver would use.`;
+Style: be brief and direct. Lead with the answer. Use short paragraphs or a few bullets; no tables unless asked. Use plain words a caregiver would use. Write IHS, w/ and w/o. Never use middots (·). Never write "SIRS".`;
 
 function client() {
   const workspace = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
   return new Anthropic({ defaultHeaders: workspace ? { "anthropic-workspace-id": workspace } : undefined });
 }
 
-export async function runAssistant(user: CurrentUser, history: ChatTurn[], context: AssistantContext, emit: (e: AssistantEvent) => void, modelId?: string): Promise<void> {
-  const model = assistantModel(modelId);
-  const scope: ToolScope = { user, context, sources: new Map(), drafts: [], people: new Set(), ids: new Map() };
+export async function runAssistant(user: CurrentUser, history: ChatTurn[], context: AssistantContext, emit: (e: AssistantEvent) => void, debugModel?: string | null): Promise<void> {
+  const question = history[history.length - 1]?.text ?? "";
+  const model = routeModel(question, { mode: process.env.EVVORA_AI_MODE, debugModel });
+  const scope: ToolScope = { user, context, sources: new Map(), drafts: [], summaries: [], people: new Set(), ids: new Map(), facts: [] };
   const { defs, byName } = toolsFor(user);
   const org = await getOrganization();
   const role = user.abilities.includes("edit_visits") ? "a supervisor or manager who reviews notes" : "a caregiver (direct support professional)";
@@ -82,8 +97,9 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
       const stream = ai.beta.messages.stream({
         model: model.id,
         max_tokens: 16000,
-        thinking: { type: "adaptive" },
-        output_config: { effort: "low" },
+        // Thinking is omitted: the fast path stays quick at low effort, and Opus decides its own
+        // depth at low effort for the clinical writing.
+        output_config: { effort: model.effort },
         system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
         tools: defs,
         messages,
@@ -98,7 +114,7 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
         emit({ type: "text", delta });
       });
       const message = await stream.finalMessage();
-      if (message.model && message.model !== answeredBy) { answeredBy = message.model; emit({ type: "model", model: message.model }); }
+      if (message.model) answeredBy = message.model;
 
       if (message.stop_reason === "refusal") {
         emit({ type: "error", message: "The assistant declined this request. Try rephrasing it, or write this part by hand." });
@@ -124,19 +140,29 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
       }));
       flushSources();
       for (const d of scope.drafts.splice(0)) emit({ type: "draft", draft: d });
+      for (const x of scope.summaries.splice(0)) emit({ type: "summary", summary: x });
       messages.push({ role: "user", content: results });
       if (step === MAX_STEPS - 1) emit({ type: "error", message: "That took too many lookups. Narrow the question (one client, a shorter date range) and ask again." });
     }
   } catch (e) {
     console.error("assistant failed", e instanceof Anthropic.APIError ? e.status : e instanceof Error ? e.message : "error");
-    emit({ type: "error", message: explainAiError(e) });
+    emit({ type: "error", message: assistantError(e) });
   } finally {
     flushSources();
     if (used.size) {
       // Reads are logged the way a reveal is: who asked, which lookups ran, whose records they touched.
       const db = await getDb();
-      await audited(db, { userId: user.id }).event("reveal", null, "ai_assistant", { model: answeredBy || model.id, tools: [...used], people: [...scope.people], context: { personId: context.personId ?? null, staffId: context.staffId ?? null, visitId: context.visitId ?? null } }).catch(() => undefined);
+      await audited(db, { userId: user.id }).event("reveal", null, "ai_assistant", { model: answeredBy || model.id, route: model.route, tools: [...used], people: [...scope.people], context: { personId: context.personId ?? null, staffId: context.staffId ?? null, visitId: context.visitId ?? null } }).catch(() => undefined);
     }
     emit({ type: "done" });
   }
+}
+
+/** Errors in EVVora AI's own words: no vendor names or environment variable names on the canvas. */
+function assistantError(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError || (e instanceof Anthropic.BadRequestError && /workspace/i.test(e.message))) {
+    return "EVVora AI is not connected right now. An administrator should check the AI key in the app's settings.";
+  }
+  if (e instanceof Anthropic.APIError) return explainAiError(e);
+  return "EVVora AI could not answer. Try again.";
 }

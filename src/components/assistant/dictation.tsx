@@ -26,7 +26,7 @@ function recognitionCtor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-export function Dictation({ onText, clean, disabled }: { onText: (text: string) => void; clean?: (spoken: string) => Promise<{ text?: string; message?: string }>; disabled?: boolean }) {
+export function Dictation({ onText, clean, disabled, variant = "button", className }: { onText: (text: string) => void; clean?: (spoken: string) => Promise<{ text?: string; message?: string }>; disabled?: boolean; /** "icon": a 30px tonal square for the EVVora AI composer. */ variant?: "button" | "icon"; className?: string }) {
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [cleaning, setCleaning] = useState(false);
@@ -81,6 +81,13 @@ export function Dictation({ onText, clean, disabled }: { onText: (text: string) 
   const stop = () => rec.current?.stop();
 
   if (!supported) return null;
+  if (variant === "icon") return (
+    <button type="button" disabled={disabled || cleaning} onClick={listening ? stop : start} aria-pressed={listening} aria-label={listening ? "Stop dictation" : "Dictate"} title={listening ? "Stop" : "Dictate"}
+      className={cx("flex size-[30px] items-center justify-center rounded-[8px] bg-[#f3f2ee] text-[#4b5563] transition-colors hover:bg-[#e9e7e1] hover:text-[#111827] disabled:opacity-40", listening && "bg-[#e0f2fe] text-[#0284c7]", className)}>
+      {cleaning ? <Loader2 className="size-3.5 animate-spin" /> : listening ? <Square className="size-3 fill-current" /> : <Mic className="size-3.5" />}
+      {listening && <span role="status" className="sr-only">Listening</span>}
+    </button>
+  );
   return (
     <>
       <Button type="button" variant="secondary" disabled={disabled || cleaning} onClick={listening ? stop : start} aria-pressed={listening} className={cx("h-7 gap-1.5 text-[13px]", listening && "border-brand text-brand-ink")}>

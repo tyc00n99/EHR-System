@@ -1,36 +1,52 @@
 /**
- * The Claude models the assistant may run on (Dec 7, 2026, user: "allow them to see which model
- * of Claude it is, also can they choose between different models"). Client-safe: the picker and
- * the server read the same list, and the server refuses any id not on it.
+ * Smart routing for EVVora AI (Dec 10, 2026, Tycoon's spec). The person never picks a model and
+ * never sees one named: the server routes each question.
  *
- * `fallback`: whether the model takes the API's server-side refusal fallback. Haiku has none.
+ * - Fast path, Sonnet: lookups, morning briefings, chart questions. Thinking is left to the model
+ *   (omitted) at low effort, so a lookup answers in a second or two.
+ * - Opus at low effort: structured clinical writing (progress reviews, incident summaries, 245D
+ *   summaries) and 835 denial appeals, where the extra care is worth a few seconds.
+ * - `EVVORA_AI_MODE=opus` sends everything to Opus.
+ *
+ * Client-safe: no SDK, no database. The route alone decides; any model named by a request is
+ * ignored unless an admin uses the debug override (`EVVORA_AI_DEBUG=1`).
  */
-export interface AssistantModel {
+export interface RoutedModel {
   id: string;
-  name: string;
-  /** One short line for the picker. */
-  note: string;
+  /** Why this model, for the audit log only. */
+  route: "fast" | "clinical" | "forced" | "debug";
+  effort: "low" | "medium";
+  /** Whether the model takes the API's server-side refusal fallback. */
   fallback: boolean;
 }
 
-export const ASSISTANT_MODELS: readonly AssistantModel[] = [
-  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", note: "Fast, and strong at everyday work", fallback: true },
-  { id: "claude-opus-5-5", name: "Claude Opus 5.5", note: "Deeper reasoning, a little slower", fallback: true },
-  { id: "claude-fable-5-2", name: "Claude Fable 5.2", note: "Anthropic's most capable, slowest", fallback: true },
-  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", note: "Quickest, for short lookups", fallback: false },
+export const FAST_MODEL = "claude-sonnet-5-5";
+export const CLINICAL_MODEL = "claude-opus-5-5";
+
+/** Models an admin may force through the debug override. Nothing else ever reaches the API. */
+export const DEBUG_MODELS = [FAST_MODEL, CLINICAL_MODEL, "claude-haiku-5-5"] as const;
+
+const CLINICAL = [
+  /\bprogress (review|report|summary)\b/i,
+  /\b(quarterly|semi-?annual|annual|90-day) review\b/i,
+  /\bincident (summary|report)\b/i,
+  /\b245d summary\b/i,
+  /\bclinical summary\b/i,
+  /\bappeal\b/i,
+  /\bdenial\b.*\b(letter|appeal|draft|write)\b/i,
+  /\b(draft|write)\b.*\b(summary|review|report|letter)\b/i,
 ];
 
-export const DEFAULT_ASSISTANT_MODEL = "claude-sonnet-5-5";
-
-export function assistantModel(id: string | null | undefined): AssistantModel {
-  return ASSISTANT_MODELS.find((m) => m.id === id) ?? ASSISTANT_MODELS.find((m) => m.id === DEFAULT_ASSISTANT_MODEL)!;
+/** True when the question asks for structured clinical or appeal writing. */
+export function isClinicalIntent(question: string): boolean {
+  return CLINICAL.some((r) => r.test(question));
 }
 
-/** "claude-opus-4-8" → "Claude Opus 4.8", for a model the API answered with that is not on the list (a fallback). */
-export function modelLabel(id: string): string {
-  const known = ASSISTANT_MODELS.find((m) => m.id === id);
-  if (known) return known.name;
-  const m = /^claude-([a-z]+)-(\d+)(?:-(\d+))?/.exec(id);
-  if (!m) return id;
-  return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}`;
+export function routeModel(question: string, opts: { mode?: string | null; debugModel?: string | null } = {}): RoutedModel {
+  if (opts.debugModel && (DEBUG_MODELS as readonly string[]).includes(opts.debugModel)) {
+    return { id: opts.debugModel, route: "debug", effort: "low", fallback: opts.debugModel !== "claude-haiku-5-5" };
+  }
+  if (opts.mode?.trim().toLowerCase() === "opus") return { id: CLINICAL_MODEL, route: "forced", effort: "low", fallback: true };
+  if (isClinicalIntent(question)) return { id: CLINICAL_MODEL, route: "clinical", effort: "low", fallback: true };
+  return { id: FAST_MODEL, route: "fast", effort: "low", fallback: true };
 }
