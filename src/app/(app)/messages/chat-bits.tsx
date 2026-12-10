@@ -77,14 +77,14 @@ export function roleWord(c: { title: string | null; role: string }) {
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A message body with its @mentions drawn in the primary colour. Only names actually mentioned are marked. */
-export function MentionText({ body, names, meName }: { body: string; names: string[]; meName?: string }) {
+export function MentionText({ body, names, meName, tone }: { body: string; names: string[]; meName?: string; tone?: "blue" | "light" }) {
   if (names.length === 0) return <>{body}</>;
   const re = new RegExp(`(@(?:${names.map(escape).sort((a, b) => b.length - a.length).join("|")}))`, "g");
   return (
     <>
       {body.split(re).map((part, i) =>
         part.startsWith("@") && names.includes(part.slice(1))
-          ? <span key={i} className={cx("font-semibold text-[var(--brand-ink,#00708e)]", part.slice(1) === meName && "rounded bg-[color-mix(in_srgb,var(--brand,#0098c0)_12%,transparent)] px-1")}>{part}</span>
+          ? <span key={i} className={cx("font-semibold", tone === "light" ? "text-white underline decoration-white/50 underline-offset-2" : tone === "blue" ? "text-[var(--imsg-blue)]" : "text-[var(--brand-ink,#00708e)]", part.slice(1) === meName && tone !== "light" && "rounded bg-[var(--imsg-sky)] px-1")}>{part}</span>
           : <Fragment key={i}>{part}</Fragment>,
       )}
     </>

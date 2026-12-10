@@ -351,6 +351,13 @@
       "when": 1796890253348,
       "tag": "0049_assistant_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796892381348,
+      "tag": "0050_messages_pins",
+      "breakpoints": true
     }
   ]
 }

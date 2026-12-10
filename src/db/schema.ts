@@ -2106,6 +2106,24 @@ export const shiftSwaps = pgTable(
   (t) => [uniqueIndex("shift_swaps_message_idx").on(t.messageId), index("shift_swaps_shift_idx").on(t.shiftId)],
 );
 
+/**
+ * Conversations a person pinned to the top of Messages (Dec 10, 2026): up to three circles above
+ * the list. `kind` is dm (target = the other user's id) or channel (target = the channel id).
+ * A pin is a preference, not PHI; it still goes through `audited` like every other Messages write.
+ */
+export const chatPins = pgTable(
+  "chat_pins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    targetId: uuid("target_id").notNull(),
+    position: integer("position").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("chat_pins_idx").on(t.userId, t.kind, t.targetId)],
+);
+
 // ---------- client passkeys (Dec 9, 2026) ----------
 // Clients co-sign notes with Face ID / Touch ID on their own phone through WebAuthn passkeys.
 // Nothing biometric reaches EVVora: the phone keeps the face or fingerprint and only ever sends a
