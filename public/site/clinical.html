@@ -1,384 +1,191 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="solid" data-motion>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Clinical — EVVora</title>
-<meta name="description" content="The clinical record, written during the visit: the printed Daily Service Note, the weekly medication record, and GPS visit verification.">
-<link rel="icon" href="/site/icon-192.png">
-<link rel="stylesheet" href="/site/site.css">
-<link rel="stylesheet" href="/site/theme.css">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clinical records for 245D caregivers: EVVora</title>
+<meta name="description" content="Daily service notes, the MAR and client signatures, recorded during the visit by the caregiver.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Clinical records for 245D caregivers: EVVora">
+<meta property="og:description" content="Daily service notes, the MAR and client signatures, recorded during the visit by the caregiver.">
+<meta property="og:image" content="/site/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.png" type="image/png">
+<meta name="theme-color" content="#f7f7f5">
+<!-- <link rel="canonical" href="https://evvorahealth.com/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preload" href="/site/HostGrotesk-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site/assets/system.css">
+<link rel="stylesheet" href="/site/assets/ui/cards.css">
+<link rel="stylesheet" href="/site/assets/motion/motion.css">
+<link rel="stylesheet" href="/site/assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="/site/assets/layout/layout.css">
+<link rel="stylesheet" href="/site/assets/icons/icon.css">
+<style>
+@font-face { font-family: "Host Grotesk"; src: url("/site/HostGrotesk-variable.woff2") format("woff2"); font-weight: 300 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/site/JetBrainsMono-variable.woff2") format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
+:root {
+  --p-bg: #f7f7f5; --p-surface: #eaeae9; --p-ink: #14181c; --p-muted: #616466;
+  --p-accent: #00708e; --p-accent-ink: #f7f7f5; --p-action: #00708e; --p-action-ink: #f7f7f5;
+  --p-inv-bg: #14181c; --p-inv-surface: #212528; --p-inv-ink: #f7f7f5; --p-inv-muted: #989a9a;
+  --p-inv-accent: #00708e; --p-inv-accent-ink: #f7f7f5; --p-inv-action: #00708e; --p-inv-action-ink: #f7f7f5;
+  --font-display: "Host Grotesk", system-ui, sans-serif;
+  --font-text: "Host Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.04em;
+}
+</style>
+<link rel="stylesheet" href="/site/assets/ui/base.css">
+<link rel="stylesheet" href="/site/assets/ui/checklist/fragment.css">
+
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="/site/assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="/site/assets/moments/moments.js">
+<link rel="modulepreload" href="/site/assets/moments/lib.js">
+<link rel="modulepreload" href="/site/assets/moments/letters-assemble/moment.js">
+<style>
+/* the client's wordmark stands in for the dealt mark */
+.nav__logo img { height: 22px; width: auto; display: block; }
+.closing .nav__logo img { height: 26px; }
+/* a product capture in a frame: shown whole from its top-left corner */
+.shot { display: block; width: 100%; height: auto; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: #fff; }
+.statement .mo-la__sub { color: var(--ink); }
+.ui-check.is-done .ui-check__label { text-decoration: none; color: var(--ink); }
+</style>
 </head>
 <body>
-
-<nav class="top" id="top">
-  <div class="wrap">
-    <a class="logo" href="/"><img src="/site/evvora-wordmark.svg" alt="EVVora"></a>
-    <div class="links"><a class="on" href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a></div>
-    <div class="right"><button class="menubtn" type="button" aria-label="Menu" aria-expanded="false">☰</button><a class="login" href="/login">Log in</a><a class="navcta" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a></div>
+<!-- type: software; hero split; moments: letters-assemble (#statement); same system as the home page -->
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="/" aria-label="EVVora home"><img src="/site/evvora-wordmark.svg" alt="EVVora" width="83" height="22"></a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/clinical" aria-current="page">Clinical</a></div>
+      <div class="nav__item"><a class="nav__link" href="/practice">Practice</a></div>
+      <div class="nav__item"><a class="nav__link" href="/pricing">Pricing</a></div>
+      <div class="nav__item"><a class="nav__link" href="/questions">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="/login">Log in</a>
+      <a class="btn btn--primary" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </div>
-</nav>
-<div class="mnav"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a><a href="/login">Log in</a></div>
+</header>
+<main id="top">
 
-<section class="demo" id="watch">
-  <div class="wrap">
-    <div class="section-head rv"><span class="kicker">Clinical · Watch it work</span><h2>The service record, doing its job.</h2><p class="lead">This is the service record exactly as it looks in EVVora — the screen a caregiver fills during the visit, down to the buttons. Watch a visit get recorded, signed and accepted.</p></div>
-    <div class="dframe rv"><div class="dfit" id="demo-fit">
-      <div class="laptop">
-        <div class="lscreen">
-          <div class="lcam"></div>
-          <div class="lmenu"><b>EVVora</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span><i>Wed Oct 1&nbsp;&nbsp;9:41 AM</i></div>
-          <div class="ldesk">
-            <div class="lviewport" id="demo-viewport">
-              <div class="dwin rec" id="demo-win">
-        <div class="rhead"><b>Kevin Nguyen</b><span class="rmeta">Sep 30, 2026 &nbsp; 8:00 AM – 12:15 PM · 255 min · 17 units &nbsp; Emma Johnson</span><span class="rchips"><i class="rc g">completed</i><i class="rc" id="r-accepted">draft</i><i class="rc r" id="r-signedchip">unsigned</i></span></div>
-        <div class="rbody">
-          <div class="rclocks">
-            <div class="rclock"><small>CLOCK IN</small><b>Sep 30, 2026, 8:00 AM</b><span class="rgps">◎ 44.9778, −93.2650</span></div>
-            <div class="rclock"><small>CLOCK OUT</small><b>Sep 30, 2026, 12:15 PM</b><span class="rgps">◎ 44.9777, −93.2652</span></div>
-          </div>
-          <div class="rmeds">
-            <div class="rmt">Medications on 2026-09-30</div>
-            <div class="rmrow"><span class="rtime">08:00</span><span class="rdrug">Lisinopril<small>10 mg</small></span><span class="rstate" id="r-medstate"></span><span class="rbtns" id="r-medbtns"><i id="r-given">Given</i><i>Refused</i><i>Held</i></span></div>
-            <div class="rmrow"><span class="rtime">12:00</span><span class="rdrug">Metoprolol<small>25 mg</small></span><span class="rstate"></span><span class="rbtns"><i>Given</i><i>Refused</i><i>Held</i></span></div>
-          </div>
-          <div class="rlab">Level of interaction</div>
-          <div class="rloa">
-            <div class="rlcard"><b>Low</b><span>Mostly independent; occasional prompts</span></div>
-            <div class="rlcard"><b>Medium</b><span>Regular prompting or partial assistance</span></div>
-            <div class="rlcard" id="r-high"><b>High</b><span>Hands-on support or continuous direction</span></div>
-          </div>
-          <div class="rlab">Skills worked on</div>
-          <div class="rskills">
-            <span class="rskill" id="r-sk1">Personal care / ADLs</span>
-            <span class="rskill" id="r-sk2">Medication support</span>
-            <span class="rskill">Meal preparation</span>
-            <span class="rskill">Community outing</span>
-          </div>
-          <div class="rlab">Daily activities <em>Pick each activity you did with Kevin</em></div>
-          <div class="dselwrap">
-            <div class="dsel" id="d-actsel"><span class="dph2">Add an activity…</span><i>▾</i></div>
-            <div class="dmenu" id="d-actmenu">
-              <div class="dmi" id="d-aopt1">Cued Kevin through the morning routine with the picture schedule: toileting, wash, dress, breakfast</div>
-              <div class="dmi" id="d-aopt2">Sorted and set up the weekly pill organizer with Kevin, checking each dose against the MAR</div>
-              <div class="dmi" id="d-aopt3">Checked the door alarm and the stove knob covers before leaving</div>
-            </div>
-          </div>
-          <div class="racts" id="d-acts"></div>
-          <div class="rlab">Outcomes this visit addressed <em>Optional · tick any you worked on</em></div>
-          <div class="routs">
-            <span class="rout" id="r-out1">Take every medication as prescribed</span>
-            <span class="rout" id="r-out2">Complete the morning routine with cueing</span>
-            <span class="rout" id="r-out3">Eat three meals and drink enough water</span>
-            <span class="rout">Keep the home safe and clean</span>
-            <span class="rout">Stay oriented and engaged</span>
-            <span class="rout">Reduce sundowning episodes</span>
-            <span class="rout">Give Mai a break every week</span>
-          </div>
-          <div class="rlab rpr">Progress review <i class="rdraft" id="r-draft">✦ Draft from what I marked</i></div>
-          <div class="rta" id="r-ta"><span id="d-text"></span><span class="dcaret" id="d-caret"></span><span class="dph" id="d-ph"></span></div>
-          <div class="rhint">What Kevin did, the support provided, and progress toward goals. Objective, past tense.</div>
-          <div class="ractions"><span class="rbtn2">Save draft</span><span class="rbtn1" id="r-sign">✓ Sign and save</span><i class="rsignedby" id="r-signedby">signed by staff</i></div>
-          <div class="rsigs">
-            <div class="rst">Signatures</div>
-            <div class="rsrow"><span class="rdot ok" id="r-cgdot">✓</span><b>Caregiver</b><span id="r-cgwhen">—</span></div>
-            <div class="rsrow"><span class="rdot" id="r-cldot"></span><b>Client</b><span class="rclhint">Hand the phone to the person:</span></div>
-            <div class="rcode" id="r-code"><span class="rcodeph" id="r-codeph">6-digit code</span><span class="rcodedots" id="d-dots"></span></div>
-          </div>
-        </div>
-        <div class="dcursor" id="d-cursor"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 3l14 8-6.5 1.5L9 19z" fill="#1a1a1a" stroke="#fff" stroke-width="1.6"/></svg></div>
-              </div>
-            </div>
-          </div>
-          <div class="ldock" aria-hidden="true"><i>🧭</i><i>💬</i><i>✉️</i><i>🗓</i><i>📷</i><i>🎵</i><i>🗺</i><i>📝</i><i>📊</i><i>🎨</i><i>⚙️</i><span></span><i class="lev">E</i></div>
-        </div>
-        <div class="lbase"></div>
-        <div class="dphone" aria-label="Kevin signing the note on the caregiver's phone, drawn with sample data">
-          <div class="dpscr">
-            <div class="dpsb"><span>12:16</span><span>●●● ◔</span></div>
-            <div class="dpnotch"></div>
-            <div class="dpsign">
-              <div class="dpk">CLIENT SIGNATURE</div>
-              <b>Kevin signs the note</b>
-              <small>Emma hands the phone over.<br>Only Kevin knows his code.</small>
-              <div class="dpdots"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i></div>
-              <div class="dppad"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i class="mute"></i><i>0</i><i class="mute">⌫</i></div>
-            </div>
-          </div>
+  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>Every note prints on one page with both signatures</p>
+        <h1 id="hero-h">Service notes and a MAR for 245D caregivers</h1>
+        <p class="hero__lead">The caregiver writes the note during the visit, marks each dose and hands the phone to the client to sign with a code only they know.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#mar">See the MAR</a></div>
+      </div>
+      <div class="hero__media span-6 start-7">
+        <img src="/site/img/screen-note.jpg" alt="A daily service note open in EVVora's note viewer, with the narrative, outcomes and medications given" style="--ly-pos: 50% 0%" width="1600" height="1224" fetchpriority="high">
+        <div class="ly-float">
+          <div class="ly-float__row"><span class="ly-live">Client signed</span><span>12:15 PM</span></div>
+          <div class="ly-float__title">Signed with his own code, not by staff</div>
         </div>
       </div>
     </div></div>
-  </div>
-</section>
-
-<section class="handled" id="clinical">
-  <div class="wrap">
-    <div class="section-head rv"><span class="kicker">Clinical</span><h2>The clinical record, written during the visit.</h2></div>
-    <div class="grid3 rv">
-      <div class="cell"><div class="ic">✎</div><h3>The printed note</h3><p>One page per visit in the format a licensor expects, with both signatures and the visit verification on it.</p></div>
-      <div class="cell"><div class="ic">℞</div><h3>Medication record</h3><p>A weekly MAR: given, refused, held or missed, with who recorded it.</p></div>
-      <div class="cell"><div class="ic">⌂</div><h3>Visit verification</h3><p>Clock-in and clock-out location for every visit, and a written reason on any note entered by hand.</p></div>
-    </div>
-      </div>
-</section>
-
-<section class="marsec" id="mar">
-  <div class="wrap">
-    <div class="msplit">
-      <div class="mcopy rv">
-        <span class="kicker">Medication administration</span>
-        <h2>A paper MAR, kept live.</h2>
-        <p class="lead">The medication administration record the licensor expects — a week at a time, one row per medication and scheduled time — except nobody fills it in at the end of the month.</p>
-        <ul class="mlist">
-          <li><b>Recorded during the visit.</b> The day&rsquo;s doses appear on the caregiver&rsquo;s phone at clock-in, next to the note they&rsquo;re already writing.</li>
-          <li><b>Given, refused, held or missed</b> — each mark carries a note and the initials of whoever recorded it, so &ldquo;who gave the 8:30 dose&rdquo; is never a mystery.</li>
-          <li><b>Month tallies per medication</b>, counted against the doses actually due — the number a reviewer asks for first.</li>
-          <li><b>History stays honest.</b> A medication changes or is discontinued in place; doses already recorded are the record, and can never be deleted.</li>
+  </section>
+  <section class="section" id="note" aria-labelledby="note-h">
+    <div class="wrap grid">
+      <div class="span-5 stack-5">
+        <h2 id="note-h">A note finished before the caregiver leaves</h2>
+        <p class="t-lead">Everything the licensor reads is gathered while the visit happens, so nobody rewrites it from memory at the end of the week.</p>
+        <ul class="rows">
+          <li><span class="rows__name">Supports, outcomes and daily activities picked from the client's plan</span></li>
+          <li><span class="rows__name">A draft progress review written only from what the caregiver marked</span></li>
+          <li><span class="rows__name">Pay held for any visit the caregiver or client has not signed</span></li>
         </ul>
+        <a class="link" href="/practice">See billing and EVV</a>
       </div>
-      <div class="mcard rv" aria-label="A week of the medication administration record, drawn with sample data">
-        <div class="mchead"><b>MAR · Ruth Carlson</b><span>Week of Sep 28</span></div>
-        <div class="mbody">
-          <div class="mmed">Lisinopril 10 mg · 8:00 AM<span class="mtally">26 / 27 given</span></div>
-          <div class="mdays"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-          <div class="mgrid">
-            <i>G<em>EJ</em></i><i>G<em>EJ</em></i><i>G<em>EJ</em></i><i class="r">R<em>EJ</em></i><i>G<em>MA</em></i><i>G<em>EJ</em></i><i class="e">·</i>
+      <div class="frame frame--split span-6 start-7">
+        <div class="stage stage--fade-br">
+          <div class="at-corner to-edge wide" style="--ax: 56px; --ay: 56px; --w: 640px">
+<div class="ui ui-panel ui-checks" data-ui="checklist">
+  <div class="ui-checks__head">
+    <div class="ui-title">Visit with Hal, Sept 30</div>
+    <span class="ui-spacer"></span>
+    <div class="ui-meta" data-checks-count>4 of 5</div>
+  </div>
+  <div class="ui-checks__bar"><i data-checks-bar style="--k:0.8"></i></div>
+  <ul class="ui-checks__list">
+    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Clocked in with GPS at 8:02 AM</span></li>
+    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Lisinopril 10 mg given at 8:00 AM</span></li>
+    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Two outcomes answered</span></li>
+    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Progress review written</span></li>
+    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Hal signs with his own code</span></li>
+  </ul>
+</div>
           </div>
-          <div class="mmed">Metoprolol 25 mg · 12:00 PM<span class="mtally">30 / 30 given</span></div>
-          <div class="mgrid">
-            <i>G<em>EJ</em></i><i>G<em>EJ</em></i><i>G<em>EJ</em></i><i>G<em>EJ</em></i><i>G<em>MA</em></i><i>G<em>EJ</em></i><i class="e">·</i>
-          </div>
-          <div class="mmed">Atorvastatin 20 mg · 8:00 PM<span class="mtally">28 / 29 given</span></div>
-          <div class="mgrid">
-            <i>G<em>EJ</em></i><i>G<em>EJ</em></i><i class="h">H<em>EJ</em></i><i>G<em>EJ</em></i><i>G<em>MA</em></i><i>G<em>EJ</em></i><i class="e">·</i>
-          </div>
-          <div class="mlegend"><span><i class="lg"></i>Given</span><span><i class="lr"></i>Refused</span><span><i class="lh"></i>Held</span><span><i class="lm"></i>Missed</span></div>
-          <div class="mfoot">September: 84 of 86 doses given · 1 refused · 1 held</div>
         </div>
       </div>
     </div>
-  </div>
-</section>
-
-<footer class="x-foot">
-  <div class="wrap">
-    <div class="grid">
-      <div>
-        <a class="logo" href="/"><img src="/site/evvora-wordmark.svg" alt="EVVora"></a>
-        <p class="tag2">One record for running a Minnesota 245D agency, from clock-in to claim.</p>
-        <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6l7.4-3z"/><path d="M8.6 12.4l2.3 2.3 4.5-5"/></svg>Built for Chapter 245D</div>
-        <div class="rnd"><a href="mailto:demo@evvora.com" aria-label="Email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a><a href="/login" aria-label="Log in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg></a></div>
-        <p class="note">Product screens show sample data.</p>
+  </section>
+  <section class="section" id="mar" aria-labelledby="mar-h">
+    <div class="wrap grid">
+      <div class="span-5 stack-5">
+        <h2 id="mar-h">A MAR kept one week at a time</h2>
+        <p class="t-lead">Each scheduled dose is a cell. The caregiver marks it given, refused, held or missed during the visit, and their initials go in the cell.</p>
+        <ul class="rows">
+          <li><span class="rows__name">A dose that was not given needs a note of who was told and when</span></li>
+          <li><span class="rows__name">Month to date shows doses given against doses due</span></li>
+          <li><span class="rows__name">Changing a dose never rewrites doses already recorded</span></li>
+        </ul>
+        
       </div>
-      <div class="col"><h4>Pages</h4><a href="/">Home</a><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a></div>
-      <div class="col"><h4>Information</h4><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a><a href="mailto:demo@evvora.com">demo@evvora.com</a><a href="/login">Staff sign in</a></div>
+      <div class="frame frame--split span-6 start-7">
+        <div class="stage stage--fade-br">
+          <div class="at-corner to-edge wide" style="--ax: 48px; --ay: 48px; --w: 760px"><img class="shot" src="/site/img/screen-mar.jpg" alt="The medication administration record: one row per medication and time, seven days of marks with initials" width="1600" height="908" loading="lazy"></div>
+        </div>
+      </div>
     </div>
-    <div class="base">&copy; 2026 EVVora. All rights reserved.</div>
+  </section>
+  <section class="section statement" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h">
+    <div class="wrap">
+      <h2 class="mo-la__type" id="statement-h">Nobody signs for the client</h2>
+      <p class="mo-la__sub">The client signs with a code only they know, or Face ID on their own phone. The office cannot type it in, so every signature on a note is the client's own.</p>
+    </div>
+  </section>
+</main>
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">Watch a caregiver finish a note</h2>
+        <p>Thirty minutes on a call, using your own service codes. Implementation is $0.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="/" aria-label="EVVora home"><img src="/site/evvora-wordmark.svg" alt="EVVora" width="98" height="26"></a>
+          <p class="footer__lede">Records, EVV and billing for Minnesota 245D agencies.</p>
+        </div>
+        <div class="span-2 start-7 footer__col"><h3>Product</h3><ul><li><a href="/clinical">Clinical</a></li><li><a href="/practice">Practice</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Buying</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/questions">Questions</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Account</h3><ul><li><a href="/login">Log in</a></li><li><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Email us</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 EVVora</span>
+        <div class="socials"></div>
+      </div>
+    </div>
   </div>
 </footer>
-
-<script>
-// Opened straight from disk (file://) the /site/ paths point at the root of the drive; rewrite them only then.
-if (location.protocol === "file:") {
-  document.querySelectorAll('img[src^="/site/"]').forEach(function (el) { el.src = "./" + el.getAttribute("src").slice(6); });
-  document.querySelectorAll('link[href^="/site/"]').forEach(function (el) { el.href = "./" + el.getAttribute("href").slice(6); });
-  document.querySelectorAll("a[href]").forEach(function (el) {
-    var h = el.getAttribute("href");
-    if (h === "/") el.href = "./index.html";
-    else if (h.indexOf("/#") === 0) el.href = "./index.html" + h.slice(1);
-    else if (/^\/(clinical|practice|pricing|questions)(#.*)?$/.test(h)) el.href = "." + h.replace(/^\/(\w+)/, "/$1.html");
-  });
-}
-
-
-
-// Clinical live demo: a faithful copy of the real service-record dialog, played on a loop while
-// on screen. Every control shown exists in the product with the same label.
-(function () {
-  var fit = document.getElementById("demo-fit"); if (!fit) return;
-  var box = fit.parentElement;
-  function size() { var k = Math.min(1, box.clientWidth / 1380); fit.style.transform = "scale(" + k + ")"; box.style.height = Math.round(852 * k) + "px"; }
-  addEventListener("resize", size); size();
-
-  var win = document.getElementById("demo-win"), cur = document.getElementById("d-cursor");
-  var view = document.getElementById("demo-viewport");
-  var el = function (id) { return document.getElementById(id); };
-  var TEXT = "Provided hands-on support throughout the visit. Cued Kevin through the morning routine with the picture schedule: toileting, wash, dress, breakfast. He ate a full meal and drank water, working toward his three meals a day outcome. Sorted and set up the weekly pill organizer with Kevin, checking each dose against the MAR. The 8:00 Lisinopril was given as prescribed. Checked the door alarm and the stove knob covers before leaving.";
-  var ACT1 = "Cued Kevin through the morning routine with the picture schedule: toileting, wash, dress, breakfast";
-  var ACT2 = "Sorted and set up the weekly pill organizer with Kevin, checking each dose against the MAR";
-  var ACT3 = "Checked the door alarm and the stove knob covers before leaving";
-  var timers = [], playing = false;
-  function at(t, fn) { timers.push(setTimeout(fn, t)); }
-  function moveTo(target, dx, dy) {
-    var k = win.getBoundingClientRect().width / 1000;
-    var a = target.getBoundingClientRect(), w = win.getBoundingClientRect();
-    cur.style.left = ((a.left - w.left) / k + (dx == null ? a.width / k / 2 : dx)) + "px";
-    cur.style.top = ((a.top - w.top) / k + (dy == null ? a.height / k / 2 : dy)) + "px";
-  }
-  function click() { cur.classList.remove("click"); void cur.offsetWidth; cur.classList.add("click"); }
-  function chip(text) { var c = document.createElement("div"); c.className = "ract"; c.textContent = text; c.insertAdjacentHTML("beforeend", "<i>\u00d7</i>"); el("d-acts").appendChild(c); }
-  function reset() {
-    el("r-accepted").textContent = "draft";
-    var sc = el("r-signedchip"); sc.textContent = "unsigned"; sc.className = "rc r";
-    el("r-medstate").classList.remove("on"); el("r-given").classList.remove("on");
-    el("r-high").classList.remove("on");
-    el("r-sk1").classList.remove("on"); el("r-sk2").classList.remove("on");
-    el("d-actmenu").classList.remove("open"); el("d-acts").innerHTML = "";
-    el("r-out1").classList.remove("on"); el("r-out2").classList.remove("on"); el("r-out3").classList.remove("on");
-    el("d-text").textContent = ""; el("d-caret").classList.remove("on");
-    el("r-signedby").classList.remove("on");
-    el("r-cgdot").classList.remove("ok"); el("r-cgdot").textContent = ""; el("r-cgwhen").textContent = "\u2014";
-    el("r-cldot").classList.remove("ok"); el("r-cldot").textContent = "";
-    el("r-codeph").style.display = ""; el("d-dots").textContent = "";
-    cur.style.left = "120px"; cur.style.top = "150px";
-    view.scrollTo({ top: 0, behavior: "instant" });
-  }
-  function typeInto(node, text, cps) {
-    var i = 0;
-    (function tick() { if (!playing) return; node.textContent = text.slice(0, ++i); if (i < text.length) timers.push(setTimeout(tick, cps)); })();
-  }
-  function run() {
-    reset();
-    at(600, function () { moveTo(el("r-given")); });
-    at(1200, function () { click(); el("r-given").classList.add("on"); el("r-medstate").classList.add("on"); });
-    at(1850, function () { moveTo(el("r-high")); });
-    at(2450, function () { click(); el("r-high").classList.add("on"); });
-    at(3050, function () { moveTo(el("r-sk1")); });
-    at(3600, function () { click(); el("r-sk1").classList.add("on"); });
-    at(4050, function () { moveTo(el("r-sk2")); });
-    at(4600, function () { click(); el("r-sk2").classList.add("on"); });
-    at(5100, function () { view.scrollTo({ top: 330, behavior: "smooth" }); });
-    at(5650, function () { moveTo(el("d-actsel")); });
-    at(5800, function () { click(); el("d-actmenu").classList.add("open"); });
-    at(6400, function () { moveTo(el("d-aopt1")); });
-    at(6950, function () { click(); chip(ACT1); });
-    at(7500, function () { moveTo(el("d-aopt2")); });
-    at(8050, function () { click(); chip(ACT2); });
-    at(8600, function () { moveTo(el("d-aopt3")); });
-    at(9150, function () { click(); chip(ACT3); el("d-actmenu").classList.remove("open"); });
-    at(9800, function () { moveTo(el("r-out1")); });
-    at(10350, function () { click(); el("r-out1").classList.add("on"); });
-    at(10800, function () { moveTo(el("r-out2")); });
-    at(11350, function () { click(); el("r-out2").classList.add("on"); });
-    at(11800, function () { moveTo(el("r-out3")); });
-    at(12350, function () { click(); el("r-out3").classList.add("on"); });
-    at(12800, function () { view.scrollTo({ top: 640, behavior: "smooth" }); });
-    at(13300, function () { moveTo(el("r-draft")); });
-    at(13600, function () { click(); el("d-caret").classList.add("on"); typeInto(el("d-text"), TEXT, 10); });
-    at(20600, function () { el("d-caret").classList.remove("on"); moveTo(el("r-sign")); });
-    at(21300, function () { click(); el("r-signedby").classList.add("on"); var d = el("r-cgdot"); d.classList.add("ok"); d.textContent = "\u2713"; el("r-cgwhen").textContent = "signed Sep 30, 2026, 12:16 PM"; });
-    at(21900, function () { view.scrollTo({ top: view.scrollHeight, behavior: "smooth" }); });
-    at(22400, function () { moveTo(el("r-code")); });
-    at(22800, function () {
-      el("r-codeph").style.display = "none";
-      var dots = el("d-dots"), n = 0;
-      (function dot() { if (!playing) return; dots.textContent += "\u25cf"; if (++n < 6) timers.push(setTimeout(dot, 220)); })();
-    });
-    at(24500, function () { var d = el("r-cldot"); d.classList.add("ok"); d.textContent = "\u2713"; el("d-dots").textContent = ""; el("r-codeph").style.display = ""; el("r-codeph").textContent = "signed by Kevin"; });
-    at(25100, function () { el("r-accepted").textContent = "accepted"; el("r-accepted").className = "rc b"; var sc = el("r-signedchip"); sc.textContent = "signed"; sc.className = "rc g"; });
-    at(29200, function () { if (playing) { el("r-codeph").textContent = "6-digit code"; run(); } });
-  }
-  function stop() { playing = false; timers.forEach(clearTimeout); timers = []; }
-  var still3 = matchMedia("(prefers-reduced-motion: reduce)").matches || new URLSearchParams(location.search).has("static");
-  if (still3) {
-    reset();
-    el("r-given").classList.add("on"); el("r-medstate").classList.add("on");
-    el("r-high").classList.add("on"); el("r-sk1").classList.add("on"); el("r-sk2").classList.add("on");
-    chip(ACT1); chip(ACT2); chip(ACT3);
-    el("r-out1").classList.add("on"); el("r-out2").classList.add("on"); el("r-out3").classList.add("on");
-    el("d-text").textContent = TEXT;
-    el("r-signedby").classList.add("on");
-    var d1 = el("r-cgdot"); d1.classList.add("ok"); d1.textContent = "\u2713"; el("r-cgwhen").textContent = "signed Sep 30, 2026, 12:16 PM";
-    var d2 = el("r-cldot"); d2.classList.add("ok"); d2.textContent = "\u2713"; el("r-codeph").textContent = "signed by Kevin";
-    el("r-accepted").textContent = "accepted"; el("r-accepted").className = "rc b";
-    var sc = el("r-signedchip"); sc.textContent = "signed"; sc.className = "rc g";
-    cur.style.display = "none";
-  } else if ("IntersectionObserver" in window) {
-    var io3 = new IntersectionObserver(function (es) {
-      es.forEach(function (e) {
-        if (e.isIntersecting && !playing) { playing = true; run(); }
-        else if (!e.isIntersecting && playing) { stop(); }
-      });
-    }, { threshold: 0.3 });
-    io3.observe(win);
-  } else { playing = true; run(); }
-})();
-
-// Mobile menu
-(function () {
-  var mb = document.querySelector(".menubtn"), mn = document.querySelector(".mnav");
-  if (!mb || !mn) return;
-  mb.addEventListener("click", function () { var open = mn.classList.toggle("open"); mb.setAttribute("aria-expanded", String(open)); });
-  mn.addEventListener("click", function (e) { if (e.target.tagName === "A") { mn.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); } });
-})();
-// Nav border once scrolled; on the home page the pill marks the section in view.
-var q = new URLSearchParams(location.search);
-addEventListener("scroll", function () { document.getElementById("top").classList.toggle("scrolled", scrollY > 8); }, { passive: true });
-(function () {
-  var pairs = Array.prototype.slice.call(document.querySelectorAll("nav.top .links a"))
-    .filter(function (a) { return a.getAttribute("href").charAt(0) === "#"; })
-    .map(function (a) { return [a, document.querySelector(a.getAttribute("href"))]; })
-    .filter(function (p) { return p[1]; });
-  if (!pairs.length) return;
-  function spy() {
-    var y = scrollY + innerHeight * 0.3, cur = null;
-    pairs.forEach(function (p) { if (p[1].offsetTop <= y) cur = p[0]; });
-    pairs.forEach(function (p) { p[0].classList.toggle("on", p[0] === cur); });
-  }
-  addEventListener("scroll", spy, { passive: true }); addEventListener("resize", spy, { passive: true }); spy();
-})();
-if (q.has("static")) document.documentElement.classList.add("static");
-if (q.has("static") || !("IntersectionObserver" in window)) document.querySelectorAll(".rv").forEach(function (el) { el.classList.add("in"); });
-else { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -8% 0px" }); document.querySelectorAll(".rv").forEach(function (el) { io.observe(el); }); }
-if (q.has("y")) scrollTo({ top: +q.get("y"), behavior: "instant" });
-</script>
-<script>
-/* Blueprint borders: two content rails, a hairline at each section boundary, a + where they meet.
-   Rails skip bands covered by full-bleed graphics (.nwide). Rebuilt on load and resize. */
-(function () {
-  var bp = document.createElement("div"); bp.className = "bp"; bp.setAttribute("aria-hidden", "true");
-  document.body.appendChild(bp);
-  function build() {
-    bp.innerHTML = "";
-    bp.style.height = "0px"; // collapse before measuring, or the overlay's old height feeds back into scrollHeight
-    var doc = document.documentElement, W = doc.clientWidth, H = doc.scrollHeight;
-    var railHalf = Math.min(W / 2 - 16, 670);
-    var lx = Math.round(W / 2 - railHalf), rx = Math.round(W / 2 + railHalf);
-    var top = 0;
-    bp.style.height = H + "px";
-    var skip = [];
-    document.querySelectorAll(".nwide").forEach(function (el) {
-      var r = el.getBoundingClientRect();
-      skip.push([Math.round(r.top + scrollY) - 20, Math.round(r.bottom + scrollY) + 20]);
-    });
-    function seg(x, a, b) {
-      if (b - a < 24) return;
-      var v = document.createElement("i"); v.className = "vl";
-      v.style.left = x + "px"; v.style.top = a + "px"; v.style.height = (b - a) + "px";
-      bp.appendChild(v);
-    }
-    [lx, rx].forEach(function (x) {
-      var a = top;
-      skip.slice().sort(function (p, q) { return p[0] - q[0]; }).forEach(function (band) {
-        seg(x, a, band[0]); a = Math.max(a, band[1]);
-      });
-      seg(x, a, H);
-    });
-    document.querySelectorAll("section, footer").forEach(function (s) {
-      var y = Math.round(s.getBoundingClientRect().top + scrollY);
-      if (y <= top + 20) return;
-      var inSkip = skip.some(function (b) { return y > b[0] && y < b[1]; });
-      var l = document.createElement("i"); l.className = "hl"; l.style.top = y + "px"; bp.appendChild(l);
-      if (inSkip) return;
-      [lx, rx].forEach(function (x) {
-        var c = document.createElement("i"); c.className = "x"; c.style.left = x + "px"; c.style.top = y + "px"; bp.appendChild(c);
-      });
-    });
-  }
-  if (document.readyState === "complete") setTimeout(build, 50); else addEventListener("load", function () { setTimeout(build, 50); });
-  addEventListener("resize", build);
-})();
-</script>
-<script src="/site/book.js?v=2"></script>
+<script type="module" src="/site/assets/system.js"></script>
+<script type="module" src="/site/assets/motion/motion.js"></script>
+<script type="module" src="/site/assets/layout/layout.js"></script>
 </body>
 </html>

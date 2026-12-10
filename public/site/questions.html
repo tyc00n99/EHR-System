@@ -1,148 +1,176 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="solid" data-motion>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Questions — EVVora</title>
-<meta name="description" content="Questions Minnesota 245D agencies actually ask about EVVora.">
-<link rel="icon" href="/site/icon-192.png">
-<link rel="stylesheet" href="/site/site.css">
-<link rel="stylesheet" href="/site/theme.css">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Questions about EVVora for 245D agencies</title>
+<meta name="description" content="Answers on EVV, client signatures, claims through Waystar into MN-ITS, payroll hours, getting started and data protection.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Questions about EVVora for 245D agencies">
+<meta property="og:description" content="Answers on EVV, client signatures, claims through Waystar into MN-ITS, payroll hours, getting started and data protection.">
+<meta property="og:image" content="/site/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.png" type="image/png">
+<meta name="theme-color" content="#f7f7f5">
+<!-- <link rel="canonical" href="https://evvorahealth.com/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preload" href="/site/HostGrotesk-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site/assets/system.css">
+<link rel="stylesheet" href="/site/assets/ui/cards.css">
+<link rel="stylesheet" href="/site/assets/motion/motion.css">
+<link rel="stylesheet" href="/site/assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="/site/assets/layout/layout.css">
+<link rel="stylesheet" href="/site/assets/icons/icon.css">
+<style>
+@font-face { font-family: "Host Grotesk"; src: url("/site/HostGrotesk-variable.woff2") format("woff2"); font-weight: 300 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/site/JetBrainsMono-variable.woff2") format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
+:root {
+  --p-bg: #f7f7f5; --p-surface: #eaeae9; --p-ink: #14181c; --p-muted: #616466;
+  --p-accent: #00708e; --p-accent-ink: #f7f7f5; --p-action: #00708e; --p-action-ink: #f7f7f5;
+  --p-inv-bg: #14181c; --p-inv-surface: #212528; --p-inv-ink: #f7f7f5; --p-inv-muted: #989a9a;
+  --p-inv-accent: #00708e; --p-inv-accent-ink: #f7f7f5; --p-inv-action: #00708e; --p-inv-action-ink: #f7f7f5;
+  --font-display: "Host Grotesk", system-ui, sans-serif;
+  --font-text: "Host Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.04em;
+}
+</style>
+
+
+
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="/site/assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="/site/assets/moments/moments.js">
+<link rel="modulepreload" href="/site/assets/moments/lib.js">
+<link rel="modulepreload" href="/site/assets/moments/letters-assemble/moment.js">
+<style>
+/* the client's wordmark stands in for the dealt mark */
+.nav__logo img { height: 22px; width: auto; display: block; }
+.closing .nav__logo img { height: 26px; }
+/* a product capture in a frame: shown whole from its top-left corner */
+.shot { display: block; width: 100%; height: auto; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: #fff; }
+.statement .mo-la__sub { color: var(--ink); }
+.ui-check.is-done .ui-check__label { text-decoration: none; color: var(--ink); }
+#evvq .faq > *, #billq .faq > * { padding: var(--s-4) 0; }
+@media (max-width: 639px) { #evvq .frame, #billq .frame { height: 560px; min-height: 560px; } }
+
+</style>
 </head>
 <body>
-
-<nav class="top" id="top">
-  <div class="wrap">
-    <a class="logo" href="/"><img src="/site/evvora-wordmark.svg" alt="EVVora"></a>
-    <div class="links"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a class="on" href="/questions">FAQ</a></div>
-    <div class="right"><button class="menubtn" type="button" aria-label="Menu" aria-expanded="false">☰</button><a class="login" href="/login">Log in</a><a class="navcta" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a></div>
-  </div>
-</nav>
-<div class="mnav"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a><a href="/login">Log in</a></div>
-
-<section id="faq">
-  <div class="wrap">
-    <div class="section-head center rv" style="text-align:center"><h2>Questions agencies actually ask</h2></div>
-    <div class="faq rv">
-      <details><summary>We run on paper and spreadsheets today. Why change?</summary><p>Because the licensor does not read your spreadsheet, they read the record. On paper, the week before a review means rebuilding notes, chasing signatures and hunting training certificates. In EVVora the record is kept the moment care happens: the note writes itself during the visit, both signatures are collected on the spot, and the personnel file tells you what is missing months before anyone asks for it.</p></details>
-      <details><summary>Is EVVora actually built for 245D, or adapted from some other state's software?</summary><p>Built for 245D from the first line of code. Clients are identified by PMI, units are 15 minutes, service codes and modifiers come straight from the DHS list, outcomes follow the coordinated service and support plan, and the personnel file tracks the thirteen items a Minnesota licensor checks, in the licensor's own order. Nothing had to be bent into shape, because it never fit another shape first.</p></details>
-      <details><summary>How does the EVV part work?</summary><p>The caregiver clocks in and out on their phone, and EVVora records GPS at both ends and checks it against the address on file. Every visit is checked against the state's EVV rules as it happens, not at month end, and visits are shaped for the HHAeXchange aggregator. Submission turns on once your agency's aggregator connection is set up, and until then nothing is sent without you knowing.</p></details>
-      <details><summary>Can the office sign a note for a client or a caregiver?</summary><p>No, and that is deliberate. The client signs with a code only they know, and the caregiver signs their own note. If a reviewer ever asks whether your signatures are real, you want a system where faking one is impossible, not just discouraged. Until both people have signed, the note is marked unsigned and the hours it carries are held out of pay.</p></details>
-      <details><summary>What happens when a visit can't be verified, like a dead phone mid-shift?</summary><p>An administrator or supervisor, never the caregiver who worked the visit, enters the whole note on one page with a required reason for why it was manual. The visit is flagged as a manual entry, it appears in your review queue, and the caregiver and client still sign it themselves afterward. Nothing is hidden, which is exactly what a county reviewer wants to see.</p></details>
-      <details><summary>How do claims actually reach MNITS?</summary><p>Every signed note already carries its claim line: the service code, modifiers and units, checked against the authorization before anything leaves. From there you choose. Send claims electronically through Waystar at $0.75 per clean claim line, or export and bill manually at no charge. Remittances come back onto the claim either way, so you always know what is paid, pending or denied.</p></details>
-      <details><summary>Does it handle payroll?</summary><p>It prepares payroll rather than running it. Each caregiver's regular and overtime hours are added up per pay period using your overtime rules and their pay rate history, ready to type into Gusto, QuickBooks or ADP in one sitting. Notes that are not fully signed are held back, so you never pay for a visit the record cannot support.</p></details>
-      <details><summary>What do caregivers need to learn?</summary><p>If they can use a phone browser, they can use EVVora. They sign in, tap clock in at the visit, write what happened, mark the medications, and hand the phone to the client to sign. There is no app store download and nothing to install, which matters when staff turn over.</p></details>
-      <details><summary>How long does it take to get started?</summary><p>Days, not months, and the implementation fee is zero. Add your staff, add your clients, and start clocking in. Intake is fast because EVVora reads the referral packet and the county's service agreement letter and fills the forms in for you to confirm. We stay hands on until your first clean pay period.</p></details>
-      <details><summary>How is our data protected, and who owns it?</summary><p>It is your data, full stop. Sensitive identifiers like Social Security numbers and signing codes are encrypted at rest, access follows roles you control, repeated failed sign-ins lock the account, and every change to a client, staff or visit record is logged with who made it and when. You can export your notes as PDFs and your records as spreadsheets whenever you want them.</p></details>
+<!-- type: software; hero split; moments: letters-assemble (#statement) -->
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="/" aria-label="EVVora home"><img src="/site/evvora-wordmark.svg" alt="EVVora" width="83" height="22"></a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/clinical">Clinical</a></div>
+      <div class="nav__item"><a class="nav__link" href="/practice">Practice</a></div>
+      <div class="nav__item"><a class="nav__link" href="/pricing">Pricing</a></div>
+      <div class="nav__item"><a class="nav__link" href="/questions" aria-current="page">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="/login">Log in</a>
+      <a class="btn btn--primary" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo</a>
     </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </div>
-</section>
+</header>
+<main id="top">
 
-<footer class="x-foot">
-  <div class="wrap">
-    <div class="grid">
-      <div>
-        <a class="logo" href="/"><img src="/site/evvora-wordmark.svg" alt="EVVora"></a>
-        <p class="tag2">One record for running a Minnesota 245D agency, from clock-in to claim.</p>
-        <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6l7.4-3z"/><path d="M8.6 12.4l2.3 2.3 4.5-5"/></svg>Built for Chapter 245D</div>
-        <div class="rnd"><a href="mailto:demo@evvora.com" aria-label="Email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a><a href="/login" aria-label="Log in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg></a></div>
-        <p class="note">Product screens show sample data.</p>
+  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>Eight questions agencies ask before they switch</p>
+        <h1 id="hero-h">Questions about EVVora for 245D agencies</h1>
+        <p class="hero__lead">How EVV works, who can sign a note, how claims reach MN&#8209;ITS and what happens to your data. Every answer is open on this page.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#evvq">Read the answers</a></div>
       </div>
-      <div class="col"><h4>Pages</h4><a href="/">Home</a><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a></div>
-      <div class="col"><h4>Information</h4><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a><a href="mailto:demo@evvora.com">demo@evvora.com</a><a href="/login">Staff sign in</a></div>
+      <div class="hero__media span-6 start-7">
+        <img src="/site/img/review.jpg" alt="EVVora's review queue listing the visits that need the office: unsigned, manual and returned notes" style="--ly-pos: 0% 0%" width="1600" height="800" fetchpriority="high">
+        <div class="ly-float">
+          <div class="ly-float__row"><span class="ly-live">Review queue</span><span>4 open</span></div>
+          <div class="ly-float__title">Only the visits that need you</div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+  <section class="section" id="evvq" aria-labelledby="evvq-h">
+    <div class="wrap grid">
+      <div class="span-5 stack-5">
+        <h2 id="evvq-h">EVV and signatures in EVVora</h2>
+        <div class="faq">
+        <div class="faq__item"><h3>How does EVV work in EVVora?</h3><p>The caregiver clocks in and out on their phone. EVVora records GPS at both ends, checks it against the address on file and shapes the visit for the HHAeXchange aggregator once your connection is set up.</p></div>
+        <div class="faq__item"><h3>Who signs the service note?</h3><p>The caregiver signs their own note and the client signs with a code only they know. The office cannot sign for either, and an unsigned note's hours stay out of pay.</p></div>
+        <div class="faq__item"><h3>What if a caregiver's phone dies mid-visit?</h3><p>A supervisor, never the caregiver who worked the visit, enters the note with a written reason. It is flagged in your review queue, and both people still sign it themselves.</p></div>
+        <div class="faq__item"><h3>Is EVVora built for 245D?</h3><p>Yes. Clients are identified by PMI, units are 15 minutes, codes come from the DHS list and the personnel file follows a Minnesota licensor's checklist.</p></div>
+        </div>
+      </div>
+      <div class="frame frame--split span-6 start-7">
+        <div class="stage stage--fade-br">
+          <div class="at-corner to-edge wide" style="--ax: 48px; --ay: 48px; --w: 760px"><img class="shot" src="/site/img/screen-evv.jpg" alt="The EVV list in EVVora: each visit with its compliance status, submission status and due date" width="1600" height="1039" loading="lazy"></div>
+        </div>
+      </div>
     </div>
-    <div class="base">&copy; 2026 EVVora. All rights reserved.</div>
+  </section>
+  <section class="section" id="billq" aria-labelledby="billq-h">
+    <div class="wrap grid">
+      <div class="span-5 stack-5">
+        <h2 id="billq-h">Claims, payroll and setup in EVVora</h2>
+        <div class="faq">
+        <div class="faq__item"><h3>How do claims reach MN&#8209;ITS?</h3><p>Each signed note carries its claim line, checked against the authorization. Send it through Waystar at $0.75 a clean claim line, or export and bill by hand at no charge.</p></div>
+        <div class="faq__item"><h3>Does EVVora run payroll?</h3><p>It prepares payroll hours: regular and overtime by pay period, ready for Gusto, QuickBooks or ADP. Notes that are not fully signed are held back.</p></div>
+        <div class="faq__item"><h3>How long does EVVora setup take?</h3><p>Days, and implementation is $0. EVVora reads the referral packet and the county's service agreement letter and fills in the forms for you to confirm.</p></div>
+        <div class="faq__item"><h3>Who owns the agency's data?</h3><p>You do. Identifiers are encrypted, access follows roles you set, every change is logged, and you can export notes as PDFs and records as spreadsheets any time.</p></div>
+        </div>
+      </div>
+      <div class="frame frame--split span-6 start-7">
+        <div class="stage stage--fade-br">
+          <div class="at-corner to-edge wide" style="--ax: 48px; --ay: 48px; --w: 760px"><img class="shot" src="/site/img/notes.jpg" alt="The notes list in EVVora with unsigned visits flagged" width="1600" height="800" loading="lazy"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="section statement" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h">
+    <div class="wrap">
+      <h2 class="mo-la__type" id="statement-h">Your records stay yours</h2>
+      <p class="mo-la__sub">Export every note as a PDF and every record as a spreadsheet, whenever you want them.</p>
+    </div>
+  </section>
+</main>
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">Ask us the eleventh question</h2>
+        <p>Thirty minutes on a call with your own service codes. Implementation is $0.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="/" aria-label="EVVora home"><img src="/site/evvora-wordmark.svg" alt="EVVora" width="98" height="26"></a>
+          <p class="footer__lede">Records, EVV and billing for Minnesota 245D agencies.</p>
+        </div>
+        <div class="span-2 start-7 footer__col"><h3>Product</h3><ul><li><a href="/clinical">Clinical</a></li><li><a href="/practice">Practice</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Buying</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/questions">Questions</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Account</h3><ul><li><a href="/login">Log in</a></li><li><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Email us</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 EVVora</span>
+        <div class="socials"></div>
+      </div>
+    </div>
   </div>
 </footer>
-
-<script>
-// Opened straight from disk (file://) the /site/ paths point at the root of the drive; rewrite them only then.
-if (location.protocol === "file:") {
-  document.querySelectorAll('img[src^="/site/"]').forEach(function (el) { el.src = "./" + el.getAttribute("src").slice(6); });
-  document.querySelectorAll('link[href^="/site/"]').forEach(function (el) { el.href = "./" + el.getAttribute("href").slice(6); });
-  document.querySelectorAll("a[href]").forEach(function (el) {
-    var h = el.getAttribute("href");
-    if (h === "/") el.href = "./index.html";
-    else if (h.indexOf("/#") === 0) el.href = "./index.html" + h.slice(1);
-    else if (/^\/(clinical|practice|pricing|questions)(#.*)?$/.test(h)) el.href = "." + h.replace(/^\/(\w+)/, "/$1.html");
-  });
-}
-
-// Mobile menu
-(function () {
-  var mb = document.querySelector(".menubtn"), mn = document.querySelector(".mnav");
-  if (!mb || !mn) return;
-  mb.addEventListener("click", function () { var open = mn.classList.toggle("open"); mb.setAttribute("aria-expanded", String(open)); });
-  mn.addEventListener("click", function (e) { if (e.target.tagName === "A") { mn.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); } });
-})();
-// Nav border once scrolled; on the home page the pill marks the section in view.
-var q = new URLSearchParams(location.search);
-addEventListener("scroll", function () { document.getElementById("top").classList.toggle("scrolled", scrollY > 8); }, { passive: true });
-(function () {
-  var pairs = Array.prototype.slice.call(document.querySelectorAll("nav.top .links a"))
-    .filter(function (a) { return a.getAttribute("href").charAt(0) === "#"; })
-    .map(function (a) { return [a, document.querySelector(a.getAttribute("href"))]; })
-    .filter(function (p) { return p[1]; });
-  if (!pairs.length) return;
-  function spy() {
-    var y = scrollY + innerHeight * 0.3, cur = null;
-    pairs.forEach(function (p) { if (p[1].offsetTop <= y) cur = p[0]; });
-    pairs.forEach(function (p) { p[0].classList.toggle("on", p[0] === cur); });
-  }
-  addEventListener("scroll", spy, { passive: true }); addEventListener("resize", spy, { passive: true }); spy();
-})();
-if (q.has("static")) document.documentElement.classList.add("static");
-if (q.has("static") || !("IntersectionObserver" in window)) document.querySelectorAll(".rv").forEach(function (el) { el.classList.add("in"); });
-else { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -8% 0px" }); document.querySelectorAll(".rv").forEach(function (el) { io.observe(el); }); }
-if (q.has("y")) scrollTo({ top: +q.get("y"), behavior: "instant" });
-</script>
-<script>
-/* Blueprint borders: two content rails, a hairline at each section boundary, a + where they meet.
-   Rails skip bands covered by full-bleed graphics (.nwide). Rebuilt on load and resize. */
-(function () {
-  var bp = document.createElement("div"); bp.className = "bp"; bp.setAttribute("aria-hidden", "true");
-  document.body.appendChild(bp);
-  function build() {
-    bp.innerHTML = "";
-    bp.style.height = "0px"; // collapse before measuring, or the overlay's old height feeds back into scrollHeight
-    var doc = document.documentElement, W = doc.clientWidth, H = doc.scrollHeight;
-    var railHalf = Math.min(W / 2 - 16, 670);
-    var lx = Math.round(W / 2 - railHalf), rx = Math.round(W / 2 + railHalf);
-    var top = 0;
-    bp.style.height = H + "px";
-    var skip = [];
-    document.querySelectorAll(".nwide").forEach(function (el) {
-      var r = el.getBoundingClientRect();
-      skip.push([Math.round(r.top + scrollY) - 20, Math.round(r.bottom + scrollY) + 20]);
-    });
-    function seg(x, a, b) {
-      if (b - a < 24) return;
-      var v = document.createElement("i"); v.className = "vl";
-      v.style.left = x + "px"; v.style.top = a + "px"; v.style.height = (b - a) + "px";
-      bp.appendChild(v);
-    }
-    [lx, rx].forEach(function (x) {
-      var a = top;
-      skip.slice().sort(function (p, q) { return p[0] - q[0]; }).forEach(function (band) {
-        seg(x, a, band[0]); a = Math.max(a, band[1]);
-      });
-      seg(x, a, H);
-    });
-    document.querySelectorAll("section, footer").forEach(function (s) {
-      var y = Math.round(s.getBoundingClientRect().top + scrollY);
-      if (y <= top + 20) return;
-      var inSkip = skip.some(function (b) { return y > b[0] && y < b[1]; });
-      var l = document.createElement("i"); l.className = "hl"; l.style.top = y + "px"; bp.appendChild(l);
-      if (inSkip) return;
-      [lx, rx].forEach(function (x) {
-        var c = document.createElement("i"); c.className = "x"; c.style.left = x + "px"; c.style.top = y + "px"; bp.appendChild(c);
-      });
-    });
-  }
-  if (document.readyState === "complete") setTimeout(build, 50); else addEventListener("load", function () { setTimeout(build, 50); });
-  addEventListener("resize", build);
-})();
-</script>
-<script src="/site/book.js?v=2"></script>
+<script type="module" src="/site/assets/system.js"></script>
+<script type="module" src="/site/assets/motion/motion.js"></script>
+<script type="module" src="/site/assets/layout/layout.js"></script>
 </body>
 </html>

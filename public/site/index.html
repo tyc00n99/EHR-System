@@ -1,154 +1,288 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="solid" data-motion>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EVVora: the record system for Minnesota 245D agencies</title>
-<meta name="description" content="EVVora is the record and visit verification system built for Minnesota 245D home and community-based services: notes, EVV, authorizations and billing in one place.">
-<link rel="icon" href="/site/icon-192.png">
-<link rel="stylesheet" href="/site/site.css">
-<link rel="stylesheet" href="/site/theme.css">
-</head>
-<body class="home">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EVVora: EVV and service notes for Minnesota 245D agencies</title>
+<meta name="description" content="Caregivers clock in, write the note and get the client's signature on one phone; the office reviews only the visits that need it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="EVVora: EVV and service notes for Minnesota 245D agencies">
+<meta property="og:description" content="Caregivers clock in, write the note and get the client's signature on one phone; the office reviews only the visits that need it.">
+<meta property="og:image" content="/site/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.png" type="image/png">
+<meta name="theme-color" content="#f7f7f5">
+<!-- <link rel="canonical" href="https://evvorahealth.com/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preload" href="/site/HostGrotesk-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site/assets/system.css">
+<link rel="stylesheet" href="/site/assets/ui/cards.css">
+<link rel="stylesheet" href="/site/assets/motion/motion.css">
+<link rel="stylesheet" href="/site/assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="/site/assets/layout/layout.css">
+<link rel="stylesheet" href="/site/assets/icons/icon.css">
+<style>
+@font-face { font-family: "Host Grotesk"; src: url("/site/HostGrotesk-variable.woff2") format("woff2"); font-weight: 300 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/site/JetBrainsMono-variable.woff2") format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
+:root {
+  --p-bg: #f7f7f5; --p-surface: #eaeae9; --p-ink: #14181c; --p-muted: #616466;
+  --p-accent: #00708e; --p-accent-ink: #f7f7f5; --p-action: #00708e; --p-action-ink: #f7f7f5;
+  --p-inv-bg: #14181c; --p-inv-surface: #212528; --p-inv-ink: #f7f7f5; --p-inv-muted: #989a9a;
+  --p-inv-accent: #00708e; --p-inv-accent-ink: #f7f7f5; --p-inv-action: #00708e; --p-inv-action-ink: #f7f7f5;
+  --font-display: "Host Grotesk", system-ui, sans-serif;
+  --font-text: "Host Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.04em;
+}
+</style>
+<link rel="stylesheet" href="/site/assets/ui/base.css">
+<link rel="stylesheet" href="/site/assets/ui/window/fragment.css">
+<link rel="stylesheet" href="/site/assets/ui/doc/fragment.css">
 
-<nav class="top" id="top">
-  <div class="wrap">
-    <a class="logo" href="/"><img src="/site/evvora-wordmark.svg" alt="EVVora"></a>
-    <div class="links"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a></div>
-    <div class="right"><button class="menubtn" type="button" aria-label="Menu" aria-expanded="false">☰</button><a class="login" href="/login">Log in</a><a class="navcta" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a></div>
-  </div>
-</nav>
-<div class="mnav"><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a><a href="/login">Log in</a></div>
-<header class="y-hero" id="hero">
-  <div class="wrap">
-    <h1>The record system for Minnesota 245D agencies.</h1>
-    <p class="lead">Caregivers clock in and write the note on their phone. The client signs it. You review what needs you, and the rest goes to the aggregator and to billing.</p>
-    <div class="ctas"><a class="tb" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a><a class="tb w" href="#notes">See the product</a></div>
-    <figure class="y-shot"><img src="/site/img/screen-record.jpg" width="2000" height="1083" alt="A client record in EVVora: four authorizations with units left, the care team, and the client's signing code"></figure>
-    <p class="y-cap">A client record in EVVora. Sample client, sample agency.</p>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="/site/assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="/site/assets/moments/moments.js">
+<link rel="modulepreload" href="/site/assets/moments/lib.js">
+<link rel="modulepreload" href="/site/assets/moments/letters-assemble/moment.js">
+<style>
+/* the client's wordmark stands in for the dealt mark */
+.nav__logo img { height: 22px; width: auto; display: block; }
+.closing .nav__logo img { height: 26px; }
+/* a product capture in a frame: shown whole from its top-left corner */
+.shot { display: block; width: 100%; height: auto; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: #fff; }
+
+.app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+@media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (max-width: 1023px) {
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane--list::after { display: none; }
+  .app .ui-win__side { display: none; }
+  .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+}
+#rules .panel { --p-h: 300px; }
+.statement .mo-la__sub { color: var(--ink); }
+@media (max-width: 639px) { #rules .panel { --p-h: 140px; } }
+
+</style>
+</head>
+<body>
+<!-- type: software
+deal: hero split, nav nav-centre, close close-type, footer footer-statement, rhythm dark-band, buttons solid,
+mark: the client's own wordmark; palette: the client's brand (EVVora blue, darkened to #00708e for 4.5:1 labels)
+type: host (Host Grotesk + JetBrains Mono, self-hosted: the site's CSP allows fonts from self only)
+moments: letters-assemble (#statement) -->
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="/" aria-label="EVVora home"><img src="/site/evvora-wordmark.svg" alt="EVVora" width="83" height="22"></a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/clinical">Clinical</a></div>
+      <div class="nav__item"><a class="nav__link" href="/practice">Practice</a></div>
+      <div class="nav__item"><a class="nav__link" href="/pricing">Pricing</a></div>
+      <div class="nav__item"><a class="nav__link" href="/questions">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="/login">Log in</a>
+      <a class="btn btn--primary" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </div>
 </header>
+<main id="top">
 
-<section class="y-with">
-  <div class="wrap">
-    <p>Visits are formatted for the <b>HHAeXchange</b> EVV aggregator. Claims go to <b>MN&ndash;ITS</b> through <b>Waystar</b>. Service codes and modifiers follow the <b>DHS</b> list.</p>
-  </div>
-</section>
-
-<section class="y-row" id="notes">
-  <div class="wrap">
-    <div class="y-text">
-      <h2>The note is written during the visit, not the night before an audit.</h2>
-      <p class="lead">The caregiver records what happened, which outcomes were worked on and which medications were given. The client signs with a code only they know. The note prints the way a licensor expects to read it.</p>
-      <ul><li>Clock-in and clock-out with GPS</li><li>Outcome questions from the support plan</li><li>Client co-signature on every note</li></ul>
-      <a class="go" href="/clinical">Clinical</a>
-    </div>
-    <figure class="y-shot"><img src="/site/img/screen-note.jpg" width="1600" height="1224" alt="A printed daily service note opened in EVVora's note viewer"></figure>
-  </div>
-</section>
-
-<section class="y-row flip" id="evv">
-  <div class="wrap">
-    <div class="y-text">
-      <h2>You see which visits would fail EVV before the state does.</h2>
-      <p class="lead">Every visit is checked against the rules and sent to the aggregator. The ones that are noncompliant, rejected or close to the deadline are listed on their own, so you fix those and leave the rest alone.</p>
-      <ul><li>Compliance against the 80% threshold</li><li>Manual entries and corrections kept on record</li><li>Rejections show the reason and a way to resend</li></ul>
-      <a class="go" href="/practice">Billing and EVV</a>
-    </div>
-    <figure class="y-shot"><img src="/site/img/screen-evv.jpg" width="1600" height="1039" alt="EVVora's EVV queue: visits with their compliance and submission status"></figure>
-  </div>
-</section>
-
-<section class="y-row" id="mar">
-  <div class="wrap">
-    <div class="y-text">
-      <h2>A medication record that matches the paper one.</h2>
-      <p class="lead">One week at a time, one row per medication and time. Each dose is marked given, refused, held or missed, with the initials of the caregiver who recorded it.</p>
-      <ul><li>Doses recorded from the visit</li><li>Monthly totals against doses due</li><li>Nothing is deleted</li></ul>
-    </div>
-    <figure class="y-shot"><img src="/site/img/screen-mar.jpg" width="1600" height="908" alt="EVVora's medication administration record for one week"></figure>
-  </div>
-</section>
-
-<section class="y-facts">
-  <div class="wrap">
-    <h2>What the software enforces, so staff don't have to remember it.</h2>
-    <div class="y-grid">
-      <div><b>15-minute units</b><p>Units are counted against each authorization, and you are warned at 75%.</p></div>
-      <div><b>Orientation before clock-in</b><p>A caregiver can only clock in with clients they are assigned to and oriented to.</p></div>
-      <div><b>The personnel file</b><p>The licensor's thirteen items, each with its document attached.</p></div>
-      <div><b>An audit log</b><p>Every change to a record shows who made it and when.</p></div>
-    </div>
-  </div>
-</section>
-
-<section class="y-cta" id="demo">
-  <div class="wrap">
-    <div class="box">
-      <div>
-        <h2>See it with an agency like yours.</h2>
-        <p class="lead">Thirty minutes: a week of visits, notes and claims.</p>
-        <p class="x-or">Or write to <a href="mailto:demo@evvora.com">demo@evvora.com</a>.</p>
+  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>$65 per user a month, implementation $0</p>
+        <h1 id="hero-h">EVV and service notes for 245D agencies</h1>
+        <p class="hero__lead">Caregivers clock in, write the note and collect the client's signature on one phone. Your office reviews only the visits that would fail EVV or billing.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#queue">See the review queue</a></div>
       </div>
-      <div>
-        <form class="x-form" id="demo-form"><input type="email" name="em" placeholder="Work email" aria-label="Work email" required><button class="tb" type="submit">Book a Demo</button></form>
-        <a id="demo-link" href="mailto:demo@evvora.com?subject=EVVora%20demo" hidden>Book a Demo</a>
+      <div class="hero__media span-6 start-7">
+        <img src="/site/img/note.jpg" alt="A printed daily service note: client, date, hours and units, the narrative, supports provided, outcome answers and the medications given" style="--ly-pos: 50% 8%" width="1000" height="1113" fetchpriority="high">
+        <div class="ly-float">
+          <div class="ly-float__row"><span class="ly-live">EVV verified</span><span>6:02 AM</span></div>
+          <div class="ly-float__title">Night supervision, 8 hours, 32 units</div>
+        </div>
       </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="queue" aria-labelledby="queue-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="queue-h">Every visit lands in one review queue</h2>
+        <div class="span-6 start-7 stack-4">
+          <p class="t-lead">Each note arrives with its GPS, signatures and units already checked. Open one that needs you and the problem is marked on the note itself.</p>
+          <a class="link" href="/clinical">See the clinical record</a>
+        </div>
+      </div>
+      <div class="ui app fill" role="img" aria-label="The EVVora review queue: a list of visits beside an open daily service note with two problems marked" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+<div class="ui ui-panel ui-win" data-ui="window" data-open="Open" data-work="Checking" data-done="Accepted">
+  <div class="ui-win__bar">
+    <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="ui-win__crumb">Review <i>/</i> <b>Needs you</b></span>
+    <span class="ui-spacer"></span>
+    <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
+  </div>
+  <div class="ui-win__body">
+    <nav class="ui-win__side" aria-hidden="true">
+      <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>Needs you<em>4</em></span>
+      <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="6" r="2.5"/><path d="M3.5 13.5c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5"/></svg>Unsigned<em>2</em></span>
+      <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Due soon<em>3</em></span>
+      <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg>Accepted</span>
+      <span class="ui-win__label">Services</span>
+      <span class="ui-win__nav"><span class="ui-win__hash">#</span>S5135 UA</span>
+      <span class="ui-win__nav"><span class="ui-win__hash">#</span>S5150</span>
+    </nav>
+    <div class="ui-win__main">
+      <div class="ui-win__cols" aria-hidden="true"><span>Client</span><span>Visit</span><span>Status</span><span>Age</span></div>
+      <ul class="ui-win__rows">
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HL</span><span class="ui-win__who">Hal Lindqvist</span><span class="ui-win__sub">Night supervision, 32 units</span><span class="ui-win__st" data-st>Open</span><span class="ui-win__age">4m</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MO</span><span class="ui-win__who">Maren Ostby</span><span class="ui-win__sub">Home supports with training, 18 units</span><span class="ui-win__st" data-st>Open</span><span class="ui-win__age">9m</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">DK</span><span class="ui-win__who">Devon Kask</span><span class="ui-win__sub">Respite care, 16 units</span><span class="ui-win__st" data-st>Open</span><span class="ui-win__age">14m</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HL</span><span class="ui-win__who">Hal Lindqvist</span><span class="ui-win__sub">Homemaker, 6 units</span><span class="ui-win__st is-you" data-st>Client unsigned</span><span class="ui-win__age">22m</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MO</span><span class="ui-win__who">Maren Ostby</span><span class="ui-win__sub">Night supervision, 32 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">41m</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">DK</span><span class="ui-win__who">Devon Kask</span><span class="ui-win__sub">Home supports with training, 16 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">1h</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HL</span><span class="ui-win__who">Hal Lindqvist</span><span class="ui-win__sub">Home supports with training, 17 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">2h</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MO</span><span class="ui-win__who">Maren Ostby</span><span class="ui-win__sub">Respite care, 12 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">3h</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">DK</span><span class="ui-win__who">Devon Kask</span><span class="ui-win__sub">Night supervision, 32 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">5h</span></li>
+          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HL</span><span class="ui-win__who">Hal Lindqvist</span><span class="ui-win__sub">Respite care, 16 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">6h</span></li>
+      </ul>
     </div>
   </div>
-</section>
-<footer class="x-foot">
-  <div class="wrap">
-    <div class="grid">
-      <div>
-        <a class="logo" href="/"><img src="/site/evvora-wordmark.svg" alt="EVVora"></a>
-        <p class="tag2">One record for running a Minnesota 245D agency, from clock-in to claim.</p>
-        <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6l7.4 3v5.2c0 4.9-3.1 8.6-7.4 10.6-4.3-2-7.4-5.7-7.4-10.6V5.6l7.4-3z"/><path d="M8.6 12.4l2.3 2.3 4.5-5"/></svg>Built for Chapter 245D</div>
-        <div class="rnd"><a href="mailto:demo@evvora.com" aria-label="Email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></a><a href="/login" aria-label="Log in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg></a></div>
-        <p class="note">Product screens show sample data.</p>
+</div>
+        </div>
+        <div class="app__pane app__pane--open" data-ui-loop>
+<div class="ui ui-doc" data-ui="doc">
+  <article class="ui-doc__page">
+    <div class="ui-doc__label">Daily service note, Sept 30</div>
+    <div class="ui-doc__title">Hal Lindqvist, home supports with training</div>
+    <div class="ui-doc__text">Cued Hal through the morning routine with the picture schedule. One verbal prompt for brushing his teeth. Lisinopril 10 mg given at 8:00 AM.</div>
+    <div class="ui-doc__text">Walked to the mailbox and back; Hal named both landmarks without help. <mark class="ui-doc__mark is-on">Clocked out at 12:15 PM</mark> after checking the stove knob covers.</div>
+    <div class="ui-doc__text">Outcomes worked on: morning routine with cueing, take every medication as prescribed.</div>
+    <div class="ui-doc__text"><mark class="ui-doc__mark" data-kind="Signature" data-msg="Hal has not signed yet. The hours stay out of pay until he does." data-where="Signatures">Client signature</mark> requested at clock-out with Hal's own code.</div>
+  </article>
+  <aside class="ui-doc__note ui-panel is-on" aria-live="polite">
+    <div class="ui-doc__kind"><span class="ui-doc__dot"></span><span data-doc-kind>EVV</span></div>
+    <div class="ui-doc__msg" data-doc-msg>Clock-out GPS is 410 ft from the service address.</div>
+    <div class="ui-doc__where" data-doc-where>Care location on file</div>
+  </aside>
+</div>
+        </div>
       </div>
-      <div class="col"><h4>Pages</h4><a href="/">Home</a><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">FAQ</a></div>
-      <div class="col"><h4>Information</h4><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a Demo</a><a href="mailto:demo@evvora.com">demo@evvora.com</a><a href="/login">Staff sign in</a></div>
     </div>
-    <div class="base">&copy; 2026 EVVora. All rights reserved.</div>
+  </section>
+
+  <section class="section" id="evv" aria-labelledby="evv-h">
+    <div class="wrap grid">
+      <div class="span-5 stack-5">
+        <h2 id="evv-h">EVV checked as each visit ends</h2>
+        <p class="t-lead">Clock-in and clock-out carry GPS, checked against the client's address on file. Visits go to the HHAeXchange aggregator, and a rejection comes back with its reason and a way to resend.</p>
+        <ul class="rows">
+          <li><span class="rows__name">Compliance tracked against the 80% threshold</span></li>
+          <li><span class="rows__name">A manual entry keeps its written reason</span></li>
+          <li><span class="rows__name">Corrections never change the original clock times</span></li>
+        </ul>
+        <a class="link" href="/practice">See billing and EVV</a>
+      </div>
+      <div class="frame frame--split span-6 start-7">
+        <div class="stage stage--fade-br">
+          <div class="at-corner to-edge wide" style="--ax: 48px; --ay: 48px; --w: 760px"><img class="shot" src="/site/img/screen-evv.jpg" alt="The EVV list in EVVora: each visit with its compliance status, submission status and due date" width="1600" height="1039" loading="lazy"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section statement" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h">
+    <div class="wrap">
+      <h2 class="mo-la__type" id="statement-h">Written during the visit</h2>
+      <p class="mo-la__sub">The note is finished before the caregiver leaves the house: the narrative, the outcomes, the doses given and the client's signature. Nobody rebuilds it the week before a licensing review.</p>
+    </div>
+  </section>
+
+  <section class="section g2 ground-inverse" id="rules" aria-labelledby="rules-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="rules-h">What EVVora enforces. <span class="muted">Staff do not have to remember it.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row m-nolift span-6">
+            <h3>Counts units against each authorization</h3>
+            <p>Every note draws down 15-minute units. The office hears about it at 75% used, not at billing.</p>
+            <div class="panel panel--flush"><div class="stage stage--fade-b"><div class="at-corner wide" style="--ax: 32px; --ay: 32px; --w: 720px"><img class="shot" src="/site/img/screen-record.jpg" alt="A client record in EVVora: four authorizations with units left and the percent used" width="2000" height="1083" loading="lazy"></div></div></div>
+          </article>
+          <article class="card card--row m-nolift span-6">
+            <h3>Keeps the MAR a week at a time</h3>
+            <p>Each dose is marked given, refused, held or missed, with the initials of the caregiver who recorded it.</p>
+            <div class="panel panel--flush"><div class="stage stage--fade-b"><div class="at-corner wide" style="--ax: 32px; --ay: 32px; --w: 720px"><img class="shot" src="/site/img/screen-mar.jpg" alt="The medication administration record: one row per medication and time, seven days of marks" width="1600" height="908" loading="lazy"></div></div></div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row m-nolift span-6">
+          <h3>Prints the note a licensor expects</h3>
+          <p>One page per visit with both signatures and the visit verification on it, ready to hand over.</p>
+          <div class="panel panel--flush"><div class="stage stage--fade-b"><div class="at-corner wide" style="--ax: 32px; --ay: 32px; --w: 720px"><img class="shot" src="/site/img/screen-note.jpg" alt="A daily service note open in EVVora's note viewer, with the list of nearby notes underneath" width="1600" height="1224" loading="lazy"></div></div></div>
+        </article>
+        <article class="card card--row m-nolift span-6">
+          <h3>Holds pay for unsigned notes</h3>
+          <p>A visit the caregiver or client has not signed stays out of the payroll hours until it is signed.</p>
+          <div class="panel panel--flush"><div class="stage stage--fade-b"><div class="at-corner wide" style="--ax: 32px; --ay: 32px; --w: 720px"><img class="shot" src="/site/img/notes.jpg" alt="The notes list in EVVora with unsigned visits flagged in red" width="1600" height="800" loading="lazy"></div></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+
+</main>
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">See a week of visits in EVVora</h2>
+        <p>$325 a month covers your first five users, $65 for each after that, and implementation is $0.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="/" aria-label="EVVora home"><img src="/site/evvora-wordmark.svg" alt="EVVora" width="98" height="26"></a>
+          <p class="footer__lede">Records, EVV and billing for Minnesota 245D agencies.</p>
+        </div>
+        <div class="span-2 start-7 footer__col"><h3>Product</h3><ul><li><a href="/clinical">Clinical</a></li><li><a href="/practice">Practice</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Buying</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/questions">Questions</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Account</h3><ul><li><a href="/login">Log in</a></li><li><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Email us</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 EVVora</span>
+        <div class="socials"></div>
+      </div>
+    </div>
   </div>
 </footer>
-<script>
-// Opened straight from disk (file://) the /site/ paths point at the root of the drive; rewrite them only then.
-if (location.protocol === "file:") {
-  document.querySelectorAll('img[src^="/site/"]').forEach(function (el) { el.src = "./" + el.getAttribute("src").slice(6); });
-  document.querySelectorAll('link[href^="/site/"]').forEach(function (el) { el.href = "./" + el.getAttribute("href").slice(6); });
-  document.querySelectorAll("a[href]").forEach(function (el) {
-    var h = el.getAttribute("href");
-    if (h === "/") el.href = "./index.html";
-    else if (/^\/(clinical|practice|pricing|questions)(#.*)?$/.test(h)) el.href = "." + h.replace(/^\/(\w+)/, "/$1.html");
-  });
-}
-var q = new URLSearchParams(location.search);
-var still = q.has("static") || matchMedia("(prefers-reduced-motion: reduce)").matches;
-if (q.has("static")) document.documentElement.classList.add("static");
-
-// Mobile menu, and the header turning white once the page moves.
-(function () {
-  var mb = document.querySelector(".menubtn"), mn = document.querySelector(".mnav"), top = document.getElementById("top");
-  if (mb && mn) {
-    mb.addEventListener("click", function () { var open = mn.classList.toggle("open"); mb.setAttribute("aria-expanded", String(open)); });
-    mn.addEventListener("click", function (e) { if (e.target.tagName === "A") { mn.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); } });
-  }
-  function f() { top.classList.toggle("scrolled", scrollY > 8); }
-  addEventListener("scroll", f, { passive: true }); f();
-})();
-
-</script>
-<script>
-// The demo form opens the booking card with the email kept for the message.
-document.getElementById("demo-form").addEventListener("submit", function (e) {
-  e.preventDefault();
-  var a = document.getElementById("demo-link"), em = this.em.value;
-  a.href = "mailto:demo@evvora.com?subject=EVVora%20demo&body=" + encodeURIComponent("Work email: " + em);
-  a.hidden = false; a.click(); a.hidden = true;
-});
-</script>
-<script src="/site/book.js?v=2"></script>
+<script type="module" src="/site/assets/system.js"></script>
+<script type="module" src="/site/assets/motion/motion.js"></script>
+<script type="module" src="/site/assets/layout/layout.js"></script>
 </body>
 </html>

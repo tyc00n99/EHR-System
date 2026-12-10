@@ -46,3 +46,6 @@ next-env.d.ts
 
 # keep the example env file
 !.env.example
+
+# design-taste-frontend skill state
+.taste-skill/
