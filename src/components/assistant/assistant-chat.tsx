@@ -2,17 +2,17 @@
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, Check, ChevronDown, Copy, FileText, Loader2, Sparkles, Square, TriangleAlert } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Copy, FileText, Loader2, Square, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, Textarea, cx } from "@/components/kit";
 import { saveDraftToDocuments } from "@/app/(app)/assistant/actions";
-import { DEFAULT_ASSISTANT_MODEL, modelLabel } from "@/lib/ai/assistant/models";
-import { ModelPicker } from "./model-picker";
-import { DRAFT_LABEL, REF_PATTERN, type AssistantContext, type AssistantDraft, type AssistantEvent, type AssistantSource, type NoteDraftFacts } from "@/lib/ai/assistant/types";
+import { DRAFT_LABEL, REF_PATTERN, type AssistantContext, type AssistantDraft, type AssistantSource, type NoteDraftFacts } from "@/lib/ai/assistant/types";
+import { EvvoraAiMark } from "./evvora-ai-mark";
+import { useAssistant, type Turn } from "./use-assistant";
 
 /**
- * The assistant's conversation (Oct 18, 2026): used by the side panel on every page and inline in
- * the service record. It streams answers from /assistant/chat, draws the records each answer
+ * The compact EVVora AI conversation inside the service record (Oct 18, 2026; the home workspace
+ * has its own editorial layout in editorial-chat.tsx). It streams answers from /assistant/chat, draws the records each answer
  * cites as chips that open them, and shows drafts as editable cards. A draft only reaches the
  * record when the person presses "Use in note" (they still sign the note) or ticks "I reviewed
  * this" and files it in the client's Documents.
@@ -30,19 +30,7 @@ export interface DraftTarget {
   facts: () => NoteDraftFacts;
 }
 
-interface Turn {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  status?: string;
-  drafts: AssistantDraft[];
-  error?: string;
-  pending?: boolean;
-  /** The model that answered, as the API reported it. */
-  model?: string;
-}
-
-export function AssistantChat({ context, suggestions, target, canSave, heading = "What should we work on?", contextLabel, compact = false, autoAsk, onAutoAsked, model: modelProp, onModelChange }: {
+export function AssistantChat({ context, suggestions, target, canSave, heading = "What should we work on?", contextLabel, compact = false }: {
   context: AssistantContext;
   suggestions: Suggestion[];
   target?: DraftTarget;
@@ -51,90 +39,15 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
   heading?: string;
   contextLabel?: string;
   compact?: boolean;
-  /** A question to ask as soon as the chat is on screen (from `openAssistant(prompt)`). */
-  autoAsk?: string | null;
-  onAutoAsked?: () => void;
-  /** The Claude model to ask; kept here when the parent does not hold it. */
-  model?: string;
-  onModelChange?: (id: string) => void;
 }) {
-  const [ownModel, setOwnModel] = useState(DEFAULT_ASSISTANT_MODEL);
-  const model = modelProp ?? ownModel;
-  const setModel = (id: string) => { setOwnModel(id); onModelChange?.(id); };
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [sources, setSources] = useState<Record<string, AssistantSource>>({});
+  const { turns, sources, busy, ask: send, stop } = useAssistant(context, target?.facts);
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const abort = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [turns]);
-
-  useEffect(() => () => abort.current?.abort(), []);
-
-  useEffect(() => {
-    if (!autoAsk) return;
-    const t = setTimeout(() => { onAutoAsked?.(); void ask(autoAsk); }, 0);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoAsk]);
-
-  const patch = (id: string, f: (t: Turn) => Turn) => setTurns((cur) => cur.map((t) => (t.id === id ? f(t) : t)));
-
-  async function ask(question: string) {
-    const q = question.trim();
-    if (!q || busy) return;
-    const userTurn: Turn = { id: crypto.randomUUID(), role: "user", text: q, drafts: [] };
-    const answer: Turn = { id: crypto.randomUUID(), role: "assistant", text: "", drafts: [], pending: true, status: "Thinking" };
-    const history = [...turns, userTurn].filter((t) => t.text.trim()).map((t) => ({ role: t.role, text: t.text }));
-    setTurns((cur) => [...cur, userTurn, answer]);
-    setInput("");
-    setBusy(true);
-    const ctrl = new AbortController();
-    abort.current = ctrl;
-    try {
-      const res = await fetch("/assistant/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model, turns: history, context: { ...context, noteDraft: target?.facts() } }),
-        signal: ctrl.signal,
-      });
-      if (!res.ok || !res.body) {
-        const msg = await res.json().then((j: { message?: string }) => j.message).catch(() => null);
-        patch(answer.id, (t) => ({ ...t, pending: false, status: undefined, error: msg ?? "The assistant could not answer. Try again." }));
-        return;
-      }
-      const reader = res.body.getReader();
-      const dec = new TextDecoder();
-      let buf = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let nl: number;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl).trim();
-          buf = buf.slice(nl + 1);
-          if (!line) continue;
-          const e = JSON.parse(line) as AssistantEvent;
-          if (e.type === "text") patch(answer.id, (t) => ({ ...t, text: t.text + e.delta, status: undefined }));
-          else if (e.type === "status") patch(answer.id, (t) => ({ ...t, status: e.label }));
-          else if (e.type === "sources") setSources((cur) => ({ ...cur, ...Object.fromEntries(e.sources.map((s) => [s.ref, s])) }));
-          else if (e.type === "draft") patch(answer.id, (t) => ({ ...t, drafts: [...t.drafts, e.draft] }));
-          else if (e.type === "error") patch(answer.id, (t) => ({ ...t, error: e.message }));
-          else if (e.type === "model") patch(answer.id, (t) => ({ ...t, model: e.model }));
-        }
-      }
-    } catch (err) {
-      if (!(err instanceof DOMException && err.name === "AbortError")) patch(answer.id, (t) => ({ ...t, error: "The connection dropped. Try again." }));
-    } finally {
-      patch(answer.id, (t) => ({ ...t, pending: false, status: undefined }));
-      setBusy(false);
-      abort.current = null;
-    }
-  }
+  const ask = (q: string) => { if (!q.trim() || busy) return; setInput(""); void send(q); };
 
   const empty = turns.length === 0;
   return (
@@ -142,9 +55,7 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
       <div ref={scroller} className={cx("min-h-0 flex-1 overflow-y-auto", compact ? "max-h-[420px]" : "")}>
         {empty ? (
           <div className={cx("flex flex-col items-center text-center", compact ? "px-1 py-3" : "px-5 pb-4 pt-10")}>
-            {!compact && <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-panel text-text-strong"><Sparkles className="size-5" /></div>}
-            <div className={cx("font-medium text-text-strong", compact ? "text-[14px]" : "text-[19px]")}>{heading}</div>
-            {!compact && <p className="mt-1.5 max-w-[34ch] text-[13px] leading-5 text-muted-foreground">Answers come from the records you can open, with links to each one. Drafts wait for your review.</p>}
+            <div className={cx("flex items-center gap-2 font-medium text-text-strong", compact ? "text-[14px]" : "text-[19px]")}><EvvoraAiMark />{heading}</div>
           </div>
         ) : (
           <div className={cx("space-y-5", compact ? "py-2" : "px-5 py-5")}>
@@ -160,7 +71,7 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
           <div className={cx("mb-2 flex gap-1.5", empty ? "flex-wrap justify-center" : "overflow-x-auto pb-1")}>
             {suggestions.map((s) => (
               <button key={s.label} type="button" onClick={() => ask(s.prompt)} disabled={busy} className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-line bg-card px-3 text-[13px] font-medium text-text hover:bg-hover disabled:opacity-50">
-                <Sparkles className="size-3.5 text-muted-foreground" />{s.label}
+                {s.label}
               </button>
             ))}
           </div>
@@ -175,15 +86,15 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input); } }}
             rows={compact ? 1 : 2}
             placeholder={contextLabel ? `Ask about ${contextLabel}, or ask for a draft…` : "Ask a question or ask for a draft…"}
-            aria-label="Message the assistant"
+            aria-label="Message EVVora AI"
             className="block max-h-40 w-full resize-none bg-transparent px-3.5 pt-3 text-[14.5px] leading-6 text-text-strong placeholder:text-hint focus:outline-none"
           />
           <div className="flex items-center gap-2 px-2 pb-2 pt-1">
             {contextLabel && <span className="inline-flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-[13px] text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full bg-brand" /><span className="truncate">{contextLabel}</span></span>}
             <span className="flex-1" />
-            <ModelPicker value={model} onChange={setModel} disabled={busy} />
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#374151]"><EvvoraAiMark />EVVora AI</span>
             {busy
-              ? <button type="button" onClick={() => abort.current?.abort()} aria-label="Stop" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85"><Square className="size-3 fill-current" /></button>
+              ? <button type="button" onClick={stop} aria-label="Stop" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85"><Square className="size-3 fill-current" /></button>
               : <button type="button" onClick={() => ask(input)} disabled={!input.trim()} aria-label="Send" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85 disabled:opacity-20"><ArrowUp className="size-4" /></button>}
           </div>
         </div>
@@ -205,13 +116,12 @@ function AnswerTurn({ turn, sources, target, canSave, context }: { turn: Turn; s
       {turn.drafts.map((d) => <DraftCard key={d.id} draft={d} sources={sources} target={target} canSave={canSave} context={context} />)}
       {turn.error && <div className="flex items-start gap-2 rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" />{turn.error}</div>}
       {!turn.pending && cited.length > 0 && <SourceList refs={cited} sources={sources} />}
-      {!turn.pending && turn.model && <div className="text-[13px] text-muted-foreground">Answered by {modelLabel(turn.model)}</div>}
     </div>
   );
 }
 
 /** "Based on N records": the evidence behind an answer, one click from each record. */
-function SourceList({ refs, sources, title }: { refs: string[]; sources: Record<string, AssistantSource>; title?: string }) {
+export function SourceList({ refs, sources, title }: { refs: string[]; sources: Record<string, AssistantSource>; title?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-xl border border-line">
@@ -228,11 +138,11 @@ function SourceList({ refs, sources, title }: { refs: string[]; sources: Record<
   );
 }
 
-function SourceLink({ source, className, children }: { source: AssistantSource; className?: string; children: ReactNode }) {
+export function SourceLink({ source, className, children }: { source: AssistantSource; className?: string; children: ReactNode }) {
   const router = useRouter();
   // A note opens in the preview over the current page, the way a note row does everywhere else.
   const go = () => { if (source.href.startsWith("?")) window.history.pushState(null, "", `${window.location.pathname}${source.href}`); else router.push(source.href); };
-  return <button type="button" onClick={go} title={source.detail ? `${source.label} · ${source.detail}` : source.label} className={className}>{children}</button>;
+  return <button type="button" onClick={go} title={source.detail ? `${source.label}, ${source.detail}` : source.label} className={className}>{children}</button>;
 }
 
 function Chip({ source }: { source: AssistantSource }) {
@@ -246,7 +156,7 @@ function Chip({ source }: { source: AssistantSource }) {
 }
 
 /** Paragraphs, bullets, **bold**, and [ref] chips. The model writes plain text; nothing is parsed as HTML. */
-function RichText({ text, sources }: { text: string; sources: Record<string, AssistantSource> }) {
+export function RichText({ text, sources }: { text: string; sources: Record<string, AssistantSource> }) {
   const inline = (s: string, key: string) => {
     const out: ReactNode[] = [];
     const parts = s.split(/(\*\*[^*]+\*\*|\[(?:client|note|goal|auth|mar|doc|staff|queue|schedule):[a-z0-9-]+\])/g);
@@ -306,7 +216,7 @@ function DraftCard({ draft, sources, target, canSave, context }: { draft: Assist
         <Badge tone="neutral">{DRAFT_LABEL[draft.kind]}</Badge>
       </div>
       <div className="space-y-3 p-3.5">
-        <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><Sparkles className="size-3.5 text-brand-ink" /><span className="font-medium uppercase tracking-wide text-brand-ink">Draft</span> · not saved · edit anything before you use it</div>
+        <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><EvvoraAiMark /><span className="font-medium text-text-strong">EVVora AI draft</span>, not saved. Edit anything before you use it.</div>
         <Textarea value={body} onChange={(e) => { setBody(e.target.value); if (state === "used") setState("idle"); }} className="min-h-56 text-[14px] leading-6" aria-label="Draft text" />
         {(draft.missing.length > 0 || placeholders.length > 0) && (
           <div className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">

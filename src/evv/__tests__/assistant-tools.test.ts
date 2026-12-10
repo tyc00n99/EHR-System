@@ -16,7 +16,7 @@ let admin: CurrentUser;
 let dsp: CurrentUser;
 let visitId: string;
 
-const scope = (user: CurrentUser, context: ToolScope["context"] = {}): ToolScope => ({ user, context, sources: new Map(), drafts: [], people: new Set(), ids: new Map() });
+const scope = (user: CurrentUser, context: ToolScope["context"] = {}): ToolScope => ({ user, context, sources: new Map(), drafts: [], summaries: [], people: new Set(), ids: new Map(), facts: [] });
 const call = async (s: ToolScope, name: string, input: unknown) => {
   const t = tools.toolsFor(s.user).byName.get(name);
   if (!t) return { ok: false, content: "not offered", status: "" };
@@ -108,4 +108,30 @@ test("bad input is rejected before any lookup", async () => {
   const r = await call(scope(admin), "get_medication_record", { client_id: w.a.personId, from: "last week" });
   assert.equal(r.ok, false);
   assert.match(r.content, /Invalid input/);
+});
+
+test("a caregiver is not offered billing, EVV or progress-review numbers", () => {
+  const names = [...tools.toolsFor(dsp).byName.keys()];
+  for (const n of ["get_billing_readiness", "get_evv_compliance", "get_progress_review_numbers"]) assert.ok(!names.includes(n), n);
+});
+
+test("a summary refuses a figure no lookup returned, and its links resolve to ids only", async () => {
+  const s = scope(admin);
+  const made = await call(s, "present_summary", { figures: [{ label: "Ready for Waystar", value: "$9,999.00", tone: "info" }], groups: [] });
+  assert.equal(made.ok, false);
+  assert.match(made.content, /\$9,999\.00/);
+  assert.equal(s.summaries.length, 0);
+
+  const notes = await call(s, "list_notes", { client_id: w.a.personId });
+  assert.ok(notes.ok);
+  const ref = (JSON.parse(notes.content) as { notes: { ref: string }[] }).notes[0].ref;
+  const ok = await call(s, "present_summary", {
+    figures: [{ label: "Notes", value: "1", tone: "quiet" }],
+    groups: [{ kicker: "Needs attention today", items: [{ tone: "warn", lead: "Client", text: "Unsigned · needs the client's code", action_ref: ref, action_label: "Open note →" }] }],
+  });
+  assert.ok(ok.ok, ok.content);
+  const [sum] = s.summaries;
+  assert.equal(sum.groups[0].kicker, "NEEDS ATTENTION TODAY");
+  assert.equal(sum.groups[0].items[0].text.includes("·"), false);
+  assert.deepEqual(sum.groups[0].items[0].action, { label: "Open note", href: `?note=${visitId}` });
 });

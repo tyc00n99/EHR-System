@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
-import { ASSISTANT_MODELS } from "@/lib/ai/assistant/models";
+import { DEBUG_MODELS } from "@/lib/ai/assistant/models";
 import { runAssistant } from "@/lib/ai/assistant/run";
 import type { AssistantEvent } from "@/lib/ai/assistant/types";
 import { getCurrentUser } from "@/lib/auth";
@@ -14,8 +14,9 @@ export const maxDuration = 300;
 
 const uuid = z.uuid().optional();
 const Body = z.object({
-  // Only a model on the assistant's list; anything else is refused rather than passed to the API.
-  model: z.enum(ASSISTANT_MODELS.map((m) => m.id) as [string, ...string[]]).optional(),
+  // The server routes every question (models.ts). A model named here is ignored, except an
+  // admin's debug override when EVVORA_AI_DEBUG=1, and even then only one on the debug list.
+  model: z.string().max(60).optional(),
   turns: z.array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(20000) })).min(1).max(40),
   context: z.object({
     path: z.string().max(300).optional(),
@@ -41,13 +42,14 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ message: "That request could not be read." }, { status: 400 });
   const { turns, context, model } = parsed.data;
+  const debugModel = process.env.EVVORA_AI_DEBUG === "1" && user.role === "admin" && model && (DEBUG_MODELS as readonly string[]).includes(model) ? model : null;
   if (turns[turns.length - 1].role !== "user" || turns[0].role !== "user") return Response.json({ message: "Ask a question first." }, { status: 400 });
 
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (e: AssistantEvent) => { try { controller.enqueue(encoder.encode(JSON.stringify(e) + "\n")); } catch { /* the reader went away */ } };
-      await runAssistant(user, turns, context, emit, model);
+      await runAssistant(user, turns, context, emit, debugModel);
       controller.close();
     },
   });

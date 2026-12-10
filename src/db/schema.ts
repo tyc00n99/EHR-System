@@ -2333,3 +2333,24 @@ export const billingExclusions = pgTable("billing_exclusions", {
   createdBy: uuid("created_by").references(() => users.id),
   ...timestamps,
 }, (t) => [uniqueIndex("billing_exclusions_visit_idx").on(t.visitId)]);
+
+/**
+ * EVVora AI summaries a person chose to keep (Dec 10, 2026): what "Save summary" writes and the
+ * History panel lists. Only what someone saves is kept; a conversation itself stays in the tab.
+ * Private to the person who saved it. May name clients, so it is PHI: writes go through `audited`.
+ */
+export const assistantSummaries = pgTable(
+  "assistant_summaries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    personId: uuid("person_id").references(() => people.id, { onDelete: "set null" }),
+    /** The question asked, used as the title. */
+    title: text("title").notNull(),
+    /** briefing | progress_review | incident_report | appeal | answer */
+    kind: text("kind").notNull().default("answer"),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("assistant_summaries_user_idx").on(t.userId, t.createdAt)],
+);

@@ -344,6 +344,13 @@
       "when": 1796887714305,
       "tag": "0048_billing_waystar_live",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796890253348,
+      "tag": "0049_assistant_summaries",
+      "breakpoints": true
     }
   ]
 }

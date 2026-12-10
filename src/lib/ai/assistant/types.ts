@@ -29,7 +29,7 @@ export interface NoteDraftFacts {
 /** One record the assistant read. `ref` is what the model cites, e.g. [note:3f2a91bc]. */
 export interface AssistantSource {
   ref: string;
-  kind: "client" | "note" | "goal" | "auth" | "mar" | "doc" | "staff" | "queue" | "schedule";
+  kind: "client" | "note" | "goal" | "auth" | "mar" | "doc" | "staff" | "queue" | "schedule" | "billing" | "evv";
   label: string;
   detail?: string;
   href: string;
@@ -50,14 +50,28 @@ export interface AssistantDraft {
   sources: string[];
 }
 
+/**
+ * An operational answer laid out on the canvas (Dec 10, 2026): up to three figures, findings under
+ * small kickers, each with an action link, and one primary link. Every link is resolved on the
+ * server from a record a lookup returned, so it carries ids only, never a name or a PMI. Every
+ * figure is checked against the lookups' own output before it is shown.
+ */
+export type SummaryTone = "danger" | "warn" | "info" | "quiet";
+export interface SummaryLink { label: string; href: string }
+export interface AssistantSummary {
+  id: string;
+  figures: { label: string; value: string; tone: SummaryTone }[];
+  groups: { kicker: string; items: { tone: SummaryTone; lead: string; text: string; action?: SummaryLink }[] }[];
+  primary?: SummaryLink;
+}
+
 export type AssistantEvent =
   | { type: "text"; delta: string }
   | { type: "status"; label: string }
   | { type: "sources"; sources: AssistantSource[] }
   | { type: "draft"; draft: AssistantDraft }
+  | { type: "summary"; summary: AssistantSummary }
   | { type: "error"; message: string }
-  /** The model that actually answered (it differs from the one asked for when the API fell back). */
-  | { type: "model"; model: string }
   | { type: "done" };
 
 /** What the client keeps between turns. Only text goes back to the server. */
@@ -66,7 +80,7 @@ export interface ChatTurn {
   text: string;
 }
 
-export const REF_PATTERN = /\[((?:client|note|goal|auth|mar|doc|staff|queue|schedule):[a-z0-9-]+)\]/g;
+export const REF_PATTERN = /\[((?:client|note|goal|auth|mar|doc|staff|queue|schedule|billing|evv):[a-z0-9-]+)\]/g;
 
 export const DRAFT_LABEL: Record<DraftKind, string> = {
   progress_review: "Progress review",
