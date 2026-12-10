@@ -90,7 +90,7 @@ export function fileProblems(provider: BillingProvider, payer: Payer, env: Pick<
   if (!/^\d{9}$/.test(provider.taxId.replace(/\D/g, ""))) p.push("Agency tax ID is not 9 digits (Settings → Organization)");
   if (!provider.npi && !provider.umpi) p.push("Agency has neither an NPI nor a UMPI (Settings → Organization)");
   if (!provider.address1 || !provider.city || !provider.zip) p.push("Agency address is incomplete (Settings → Organization)");
-  if (!payer.id) p.push("Payer ID is not set (CLAIM_PAYER_ID)");
+  if (!payer.id) p.push(`Waystar payer ID for ${payer.name} is not set (CLAIM_PAYER_ID for MN-ITS, WAYSTAR_PAYER_ID_<PLAN> for an MCO)`);
   if (!env.senderId) p.push("Waystar submitter ID is not set (WAYSTAR_SUBMITTER_ID)");
   if (!env.receiverId) p.push("Waystar receiver ID is not set (WAYSTAR_RECEIVER_ID)");
   return p;

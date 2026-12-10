@@ -178,11 +178,11 @@ test("changes to a locked note are addenda beside the original", async () => {
 
 test("the mock reports nothing back on its own; staged synthetic responses move the claim", async () => {
   const claim = await claimOf(firstBatch);
-  assert.deepEqual(await pollClaimStatus(w.db, w.a.orgId, { userId: null }, mock), { updated: 0 });
+  assert.deepEqual(await pollClaimStatus(w.db, w.a.orgId, { userId: null }, mock), { updated: 0, files: 0, problems: [] });
   assert.equal((await claimOf(firstBatch)).status, "sent");
   mock.stage({ patientControlNumber: claim.patientControlNumber, status: "accepted", payerClaimNumber: "ICN-SYNTH-1" });
-  assert.deepEqual(await pollClaimStatus(w.db, w.b.orgId, { userId: null }, mock), { updated: 0 }, "another agency's poll never matches this claim");
-  assert.deepEqual(await pollClaimStatus(w.db, w.a.orgId, { userId: null }, mock), { updated: 1 });
+  assert.deepEqual(await pollClaimStatus(w.db, w.b.orgId, { userId: null }, mock), { updated: 0, files: 0, problems: [] }, "another agency's poll never matches this claim");
+  assert.deepEqual(await pollClaimStatus(w.db, w.a.orgId, { userId: null }, mock), { updated: 1, files: 0, problems: [] });
   const c = await claimOf(firstBatch);
   assert.equal(c.status, "accepted");
   assert.equal(c.payerClaimNumber, "ICN-SYNTH-1");

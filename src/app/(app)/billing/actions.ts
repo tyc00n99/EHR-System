@@ -1,12 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { audited } from "@/db/audited";
-import { billingUnitCaps, claims, denialWorkups, remittanceClaims, serviceAgreements, users, visitEdits, visits } from "@/db/schema";
-import { applyRemittance, billableLines, prepareCorrection, runClaims, voidBatch } from "@/billing/claims";
+import { billingExclusions, billingUnitCaps, claims, denialWorkups, remittanceClaims, serviceAgreements, users, visitEdits, visits } from "@/db/schema";
+import { applyRemittance, billableLines, pollClaimStatus, prepareCorrection, runClaims, submitCorrected, voidBatch } from "@/billing/claims";
 import { clearinghouseFromEnv } from "@/billing/clearinghouse";
 import { billingEvent } from "@/billing/events";
 import { holdKind } from "@/billing/scrub";
@@ -214,4 +214,116 @@ export async function stageRebill(raw: z.input<typeof RebillInput>): Promise<Res
   });
   revalidatePath("/billing");
   return { ok: true, message: "Replacement claim (frequency 7) staged and signed off. EVVora does not send corrections yet; enter it in Waystar from the preview." };
+}
+
+/**
+ * One button for every payer: the ready notes are grouped by the payer they bill (MN-ITS or an MCO)
+ * and each group goes to Waystar as its own 837P. Needs the reviewer attestation.
+ */
+export async function submitReady(visitIds: string[], attested = false, method: "clearinghouse" | "download" = "clearinghouse"): Promise<ClaimActionResult> {
+  const user = await requireAbility("billing");
+  if (!attested) return { ok: false, problems: ["Tick the reviewer attestation first."] };
+  const ids = z.array(z.string().uuid()).max(2000).safeParse(visitIds);
+  if (!ids.success || !ids.data.length) return { ok: false, problems: ["Nothing is ready to submit."] };
+  const db = await getDb();
+  const orgId = await defaultOrganizationId(db);
+  const times = await db.select({ id: visits.id, at: visits.clockInAt }).from(visits).where(inArray(visits.id, ids.data));
+  if (!times.length) return { ok: false, problems: ["Those notes were not found."] };
+  const lo = new Date(Math.min(...times.map((t) => +t.at)) - 60_000), hi = new Date(Math.max(...times.map((t) => +t.at)) + 60_000);
+  const wanted = new Set(ids.data);
+  const groups = new Map<string, string[]>();
+  for (const l of await billableLines(db, orgId, lo, hi)) {
+    if (!wanted.has(l.visitId) || l.state !== "ready" || !l.payerId) continue;
+    (groups.get(l.payerId) ?? groups.set(l.payerId, []).get(l.payerId)!).push(l.visitId);
+  }
+  if (!groups.size) return { ok: false, problems: ["None of these notes are ready to bill any more. Refresh the queue."] };
+  const adapter = clearinghouseFromEnv();
+  const done: string[] = [], problems: string[] = [];
+  let batchId: string | undefined;
+  for (const group of groups.values()) {
+    const r = await runClaims(db, { orgId, actor: { userId: user.id }, adapter, visitIds: group, method });
+    if (!r.ok) { problems.push(...r.problems); continue; }
+    batchId = r.batchId;
+    done.push(`${r.claims} claim${r.claims === 1 ? "" : "s"}`);
+    await billingEvent(db, { userId: user.id }, {
+      orgId, action: "export.837p", reason: ATTESTATION,
+      after: { batchId: r.batchId, method, claims: r.claims, lines: r.lines, totalCents: r.totalCents, visitIds: group, scrub: "6 of 6 points passed on every line at approval" },
+    });
+  }
+  revalidatePath("/billing");
+  if (!done.length) return { ok: false, problems: [...new Set(problems)] };
+  const where = method === "download" ? "saved as 837P for upload" : adapter.key === "mock" ? "kept by the mock clearinghouse; nothing went to Waystar" : "sent via Waystar";
+  return { ok: true, batchId, message: `${done.join(", ")} ${where}.${problems.length ? ` Not sent: ${[...new Set(problems)].join("; ")}` : ""}` };
+}
+
+/** Reads Waystar's latest 999, 277CA and 835 files now, instead of waiting for the schedule. */
+export async function pollWaystar(): Promise<Result> {
+  const user = await requireAbility("billing");
+  const adapter = clearinghouseFromEnv();
+  const h = adapter.health();
+  if (!h.ok) return { ok: false, message: `Waystar is not set up: ${h.problems[0]}` };
+  const db = await getDb();
+  const r = await pollClaimStatus(db, await defaultOrganizationId(db), { userId: user.id }, adapter);
+  revalidatePath("/billing");
+  if (r.problems.length && !r.files) return { ok: false, message: r.problems[0] };
+  return { ok: true, message: r.files || r.updated ? `${r.files} file${r.files === 1 ? "" : "s"} read, ${r.updated} claim${r.updated === 1 ? "" : "s"} updated.` : "Nothing new from Waystar." };
+}
+
+/** Takes a note out of the claim queue on purpose (billed elsewhere, not billable). Reversible. */
+export async function excludeLine(visitId: string, reason = "Excluded from billing"): Promise<Result> {
+  const user = await requireAbility("billing");
+  if (!z.string().uuid().safeParse(visitId).success) return { ok: false, message: "That note was not found." };
+  const db = await getDb();
+  const orgId = await defaultOrganizationId(db);
+  const [v] = await db.select({ lockedAt: visits.lockedAt }).from(visits).where(eq(visits.id, visitId));
+  if (!v) return { ok: false, message: "That note was not found." };
+  if (v.lockedAt) return { ok: false, message: "This note is on a claim already." };
+  const [had] = await db.select({ id: billingExclusions.id }).from(billingExclusions).where(eq(billingExclusions.visitId, visitId));
+  if (had) return { ok: true, message: "Already excluded." };
+  await audited(db, { userId: user.id }).insert(billingExclusions, { organizationId: orgId, visitId, reason: reason.slice(0, 200), createdBy: user.id });
+  revalidatePath("/billing");
+  return { ok: true, message: "Excluded from billing." };
+}
+
+/** Puts an excluded note back in the queue. */
+export async function includeLine(visitId: string): Promise<Result> {
+  const user = await requireAbility("billing");
+  const db = await getDb();
+  const orgId = await defaultOrganizationId(db);
+  const [row] = await db.select({ id: billingExclusions.id }).from(billingExclusions).where(and(eq(billingExclusions.visitId, visitId), eq(billingExclusions.organizationId, orgId)));
+  if (!row) return { ok: false, message: "That note is not excluded." };
+  await audited(db, { userId: user.id }).delete(billingExclusions, row.id);
+  revalidatePath("/billing");
+  return { ok: true, message: "Back in the queue." };
+}
+
+const ResendInput = z.object({
+  claimId: z.string().uuid(),
+  remittanceClaimId: z.string().uuid().nullable(),
+  agreementNumber: z.string().trim().max(50).optional(),
+  renderingId: z.string().trim().max(20).optional(),
+  units: z.number().int().positive().max(10000).optional(),
+  modifiers: z.array(z.string().trim().regex(/^[A-Z0-9]{2}$/i, "A modifier is two letters or digits.")).max(4).optional(),
+  note: z.string().trim().max(1000).optional(),
+});
+
+/** Resends a denied claim as an 837P corrected claim (frequency 7, REF*F8 = the payer's ICN) through Waystar. */
+export async function resendCorrected(raw: z.input<typeof ResendInput>): Promise<Result> {
+  const user = await requireAbility("billing");
+  const parsed = ResendInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the fields." };
+  const d = parsed.data;
+  const db = await getDb();
+  const orgId = await defaultOrganizationId(db);
+  if (d.remittanceClaimId) {
+    const [rc] = await db.select({ claimId: remittanceClaims.claimId }).from(remittanceClaims).where(eq(remittanceClaims.id, d.remittanceClaimId));
+    if (rc?.claimId !== d.claimId) return { ok: false, message: "That remittance does not belong to this claim." };
+  }
+  const r = await submitCorrected(db, {
+    orgId, actor: { userId: user.id }, adapter: clearinghouseFromEnv(), claimId: d.claimId, remittanceClaimId: d.remittanceClaimId, note: d.note ?? null,
+    fixes: { agreementNumber: d.agreementNumber || undefined, renderingId: d.renderingId || undefined, units: d.units, modifiers: d.modifiers?.length ? d.modifiers : undefined },
+  });
+  revalidatePath("/billing");
+  if (!r.ok) return { ok: false, message: r.problems.join("; ") };
+  return { ok: true, message: `Corrected claim (Freq 7) sent via Waystar for $${(r.totalCents / 100).toFixed(2)}.` };
 }

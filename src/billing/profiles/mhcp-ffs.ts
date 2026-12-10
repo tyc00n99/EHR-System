@@ -12,6 +12,10 @@ export const MHCP_FFS_V1: PayerProfile = {
   key: "mhcp-ffs",
   version: "2026-10-19.1",
   name: "Minnesota DHS (MHCP fee-for-service)",
+  short: "MN-ITS",
+  // MHCP: a replacement claim for an adjudicated claim, within six months of its remittance (unverified).
+  appealWindowDays: 180,
+  waystarPayerIdEnv: "CLAIM_PAYER_ID",
   kind: "medicaid_ffs",
   verified: false,
   sources: [

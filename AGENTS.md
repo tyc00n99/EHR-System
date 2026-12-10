@@ -531,8 +531,6 @@ Built to Tycoon's three billing mockups. `/billing` is three steps (`?step=1|2|3
 - Client sign links from Step 1 use the existing `/api/client-sign/visit/[id]/start` (5-minute link).
 - Copy rules held here: IHS, w/, w/o, no middots, never "SIRS", filters apply inline with "/" to focus.
 
-<!-- BEGIN:nextjs-agent-rules -->
-
 ## Notes table, exception-first (December 10, 2026)
 Built to Tycoon's two mockups (`notes-table-1-fullwidth.png`, `notes-table-2-pdf-drawer.png`). `/visits` renders `visits/notes-table.tsx`; the Dec 9 split reader (`notes-reader.tsx`) is deleted.
 - Header: title, one-line subtitle, Export filtered PDF (`review`) and + Manual note. Toolbar: date frame (Current pay period, Last pay period, Last 30 days, or Custom dates), a "Needs attention (N)" chip and an "Unsigned (N)" chip that toggle `?state=attention|unsigned`, Service / Caregiver / Status facets, and a "/" filter that narrows loaded rows (client, PMI, caregiver, service, note preview). No search button.
@@ -543,6 +541,17 @@ Built to Tycoon's two mockups (`notes-table-1-fullwidth.png`, `notes-table-2-pdf
 ## One date picker, and EVV rebuilt hairline-free (December 10, 2026)
 - **Every date range is `DateRangePill`** (`src/components/filter-pill.tsx`, Calendar Design #1): a borderless white chip showing the range ("Nov 29 – Dec 12, 2026"), opening a 584px sheet with presets in a segmented strip (`short` labels: Pay period, This month, 30d, 90d), the live range and day count, two months side by side (one below 640px, `Month hideOutside`), charcoal start/end circles, a warm-stone band between, a sky dot on today, then Clear / Apply. No backdrop blur. `CompactDateRange` is now an alias; the `trigger`/`triggerClassName` props are ignored. `Month` is shared with `DateInput`. Used by Notes, client Sessions, staff Notes and Pay, Billing and Agency performance (both snap a picked range to the pay period holding its first day, via `PeriodRangePill` / `period=<from>`), Reports' notes export, Schedule and EVV. Date labels carry no middots.
 - **EVV** (`src/app/(app)/evv/`) has no sidebar. `EvvShell` draws the warm canvas (#f6f5f1), "EVV", a Compliance | Review Queue (N) | HHAX Log switcher, the date pill (`from`/`to` shared by all three; default the current pay period), Poll HHAX (`reconcileAction`, needs `evv.manage_integration`) and EVV Settings. Compliance is two cards (score with 80% tick, six-month trend, Manual / Exempt / Due; By caregiver + Top edit codes) over **Exceptions**: only visits that are rejected, awaiting HHAX, manual/edited or unverified (`toRows` in `rows.ts` decides, once). Pills only on exceptions; GPS / Accepted stay grey text. `?visit=` opens `VisitDrawer` as a 416px column (full screen below xl): kicker, PMI | DOB | waiver, the issue, visit details, Appendix B reason and action codes, clock times, and Save & Resubmit to HHAX v2 — a changed time goes through `correctVisitAction` with the codes (needs a correction note), otherwise `resubmitAction`. ↑ ↓ step through the rows on screen, Esc closes. Review, void, acknowledge, exceptions, comments and history fold under "More". The Quarterly check-in, breadcrumb header and info tips were removed with the sidebar.
+
+## Billing rebuilt: Queue / Sent / Denials / Paid, live Waystar (December 10, 2026)
+Built to Tycoon's two mockups. `/billing` is four tabs (`?tab=queue|sent|denials|paid`, plus `from`/`to` from `DateRangePill`; no PMI or name ever goes in the URL). The Dec 9 three-step screens (`step-*.tsx`, `header.tsx`, `claim-run.tsx`, `ui.tsx`) are deleted; `src/billing/workspace.ts` (`loadBillingWorkspace`) feeds every tab, and the readiness/scrub rules are unchanged.
+- Look: warm stone canvas #f6f5f1, borderless white cards, tonal wells, no hairlines, pill rows; colour only on exceptions (amber holds / pending 277CA, red denials). Shared bits are `billing/parts.tsx`; each tab opens a 416px drawer (↑ ↓, Esc).
+- **Waystar is live over SFTP** (`WaystarClearinghouse` in `src/billing/clearinghouse.ts`, `ssh2-sftp-client` loaded dynamically and listed in `serverExternalPackages`). It fails closed: without `WAYSTAR_ENVIRONMENT`, host, username, secret, submitter and receiver IDs, and `CLAIMS_SUBMISSION_ENABLED=1`, Submit is disabled and the header links to Settings. Secrets never leave the server and nothing logs them or PHI.
+- 837P builds frequency 1, 7 (with REF*F8 original ICN) and 8. `src/billing/x12-ack.ts` reads 999 and 277CA; `x12-835.ts` reads ERAs; `carc-codes.ts` turns CARC/RARC into a plain reason and the field to fix. MN–ITS (DHS FFS) and the MCOs (UCare, BluePlus, Medica, HealthPartners; `profiles/mn-mco.ts`, payer IDs from `WAYSTAR_PAYER_ID_*`) are separate payer profiles.
+- Migration `0048_billing_waystar_live`: `claims.ack_stage/ack_at/frequency_code`, `claim_batches.ack999/ack999_at`, `claim_status_events` (999/277CA/835 trail), `clearinghouse_files` (dedupes inbound files by name), `billing_exclusions` (lines held out of a run).
+- `/api/cron/billing-poll` (every 3 hours, `CRON_SECRET`) and the Sent tab's Poll Waystar both call `pollClaimStatus`. Resend Corrected on a denial sends a frequency 7 claim through the same adapter.
+- Tests: `src/billing/__tests__/` (node:test like the rest of the repo, not Vitest).
+
+<!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
 

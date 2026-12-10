@@ -14,17 +14,19 @@ import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, max, ne, notInArray, 
 import type { Db } from "@/db";
 import { audited, type Actor, type Executor } from "@/db/audited";
 import {
-  authorizationUnits, billingProviders, billingUnitCaps, claimBatches, claimLines, claimVersions, claims, clientDiagnoses, clientFundingSources,
+  authorizationUnits, billingExclusions, billingProviders, billingUnitCaps, claimBatches, claimLines, claimStatusEvents, claimVersions, claims, clearinghouseFiles, clientDiagnoses, clientFundingSources, denialWorkups,
   evvExceptions, evvPolicies, evvServiceRules, evvVisits, organizations, payers, people, remittanceClaims, remittances, serviceAgreements, staff, staffCredentials, visits,
 } from "@/db/schema";
 import { ruleFor } from "@/evv/rules";
 import { build837P, claimProblems, fileProblems, type BillingProvider, type ClaimInput, type Payer } from "./x12-837p";
-import type { ClaimStatusUpdate, ClearinghouseAdapter } from "./clearinghouse";
+import type { ClearinghouseAdapter, ClearinghouseConfig } from "./clearinghouse";
 import { centsToDecimal, lineCents, sumCents, toCents, type Cents } from "./money";
 import { canonical, LIVE_CLAIM, lockNotes, sha256, unlockNotes } from "./notes";
-import { DEFAULT_PROFILE, payerProfile } from "./profiles";
+import { DEFAULT_PROFILE, MN_MCOS, mcoForName, payerProfile, type PayerProfile } from "./profiles";
 import { billingEvent } from "./events";
 import { claimStatusFor, parse835, type Era } from "./x12-835";
+import { parse277CA, parse999 } from "./x12-ack";
+import { transactionSetOf } from "./x12";
 import { blocking, coverageFor, findOverlaps, readiness, resolvePayer, setupReadiness, warnings, type Check, type Coverage, type EvvFacts, type Overlap } from "./readiness";
 
 export type LineState = "ready" | "hold" | "claimed";
@@ -158,6 +160,12 @@ export async function ensureBillingDefaults(db: Executor, orgId: string, actor: 
     // The payer follows the latest reviewed profile; claim versions keep the one they were built with.
     payer = await a.update(payers, payer.id, { profileVersion: DEFAULT_PROFILE.version });
   }
+  // The Minnesota MCOs, so coverage naming one routes to it through Waystar (Dec 10, 2026).
+  const have = new Set((await db.select({ key: payers.key }).from(payers).where(eq(payers.organizationId, orgId))).map((p) => p.key));
+  for (const m of MN_MCOS) {
+    if (have.has(m.key)) continue;
+    await a.insert(payers, { organizationId: orgId, key: m.key, name: m.name, kind: m.kind, profileKey: m.key, profileVersion: m.version, isDefault: false });
+  }
   return { provider, defaultPayer: payer };
 }
 
@@ -167,6 +175,8 @@ interface Context {
   used: Map<string, number>;
   live: Map<string, { id: string; status: string }>;
   defaultPayerId: string | null;
+  /** MCO profile key → payer id, for coverage that names a Minnesota health plan. */
+  mcoPayers: Map<string, string>;
   /** payer id → what a missing or unaccepted EVV record does on that payer. */
   evvAggregator: Map<string, "block" | "warn" | "off">;
   holdNoncompliant: boolean;
@@ -198,7 +208,7 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
       .groupBy(authorizationUnits.serviceAgreementId),
     db.select({ visitId: claimLines.visitId, id: claims.id, status: claims.status }).from(claimLines).innerJoin(claims, eq(claimLines.claimId, claims.id))
       .where(and(eq(claims.organizationId, orgId), inArray(claimLines.visitId, ids(visitIds)), inArray(claims.status, [...LIVE_CLAIM]))),
-    db.select({ id: payers.id, isDefault: payers.isDefault, profileKey: payers.profileKey, profileVersion: payers.profileVersion }).from(payers).where(and(eq(payers.organizationId, orgId), eq(payers.active, true))),
+    db.select({ id: payers.id, isDefault: payers.isDefault, profileKey: payers.profileKey, profileVersion: payers.profileVersion, key: payers.key }).from(payers).where(and(eq(payers.organizationId, orgId), eq(payers.active, true))),
     db.select({ hold: evvPolicies.billingHoldOnNoncompliant }).from(evvPolicies).where(and(eq(evvPolicies.organizationId, orgId), eq(evvPolicies.state, "MN"))),
     db.select().from(evvServiceRules).where(eq(evvServiceRules.organizationId, orgId)),
     db.select({
@@ -256,6 +266,7 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
     used: new Map(usedRows.map((r) => [r.agreementId, Number(r.units)])),
     live: new Map(liveRows.map((r) => [r.visitId, { id: r.id, status: r.status }])),
     defaultPayerId: payerRows.find((p) => p.isDefault)?.id ?? null,
+    mcoPayers: new Map(payerRows.filter((p) => MN_MCOS.some((m) => m.key === p.key)).map((p) => [p.key, p.id])),
     evvAggregator: new Map(payerRows.map((p) => [p.id, profileOrNull(p.profileKey, p.profileVersion)?.evvAggregatorRecord ?? "warn"])),
     holdNoncompliant: policy?.hold ?? false,
   };
@@ -299,7 +310,7 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): 
     const date = centralDate(r.clockInAt);
     const claim = ctx.live.get(r.visitId) ?? null;
     const coverage = coverageFor(date, ctx.coverage.get(r.personId) ?? []);
-    const payerId = resolvePayer(coverage, ctx.defaultPayerId);
+    const payerId = resolvePayer(coverage, ctx.defaultPayerId, (name) => { const m = mcoForName(name); return m ? ctx.mcoPayers.get(m.key) ?? null : null; });
     if (claim) { if (!earlier.has(r.visitId)) out.push({ row: r, date, checks: [], coverage, payerId, claim, authLeft: null }); continue; }
     const authLeft = r.agUnits - (used.get(r.agreementId) ?? 0);
     const checks = readiness({
@@ -383,6 +394,16 @@ function group(items: Evaluated[], dx: Map<string, string[]>, filingIndicator: s
   });
 }
 
+/**
+ * Waystar's payer ID for a payer: the payers row's own, else the configured one for its profile
+ * (CLAIM_PAYER_ID for MN-ITS, WAYSTAR_PAYER_ID_<PLAN> for an MCO). Never guessed: empty blocks.
+ */
+export function routePayerId(rowId: string | null, profile: PayerProfile, cfg: ClearinghouseConfig): string {
+  if (rowId) return rowId;
+  if (profile.key === DEFAULT_PROFILE.key) return cfg.payerId;
+  return cfg.payerIds?.[profile.waystarPayerIdEnv] ?? "";
+}
+
 export type RunResult =
   | { ok: true; batchId: string; claims: number; lines: number; totalCents: Cents; method: "clearinghouse" | "download"; message?: string }
   | { ok: false; problems: string[] };
@@ -418,7 +439,8 @@ export async function runClaims(db: Db, opts: { orgId: string; actor: Actor; ada
       rows = await loadRows(tx, { visitIds: ids });
       const { all, earlier } = await withEarlier(tx, rows);
       const ctx = await loadContext(tx, opts.orgId, all);
-      const eligible = evaluate(all, ctx, earlier).filter((e) => !e.claim && !blocking(e.checks).length);
+      const excluded = new Set((await tx.select({ visitId: billingExclusions.visitId }).from(billingExclusions).where(and(eq(billingExclusions.organizationId, opts.orgId), inArray(billingExclusions.visitId, ids.length ? ids : [randomUUID()])))).map((x) => x.visitId));
+      const eligible = evaluate(all, ctx, earlier).filter((e) => !e.claim && !blocking(e.checks).length && !excluded.has(e.row.visitId));
       if (!eligible.length) throw new Refusal(["None of the chosen notes are ready to bill."]);
 
       const [providerRow] = await tx.select().from(billingProviders).where(eq(billingProviders.organizationId, opts.orgId));
@@ -429,7 +451,7 @@ export async function runClaims(db: Db, opts: { orgId: string; actor: Actor; ada
       const profile = payerProfile(payerRow.profileKey, payerRow.profileVersion);
       const provider = providerFrom(providerRow);
       // The clearinghouse's payer ID is never guessed: the payer row's, else the configured one.
-      const payer: Payer = { name: payerRow.name, id: payerRow.clearinghousePayerId ?? cfg.payerId };
+      const payer: Payer = { name: payerRow.name, id: routePayerId(payerRow.clearinghousePayerId, profile, cfg) };
       const problems = fileProblems(provider, payer, { senderId: cfg.submitterId, receiverId: cfg.receiverId });
       const built = group(eligible, ctx.dx, profile.claimFilingIndicator);
       for (const b of built) for (const p of claimProblems(b.input)) problems.push(`${b.input.patient.firstName} ${b.input.patient.lastName}: ${p}`);
@@ -450,7 +472,8 @@ export async function runClaims(db: Db, opts: { orgId: string; actor: Actor; ada
       });
       for (const b of built) {
         const claimCents = sumCents(b.input.lines.map((l) => l.amountCents));
-        await a.insert(claims, { id: b.claimId, organizationId: opts.orgId, batchId: batch.id, personId: b.personId, serviceAgreementId: b.agreementId, payerId: b.payerId, patientControlNumber: b.input.patientControlNumber, total: centsToDecimal(claimCents), status: "sent", statusAt: now });
+        await a.insert(claims, { id: b.claimId, organizationId: opts.orgId, batchId: batch.id, personId: b.personId, serviceAgreementId: b.agreementId, payerId: b.payerId, patientControlNumber: b.input.patientControlNumber, total: centsToDecimal(claimCents), status: "sent", statusAt: now, frequencyCode: "1" });
+        await a.insert(claimStatusEvents, { organizationId: opts.orgId, claimId: b.claimId, batchId: batch.id, source: "submit", status: opts.method === "download" ? "downloaded" : "submitted", message: `Batch #B-${controlNumber}, ${profile.short}`, at: now });
         const f = b.rows[0];
         const snapshot = {
           profile: { key: profile.key, version: profile.version, verified: profile.verified },
@@ -538,37 +561,113 @@ export async function voidBatch(db: Db, orgId: string, actor: Actor, batchId: st
   return { ok: true };
 }
 
+export interface PollResult { updated: number; files: number; problems: string[] }
+
 /**
- * Reads acknowledgments and remittances from the clearinghouse and moves claims along. Only claims
- * of this organisation, sent through this adapter, are matched, by exact patient control number.
- * A rejected or denied claim releases its units; its notes stay locked (fixes are addenda).
+ * Reads acknowledgments and remittances from the clearinghouse and moves claims along:
+ *  - 999: the file passed (or failed) X12 checks. Matched to the batch by its GS06 control number.
+ *  - 277CA: each claim accepted or rejected by the payer's front end. Matched by CLM01.
+ *  - 835: paid or denied, posted through `applyRemittance`.
+ * Each response file is read once (by name, per clearinghouse). Only this organisation's claims are
+ * touched. A rejected or denied claim releases its units; its notes stay locked (fixes are addenda).
  */
-export async function pollClaimStatus(db: Db, orgId: string, actor: Actor, adapter: ClearinghouseAdapter, now = new Date()): Promise<{ updated: number }> {
-  const open = await db.select({ id: claims.id, patientControlNumber: claims.patientControlNumber, status: claims.status }).from(claims)
+export async function pollClaimStatus(db: Db, orgId: string, actor: Actor, adapter: ClearinghouseAdapter, now = new Date()): Promise<PollResult> {
+  let updated = 0;
+  const problems: string[] = [];
+
+  // Synthetic status changes (the mock adapter's), matched by exact patient control number.
+  const open = await db.select({ id: claims.id, patientControlNumber: claims.patientControlNumber, status: claims.status, batchId: claims.batchId }).from(claims)
     .innerJoin(claimBatches, eq(claims.batchId, claimBatches.id))
     .where(and(eq(claims.organizationId, orgId), inArray(claims.status, ["sent", "accepted"]), eq(claimBatches.method, "clearinghouse"), eq(claimBatches.clearinghouse, adapter.key)));
-  if (!open.length) return { updated: 0 };
-  const updates: ClaimStatusUpdate[] = await adapter.statusUpdates(open);
-  const byPcn = new Map(open.map((c) => [c.patientControlNumber, c]));
-  let updated = 0;
-  for (const u of updates) {
-    const c = byPcn.get(u.patientControlNumber);
-    if (!c || c.status === u.status) continue;
-    await db.transaction(async (tx) => {
-      await audited(tx, actor).update(claims, c.id, {
-        status: u.status, statusAt: now, statusMessage: u.message ?? null,
-        ...(u.payerClaimNumber ? { payerClaimNumber: u.payerClaimNumber } : {}),
-        ...(u.paidCents != null ? { paidAmount: centsToDecimal(u.paidCents) } : {}),
-      });
-      if (u.status === "rejected" || u.status === "denied") {
-        const versionIds = (await tx.select({ id: claimVersions.id }).from(claimVersions).where(eq(claimVersions.claimId, c.id))).map((v) => v.id);
-        await setUnits(tx, actor, orgId, versionIds, "released");
-      }
-    });
-    c.status = u.status;
-    updated += 1;
+  if (open.length) {
+    const byPcn = new Map(open.map((c) => [c.patientControlNumber, c]));
+    for (const u of await adapter.statusUpdates(open)) {
+      const c = byPcn.get(u.patientControlNumber);
+      if (!c || c.status === u.status) continue;
+      await moveClaim(db, orgId, actor, c, { status: u.status, message: u.message ?? null, payerClaimNumber: u.payerClaimNumber ?? null, paidCents: u.paidCents ?? null, source: u.status === "paid" || u.status === "denied" ? "835" : "277CA" }, now);
+      c.status = u.status;
+      updated += 1;
+    }
   }
-  return { updated };
+
+  // Response files.
+  const seen = new Set((await db.select({ name: clearinghouseFiles.name }).from(clearinghouseFiles).where(and(eq(clearinghouseFiles.organizationId, orgId), eq(clearinghouseFiles.clearinghouse, adapter.key)))).map((f) => f.name));
+  let files: { name: string; text: string }[] = [];
+  try { files = await adapter.responses(seen); } catch (e) { problems.push(`Could not read Waystar's outbound folder: ${e instanceof Error ? e.message.slice(0, 160) : "connection failed"}`); }
+  for (const f of files) {
+    const kind = transactionSetOf(f.text) ?? "unknown";
+    let matched = 0;
+    let message: string | null = null;
+    try {
+      if (kind === "999") matched = await apply999(db, orgId, actor, adapter.key, f, now);
+      else if (kind === "277") matched = await apply277(db, orgId, actor, f, now);
+      else if (kind === "835") {
+        const r = await applyRemittance(db, { orgId, actor, fileName: f.name, text: f.text, now });
+        if (r.ok) matched = r.matched; else message = r.message;
+      } else message = "Not a 999, 277CA or 835; skipped";
+    } catch (e) {
+      message = e instanceof Error ? e.message.slice(0, 200) : "Could not read the file";
+      problems.push(`${f.name}: ${message}`);
+    }
+    updated += matched;
+    await audited(db, actor).insert(clearinghouseFiles, { organizationId: orgId, clearinghouse: adapter.key, name: f.name.slice(0, 200), kind, fileHash: sha256(f.text), claimsMatched: matched, message });
+  }
+  return { updated, files: files.length, problems };
+}
+
+type Move = { status: "sent" | "accepted" | "rejected" | "paid" | "denied"; message: string | null; payerClaimNumber?: string | null; paidCents?: number | null; ackStage?: string | null; source: string; fileName?: string | null };
+
+async function moveClaim(db: Db, orgId: string, actor: Actor, c: { id: string; status: string; batchId: string }, m: Move, now: Date) {
+  await db.transaction(async (tx) => {
+    await audited(tx, actor).update(claims, c.id, {
+      status: m.status, statusAt: now, statusMessage: m.message,
+      ...(m.payerClaimNumber ? { payerClaimNumber: m.payerClaimNumber } : {}),
+      ...(m.paidCents != null ? { paidAmount: centsToDecimal(m.paidCents) } : {}),
+      ...(m.ackStage !== undefined ? { ackStage: m.ackStage, ackAt: now } : {}),
+    });
+    await audited(tx, actor).insert(claimStatusEvents, { organizationId: orgId, claimId: c.id, batchId: c.batchId, source: m.source, status: m.ackStage ?? m.status, message: m.message?.slice(0, 300) ?? null, fileName: m.fileName?.slice(0, 200) ?? null, at: now });
+    if ((m.status === "rejected" || m.status === "denied") && c.status !== m.status) {
+      const versionIds = (await tx.select({ id: claimVersions.id }).from(claimVersions).where(eq(claimVersions.claimId, c.id))).map((v) => v.id);
+      await setUnits(tx, actor, orgId, versionIds, "released");
+    }
+  });
+}
+
+/** A 999 answers one 837P file: every claim in that batch moves together. */
+async function apply999(db: Db, orgId: string, actor: Actor, clearinghouse: string, f: { name: string; text: string }, now: Date): Promise<number> {
+  const ack = parse999(f.text);
+  if (ack.groupControlNumber == null) throw new Error("The 999 names no group control number (AK1)");
+  const [batch] = await db.select({ id: claimBatches.id }).from(claimBatches)
+    .where(and(eq(claimBatches.organizationId, orgId), eq(claimBatches.controlNumber, ack.groupControlNumber), eq(claimBatches.clearinghouse, clearinghouse)));
+  if (!batch) return 0;
+  await audited(db, actor).update(claimBatches, batch.id, { ack999: ack.code, ack999At: now });
+  const rows = await db.select({ id: claims.id, status: claims.status, batchId: claims.batchId }).from(claims).where(and(eq(claims.organizationId, orgId), eq(claims.batchId, batch.id), eq(claims.status, "sent")));
+  for (const c of rows) {
+    await moveClaim(db, orgId, actor, c, ack.accepted
+      ? { status: "sent", ackStage: "999_accepted", message: `999 ${ack.code}`, source: "999", fileName: f.name }
+      : { status: "rejected", ackStage: "999_rejected", message: `999 rejected${ack.errors.length ? `: ${ack.errors.slice(0, 3).join("; ")}` : ""}`, source: "999", fileName: f.name }, now);
+  }
+  return rows.length;
+}
+
+/** A 277CA answers claim by claim, by CLM01. */
+async function apply277(db: Db, orgId: string, actor: Actor, f: { name: string; text: string }, now: Date): Promise<number> {
+  const acks = parse277CA(f.text);
+  if (!acks.length) return 0;
+  const rows = await db.select({ id: claims.id, pcn: claims.patientControlNumber, status: claims.status, batchId: claims.batchId }).from(claims)
+    .where(and(eq(claims.organizationId, orgId), inArray(claims.patientControlNumber, acks.map((a) => a.patientControlNumber))));
+  const byPcn = new Map(rows.map((r) => [r.pcn, r]));
+  let n = 0;
+  for (const a of acks) {
+    const c = byPcn.get(a.patientControlNumber);
+    // A claim the payer has already paid or denied is past the 277CA; an old acknowledgment changes nothing.
+    if (!c || !["sent", "accepted", "rejected"].includes(c.status)) continue;
+    await moveClaim(db, orgId, actor, c, a.accepted
+      ? { status: "accepted", ackStage: "277_accepted", message: `277CA ${a.category}${a.statusCode ? `:${a.statusCode}` : ""}`, payerClaimNumber: a.payerClaimNumber, source: "277CA", fileName: f.name }
+      : { status: "rejected", ackStage: "277_rejected", message: `277CA ${a.message ?? a.category}`, source: "277CA", fileName: f.name }, now);
+    n += 1;
+  }
+  return n;
 }
 
 /**
@@ -593,6 +692,108 @@ export async function prepareCorrection(db: Db, opts: { orgId: string; actor: Ac
     profileKey: current.profileKey, profileVersion: current.profileVersion, snapshot, snapshotHash: sha256(canonical(snapshot)), totalCents: current.totalCents, createdBy: opts.actor.userId,
   });
   return { ok: true, versionId: v.id };
+}
+
+export interface CorrectionFixes {
+  /** REF*G1: the service agreement number. */
+  agreementNumber?: string;
+  /** Rendering NPI or UMPI on every line. */
+  renderingId?: string;
+  /** Units on every line (single-line claims; amounts follow the rate). */
+  units?: number;
+  /** Modifiers on every line. */
+  modifiers?: string[];
+}
+
+export type CorrectionResult = { ok: true; batchId: string; versionId: string; totalCents: Cents; message?: string } | { ok: false; problems: string[] };
+
+/**
+ * Sends a corrected claim (837P frequency 7, REF*F8 = the payer's original ICN) for a claim the payer
+ * denied or rejected, with the fixes a person entered. The claim keeps its CLM01 and moves back to
+ * "sent" under a new batch; the replacement version records exactly what was resent. If the
+ * clearinghouse is not ready nothing is written; if delivery fails the claim returns to its prior
+ * state and the attempt stays on the batch.
+ */
+export async function submitCorrected(db: Db, opts: { orgId: string; actor: Actor; adapter: ClearinghouseAdapter; claimId: string; fixes: CorrectionFixes; note?: string | null; remittanceClaimId?: string | null; now?: Date }): Promise<CorrectionResult> {
+  const now = opts.now ?? new Date();
+  const h = opts.adapter.health();
+  if (!h.ok) return { ok: false, problems: h.problems };
+  const cfg = opts.adapter.config;
+  const [c] = await db.select().from(claims).where(and(eq(claims.id, opts.claimId), eq(claims.organizationId, opts.orgId)));
+  if (!c || !c.currentVersionId) return { ok: false, problems: ["That claim was not found."] };
+  if (!["denied", "rejected"].includes(c.status)) return { ok: false, problems: ["Only a denied or rejected claim can be resent as corrected."] };
+  if (!c.payerClaimNumber) return { ok: false, problems: ["The payer's original ICN is not on file, and a corrected claim must cite it in REF*F8."] };
+  const [current] = await db.select().from(claimVersions).where(eq(claimVersions.id, c.currentVersionId));
+  const profile = payerProfile(current.profileKey, current.profileVersion);
+  if (!profile.frequencyCodes.includes("7")) return { ok: false, problems: [`${profile.name} does not take corrected (frequency 7) claims.`] };
+  const prior = current.snapshot as { claim: ClaimInput; provider: BillingProvider; payer: { id: string; name: string; clearinghousePayerId: string }; agreement: { rateCents: number } } & Record<string, unknown>;
+  const f = opts.fixes;
+  const rate = prior.agreement?.rateCents ?? 0;
+  if (f.units != null && (!Number.isInteger(f.units) || f.units <= 0)) return { ok: false, problems: ["Units must be a whole number above zero."] };
+  if (f.units != null && prior.claim.lines.length !== 1) return { ok: false, problems: ["Units can be changed here only on a one-line claim."] };
+  const claim: ClaimInput = {
+    ...prior.claim,
+    frequencyCode: "7",
+    originalClaimNumber: c.payerClaimNumber,
+    priorAuth: f.agreementNumber?.trim() || prior.claim.priorAuth,
+    lines: prior.claim.lines.map((l) => {
+      const units = f.units ?? l.units;
+      return {
+        ...l, units, amountCents: f.units != null ? lineCents(units, rate) : l.amountCents,
+        modifiers: f.modifiers?.length ? f.modifiers.map((m) => m.trim().toUpperCase()).filter(Boolean).slice(0, 4) : l.modifiers,
+        rendering: f.renderingId?.trim() ? { ...l.rendering, id: f.renderingId.trim() } : l.rendering,
+      };
+    }),
+  };
+  const payer: Payer = { name: prior.payer.name, id: prior.payer.clearinghousePayerId || routePayerId(null, profile, cfg) };
+  const problems = [...fileProblems(prior.provider, payer, { senderId: cfg.submitterId, receiverId: cfg.receiverId }), ...claimProblems(claim)];
+  if (problems.length) return { ok: false, problems };
+  const totalCents = sumCents(claim.lines.map((l) => l.amountCents));
+
+  const made = await db.transaction(async (tx) => {
+    const a = audited(tx, opts.actor);
+    const [{ last }] = await tx.select({ last: max(claimBatches.controlNumber) }).from(claimBatches).where(eq(claimBatches.organizationId, opts.orgId));
+    const controlNumber = (last ?? 0) + 1;
+    const file = build837P(prior.provider, payer, { senderId: cfg.submitterId, receiverId: cfg.receiverId, receiverName: cfg.receiverName, controlNumber, usage: cfg.usage, now }, [claim]);
+    const batch = await a.insert(claimBatches, {
+      organizationId: opts.orgId, method: "clearinghouse", clearinghouse: opts.adapter.key, controlNumber, usage: cfg.usage, fileText: file,
+      claimCount: 1, lineCount: claim.lines.length, total: centsToDecimal(totalCents), sentBy: opts.actor.userId,
+    });
+    const snapshot = { ...prior, claim, replaces: { versionId: current.id, payerClaimNumber: c.payerClaimNumber }, fixes: f, envelope: { controlNumber, usage: cfg.usage, senderId: cfg.submitterId, receiverId: cfg.receiverId, receiverName: cfg.receiverName, builtAt: now.toISOString() } };
+    const [{ lastV }] = await tx.select({ lastV: max(claimVersions.versionNo) }).from(claimVersions).where(eq(claimVersions.claimId, c.id));
+    const version = await a.insert(claimVersions, {
+      organizationId: opts.orgId, claimId: c.id, versionNo: (lastV ?? 1) + 1, frequencyCode: "7", replacesVersionId: current.id, payerId: current.payerId,
+      profileKey: current.profileKey, profileVersion: current.profileVersion, snapshot, snapshotHash: sha256(canonical(snapshot)), totalCents, createdBy: opts.actor.userId,
+    });
+    const lineRows = await tx.select().from(claimLines).where(eq(claimLines.claimId, c.id));
+    for (const l of claim.lines) {
+      const row = lineRows.find((r) => r.visitId === l.ref);
+      if (row) await a.update(claimLines, row.id, { claimVersionId: version.id, units: l.units, modifiers: l.modifiers, amount: centsToDecimal(l.amountCents) });
+      await a.insert(authorizationUnits, { organizationId: opts.orgId, serviceAgreementId: c.serviceAgreementId, visitId: l.ref, claimVersionId: version.id, units: l.units, state: "reserved" });
+    }
+    await a.update(claims, c.id, { batchId: batch.id, currentVersionId: version.id, status: "sent", statusAt: now, statusMessage: "Corrected claim (Freq 7) sent", total: centsToDecimal(totalCents), ackStage: null, ackAt: null, frequencyCode: "7" });
+    await a.insert(claimStatusEvents, { organizationId: opts.orgId, claimId: c.id, batchId: batch.id, source: "corrected", status: "submitted", message: `Freq 7, REF*F8 ${c.payerClaimNumber}, batch #B-${controlNumber}`, at: now });
+    await a.insert(denialWorkups, { organizationId: opts.orgId, claimId: c.id, remittanceClaimId: opts.remittanceClaimId ?? null, frequencyCode: "7", claimVersionId: version.id, note: opts.note?.slice(0, 1000) || null, signedOffBy: opts.actor.userId! });
+    await billingEvent(tx, opts.actor, { orgId: opts.orgId, action: "denial.rebill", claimId: c.id, before: { status: c.status, versionId: current.id }, after: { status: "sent", versionId: version.id, frequencyCode: "7", batchId: batch.id, fixed: Object.keys(f) }, reason: opts.note || "Corrected claim resent after denial" });
+    return { batchId: batch.id, versionId: version.id, file, controlNumber };
+  });
+
+  const outcome = await opts.adapter.submit(made.file, { controlNumber: made.controlNumber, claimCount: 1 }).catch((e: unknown) => ({ status: "failed" as const, message: e instanceof Error ? e.message : "Send failed" }));
+  if (outcome.status !== "sent") {
+    const why = outcome.status === "blocked" ? outcome.problems : [outcome.message];
+    await db.transaction(async (tx) => {
+      const a = audited(tx, opts.actor);
+      await a.update(claims, c.id, { batchId: c.batchId, currentVersionId: c.currentVersionId, status: c.status, statusAt: now, statusMessage: `Corrected claim not delivered: ${why.join("; ")}`.slice(0, 300), total: c.total, frequencyCode: c.frequencyCode });
+      await setUnits(tx, opts.actor, opts.orgId, [made.versionId], "released");
+      await a.update(claimBatches, made.batchId, { voidedAt: now, voidedBy: opts.actor.userId, message: `Not delivered: ${why.join("; ")}`.slice(0, 300) });
+    });
+    return { ok: false, problems: why };
+  }
+  await db.transaction(async (tx) => {
+    await audited(tx, opts.actor).update(claimBatches, made.batchId, { externalId: outcome.externalId, message: outcome.message ?? null });
+    await setUnits(tx, opts.actor, opts.orgId, [made.versionId], "billed");
+  });
+  return { ok: true, batchId: made.batchId, versionId: made.versionId, totalCents, message: outcome.message };
 }
 
 export interface SentClaim {
@@ -708,7 +909,7 @@ export async function applyRemittance(db: Db, opts: { orgId: string; actor: Acto
   const [dup] = await db.select({ id: remittances.id }).from(remittances).where(and(eq(remittances.organizationId, opts.orgId), eq(remittances.fileHash, fileHash)));
   if (dup) return { ok: false, message: "This 835 was already uploaded." };
   const pcns = era.claims.map((c) => c.patientControlNumber);
-  const known = await db.select({ id: claims.id, pcn: claims.patientControlNumber, status: claims.status }).from(claims).where(and(eq(claims.organizationId, opts.orgId), inArray(claims.patientControlNumber, pcns)));
+  const known = await db.select({ id: claims.id, pcn: claims.patientControlNumber, status: claims.status, batchId: claims.batchId }).from(claims).where(and(eq(claims.organizationId, opts.orgId), inArray(claims.patientControlNumber, pcns)));
   const byPcn = new Map(known.map((k) => [k.pcn, k]));
   let matched = 0, denied = 0;
   const remittanceId = await db.transaction(async (tx) => {
@@ -734,6 +935,7 @@ export async function applyRemittance(db: Db, opts: { orgId: string; actor: Acto
         paidAmount: centsToDecimal(c.paidCents),
       });
       await billingEvent(tx, opts.actor, { orgId: opts.orgId, action: "remittance.upload", claimId: claim.id, before: { status: claim.status }, after: { status, paidCents: c.paidCents, codes }, reason: `835 ${opts.fileName.slice(0, 80)}` });
+      await a.insert(claimStatusEvents, { organizationId: opts.orgId, claimId: claim.id, source: "835", status, message: codes ? `835 ${codes}` : `835 paid ${centsToDecimal(c.paidCents)}`, fileName: opts.fileName.slice(0, 200), at: now });
       if (status === "denied") {
         const versionIds = (await tx.select({ id: claimVersions.id }).from(claimVersions).where(eq(claimVersions.claimId, claim.id))).map((v) => v.id);
         await setUnits(tx, opts.actor, opts.orgId, versionIds, "released");

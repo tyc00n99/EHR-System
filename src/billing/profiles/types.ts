@@ -8,6 +8,15 @@ export interface PayerProfile {
   /** Bumped on any rule change. Old versions stay importable so old claims can be rebuilt. */
   version: string;
   name: string;
+  /** What the billing screen calls the payer: "MN-ITS", "UCare". */
+  short: string;
+  /**
+   * Days after the remittance date to send a corrected claim or appeal. Shown as the "Appeal
+   * cutoff" on a denial. UNVERIFIED for every payer until checked against its provider manual.
+   */
+  appealWindowDays: number;
+  /** The env var holding Waystar's payer ID for this payer, when the payers row has none. */
+  waystarPayerIdEnv: string;
   kind: "medicaid_ffs" | "mco" | "other";
   /** False until the rules are checked against the payer's companion guide. */
   verified: boolean;
