@@ -78,9 +78,12 @@ export function coverageFor(date: string, rows: Coverage[]): Coverage | null {
  * Which payer a coverage bills. An explicit link wins. Otherwise waiver coverage (CADI, BI, DD,
  * CAC, CFSS and Elderly Waiver alike) bills DHS fee-for-service: the agency's answer of Oct 19, 2026.
  */
-export function resolvePayer(c: Coverage | null, defaultPayerId: string | null): string | null {
+export function resolvePayer(c: Coverage | null, defaultPayerId: string | null, mcoPayerId?: (payerName: string) => string | null): string | null {
   if (!c) return null;
   if (c.payerId) return c.payerId;
+  // A Minnesota MCO named on the coverage (UCare, Blue Plus, Medica, HealthPartners) is billed to that plan.
+  const mco = mcoPayerId?.(c.payerName);
+  if (mco) return mco;
   if (c.waiver || /\b(MA|MHCP|DHS)\b|medical assistance|minnesota health care/i.test(c.payerName)) return defaultPayerId;
   return null;
 }

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@electric-sql/pglite"],
+  serverExternalPackages: ["@electric-sql/pglite", "ssh2", "ssh2-sftp-client"],
   // Server actions refuse a request body over 1 MB by default, which silently failed every upload
   // form (client documents, personnel file, photos) past that. 4 MB is just under Vercel's hard cap
   // on a single request; Messages goes further by uploading in parts (messages/upload/route.ts).

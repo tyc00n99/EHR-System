@@ -14,9 +14,10 @@
     "db:codes": "tsx scripts/backfill-codes.ts",
     "db:org": "tsx scripts/rename-org.ts",
     "db:staff-name": "tsx scripts/rename-staff.ts",
-    "test": "node --import tsx --test \"src/evv/__tests__/*.test.ts\"",
+    "test": "node --import tsx --test \"src/evv/__tests__/*.test.ts\" \"src/billing/__tests__/*.test.ts\"",
     "evv:backfill": "tsx scripts/evv-backfill.ts",
-    "hhax:phase1": "tsx scripts/hhax-phase1-test.ts"
+    "hhax:phase1": "tsx scripts/hhax-phase1-test.ts",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.123.0",
@@ -47,6 +48,7 @@
     "server-only": "^0.0.1",
     "shadcn": "^4.20.1",
     "sonner": "^2.0.8",
+    "ssh2-sftp-client": "^12.1.1",
     "tailwind-merge": "^3.6.0",
     "tw-animate-css": "^1.4.0",
     "zod": "^4.5.4"
@@ -57,6 +59,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/ssh2-sftp-client": "^9.0.6",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
     "eslint-config-next": "16.3.4",

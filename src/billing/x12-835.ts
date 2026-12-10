@@ -5,6 +5,7 @@
  * Anything the parser does not understand is skipped, never guessed.
  */
 import { toCents, type Cents } from "./money";
+import { segmentsOf, ymd } from "./x12";
 
 export interface EraAdjustment { group: string; reason: string; amountCents: Cents }
 
@@ -14,6 +15,7 @@ export interface EraClaim {
   statusCode: string;
   chargedCents: Cents;
   paidCents: Cents;
+  /** CLP07: the payer's claim control number (the ICN a corrected claim cites in REF*F8). */
   payerClaimNumber: string | null;
   adjustments: EraAdjustment[];
   remarks: string[];
@@ -22,25 +24,17 @@ export interface EraClaim {
 
 export interface Era {
   payerName: string | null;
+  /** TRN02: the EFT trace number or check number the payment travelled under. */
   checkNumber: string | null;
   paidDate: string | null;
   totalPaidCents: Cents | null;
   claims: EraClaim[];
 }
 
-const ymd = (s: string | undefined) => (s && /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null);
 const cents = (s: string | undefined) => { try { return s ? toCents(s) : 0; } catch { return 0; } };
 
 export function parse835(text: string): Era {
-  const raw = text.replace(/^﻿/, "");
-  const isa = raw.indexOf("ISA");
-  if (isa < 0) throw new Error("This is not an 835: no ISA header.");
-  const body = raw.slice(isa);
-  const element = body[3];
-  // The segment terminator is the character after ISA16 (the 106th character of a standard ISA).
-  let terminator = body[105];
-  if (!terminator || /[A-Za-z0-9]/.test(terminator)) terminator = "~";
-  const segments = body.split(terminator).map((s) => s.replace(/^[\r\n]+/, "").trim()).filter(Boolean).map((s) => s.split(element));
+  const segments = segmentsOf(text);
   if (!segments.some((s) => s[0] === "ST" && s[1] === "835")) throw new Error("This file is not an 835 remittance.");
 
   const era: Era = { payerName: null, checkNumber: null, paidDate: null, totalPaidCents: null, claims: [] };
@@ -48,7 +42,8 @@ export function parse835(text: string): Era {
   let inPayer = false;
   for (const s of segments) {
     const [id] = s;
-    if (id === "BPR") { era.totalPaidCents = cents(s[2]); era.paidDate = ymd(s[16]); }
+    if (id === "BPR") { era.totalPaidCents = cents(s[2]); era.paidDate = ymd(s[16]) ?? era.paidDate; }
+    else if (id === "DTM" && s[1] === "405" && !current) era.paidDate ??= ymd(s[2]);
     else if (id === "TRN") era.checkNumber = s[2] ?? null;
     else if (id === "N1") { inPayer = s[1] === "PR"; if (inPayer) era.payerName = s[2] ?? null; }
     else if (id === "CLP") {

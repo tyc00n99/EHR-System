@@ -106,7 +106,7 @@ async function billingFor(ctx: EvvCtx, visit: EvvVisit, env: NodeJS.ProcessEnv):
 export async function buildExtras(ctx: EvvCtx, visit: EvvVisit, events: { clockIn: EvvEvent | null; clockOut: EvvEvent | null }, env: NodeJS.ProcessEnv = process.env): Promise<OutboundExtras> {
   const { profile } = await getProfile(ctx);
   const { address, ivrPhone } = await memberAddress(ctx, visit.personId);
-  let clockIn = callFor(events.clockIn, ivrPhone);
+  const clockIn = callFor(events.clockIn, ivrPhone);
   let clockOut = callFor(events.clockOut, ivrPhone);
   if (clockOut && !clockIn) clockOut = null; // 101053: a clock-out call needs a clock-in call
   const payer = visit.payerId ? (await ctx.db.select({ ext: schema.evvPayers.externalPayerId }).from(schema.evvPayers).where(eq(schema.evvPayers.id, visit.payerId)).limit(1))[0] : null;

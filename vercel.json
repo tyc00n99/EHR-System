@@ -16,8 +16,8 @@
       "schedule": "0 */6 * * *"
     },
     {
-      "path": "/api/cron/claims",
-      "schedule": "0 13 * * *"
+      "path": "/api/cron/billing-poll",
+      "schedule": "0 */3 * * *"
     }
   ]
 }

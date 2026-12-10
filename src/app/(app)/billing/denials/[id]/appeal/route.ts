@@ -1,6 +1,6 @@
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { claimLines, claims, organizations, people, remittanceClaims, visits } from "@/db/schema";
+import { claimLines, claims, organizations, payers, people, remittanceClaims, visits } from "@/db/schema";
 import { readDenial } from "@/billing/carc";
 import { billingEvent } from "@/billing/events";
 import { toCents } from "@/billing/money";
@@ -34,6 +34,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     db.select({ date: claimLines.serviceDate, code: claimLines.serviceCode, mods: claimLines.modifiers, units: claimLines.units, amount: claimLines.amount, v: visits })
       .from(claimLines).innerJoin(visits, eq(claimLines.visitId, visits.id)).where(eq(claimLines.claimId, id)),
   ]);
+  const [payer] = c.claim.payerId ? await db.select({ name: payers.name, profileKey: payers.profileKey }).from(payers).where(eq(payers.id, c.claim.payerId)) : [];
+  const isMco = !!payer && payer.profileKey !== "mhcp-ffs";
   const v = cl[0]?.v;
   const reading = readDenial(rc?.adjustments ?? [], rc?.remarks ?? [], v ? { edited: v.manualEntry, editReason: v.manualEntryReason, clientSigned: !!v.clientSignedAt, clockedOut: !!v.clockOutAt } : null);
   await billingEvent(db, { userId: user.id }, { orgId, action: "denial.appeal", claimId: id, reason: "Appeal letter drafted" });
@@ -53,7 +55,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 <p class="note">Draft. Read it against the note, edit what is needed, then sign and send it to the payer. Nothing was sent.</p>
 <p>${esc(org?.name ?? "")}<br>${esc(addr)}</p>
 <p>${esc(new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(new Date()))}</p>
-<p>Minnesota Department of Human Services<br>MHCP Provider Appeals</p>
+<p>${isMco ? `${esc(payer!.name)}<br>Provider Appeals<br>[Reviewer: appeals address from the plan&#39;s provider manual]` : "Minnesota Department of Human Services<br>MHCP Provider Appeals"}</p>
 <h1>Request for reconsideration of a denied claim</h1>
 <p><b>Member:</b> ${esc(c.first)} ${esc(c.last)}, PMI ${esc(c.pmi ?? "")}, DOB ${c.dob ? esc(date(c.dob)) : ""}<br>
 <b>Claim:</b> ${esc(c.claim.patientControlNumber)}${rc?.payerClaimNumber ? `, payer claim number ${esc(rc.payerClaimNumber)}` : ""}<br>
@@ -62,6 +64,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 <p>We ask that this claim be reconsidered. The services were delivered as documented, and the electronic visit verification and service record support the claim:</p>
 <ul>${evidence}</ul>
 <p>${esc(reading.cause)}</p>
+<p>[Reviewer: add anything the payer will need that is not above, such as the service agreement letter or the corrected authorization number.]</p>
 <p>The signed service note and the EVV record are available on request.</p>
 <p>Sincerely,<br><br>______________________________<br>${esc(user.staffName ?? "")}<br>${esc(org?.name ?? "")}</p>
 </body></html>`;

@@ -1177,6 +1177,9 @@ export const claimBatches = pgTable("claim_batches", {
   total: numeric("total", { precision: 12, scale: 2 }).notNull(),
   externalId: text("external_id"),
   message: text("message"),
+  /** AK9-01 of the 999 that answered this file: A, E, P or R. */
+  ack999: text("ack_999"),
+  ack999At: timestamp("ack_999_at", { withTimezone: true }),
   sentBy: uuid("sent_by").references(() => users.id),
   voidedAt: timestamp("voided_at", { withTimezone: true }),
   voidedBy: uuid("voided_by").references(() => users.id),
@@ -1199,6 +1202,14 @@ export const claims = pgTable("claims", {
   statusAt: timestamp("status_at", { withTimezone: true }),
   payerClaimNumber: text("payer_claim_number"),
   paidAmount: numeric("paid_amount", { precision: 12, scale: 2 }),
+  /**
+   * Where the claim is in the clearinghouse's acknowledgments (Dec 10, 2026): null until the file's
+   * 999 arrives, then "999_accepted" | "999_rejected", then "277_accepted" | "277_rejected".
+   */
+  ackStage: text("ack_stage"),
+  ackAt: timestamp("ack_at", { withTimezone: true }),
+  /** CLM05-3 of the version last sent: 1 original, 7 corrected, 8 void. */
+  frequencyCode: text("frequency_code").notNull().default("1"),
   ...timestamps,
 }, (t) => [uniqueIndex("claims_pcn_idx").on(t.patientControlNumber), index("claims_batch_idx").on(t.batchId), index("claims_person_idx").on(t.personId)]);
 
@@ -2278,3 +2289,47 @@ export const denialWorkups = pgTable("denial_workups", {
   signedOffAt: timestamp("signed_off_at", { withTimezone: true }).notNull().defaultNow(),
   ...timestamps,
 }, (t) => [index("denial_workups_claim_idx").on(t.claimId)]);
+
+// ---------- live Waystar claims: acknowledgments, exclusions (Dec 10, 2026) ----------
+
+/**
+ * The trail of one claim through the clearinghouse: submitted, 999, 277CA, 835, corrected and
+ * resent. Insert-only. `message` carries codes and file names, never names or PMIs.
+ */
+export const claimStatusEvents = pgTable("claim_status_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  claimId: uuid("claim_id").notNull().references(() => claims.id, { onDelete: "cascade" }),
+  batchId: uuid("batch_id").references(() => claimBatches.id),
+  /** submit | 999 | 277CA | 835 | corrected */
+  source: text("source").notNull(),
+  status: text("status").notNull(),
+  message: text("message"),
+  fileName: text("file_name"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  ...timestamps,
+}, (t) => [index("claim_status_events_claim_idx").on(t.claimId, t.at)]);
+
+/** Every response file read from the clearinghouse, once. The text itself is PHI and kept only for 835s (in `remittances`). */
+export const clearinghouseFiles = pgTable("clearinghouse_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  clearinghouse: text("clearinghouse").notNull(),
+  name: text("name").notNull(),
+  /** 999 | 277 | 835 | unknown */
+  kind: text("kind").notNull(),
+  fileHash: text("file_hash").notNull(),
+  claimsMatched: integer("claims_matched").notNull().default(0),
+  message: text("message"),
+  ...timestamps,
+}, (t) => [uniqueIndex("clearinghouse_files_name_idx").on(t.organizationId, t.clearinghouse, t.name)]);
+
+/** A note a biller took out of the claim queue on purpose. Deleting the row puts it back. */
+export const billingExclusions = pgTable("billing_exclusions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  visitId: uuid("visit_id").notNull().references(() => visits.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  createdBy: uuid("created_by").references(() => users.id),
+  ...timestamps,
+}, (t) => [uniqueIndex("billing_exclusions_visit_idx").on(t.visitId)]);
