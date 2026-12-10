@@ -556,6 +556,13 @@ Built to Tycoon's two mockups. `/billing` is four tabs (`?tab=queue|sent|denials
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Marketing site rebuilt on the design-taste skill (December 10, 2026)
+Tycoon asked to "fix the entire website" with the `Leonxlnx/taste-skill@design-taste-frontend` skill. Supersedes every earlier note about `public/site` styling (site.css, theme.css, book.js, Libre Franklin, the Ascenix and Hubble looks, the booking popup).
+- Five pages (`index`, `clinical`, `practice`, `pricing`, `questions`) are built on the skill's kit, copied **unchanged** into `public/site/assets/` (system.css/js, ui fragments, motion, layout, backgrounds, moments). Never edit kit files; page-specific CSS goes in each page's own `<style>`.
+- Palette is EVVora's blue darkened to `#00708e` for contrast on `#f7f7f5`; type is Host Grotesk + JetBrains Mono, self-hosted under `public/site` (the CSP allows fonts from self only). The wordmark is `evvora-wordmark.svg`.
+- Every "Book a demo" is a plain `mailto:demo@evvora.com` link: the skill forbids modals, so the booking popup is gone. Real screenshots stay in `public/site/img/` (fictional Northstar / Hal Lindqvist data).
+- Each page passes the skill's gate (`node <skill>/scripts/gate.mjs --start <page> --root public …`, then `gate.mjs <page> --root public`) except four phone-only findings on Questions (screens too small a share of the FAQ sections at 390px, and the next section peeking in). `.taste-skill/` is gitignored.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
