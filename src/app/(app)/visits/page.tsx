@@ -34,9 +34,10 @@ export default async function VisitsPage({ searchParams }: PageProps<"/visits">)
   const today = isoChicago(new Date());
   const ago = isoChicago(new Date(nowMs() - 29 * 86_400_000));
   const presets = [
-    { key: "current", label: "Current pay period", hint: cur.label, param: `period=${cur.startDate}` },
-    { key: "last", label: "Last pay period", hint: last.label, param: `period=${last.startDate}` },
-    { key: "30", label: "Last 30 days", hint: "", param: `from=${ago}&to=${today}` },
+    { key: "current", label: "Current pay period", short: "Pay period", hint: cur.label, param: `period=${cur.startDate}` },
+    { key: "last", label: "Last pay period", short: "Last period", hint: last.label, param: `period=${last.startDate}` },
+    { key: "30", label: "Last 30 days", short: "30d", hint: "", param: `from=${ago}&to=${today}` },
+    { key: "90", label: "Last 90 days", short: "90d", hint: "", param: `from=${isoChicago(new Date(nowMs() - 89 * 86_400_000))}&to=${today}` },
   ];
 
   const single = (xs: string[]) => (xs.length === 1 ? xs[0] : "");

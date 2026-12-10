@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cx } from "@/components/kit";
 import type { VisitFilters, VisitRow } from "../../visits/visits-table";
-import { CompactDateRange, type DatePreset, type PillOption } from "@/components/filter-pill";
+import { DateRangePill, type DatePreset, type PillOption } from "@/components/filter-pill";
 import type { VisitDetail } from "@/lib/visit-table";
 import type { SessionPeriod } from "@/lib/session-table";
 import { returnNote } from "../../visits/record-actions";
@@ -189,18 +189,11 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
     <div className="rounded-2xl bg-[#f8fafc] p-3 sm:p-4">
       {/* Toolbar: one row, wraps only on narrow screens. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <CompactDateRange
+        <DateRangePill
           label={presetLabel}
           presets={presets}
           current={{ param: filters.rangeParam, from: filters.from, to: filters.to }}
           onApply={(param) => navigate({ rangeParam: param })}
-          triggerClassName={cx("inline-flex h-8 items-center gap-2 rounded-md border bg-white px-2.5 text-[13.5px] text-[#0f172a] hover:bg-[#f8fafc]", LINE)}
-          trigger={<>
-            <CalendarDays size={15} aria-hidden className="shrink-0 text-[#64748b]" />
-            <span className="font-medium">{preset ? presets.find((p) => p.key === preset)!.label : "Custom range"}</span>
-            <span className={cx("hidden text-[12.5px] text-[#64748b] sm:inline", MONO)}>{fmtRange(filters.from, filters.to)}</span>
-            <ChevronDown size={14} aria-hidden className="shrink-0 text-[#94a3b8]" />
-          </>}
         />
         <button type="button" aria-pressed={filters.state === "unsigned"} onClick={() => navigate({ state: filters.state === "unsigned" ? "" : "unsigned" })}
           className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13.5px] transition-colors", filters.state === "unsigned" ? "border-[#b45309]/40 bg-[#fffbeb] text-[#b45309]" : cx(LINE, "bg-white text-[#334155] hover:bg-[#f8fafc]"))}>

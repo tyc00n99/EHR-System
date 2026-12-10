@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cx } from "@/components/kit";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -55,7 +55,7 @@ export function FilterPill({ label, value, options, onApply, single, search, sum
             return (
               <label key={o.value} className={cx("flex cursor-pointer items-center gap-2.5 px-3.5 py-2 text-[14px] hover:bg-tab-hover", on && "bg-tab-hover")}>
                 <input type={single ? "radio" : "checkbox"} checked={on} onClick={single ? () => toggle(o.value) : undefined} onChange={single ? () => {} : () => toggle(o.value)} className="size-4 accent-[var(--primary)]" />
-                <span className="min-w-0 flex-1 truncate">{o.label}{o.hint && <span className="text-muted-foreground"> · {o.hint}</span>}</span>
+                <span className="min-w-0 flex-1 truncate">{o.label}{o.hint && <span className="ml-1.5 text-muted-foreground">{o.hint}</span>}</span>
                 {o.count != null && <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">{o.count}</span>}
               </label>
             );
@@ -76,39 +76,74 @@ const monthKey = (iso: string) => iso.slice(0, 7);
 const shiftMonth = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
 const longMonth = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const shortDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const chicagoToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-const DOW = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const DOW = ["S", "M", "T", "W", "T", "F", "S"];
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-/** One month of the picker. Days between `from` and `to` are tinted; the ends are filled. */
-export function Month({ ym, from, to, today, onPick, onPrev, onNext }: { ym: string; from: string; to: string; today: string; onPick: (iso: string) => void; onPrev?: () => void; onNext?: () => void }) {
+/** "Nov 29 – Dec 12, 2026"; a year on both ends only when the range crosses one. No middots. */
+export function fmtDateRange(from: string, to: string): string {
+  if (!ISO.test(from) || !ISO.test(to)) return "";
+  const a = new Date(utc(from)), b = new Date(utc(to));
+  if (from === to) return shortDay.format(a);
+  return from.slice(0, 4) === to.slice(0, 4) ? `${monthDay.format(a)} – ${shortDay.format(b)}` : `${shortDay.format(a)} – ${shortDay.format(b)}`;
+}
+
+/**
+ * One month of a calendar (Calendar Design #1, Dec 10, 2026). Start and end are solid charcoal
+ * circles, the days between sit in one warm-stone capsule that rounds off at the week's and the
+ * month's edges, and today carries a small sky-blue dot. `hideOutside` leaves the neighbouring
+ * months' days blank, so two months side by side never show a date twice.
+ */
+export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside, prevClassName }: {
+  ym: string; from: string; to: string; today: string; onPick: (iso: string) => void; onPrev?: () => void; onNext?: () => void;
+  hideOutside?: boolean;
+  /** Classes on the previous-month button, e.g. to show it only where the left month is hidden. */
+  prevClassName?: string;
+}) {
   const first = `${ym}-01`;
   const gridStart = addDays(first, -new Date(utc(first)).getUTCDay());
-  const cells = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
-  const nav = "flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-tab-hover hover:text-text-strong";
+  const last = addDays(`${shiftMonth(ym, 1)}-01`, -1);
+  const rows = Math.floor((utc(last) - utc(gridStart)) / DAY / 7) + 1;
+  const cells = Array.from({ length: (hideOutside ? rows : 6) * 7 }, (_, i) => addDays(gridStart, i));
+  const nav = "flex size-[26px] items-center justify-center rounded-[8px] bg-[#f5f4f0] text-[#374151] transition-colors hover:bg-[#ebe9e3] hover:text-[#111827]";
+  const ranged = Boolean(from && to && from !== to);
   return (
-    <div className="w-[252px]">
-      <div className="mb-2 flex h-7 items-center justify-between px-1 text-[14.5px] font-medium text-text-strong">
-        {onPrev ? <button type="button" onClick={onPrev} aria-label="Previous month" className={nav}><ChevronLeft size={15} /></button> : <span className="size-7" />}
-        <span>{longMonth.format(new Date(utc(first)))}</span>
-        {onNext ? <button type="button" onClick={onNext} aria-label="Next month" className={nav}><ChevronRight size={15} /></button> : <span className="size-7" />}
+    <div className="w-full min-w-[238px]">
+      <div className="mb-2 grid h-[26px] grid-cols-[26px_1fr_26px] items-center text-[14px] font-semibold text-[#111827]">
+        {onPrev ? <button type="button" onClick={onPrev} aria-label="Previous month" className={cx(nav, prevClassName)}><ChevronLeft size={14} /></button> : <span />}
+        <span className="text-center">{longMonth.format(new Date(utc(first)))}</span>
+        {onNext ? <button type="button" onClick={onNext} aria-label="Next month" className={nav}><ChevronRight size={14} /></button> : <span />}
       </div>
       <div className="grid grid-cols-7">
-        {DOW.map((d) => <div key={d} className="flex h-6 items-center justify-center text-[13px] font-medium text-muted-foreground">{d}</div>)}
-        {cells.map((d) => {
+        {DOW.map((d, i) => <div key={i} className="flex h-6 items-center justify-center text-[10px] font-semibold tracking-wider text-[#9ca3af]">{d}</div>)}
+        {cells.map((d, i) => {
           const out = monthKey(d) !== ym;
-          const inRange = d >= from && d <= to, isStart = d === from, isEnd = d === to;
-          const band = !out && inRange && !(isStart && isEnd) ? (isStart ? "bg-[linear-gradient(to_right,transparent_50%,var(--primary-soft)_50%)]" : isEnd ? "bg-[linear-gradient(to_left,transparent_50%,var(--primary-soft)_50%)]" : "bg-primary-soft") : "";
+          if (out && hideOutside) return <div key={d} aria-hidden className="h-[34px]" />;
+          const col = i % 7;
+          const isStart = d === from, isEnd = d === to, end = isStart || isEnd;
+          const mid = ranged && !out && d > from && d < to;
+          const rowStart = col === 0 || d === first, rowEnd = col === 6 || d === last;
+          const isToday = d === today;
           return (
-            <button
-              key={d}
-              type="button"
-              onClick={() => onPick(d)}
-              aria-label={shortDay.format(new Date(utc(d)))}
-              aria-pressed={!out && (isStart || isEnd)}
-              className={cx("group flex h-9 items-center justify-center text-[13.5px]", out ? "text-hint" : "text-text", band)}
-            >
-              <span className={cx("flex size-8 items-center justify-center rounded-full", !out && (isStart || isEnd) ? "bg-primary font-medium text-primary-foreground" : "group-hover:bg-tab-hover", d === today && !(isStart || isEnd) && "shadow-[inset_0_0_0_1.5px_var(--primary)]")}>{Number(d.slice(8))}</span>
-            </button>
+            <div key={d} className="relative flex h-[34px] items-center justify-center">
+              {mid && <span aria-hidden className={cx("absolute inset-x-0 inset-y-[2px] bg-[#f1f0ec]", rowStart && "left-[2px] rounded-l-full", rowEnd && "right-[2px] rounded-r-full")} />}
+              {ranged && !out && isStart && !rowEnd && <span aria-hidden className="absolute inset-y-[2px] left-1/2 right-0 bg-[#f1f0ec]" />}
+              {ranged && !out && isEnd && !rowStart && <span aria-hidden className="absolute inset-y-[2px] left-0 right-1/2 bg-[#f1f0ec]" />}
+              <button
+                type="button"
+                onClick={() => onPick(d)}
+                aria-label={shortDay.format(new Date(utc(d)))}
+                aria-pressed={!out && end}
+                className={cx(
+                  "relative z-[1] flex size-[30px] items-center justify-center rounded-full text-[13px] tabular-nums transition-colors",
+                  !out && end ? "bg-[#111827] font-semibold text-white shadow-[0_2px_6px_rgba(15,23,42,0.22)]" : out ? "text-[#c4c4c4] hover:bg-[#f5f4f0]" : "text-[#1f2937] hover:bg-[#ebe9e3]",
+                )}
+              >
+                {Number(d.slice(8))}
+                {isToday && <span aria-hidden className={cx("absolute bottom-[3px] left-1/2 size-[3.5px] -translate-x-1/2 rounded-full", !out && end ? "bg-white" : "bg-[#0284c7]")} />}
+              </button>
+            </div>
           );
         })}
       </div>
@@ -117,136 +152,77 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext }: { ym: str
 }
 
 /**
- * The date pill (Sept 21, 2026, the user's pick "A" of three pickers): a rail of the ranges people
- * reach for — pay periods first, because that is how notes are billed; no headings, no billing
- * windows (user, same day) — beside two months you click across: first day, then last. Presets carry the query fragment the page understands, so
- * the pill needs no knowledge of pay periods; the calendar only ever emits `from=…&to=…`. No
- * native date input and no OS calendar anywhere in it.
+ * The one date-range picker (Calendar Design #1, "Dual-Month Horizon", Dec 10, 2026). A tonal chip
+ * opens a floating sheet: compact presets in a segmented strip with the live range and day count
+ * beside them, two months side by side (one below 640px), and Clear / Apply. A preset applies at
+ * once; two clicks on the calendar pick a start and an end, then Apply emits `from=…&to=…`. Presets
+ * carry whatever query fragment the page understands, so the pill knows nothing about pay periods.
+ * No backdrop, no native date input, no OS calendar.
  */
-export function DateRangePill({ label, presets, current, onApply, trigger, triggerClassName }: { label: string; presets: DatePreset[]; current: { param: string; from: string; to: string }; onApply: (param: string) => void;
-  /** Replaces the trigger's text (the label and chevron); the button keeps its aria-label. */
+export function DateRangePill({ label, presets, current, onApply, align = "start" }: {
+  label: string;
+  presets: DatePreset[];
+  current: { param: string; from: string; to: string };
+  onApply: (param: string) => void;
+  align?: "start" | "end";
+  /** Older callers passed their own trigger; the pill draws one look everywhere now. */
   trigger?: ReactNode;
-  /** Replaces the trigger button's classes, for pages with their own toolbar look. */
-  triggerClassName?: string }) {
+  triggerClassName?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState(current.from);
   const [to, setTo] = useState(current.to);
   const [pending, setPending] = useState(false);
-  const [left, setLeft] = useState(shiftMonth(monthKey(current.to || chicagoToday()), -1));
+  const [picked, setPicked] = useState(false);
   const today = chicagoToday();
-  const reset = () => { setFrom(current.from); setTo(current.to); setPending(false); setLeft(shiftMonth(monthKey(current.to || today), -1)); };
+  const anchor = (iso: string) => shiftMonth(monthKey(ISO.test(iso) ? iso : today), -1);
+  const [left, setLeft] = useState(anchor(current.to));
+  const reset = () => { setFrom(current.from); setTo(current.to); setPending(false); setPicked(false); setLeft(anchor(current.to)); };
   const pick = (d: string) => {
+    setPicked(true);
     if (!pending) { setFrom(d); setTo(d); setPending(true); return; }
     const a = d < from ? d : from, b = d < from ? from : d;
     setFrom(a); setTo(b); setPending(false);
   };
-  const dirty = from !== current.from || to !== current.to;
+  const active = !picked ? presets.find((p) => p.param === current.param) : undefined;
   const days = from && to && !pending ? Math.round((utc(to) - utc(from)) / DAY) + 1 : 0;
-  const groups: { name?: string; items: DatePreset[] }[] = [];
-  for (const p of presets) { const g = groups.find((x) => x.name === p.group); if (g) g.items.push(p); else groups.push({ name: p.group, items: [p] }); }
-  const field = (text: string, on: boolean, name: string) => <span className={cx("flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border px-2.5 text-[14px] text-text-strong", on ? "border-primary ring-[3px] ring-primary-soft" : "border-line")}><span className="text-[13px] text-muted-foreground">{name}</span><span className="truncate">{text}</span></span>;
-  return (<>
-    {/* The page blurs behind the picker (user, Sept 21) so the dates are the only thing in focus. */}
-    {open && <div aria-hidden className="fixed inset-0 z-40 bg-white/30 backdrop-blur-[2px]" />}
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) reset(); }}>
-      <PopoverTrigger render={<button type="button" aria-label={`Dates: ${label}`} className={triggerClassName ?? cx("inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30", open ? "border-primary bg-primary-soft text-primary" : "border-line bg-card text-text hover:bg-tab-hover")} />}>
-        {trigger ?? <><span className="truncate">{label}</span><ChevronDown size={14} aria-hidden className="shrink-0 opacity-70" /></>}
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-[780px] max-w-[calc(100vw-24px)] gap-0 p-0">
-        <div className="flex">
-          {presets.length > 0 && (
-            <div className="w-[212px] shrink-0 border-r border-line p-2">
-              {groups.map((g, gi) => (
-                <div key={g.name ?? gi} className={cx(gi > 0 && "mt-1 border-t border-line-soft pt-1")}>
-                  {g.items.map((p) => {
-                    const on = !dirty && p.param === current.param;
-                    return (
-                      <button key={p.param} type="button" onClick={() => { onApply(p.param); setOpen(false); }} className={cx("block w-full rounded-lg px-2.5 py-1.5 text-left text-[14px] leading-tight hover:bg-tab-hover", on && "bg-primary-soft font-medium text-primary")}>
-                        {p.label}
-                        {p.hint && <span className="mt-0.5 block text-[13px] font-normal text-muted-foreground">{p.hint}</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 px-4 pb-3 pt-4">
-              {field(from ? shortDay.format(new Date(utc(from))) : "—", !pending, "From")}
-              <span aria-hidden className="text-hint">→</span>
-              {field(pending ? "…" : to ? shortDay.format(new Date(utc(to))) : "—", pending, "To")}
-            </div>
-            <div className="flex flex-wrap gap-5 px-4 pb-2">
-              <Month ym={left} from={from} to={to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} />
-              <Month ym={shiftMonth(left, 1)} from={from} to={to} today={today} onPick={pick} onNext={() => setLeft(shiftMonth(left, 1))} />
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 border-t border-line px-4 py-3 text-[14px] text-muted-foreground">
-          <span>{pending ? "Now pick the last day" : days > 0 ? <><span className="font-medium text-text-strong">{days} {days === 1 ? "day" : "days"}</span> · {shortDay.format(new Date(utc(from)))} – {shortDay.format(new Date(utc(to)))}</> : "Pick the first day"}</span>
-          <span className="flex-1" />
-          {presets[0] && <button type="button" onClick={() => { onApply(presets[0].param); setOpen(false); }} className="rounded-md px-2 py-1.5 text-[13.5px] font-medium text-primary hover:bg-tab-hover">Reset</button>}
-          <button type="button" disabled={pending || !from || !to} onClick={() => { onApply(`from=${from}&to=${to}`); setOpen(false); }} className="h-9 rounded-lg bg-primary px-4 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Apply</button>
-        </div>
-      </PopoverContent>
-    </Popover>
-  </>);
-}
-
-/**
- * The compact range picker (Dec 9, 2026, user: "just custom with a calendar, last or current pay
- * period, smaller, more software-like"). A segmented control picks a preset at once; Custom is the
- * one-month calendar under it — first click the start, second the end, then Apply.
- */
-export function CompactDateRange({ label, presets, current, onApply, trigger, triggerClassName }: { label: string; presets: DatePreset[]; current: { param: string; from: string; to: string }; onApply: (param: string) => void; trigger?: ReactNode; triggerClassName?: string }) {
-  const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState(current.from);
-  const [to, setTo] = useState(current.to);
-  const [pending, setPending] = useState(false);
-  const [custom, setCustom] = useState(false);
-  const today = chicagoToday();
-  const [ym, setYm] = useState(monthKey(current.to || today));
-  const active = presets.find((p) => p.param === current.param);
-  const reset = () => { setFrom(current.from); setTo(current.to); setPending(false); setCustom(!active); setYm(monthKey(current.to || today)); };
-  const pick = (d: string) => {
-    setCustom(true);
-    if (!pending) { setFrom(d); setTo(d); setPending(true); return; }
-    const a = d < from ? d : from, b = d < from ? from : d;
-    setFrom(a); setTo(b); setPending(false);
-  };
-  const days = from && to && !pending ? Math.round((utc(to) - utc(from)) / DAY) + 1 : 0;
-  const fmt = (iso: string) => iso ? shortDay.format(new Date(utc(iso))) : "—";
-  const seg = (on: boolean) => cx("h-7 flex-1 whitespace-nowrap rounded-[6px] px-2 text-[13px] font-medium transition-colors", on ? "bg-white text-text-strong shadow-[0_1px_2px_rgba(15,23,42,0.12),0_0_0_1px_rgba(15,23,42,0.06)]" : "text-muted-foreground hover:text-text-strong");
+  const text = fmtDateRange(current.from, current.to) || label.replace(/\s*·\s*/g, " ");
+  const summary = pending ? `${monthDay.format(new Date(utc(from)))} – …` : from && to ? `${monthDay.format(new Date(utc(from)))} – ${monthDay.format(new Date(utc(to)))}` : "Pick a start day";
+  const seg = (on: boolean) => cx("h-[26px] whitespace-nowrap rounded-[8px] px-2.5 text-[12.5px] transition-colors", on ? "bg-white font-semibold text-[#111827] shadow-[0_1px_3px_rgba(15,23,42,0.08)]" : "font-medium text-[#6b7280] hover:text-[#111827]");
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) reset(); }}>
-      <PopoverTrigger render={<button type="button" aria-label={`Dates: ${label}`} className={triggerClassName ?? "inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-card px-2.5 text-[13.5px]"} />}>
-        {trigger ?? <><span className="truncate">{label}</span><ChevronDown size={14} aria-hidden className="shrink-0 opacity-70" /></>}
+      <PopoverTrigger render={<button type="button" aria-label={`Dates: ${text}`} className={cx(
+        "inline-flex h-9 shrink-0 items-center gap-2 rounded-[9px] px-3 text-[13.5px] font-medium transition-colors focus-visible:outline-none",
+        open ? "bg-[#f0f9ff] text-[#0284c7] ring-2 ring-[#0284c7]/15" : "bg-white text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]",
+      )} />}>
+        <CalendarDays size={15} aria-hidden className={cx("shrink-0", open ? "text-[#0284c7]" : "text-[#6b7280]")} />
+        <span className="truncate tabular-nums">{text}</span>
+        <ChevronDown size={14} aria-hidden className="shrink-0 opacity-60" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[300px] gap-0 rounded-xl p-0 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22),0_0_0_1px_rgba(15,23,42,0.08)]">
-        <div className="p-2.5 pb-2">
-          <div role="tablist" aria-label="Date range" className="flex gap-0.5 rounded-lg bg-[#f1f5f9] p-0.5">
-            {presets.map((p) => (
-              <button key={p.param} type="button" role="tab" aria-selected={!custom && active?.param === p.param} onClick={() => { onApply(p.param); setOpen(false); }} title={p.hint ? `${p.label} · ${p.hint}` : p.label} className={seg(!custom && active?.param === p.param)}>{p.short ?? p.label}</button>
-            ))}
-            <button type="button" role="tab" aria-selected={custom} onClick={() => setCustom(true)} className={seg(custom)}>Custom</button>
-          </div>
+      <PopoverContent align={align} sideOffset={8} className="w-[584px] max-w-[calc(100vw-24px)] gap-0 rounded-[20px] border-0 bg-white p-5 shadow-[0_28px_64px_-12px_rgba(15,23,42,0.16),0_6px_18px_-4px_rgba(15,23,42,0.06),0_0_0_1px_rgba(15,23,42,0.03)] ring-0">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {presets.length > 0 ? (
+            <div role="group" aria-label="Presets" className="flex max-w-full gap-0.5 overflow-x-auto rounded-[10px] bg-[#f5f4f0] p-[3px]">
+              {presets.map((p) => (
+                <button key={p.param} type="button" aria-pressed={active?.param === p.param} title={p.hint ? `${p.label}, ${p.hint}` : p.label} onClick={() => { onApply(p.param); setOpen(false); }} className={seg(active?.param === p.param)}>{p.short ?? p.label}</button>
+              ))}
+              {picked && <span className={seg(true)}>Custom</span>}
+            </div>
+          ) : <span />}
+          <div className="text-[13px] font-semibold tabular-nums text-[#111827]">{summary}{days > 0 && <span className="ml-2 font-medium text-[#9ca3af]">{days}d</span>}</div>
         </div>
-        <div className="flex items-center gap-2 px-3.5 pb-2.5 text-[13px] tabular-nums">
-          <span className={cx(pending ? "font-medium text-text-strong" : "text-text")}>{fmt(from)}</span>
-          <span aria-hidden className="text-muted-foreground">–</span>
-          <span className={cx(pending ? "text-muted-foreground" : "text-text")}>{pending ? "Pick an end day" : fmt(to)}</span>
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <div className="hidden sm:block"><Month ym={left} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} hideOutside /></div>
+          <Month ym={shiftMonth(left, 1)} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} prevClassName="sm:invisible" onNext={() => setLeft(shiftMonth(left, 1))} hideOutside />
         </div>
-        <div className="flex justify-center border-t border-line px-2.5 pt-2">
-          <Month ym={ym} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setYm(shiftMonth(ym, -1))} onNext={() => setYm(shiftMonth(ym, 1))} />
-        </div>
-        <div className="flex items-center gap-2 border-t border-line px-2.5 py-2 text-[12.5px] text-muted-foreground">
-          <span className="tabular-nums">{pending ? "Pick the last day" : days ? `${days} ${days === 1 ? "day" : "days"}` : ""}</span>
-          <span className="flex-1" />
-          <button type="button" onClick={() => setOpen(false)} className="h-7 rounded-md px-2.5 text-[13px] font-medium text-text hover:bg-tab-hover">Cancel</button>
-          <button type="button" disabled={pending || !from || !to || (!custom && !!active)} onClick={() => { onApply(`from=${from}&to=${to}`); setOpen(false); }} className="h-7 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-40">Apply</button>
+        <div className="mt-4 flex items-center justify-between">
+          <button type="button" onClick={() => { setFrom(""); setTo(""); setPending(false); setPicked(true); }} className="rounded-[8px] px-2 py-1 text-[13px] font-medium text-[#6b7280] hover:text-[#111827]">Clear</button>
+          <button type="button" disabled={pending || !from || !to} onClick={() => { onApply(`from=${from}&to=${to}`); setOpen(false); }} className="rounded-[9px] bg-[#111827] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-40">Apply</button>
         </div>
       </PopoverContent>
     </Popover>
   );
 }
+
+/** Kept for older imports: every range picker is the one `DateRangePill` now. */
+export const CompactDateRange = DateRangePill;

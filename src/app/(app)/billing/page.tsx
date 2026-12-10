@@ -50,14 +50,14 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
     { n: 2, title: "Review Clean Claims", line: `${ready.length} verified line${ready.length === 1 ? "" : "s"} (table view)`, chip: `${money(sum(ready))} ready`, tone: "ok" },
     { n: 3, title: "Remittances & Denials", line: `${paid.length} paid, ${actionable.length} actionable 835 denial${actionable.length === 1 ? "" : "s"}`, chip: actionable.length ? `${money(actionable.reduce((n, c) => n + c.totalCents, 0))} rebill` : "No denials", tone: actionable.length ? "warn" : "neutral" },
   ];
-  const periods = recentPayPeriods(8, rules, currentPayPeriod(rules)).reverse().map((p) => ({ value: p.startDate, label: p.label }));
-  if (!periods.some((p) => p.value === period.startDate)) periods.unshift({ value: period.startDate, label: period.label });
+  const periods = recentPayPeriods(8, rules, currentPayPeriod(rules)).reverse().map((p) => ({ value: p.startDate, end: p.endDate, label: p.label }));
+  if (!periods.some((p) => p.value === period.startDate)) periods.push({ value: period.startDate, end: period.endDate, label: period.label });
   const reviewer = user.staffName ?? user.email;
   const payerName = Object.fromEntries(payerRows.map((p) => [p.id, p.name]));
 
   return (
     <div className="mx-auto w-full max-w-[1440px] pb-24">
-      <BillingHeader step={step} steps={steps} period={{ value: period.startDate, label: period.label }} periods={periods} />
+      <BillingHeader step={step} steps={steps} period={{ value: period.startDate, end: period.endDate, label: period.label }} periods={periods} />
       {step === 1 && (
         <StepBlockers
           lines={lines} setup={setup.filter((c) => c.severity === "block")} claims={wb.claims} evv={wb.evv} payroll={wb.payroll} agreements={wb.agreements}

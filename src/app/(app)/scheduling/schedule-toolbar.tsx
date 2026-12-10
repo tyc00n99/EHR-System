@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FilterMenu } from "@/components/filter-menu";
+import { DateRangePill } from "@/components/filter-pill";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
 import { AttentionMenu } from "./action-items";
@@ -21,6 +22,9 @@ export interface ToolbarState {
   view: "daily" | "weekly" | "monthly";
   date: string;
   rangeLabel: string;
+  /** First and last day on screen (ISO), for the date pill. */
+  from: string;
+  to: string;
   prev: string;
   next: string;
   today: string;
@@ -91,7 +95,9 @@ export function ScheduleToolbar({ state, services, canManage, groups, periodLabe
         <div className={SEG_WRAP} role="group" aria-label="Dates">
           <Link href={state.prev} aria-label="Previous" className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-text-strong"><Icon.chevronLeft size={16} /></Link>
           <Link href={state.today} className="flex h-8 items-center rounded-md bg-card px-3 text-[14.5px] font-medium text-primary shadow-sm">Today</Link>
-          <span className="flex h-8 items-center px-3 text-[14.5px] font-medium text-text-strong">{state.rangeLabel}</span>
+          <DateRangePill label={state.rangeLabel} presets={[{ label: "This week", short: "Week", param: "view=weekly" }, { label: "This month", short: "Month", param: "view=monthly" }, { label: "Today", short: "Today", param: "view=daily" }]}
+            current={{ param: `view=${state.view}`, from: state.from, to: state.to }}
+            onApply={(param) => { const p = new URLSearchParams(param); const v = p.get("view"); router.push(link(v ? { view: v, date: state.today.match(/date=([\d-]+)/)?.[1] ?? state.date } : { date: p.get("from") ?? state.date })); }} />
           <Link href={state.next} aria-label="Next" className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-text-strong"><Icon.chevronRight size={16} /></Link>
         </div>
 

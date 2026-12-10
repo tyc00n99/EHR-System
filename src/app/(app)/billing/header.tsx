@@ -5,7 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
-import { FilterMenu } from "@/components/filter-menu";
+import { DateRangePill } from "@/components/filter-pill";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { uploadEra } from "./actions";
 import { CARD, EYEBROW, LINE, MONO, Status, type Tone } from "./ui";
@@ -18,7 +18,7 @@ const SUBTITLE: Record<number, string> = {
   3: "Client service agreements, claim results, and CARC/RARC denial recovery",
 };
 
-export function BillingHeader({ step, steps, period, periods }: { step: number; steps: StepSummary[]; period: { value: string; label: string }; periods: { value: string; label: string }[] }) {
+export function BillingHeader({ step, steps, period, periods }: { step: number; steps: StepSummary[]; period: { value: string; end: string; label: string }; periods: { value: string; end: string; label: string }[] }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -37,7 +37,11 @@ export function BillingHeader({ step, steps, period, periods }: { step: number; 
           <p className="mt-0.5 text-[14px] text-muted-foreground">{SUBTITLE[step]}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <FilterMenu label="Period" value={period.value} options={periods} onChange={(v) => router.push(href({ period: v }))} align="end" />
+          {/* Billing works a pay period at a time: any picked range lands on the period holding its first day. */}
+          <DateRangePill label={period.label} align="end"
+            presets={periods.slice(0, 2).map((p, i) => ({ label: i ? "Last pay period" : "This pay period", short: i ? "Last period" : "Pay period", hint: p.label, param: `period=${p.value}` }))}
+            current={{ param: `period=${period.value}`, from: period.value, to: period.end }}
+            onApply={(param) => { const q = new URLSearchParams(param); router.push(href({ period: q.get("period") ?? q.get("from") ?? period.value })); }} />
           <button type="button" onClick={() => setUpload(true)} className={cx("inline-flex h-9 items-center rounded-lg border bg-white px-3 text-[14px] font-medium text-text-strong hover:bg-[#f7f6f2]", LINE)}>Upload 835 ERA</button>
         </div>
       </div>

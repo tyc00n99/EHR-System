@@ -70,10 +70,10 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam, det
   // reviewed and billed; each preset carries its dates as a hint so the rail reads at a glance.
   // No headings and no "billing" windows (user, same day) — six entries, nothing to scan past.
   const presets = [
-    { label: "This pay period", hint: cur.label, param: `period=${cur.startDate}` },
-    { label: "Last pay period", hint: last.label, param: `period=${last.startDate}` },
-    { label: "This month", hint: span(resolveVisitRange({ month: today.slice(0, 7) }, rules)), param: rangeParamFor("month", at(today)) },
-    { label: "Last month", hint: span(resolveVisitRange({ month: lastMonthDay.slice(0, 7) }, rules)), param: rangeParamFor("month", at(lastMonthDay)) },
+    { label: "This pay period", short: "Pay period", hint: cur.label, param: `period=${cur.startDate}` },
+    { label: "Last pay period", short: "Last period", hint: last.label, param: `period=${last.startDate}` },
+    { label: "This month", short: "This month", hint: span(resolveVisitRange({ month: today.slice(0, 7) }, rules)), param: rangeParamFor("month", at(today)) },
+    { label: "Last month", short: "Last month", hint: span(resolveVisitRange({ month: lastMonthDay.slice(0, 7) }, rules)), param: rangeParamFor("month", at(lastMonthDay)) },
   ];
   const preview = (t: string | null) => { const x = (t ?? "").replace(/\s+/g, " ").trim(); return x.length > 220 ? `${x.slice(0, 220)}…` : x; };
   const rows: VisitRow[] = all.map(({ visit: v, personFirst, personLast, staffFirst, staffLast, editCount }) => ({

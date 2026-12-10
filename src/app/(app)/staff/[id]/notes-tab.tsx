@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cx } from "@/components/kit";
 import type { VisitFilters, VisitRow } from "../../visits/visits-table";
-import { CompactDateRange, type DatePreset, type PillOption } from "@/components/filter-pill";
+import { DateRangePill, type DatePreset, type PillOption } from "@/components/filter-pill";
 import type { VisitDetail } from "@/lib/visit-table";
 import type { SessionPeriod } from "@/lib/session-table";
 import { shortService } from "@/lib/short-service";
@@ -183,17 +183,11 @@ export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filte
           className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[13.5px] transition-colors", filters.state === "unsigned" ? "bg-[#fffbeb] font-medium text-[#b45309] shadow-[0_0_0_1px_rgba(180,83,9,0.25)]" : "bg-white text-[#334155] shadow-[0_0_0_1px_rgba(15,23,42,0.08)] hover:bg-[#f1f5f9]")}>
           Unsigned <span className={cx(unsignedAny ? "text-[#b45309]" : "text-[#94a3b8]", MONO)}>{unsignedAny}</span>
         </button>
-        <CompactDateRange
+        <DateRangePill
           label={presetObj?.label ?? filters.rangeLabel}
           presets={presets}
           current={{ param: filters.rangeParam, from: filters.from, to: filters.to }}
           onApply={(param) => navigate({ rangeParam: param })}
-          triggerClassName={BTN}
-          trigger={<>
-            <CalendarDays size={15} aria-hidden className="shrink-0 text-[#64748b]" />
-            <span className="font-medium text-[#0f172a]">{presetObj?.label ?? filters.rangeLabel}</span>
-            <ChevronDown size={14} aria-hidden className="shrink-0 text-[#94a3b8]" />
-          </>}
         />
         {options.clients.length > 1 && <Menu label="Client" value={filters.client} options={options.clients} onChange={(v) => navigate({ client: v })} />}
         {options.services.length > 1 && <Menu label="Service" value={filters.service} options={options.services.map((o) => ({ ...o, label: shortService(o.label) }))} onChange={(v) => navigate({ service: v })} />}

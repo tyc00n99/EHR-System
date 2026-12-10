@@ -1,52 +1,124 @@
-import { Badge, Button, Card, StatTile, Table, Td, Th, Thead, Tr } from "@/components/kit";
-import { EvvHeader } from "./header";
-import { QuarterlyCheckIn } from "./check-in";
-import { SUBMISSION } from "@/evv/labels";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { cx } from "@/components/kit";
 import type { ComplianceSummary } from "@/evv/reporting";
-import { fmtDate } from "@/lib/format";
-import { DateInput } from "@/components/date-input";
+import { EvvTable } from "./evv-table";
+import { AMBER, CARD, KICKER, MONO, RED, WELL, type EvvRow } from "./ui";
 
-type Names = { person: Record<string, string>; staff: Record<string, string> };
-const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
+const DHS_MIN = 80;
+const fmtPct = (v: number | null) => (v == null ? "—" : `${v}%`);
+const monthName = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+const dueFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-export function ComplianceTab({ summary: s, names }: { summary: ComplianceSummary; names: Names }) {
-  void names;
+export interface ComplianceExtras {
+  trend: { month: string; percent: number | null }[];
+  manualByStaff: Record<string, number>;
+  editCodes: { code: string; label: string; count: number }[];
+  /** ISO date the range's data is due to the aggregator. */
+  due: string;
+}
+
+/**
+ * The EVV front page (Dec 10, 2026, the approved spec): the MN DHS real-time score and the
+ * caregiver / edit-code card side by side, then only the visits that need someone. Everything is
+ * EVVora's own estimate from `complianceSummary`; nothing here recomputes it.
+ */
+export function ComplianceTab({ s, x, exceptions, total, allHref, openId }: { s: ComplianceSummary; x: ComplianceExtras; exceptions: EvvRow[]; total: number; allHref: string; openId: string | null }) {
+  const p = s.estimatedCompliancePercent;
+  const verified = s.totals.compliant + s.totals.exemptLiveIn;
+  const good = p != null && p >= DHS_MIN;
+  const tone = p == null ? "text-[#6b7280]" : good ? "text-[#2e7d32]" : p >= 70 ? "text-[#b45309]" : "text-[#b91c1c]";
+  const delta = p == null ? null : Math.round((p - DHS_MIN) * 10) / 10;
   return (
-    <div>
-      <EvvHeader crumbs={["Compliance"]} title="Compliance" info={`${s.label}. DHS measures compliance from what the aggregator holds, across every NPI and UMPI on your tax ID.`} />
-      <form action="/evv" className="mb-4 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="tab" value="compliance" />
-        <label className="text-[13px] text-muted-foreground">From<DateInput name="from" defaultValue={s.range.from} className="mt-1 block" /></label>
-        <label className="text-[13px] text-muted-foreground">To<DateInput name="to" defaultValue={s.range.to} className="mt-1 block" /></label>
-        <Button type="submit" variant="secondary">Update</Button>
-      </form>
+    <div className="grid gap-[18px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.12fr_1fr]">
+        <section className={cx(CARD, "p-5")}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className={KICKER}>MN DHS real-time EVV</div>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className={cx("text-[34px] font-semibold leading-none tracking-[-0.02em] tabular-nums", tone)}>{fmtPct(p)}</span>
+                <span className={cx("text-[13px] text-[#6b7280]", MONO)}>{verified} / {s.totals.complete}</span>
+              </div>
+            </div>
+            {delta != null && <span className={cx("text-[13px] font-semibold", delta >= 0 ? "text-[#2e7d32]" : "text-[#b91c1c]")}>{Math.abs(delta)} pts {delta >= 0 ? "above" : "below"} 80%</span>}
+          </div>
+          <div className="relative mt-4 h-2 rounded-full bg-[#f3f2ee]">
+            <div className={cx("h-2 rounded-full", good ? "bg-[#2e7d32]" : p != null && p >= 70 ? "bg-[#d97706]" : "bg-[#dc2626]")} style={{ width: `${Math.min(100, Math.max(0, p ?? 0))}%` }} />
+            <span aria-hidden className="absolute -top-1 h-4 w-[2px] rounded-full bg-[#111827]" style={{ left: `${DHS_MIN}%` }} />
+          </div>
+          <div className={cx("relative mt-1.5 flex h-4 justify-between text-[11px] text-[#6b7280]", MONO)}>
+            <span>0%</span><span className="absolute -translate-x-1/2 font-semibold text-[#111827]" style={{ left: `${DHS_MIN}%` }}>80% DHS Min</span><span>100%</span>
+          </div>
+          <div className="mt-4 grid grid-cols-6 items-end gap-3">
+            {x.trend.map((t, i) => {
+              const last = i === x.trend.length - 1;
+              return (
+                <div key={t.month} className="flex flex-col items-center gap-1">
+                  <span className={cx("text-[11px]", last ? "font-semibold text-[#2e7d32]" : "text-[#6b7280]", MONO)}>{t.percent == null ? "—" : `${Math.round(t.percent)}%`}</span>
+                  <div className="flex h-12 w-full max-w-[34px] items-end rounded-[6px] bg-[#f3f2ee]">
+                    <div className={cx("w-full rounded-[6px]", last ? (t.percent != null && t.percent >= DHS_MIN ? "bg-[#2e7d32]" : "bg-[#d97706]") : "bg-[#d9d7d0]")} style={{ height: `${Math.max(t.percent ?? 0, 4)}%` }} />
+                  </div>
+                  <span className={cx("text-[12px]", last ? "font-semibold text-[#111827]" : "text-[#6b7280]")}>{monthName.format(new Date(`${t.month}-15T12:00:00Z`))}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-5 flex items-center justify-between text-[13px] text-[#6b7280]">
+            <span>Manual: <b className="font-semibold text-[#111827]">{s.totals.manualOrCorrected}</b></span>
+            <span>Exempt: <b className="font-semibold text-[#111827]">{s.totals.exemptLiveIn}</b></span>
+            <span>Due: <b className="font-semibold text-[#111827]">{dueFmt.format(new Date(`${x.due}T12:00:00Z`))}</b></span>
+          </div>
+        </section>
 
-      <div className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-4">
-        <StatTile label="Estimated compliance" value={pct(s.estimatedCompliancePercent)} note="Compliant + exempt of completed EVV-required visits · DHS requires 80%" tone={s.estimatedCompliancePercent == null ? undefined : s.estimatedCompliancePercent >= 80 ? "ok" : s.estimatedCompliancePercent >= 70 ? "warn" : "danger"} />
-        <StatTile label="EVV-required visits" value={s.totals.evvRequired} note={`${s.totals.complete} completed`} />
-        <StatTile label="Noncompliant" value={s.totals.noncompliant} note={`${s.totals.manualOrCorrected} manual or corrected`} tone={s.totals.noncompliant ? "danger" : "ok"} />
-        <StatTile label="Accepted by aggregator" value={s.totals.accepted} note={`${s.totals.rejected} rejected · ${s.totals.unsubmitted} unsubmitted`} tone={s.totals.rejected ? "warn" : undefined} />
+        <section className={cx(CARD, "p-5")}>
+          <div className={KICKER}>By caregiver</div>
+          <table className="mt-2 w-full border-separate border-spacing-y-[2px] text-[13.5px]">
+            <thead>
+              <tr className="bg-[#f6f5f1] text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6b7280]">
+                <th className="rounded-l-[9px] px-2.5 py-2 text-left">Caregiver</th>
+                <th className="px-2.5 py-2 text-right">Visits</th>
+                <th className="px-2.5 py-2 text-right">Manual</th>
+                <th className="rounded-r-[9px] px-2.5 py-2 text-right">Rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.byCaregiver.length === 0 ? <tr><td colSpan={4} className="px-2.5 py-4 text-[#6b7280]">No completed EVV visits in these dates.</td></tr>
+                : [...s.byCaregiver].sort((a, b) => (a.percent ?? 0) - (b.percent ?? 0)).map((r) => {
+                  const pc = r.percent ?? 0;
+                  return (
+                    <tr key={r.staffId}>
+                      <td className="px-2.5 py-1.5 font-semibold text-[#111827]">{r.name}</td>
+                      <td className={cx("px-2.5 py-1.5 text-right text-[#374151]", MONO)}>{r.required}</td>
+                      <td className={cx("px-2.5 py-1.5 text-right text-[#374151]", MONO)}>{x.manualByStaff[r.staffId] ?? 0}</td>
+                      <td className="px-2.5 py-1.5 text-right">
+                        {pc >= DHS_MIN ? <span className={cx("text-[#6b7280]", MONO)}>{fmtPct(r.percent)}</span>
+                          : <span className={cx("rounded-full px-2 py-0.5 text-[12.5px] font-semibold", pc >= 70 ? AMBER : RED, MONO)}>{fmtPct(r.percent)}</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+          <div className={cx(KICKER, "mt-4")}>Top edit codes</div>
+          <div className={cx(WELL, "mt-2 grid gap-1.5 px-3 py-2.5")}>
+            {x.editCodes.map((c) => (
+              <div key={c.code} className="flex items-baseline justify-between gap-3 text-[13px]">
+                <span className="min-w-0 truncate text-[#374151]"><b className={cx("font-semibold text-[#111827]", MONO)}>{c.code}</b> {c.label}</span>
+                <span className={cx("font-semibold text-[#111827]", MONO)}>{c.count}</span>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
-      <div className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-4">
-        <StatTile label="Compliant" value={s.totals.compliant} tone="ok" />
-        <StatTile label="Incomplete" value={s.totals.incomplete} note="Missing a clock-out or another element" />
-        <StatTile label="Exempt · live-in" value={s.totals.exemptLiveIn} />
-        <StatTile label="Needs review" value={s.totals.pendingReview} tone={s.totals.pendingReview ? "warn" : undefined} />
-      </div>
 
-      <QuarterlyCheckIn s={s} />
-
-      <Card title="By caregiver">
-          {s.byCaregiver.length === 0 ? <p className="px-5 py-4 text-[13px] text-muted-foreground">No completed EVV visits in this range.</p> : (
-            <div className="overflow-x-auto"><Table><Thead><Th>Caregiver</Th><Th align="right">Visits</Th><Th align="right">Compliant</Th><Th align="right">Rate</Th></Thead><tbody>{[...s.byCaregiver].sort((a, b) => (a.percent ?? 0) - (b.percent ?? 0)).map((r) => <Tr key={r.staffId}><Td strong>{r.name}</Td><Td align="right">{r.required}</Td><Td align="right">{r.compliant}</Td><Td align="right"><Badge tone={(r.percent ?? 0) >= 90 ? "ok" : (r.percent ?? 0) >= 75 ? "warn" : "danger"}>{pct(r.percent)}</Badge></Td></Tr>)}</tbody></Table></div>
-          )}
-        </Card>
-
-      <Card title={`Approaching the monthly deadline · ${s.approachingDeadline.count}`} description={`Minnesota requires visits and corrections by the ${s.approachingDeadline.deadlineDay}th of the following month; flagged ${s.approachingDeadline.warningDays} days ahead.`} className="mt-4">
-        {s.approachingDeadline.visits.length === 0 ? <p className="px-5 py-4 text-[13px] text-muted-foreground">Nothing is close to its deadline.</p> : (
-          <ul className="divide-y divide-line-soft">{s.approachingDeadline.visits.map((v) => <li key={v.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5 text-[13px]"><a href={`/evv?visit=${v.id}`} className="font-medium text-primary hover:underline">{v.serviceDate ? fmtDate(v.serviceDate) : "No date"}</a><span className="text-muted-foreground">due {fmtDate(v.deadline)}</span>{v.submissionStatus && <Badge tone={SUBMISSION[v.submissionStatus].tone}>{SUBMISSION[v.submissionStatus].label}</Badge>}</li>)}</ul>
-        )}
-      </Card>
+      <section className={cx(CARD, "p-5")}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-[16px] font-semibold text-[#111827]">Exceptions ({exceptions.length})</h2>
+          <Link href={allHref} className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-[#f6f5f1] px-3 text-[13px] font-medium text-[#111827] hover:bg-[#eeece6]">All {total} visits <ArrowRight size={13} aria-hidden /></Link>
+        </div>
+        <EvvTable rows={exceptions} openId={openId} empty="Nothing needs you in these dates." />
+      </section>
     </div>
   );
 }
