@@ -75,10 +75,15 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
   ].filter(Boolean).join("\n");
 
   // Only text crosses turns: earlier answers come back as plain assistant text, so nothing the
-  // client sends can pose as a tool result. The page context rides as a system message after the
-  // newest question, which keeps the stable prefix (instructions, tools, history) cacheable.
-  const messages: Anthropic.Beta.BetaMessageParam[] = history.slice(-20).map((t) => ({ role: t.role, content: t.text.slice(0, 20000) }));
-  messages.push({ role: "system", content: situation });
+  // client sends can pose as a tool result. The page context goes in the top-level `system` array
+  // after the cached instructions: a `role: "system"` entry inside `messages` is refused by any
+  // model that lacks mid-conversation system messages, including a refusal fallback.
+  const messages = toMessages(history);
+  if (!messages.length) {
+    emit({ type: "error", message: "Ask a question to get started." });
+    emit({ type: "done" });
+    return;
+  }
 
   const sent = new Set<string>();
   const flushSources = () => {
@@ -91,29 +96,47 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
   const ai = client();
   let wroteText = false;
   let answeredBy = "";
+  // Server-side refusal fallbacks are a beta. If the API refuses the request because of them, the
+  // question is retried once without them rather than failing.
+  let useFallback = model.fallback;
 
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
-      const stream = ai.beta.messages.stream({
-        model: model.id,
-        max_tokens: 16000,
-        // Thinking is omitted: the fast path stays quick at low effort, and Opus decides its own
-        // depth at low effort for the clinical writing.
-        output_config: { effort: model.effort },
-        system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-        tools: defs,
-        messages,
-        // A refusal is re-run on a fallback model where the API offers one (Haiku has none).
-        ...(model.fallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
-      });
-      let first = true;
-      stream.on("text", (delta) => {
-        if (first && wroteText) emit({ type: "text", delta: "\n\n" });
-        first = false;
-        wroteText = true;
-        emit({ type: "text", delta });
-      });
-      const message = await stream.finalMessage();
+      const open = (fallback: boolean) => {
+        const stream = ai.beta.messages.stream({
+          model: model.id,
+          max_tokens: 16000,
+          // Thinking is omitted: the fast path stays quick at low effort, and Opus decides its own
+          // depth at low effort for the clinical writing.
+          output_config: { effort: model.effort },
+          system: [
+            { type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } },
+            { type: "text", text: situation },
+          ],
+          tools: defs,
+          messages,
+          // A refusal is re-run on a fallback model where the API offers one (Haiku has none).
+          ...(fallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+        });
+        let first = true;
+        stream.on("text", (delta) => {
+          if (first && wroteText) emit({ type: "text", delta: "\n\n" });
+          first = false;
+          wroteText = true;
+          emit({ type: "text", delta });
+        });
+        return stream.finalMessage();
+      };
+      let message: Anthropic.Beta.BetaMessage;
+      try {
+        message = await open(useFallback);
+      } catch (e) {
+        // A 400 arrives before any text streams, so retrying cannot repeat output.
+        if (!(useFallback && e instanceof Anthropic.BadRequestError)) throw e;
+        logApiError("assistant: retrying without fallbacks", e);
+        useFallback = false;
+        message = await open(false);
+      }
       if (message.model) answeredBy = message.model;
 
       if (message.stop_reason === "refusal") {
@@ -145,7 +168,7 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
       if (step === MAX_STEPS - 1) emit({ type: "error", message: "That took too many lookups. Narrow the question (one client, a shorter date range) and ask again." });
     }
   } catch (e) {
-    console.error("assistant failed", e instanceof Anthropic.APIError ? e.status : e instanceof Error ? e.message : "error");
+    logApiError("assistant failed", e);
     emit({ type: "error", message: assistantError(e) });
   } finally {
     flushSources();
@@ -156,6 +179,41 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
     }
     emit({ type: "done" });
   }
+}
+
+/**
+ * The conversation as the Messages API accepts it: user and assistant turns only, no empty text,
+ * starting with a user turn, never two turns of the same role in a row (merged), ending on the
+ * user's question.
+ */
+function toMessages(history: ChatTurn[]): Anthropic.Beta.BetaMessageParam[] {
+  const out: { role: "user" | "assistant"; content: string }[] = [];
+  for (const t of history.slice(-20)) {
+    if (t.role !== "user" && t.role !== "assistant") continue;
+    const text = (t.text ?? "").slice(0, 20000).trim();
+    if (!text) continue;
+    if (!out.length && t.role !== "user") continue;
+    const last = out[out.length - 1];
+    if (last && last.role === t.role) last.content = `${last.content}\n\n${text}`;
+    else out.push({ role: t.role, content: text });
+  }
+  while (out.length && out[out.length - 1].role !== "user") out.pop();
+  return out;
+}
+
+/**
+ * Logs why the API refused a request: HTTP status, Anthropic's error type, its message and the
+ * request id. Never the prompt, the history or anything a lookup returned.
+ */
+function logApiError(label: string, e: unknown): void {
+  if (e instanceof Anthropic.APIError) {
+    const body = e.error as { error?: { type?: unknown; message?: unknown } } | undefined;
+    const type = typeof body?.error?.type === "string" ? body.error.type : e.name;
+    const message = typeof body?.error?.message === "string" ? body.error.message : e.message;
+    console.error(label, { status: e.status ?? null, type, message: String(message).slice(0, 500), requestId: e.requestID ?? null });
+    return;
+  }
+  console.error(label, e instanceof Error ? e.name : "error");
 }
 
 /** Errors in EVVora AI's own words: no vendor names or environment variable names on the canvas. */
