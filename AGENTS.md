@@ -592,6 +592,14 @@ Modelled on the Claude app's onboarding (Tycoon's screen recording), dark like C
 - Office logins get four screens (a clock whose hand lights each check as it passes; Clients / Team members / Notes / Claims tiles that go Searching to Found with the agency's real counts from `onboardingCounts`, each read only when the login may open that area; how data is handled; where to start, filtered by abilities). Caregivers (staff record, no `edit_visits`) get three (shift clock; what EVVora records; Start a shift / My Hub).
 - It is the app's only dark surface, so its colours are hex values in the component, not theme tokens. The headline needs an inline `color`: the unlayered `h1` rule in globals.css beats Tailwind's text colour. Keep every data claim on the privacy screens true to the product.
 
+## Phone app shell: opens on the shift clock (December 11, 2026)
+Tycoon's spec. `mobile/capacitor.config.ts` appends `EVVoraApp/1.0 Capacitor` to the user agent and starts at `https://evvorahealth.com/clock` (`CAP_SERVER_URL` overrides it for preview/dev builds; production stays on evvorahealth.com because client passkeys are bound to it, so the spec's vercel.app default was not used). `src/lib/native-app.ts` (`isNativeApp`, `NATIVE_HOME`, `safeNext`) is the one test for "inside the app".
+- `next.config.ts` `redirects()` sends the app from `/`, `/clinical`, `/practice`, `/pricing`, `/questions` and `/site/*` to `/clock`, which sends a signed-out caregiver to `/login`. App Review rejects a store app that opens on pricing and "Book a demo". The root page repeats the check for client-side navigations (keeping `?tour=1`).
+- Login takes `?next=` only when `safeNext` accepts it (one leading `/`, not `//` or `/\`, no control characters); otherwise the app lands on `/clock` and the web on `/`.
+- Safe areas: the page is edge-to-edge (`viewportFit: "cover"`); the app strip carries `.safe-top` (`max(env(safe-area-inset-top), var(--safe-area-inset-top))`, the variable is what Capacitor's SystemBars `insetsHandling: "css"` writes on Android 15+), the auth pages pad with `env()`, and the caregiver tab bar pads the bottom. iOS `contentInset: "never"` so the webview does not inset twice. Android 15+ ignores StatusBar `overlaysWebView` and `backgroundColor`, so the padding, not the plugin, is what keeps content off the bar.
+- `@capacitor/status-bar` 8 is installed; `NativeStatusBar` (root layout) re-applies dark icons on white through `window.Capacitor.Plugins.StatusBar` and does nothing in a browser. Android launch theme and iOS `UIStatusBarStyleDarkContent` are white with dark icons.
+- After pulling: `cd mobile && npm install && npx cap sync`, then Run in Android Studio and Xcode.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

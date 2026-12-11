@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { NATIVE_HOME, NATIVE_UA_PATTERN } from "./src/lib/native-app";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite", "ssh2", "ssh2-sftp-client"],
@@ -40,6 +41,18 @@ const nextConfig: NextConfig = {
         { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
       ],
     }];
+  },
+  // The phone app (mobile/, user agent contains "EVVoraApp") never shows the marketing site: App
+  // Review rejects a store app that opens on pricing and "Book a demo". "/" and every public page
+  // send it to /clock, which sends a signed-out caregiver to /login. See src/lib/native-app.ts.
+  async redirects() {
+    const native = [{ type: "header" as const, key: "user-agent", value: `.*(?:${NATIVE_UA_PATTERN}).*` }];
+    return ["/", "/clinical", "/practice", "/pricing", "/questions", "/site/:path*"].map((source) => ({
+      source,
+      has: native,
+      destination: NATIVE_HOME,
+      permanent: false,
+    }));
   },
   async rewrites() {
     // Wherever a login is required, a visitor with no session cookie gets the product website at "/"

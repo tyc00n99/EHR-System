@@ -9,6 +9,9 @@ import { getOpenVisitForStaff, getStaff, listAssignmentsForStaff, listCredential
 import { listConversations } from "@/db/message-queries";
 import { labelForCode } from "@/lib/hcpcs";
 import { requireUser } from "@/lib/auth";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { isNativeApp, NATIVE_HOME } from "@/lib/native-app";
 import type { Ability } from "@/lib/abilities";
 import { evaluateCompliance } from "@/lib/credentials";
 import { fmtDate, fmtDateTime, fmtMoney, fullName, nowMs } from "@/lib/format";
@@ -24,6 +27,11 @@ import { fromLocalInput, toLocalInput } from "@/lib/format";
 const today = () => new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Chicago" }).format(new Date());
 
 export default async function Dashboard({ searchParams }: PageProps<"/">) {
+  // next.config.ts already redirects the phone app from "/"; this catches a client-side navigation.
+  if (isNativeApp(await headers())) {
+    const tour = (await searchParams).tour === "1";
+    redirect(tour ? `${NATIVE_HOME}?tour=1` : NATIVE_HOME);
+  }
   const user = await requireUser();
   const sp = await searchParams;
   const openVisit = typeof sp.visit === "string" ? sp.visit : null;

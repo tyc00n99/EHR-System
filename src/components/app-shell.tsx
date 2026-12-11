@@ -45,7 +45,7 @@ export function AppShell({ user, orgName, counts, unread, palette, children }: {
     <div className="app-frame flex h-screen flex-col overflow-hidden bg-page-bg">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-page focus:p-3 focus:text-primary">Skip to content</a>
 
-      <header className="app-strip relative flex h-[56px] shrink-0 items-center gap-3 border-b border-line-soft px-4 md:px-5">
+      <header className="app-strip safe-top relative box-content flex h-[56px] shrink-0 items-center gap-3 border-b border-line-soft px-4 md:px-5">
         {/* A home button, not a logo (user, Sept 21): the product's mark lives on the login page and
             the app icon. The agency's name sits beside it on desktop; phones keep only the icon. */}
         <HomeLink orgName={orgName} />

@@ -9,7 +9,7 @@ export default async function ForgotPage() {
   if (await getSessionUser()) redirect("/");
   const canEmail = emailConfigured();
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#f4f4f4] px-4">
+    <div className="flex min-h-dvh items-center justify-center bg-[#f4f4f4] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
       <div className="w-[404px] max-w-full rounded-[22px] border border-[#e6e6e6] bg-[#fafafa] p-9 shadow-[0_24px_60px_-20px_rgba(6,56,74,0.25)]">
         {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
         <img src="/evvora-wordmark.svg" alt="EVVora" width={84} height={22} className="h-[22px] w-auto" />

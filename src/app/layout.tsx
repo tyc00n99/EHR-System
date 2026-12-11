@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { DEFAULT_THEME, THEME_BOOT } from "@/components/theme-switcher";
 import { cn } from "@/lib/utils";
+import { NativeStatusBar } from "@/components/native-status-bar";
 
 // The interface face is Geist (Dec 9, 2026, user's pick over Inter, Libre Franklin and Public Sans).
 const geist = localFont({
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" suppressHydrationWarning data-theme={DEFAULT_THEME} className={cn("h-full", geist.variable, newsreader.variable, ibmPlexMono.variable)}>
       <body className="min-h-full">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        <NativeStatusBar />
         {children}
       </body>
     </html>
