@@ -1,288 +1,1129 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="solid" data-motion>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>EVVora: EVV and service notes for Minnesota 245D agencies</title>
-<meta name="description" content="Caregivers clock in, write the note and get the client's signature on one phone; the office reviews only the visits that need it.">
+<title>EVVora: EVV, service notes and billing for Minnesota 245D agencies</title>
+<meta name="description" content="You care for your clients. EVVora handles EVV, 245D service notes and MN-ITS billing: verified visits, honest notes, claims out the door in minutes.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="EVVora: EVV and service notes for Minnesota 245D agencies">
-<meta property="og:description" content="Caregivers clock in, write the note and get the client's signature on one phone; the office reviews only the visits that need it.">
+<meta property="og:title" content="EVVora: EVV, service notes and billing for Minnesota 245D agencies">
+<meta property="og:description" content="You care for your clients. EVVora handles EVV, 245D service notes and MN-ITS billing.">
 <meta property="og:image" content="/site/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.png" type="image/png">
-<meta name="theme-color" content="#f7f7f5">
-<!-- <link rel="canonical" href="https://evvorahealth.com/"> -->
-<meta name="site-kind" content="software">
-<meta name="page-type" content="software">
+<meta name="theme-color" content="#FAF9F6">
 <link rel="preload" href="/site/HostGrotesk-variable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site/assets/system.css">
-<link rel="stylesheet" href="/site/assets/ui/cards.css">
-<link rel="stylesheet" href="/site/assets/motion/motion.css">
-<link rel="stylesheet" href="/site/assets/backgrounds/backgrounds.css">
-<link rel="stylesheet" href="/site/assets/layout/layout.css">
-<link rel="stylesheet" href="/site/assets/icons/icon.css">
 <style>
 @font-face { font-family: "Host Grotesk"; src: url("/site/HostGrotesk-variable.woff2") format("woff2"); font-weight: 300 800; font-style: normal; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("/site/JetBrainsMono-variable.woff2") format("woff2"); font-weight: 100 800; font-style: normal; font-display: swap; }
+
 :root {
-  --p-bg: #f7f7f5; --p-surface: #eaeae9; --p-ink: #14181c; --p-muted: #616466;
-  --p-accent: #00708e; --p-accent-ink: #f7f7f5; --p-action: #00708e; --p-action-ink: #f7f7f5;
-  --p-inv-bg: #14181c; --p-inv-surface: #212528; --p-inv-ink: #f7f7f5; --p-inv-muted: #989a9a;
-  --p-inv-accent: #00708e; --p-inv-accent-ink: #f7f7f5; --p-inv-action: #00708e; --p-inv-action-ink: #f7f7f5;
-  --font-display: "Host Grotesk", system-ui, sans-serif;
-  --font-text: "Host Grotesk", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --display-weight: 500;
-  --display-tracking: -0.035em;
-  --display-tracking-xl: -0.04em;
+  --bg: #FAF9F6; --cream: #FAF8F4; --white: #FFFFFF;
+  --ink: #141B2D; --ink2: #3B4256; --muted: #6A7083; --hint: #9AA0AF;
+  --line: rgba(20, 27, 45, .09); --line2: rgba(20, 27, 45, .14);
+  --violet: #6342EB; --lav: #9B7CF6; --lav-soft: #F1ECFE;
+  --sky: #7CC4F6; --mint: #4FC59A; --amber: #E39B2D; --red: #D9483B;
+  --ok: #1F8A5B; --ok-soft: #E7F6EE; --warn-soft: #FDF3E2; --bad-soft: #FCEBE9;
+  --sans: "Host Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: Georgia, "Iowan Old Style", "New York", serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --r: 22px;
+  --shadow: 0 1px 0 rgba(20,27,45,.04), 0 12px 40px -18px rgba(20,27,45,.18);
+  --shadow-lg: 0 1px 0 rgba(20,27,45,.04), 0 30px 80px -30px rgba(40,30,110,.28);
 }
-</style>
-<link rel="stylesheet" href="/site/assets/ui/base.css">
-<link rel="stylesheet" href="/site/assets/ui/window/fragment.css">
-<link rel="stylesheet" href="/site/assets/ui/doc/fragment.css">
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overflow-x: hidden; }
+img, svg { display: block; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.num, .tnum { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+.wrap { width: min(100% - 40px, 1200px); margin: 0 auto; }
+section[id] { scroll-margin-top: 80px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--violet); outline-offset: 3px; border-radius: 8px; }
 
-<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
-<script src="/site/assets/backgrounds/backgrounds.js"></script>
-<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
-<link rel="modulepreload" href="/site/assets/moments/moments.js">
-<link rel="modulepreload" href="/site/assets/moments/lib.js">
-<link rel="modulepreload" href="/site/assets/moments/letters-assemble/moment.js">
-<style>
-/* the client's wordmark stands in for the dealt mark */
-.nav__logo img { height: 22px; width: auto; display: block; }
-.closing .nav__logo img { height: 26px; }
-/* a product capture in a frame: shown whole from its top-left corner */
-.shot { display: block; width: 100%; height: auto; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: #fff; }
-
-.app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
-.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
-.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
-.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
-@media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
-@media (max-width: 1023px) {
-  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .app > .app__pane--list { max-height: 252px; }
-  .app > .app__pane--list::after { display: none; }
-  .app .ui-win__side { display: none; }
-  .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
-  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+/* ---------- buttons ---------- */
+.btn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px; border-radius: 999px; border: 1px solid transparent; font-weight: 600; font-size: 15.5px; letter-spacing: -0.005em; transition: transform .25s var(--ease), background-color .25s var(--ease), box-shadow .25s var(--ease), border-color .25s var(--ease); white-space: nowrap; }
+.btn:active { transform: scale(0.97); }
+.btn-ink { background: var(--ink); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 8px 24px -10px rgba(20,27,45,.6); }
+.btn-ghost { background: rgba(255,255,255,.7); border-color: var(--line2); color: var(--ink); }
+.btn-sm { height: 40px; padding: 0 18px; font-size: 14.5px; }
+.btn .arr { transition: transform .3s var(--ease); }
+@media (hover: hover) and (pointer: fine) {
+  .btn-ink:hover { background: #1F2840; transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 14px 30px -12px rgba(20,27,45,.6); }
+  .btn-ghost:hover { background: #fff; border-color: rgba(20,27,45,.24); transform: translateY(-1px); }
+  .btn:hover .arr { transform: translateX(3px); }
 }
-@media (max-width: 639px) {
-  .app.ui { grid-template-rows: minmax(0, 1fr); }
-  .app > .app__pane--list { display: none; }
-  .app > .app__pane + .app__pane { border-top: 0; }
-}
-#rules .panel { --p-h: 300px; }
-.statement .mo-la__sub { color: var(--ink); }
-@media (max-width: 639px) { #rules .panel { --p-h: 140px; } }
 
+/* ---------- nav ---------- */
+.nav { position: fixed; inset: 0 0 auto 0; z-index: 50; height: 64px; display: flex; align-items: center; background: rgba(250,249,246,.72); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); border-bottom: 1px solid transparent; transition: border-color .3s var(--ease), background-color .3s var(--ease); }
+.nav.scrolled { border-bottom-color: var(--line); background: rgba(250,249,246,.86); }
+.nav .wrap { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 20px; }
+.logo svg { height: 22px; width: auto; }
+.nav-links { display: flex; gap: 30px; font-size: 14.5px; font-weight: 500; color: var(--ink2); }
+.nav-links a { position: relative; padding: 6px 0; transition: color .2s var(--ease); }
+.nav-links a::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5px; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform .35s var(--ease); }
+@media (hover: hover) and (pointer: fine) { .nav-links a:hover { color: var(--ink); } .nav-links a:hover::after { transform: scaleX(1); } }
+.nav-right { display: flex; justify-content: flex-end; align-items: center; gap: 18px; }
+.nav-login { font-size: 14.5px; font-weight: 500; color: var(--ink2); }
+@media (max-width: 900px) { .nav-links { display: none; } .nav .wrap { grid-template-columns: 1fr auto; } }
+@media (max-width: 420px) { .nav-login { display: none; } }
+
+/* ---------- hero ---------- */
+.hero { position: relative; min-height: 100svh; display: flex; align-items: center; justify-content: center; text-align: center; padding: 120px 0 70px; overflow: hidden; isolation: isolate; }
+.aura { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .55; z-index: -2; will-change: transform; animation: drift 22s var(--ease) infinite alternate; }
+.aura.a1 { width: 620px; height: 620px; background: #CDBDFB; top: -140px; left: -120px; }
+.aura.a2 { width: 560px; height: 560px; background: #BFE2FB; top: 60px; right: -160px; animation-delay: -7s; }
+.aura.a3 { width: 520px; height: 520px; background: #C2EEDB; bottom: -220px; left: 32%; animation-delay: -14s; opacity: .45; }
+@keyframes drift { from { transform: translate3d(0,0,0); } to { transform: translate3d(40px,30px,0); } }
+.dots { position: absolute; inset: 0; z-index: -1; background-image: radial-gradient(rgba(20,27,45,.16) 1px, transparent 1.2px); background-size: 22px 22px; -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, #000 20%, transparent 75%); mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, #000 20%, transparent 75%); opacity: .55; }
+.receipt { display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 16px 0 12px; border-radius: 999px; background: #FFF9EE; border: 1px solid #F0E3C8; box-shadow: 0 6px 20px -12px rgba(120,80,20,.35); font-size: 13.5px; color: #5B4A2B; margin-bottom: 34px; max-width: 100%; }
+.receipt .live { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 0 rgba(79,197,154,.6); animation: ping 2s var(--ease) infinite; flex: none; }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(79,197,154,.55); } 80%,100% { box-shadow: 0 0 0 9px rgba(79,197,154,0); } }
+.receipt .rt { font-family: var(--mono); font-size: 12px; color: #9A8357; font-variant-numeric: tabular-nums; flex: none; }
+.receipt .rx { position: relative; display: inline-block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; transition: opacity .35s var(--ease), transform .35s var(--ease); }
+.receipt .rx.out { opacity: 0; transform: translateY(-6px); }
+.hero h1 { margin: 0 auto; max-width: 20ch; font-weight: 700; font-size: clamp(40px, 6.1vw, 92px); line-height: .98; letter-spacing: -0.045em; }
+.hero h1 .l2 { display: block; margin-top: .08em; font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.03em; font-size: .86em; background: linear-gradient(100deg, #6342EB 0%, #9B7CF6 30%, #3E8FD8 55%, #2FA37A 75%, #6342EB 100%); background-size: 240% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: glow 14s linear infinite; padding-bottom: .08em; }
+@keyframes glow { to { background-position: 240% 0; } }
+.hero .lead { margin: 28px auto 0; max-width: 620px; font-size: clamp(17px, 1.5vw, 19.5px); color: var(--ink2); line-height: 1.55; }
+.hero .ctas { margin-top: 36px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.caps { margin-top: 56px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; font-size: 13.5px; color: var(--muted); }
+.caps span { display: inline-flex; align-items: center; gap: 8px; }
+.caps svg { width: 15px; height: 15px; color: var(--violet); }
+.caps b { color: var(--ink); font-weight: 600; }
+.hero-in { opacity: 0; transform: translateY(14px); animation: rise .9s var(--ease) forwards; }
+.hero-in.d1 { animation-delay: .08s; } .hero-in.d2 { animation-delay: .18s; } .hero-in.d3 { animation-delay: .28s; } .hero-in.d4 { animation-delay: .38s; }
+@keyframes rise { to { opacity: 1; transform: none; } }
+
+/* ---------- section heads ---------- */
+.sec { padding: 130px 0; }
+.eyebrow { display: inline-flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.eyebrow::before { content: ""; width: 18px; height: 1.5px; background: currentColor; opacity: .6; }
+.h2 { margin: 18px 0 0; font-weight: 700; font-size: clamp(34px, 4.6vw, 64px); line-height: 1.02; letter-spacing: -0.04em; max-width: 17ch; }
+.h2 em { font-family: var(--serif); font-weight: 400; font-style: italic; letter-spacing: -0.02em; color: var(--violet); }
+.sub { margin-top: 20px; max-width: 560px; color: var(--ink2); font-size: 18px; }
+.head-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 40px; flex-wrap: wrap; }
+
+/* reveal */
+.rv { opacity: 0; transform: translateY(22px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
+.rv.in { opacity: 1; transform: none; }
+
+/* ---------- problem ---------- */
+.prob-grid { margin-top: 64px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.pcard { position: relative; background: var(--cream); border: 1px solid var(--line); border-radius: var(--r); padding: 30px 30px 34px; min-height: 520px; display: flex; flex-direction: column; overflow: hidden; transition: transform .45s var(--ease), box-shadow .45s var(--ease); }
+.pcard::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--g); }
+.pcard.c1 { --g: linear-gradient(90deg, #E36B5B, #F2A65A); }
+.pcard.c2 { --g: linear-gradient(90deg, #6342EB, #7CC4F6); }
+.pcard.c3 { --g: linear-gradient(90deg, #2FA37A, #E3B23C); }
+@media (hover: hover) and (pointer: fine) { .pcard:hover { transform: translateY(-4px); box-shadow: var(--shadow); } }
+.pcard .pn { font-family: var(--mono); font-size: 12px; color: var(--hint); letter-spacing: .08em; }
+.pcard h3 { margin: 14px 0 0; font-size: 25px; line-height: 1.15; letter-spacing: -0.025em; font-weight: 650; }
+.pcard p { margin: 14px 0 0; color: var(--ink2); font-size: 15.5px; }
+.pviz { margin-top: auto; padding-top: 28px; }
+.pviz svg { width: 100%; height: auto; }
+.scanline { animation: scan 3.6s var(--ease) infinite; }
+@keyframes scan { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 80% { transform: translateY(104px); opacity: 1; } 100% { transform: translateY(104px); opacity: 0; } }
+.dupflag { animation: flag 3.6s var(--ease) infinite; transform-origin: 236px 22px; }
+@keyframes flag { 0%, 55% { opacity: 0; transform: scale(.92); } 65%, 92% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+.duprow { animation: dupr 3.6s var(--ease) infinite; }
+@keyframes dupr { 0%, 50% { fill: #E9E5DC; } 62%, 92% { fill: #F6C9C2; } 100% { fill: #E9E5DC; } }
+.dropline { stroke-dasharray: 360; stroke-dashoffset: 360; animation: dl 4.4s var(--ease) infinite; }
+@keyframes dl { 0% { stroke-dashoffset: 360; } 60%, 90% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.dropdot { animation: dd 4.4s var(--ease) infinite; }
+@keyframes dd { 0%, 55% { opacity: 0; } 62%, 92% { opacity: 1; } 100% { opacity: 0; } }
+.keycur { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.typing { stroke-dasharray: 120; stroke-dashoffset: 120; animation: typ 5s var(--ease) infinite; }
+.typing.t2 { animation-delay: .6s; } .typing.t3 { animation-delay: 1.2s; } .typing.t4 { animation-delay: 1.8s; }
+@keyframes typ { 0% { stroke-dashoffset: 120; } 30%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+
+/* ---------- mist band ---------- */
+.mist { position: relative; background: linear-gradient(180deg, #F1EFFB 0%, #EAE9F7 50%, #F2F4FB 100%); border-top: 1px solid rgba(99,66,235,.08); border-bottom: 1px solid rgba(99,66,235,.08); overflow: hidden; isolation: isolate; }
+.mist::before { content: ""; position: absolute; inset: -20% -10% auto auto; width: 700px; height: 700px; border-radius: 50%; background: radial-gradient(circle, rgba(155,124,246,.22), transparent 65%); z-index: -1; }
+.mist::after { content: ""; position: absolute; left: -200px; bottom: 10%; width: 640px; height: 640px; border-radius: 50%; background: radial-gradient(circle, rgba(124,196,246,.18), transparent 65%); z-index: -1; }
+.mist .eyebrow { color: #5F57A0; }
+
+.fix { margin-top: 72px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: start; }
+.steps { position: relative; padding-left: 34px; }
+.rail { position: absolute; left: 9px; top: 10px; bottom: 10px; width: 2px; background: rgba(99,66,235,.14); border-radius: 2px; overflow: hidden; }
+.rail i { position: absolute; inset: 0 0 auto 0; height: 0%; background: linear-gradient(180deg, #9B7CF6, #6342EB); border-radius: 2px; transition: height .7s var(--ease); }
+.step { position: relative; display: block; width: 100%; text-align: left; background: none; border: 0; padding: 22px 0 26px; opacity: .45; transition: opacity .45s var(--ease); }
+.step::before { content: ""; position: absolute; left: -31px; top: 28px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid rgba(99,66,235,.3); transition: border-color .4s var(--ease), background-color .4s var(--ease), transform .4s var(--ease); }
+.step.on { opacity: 1; }
+.step.on::before { border-color: var(--violet); background: var(--violet); transform: scale(1.1); box-shadow: 0 0 0 5px rgba(99,66,235,.14); }
+.step.done::before { border-color: var(--violet); background: #fff; }
+@media (hover: hover) and (pointer: fine) { .step:not(.on):hover { opacity: .75; } }
+.step .sn { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; color: var(--violet); text-transform: uppercase; }
+.step h3 { margin: 8px 0 0; font-size: 24px; line-height: 1.18; letter-spacing: -0.025em; font-weight: 650; }
+.step p { margin: 10px 0 0; font-size: 15.5px; color: var(--ink2); max-width: 44ch; }
+
+.stage-wrap { position: sticky; top: 96px; }
+.stage { position: relative; background: #fff; border: 1px solid rgba(99,66,235,.12); border-radius: 26px; box-shadow: var(--shadow-lg); overflow: hidden; }
+.stage-bar { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+.stage-bar .dots3 { display: flex; gap: 6px; }
+.stage-bar .dots3 i { width: 10px; height: 10px; border-radius: 50%; background: #E7E5EE; }
+.stage-bar .title { font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+.stage-bar .tag { margin-left: auto; font-family: var(--mono); font-size: 11.5px; color: var(--violet); background: var(--lav-soft); border-radius: 999px; padding: 4px 10px; }
+.panes { display: grid; }
+.pane { grid-area: 1 / 1; padding: 26px 26px 28px; min-height: 520px; opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .45s var(--ease), transform .45s var(--ease), visibility 0s linear .45s; }
+.pane.on { opacity: 1; visibility: visible; transform: none; transition: opacity .5s var(--ease) .05s, transform .5s var(--ease) .05s, visibility 0s; }
+.pane h4 { margin: 0; font-size: 18px; letter-spacing: -0.015em; font-weight: 650; }
+.pane .meta { margin-top: 4px; font-size: 13.5px; color: var(--muted); }
+.box { border: 1px solid var(--line); border-radius: 16px; background: #FCFCFE; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: #9A5B13; }
+.chip.bad { background: var(--bad-soft); color: #A62B2B; }
+.chip.v { background: var(--lav-soft); color: var(--violet); }
+.act { margin-top: 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.act .hint { font-size: 13px; color: var(--muted); }
+.btn-v { background: var(--violet); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 8px 22px -10px rgba(99,66,235,.8); }
+@media (hover: hover) and (pointer: fine) { .btn-v:hover { background: #5434D6; transform: translateY(-1px); } }
+.btn[disabled] { opacity: .5; cursor: default; transform: none; }
+
+/* demo 1 verify */
+.v-grid { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.v-card { padding: 18px; }
+.v-card .k { font-size: 12px; font-family: var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hint); }
+.v-card .v { margin-top: 6px; font-size: 15px; font-weight: 600; }
+.faceid { position: relative; width: 92px; height: 92px; margin: 16px auto 6px; }
+.faceid svg { width: 92px; height: 92px; color: var(--hint); transition: color .4s var(--ease); }
+.faceid.scan svg { color: var(--violet); }
+.faceid.ok svg { color: var(--ok); }
+.faceid .sweep { position: absolute; left: 8px; right: 8px; top: 8px; height: 2px; background: linear-gradient(90deg, transparent, var(--violet), transparent); opacity: 0; }
+.faceid.scan .sweep { animation: sweep 1.1s var(--ease) 2; opacity: 1; }
+@keyframes sweep { from { transform: translateY(0); } to { transform: translateY(74px); } }
+.flabel { text-align: center; font-size: 13.5px; color: var(--muted); min-height: 22px; }
+.code { display: flex; justify-content: center; gap: 8px; margin: 18px 0 8px; }
+.code .slot { width: 40px; height: 50px; border-radius: 12px; border: 1px solid var(--line2); background: #fff; display: grid; place-items: center; font: 600 22px var(--sans); font-variant-numeric: tabular-nums; transition: border-color .25s var(--ease), background-color .25s var(--ease), transform .25s var(--ease); }
+.code .slot.f { border-color: var(--violet); background: var(--lav-soft); }
+.code .gap { width: 6px; }
+.payroll { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; }
+.payroll .t { font-size: 14px; font-weight: 600; }
+
+/* demo 2 AI */
+.ai-in { margin-top: 18px; padding: 16px 18px; }
+.ai-in ul { margin: 6px 0 0; padding-left: 18px; font-size: 14.5px; color: var(--ink2); }
+.ai-in li { margin: 3px 0; }
+.ai-out { margin-top: 14px; padding: 18px; min-height: 200px; position: relative; }
+.ai-out .txt { font-family: var(--serif); font-size: 15.5px; line-height: 1.62; color: var(--ink); white-space: pre-wrap; }
+.ai-out .txt .cur { display: inline-block; width: 2px; height: 1.05em; background: var(--violet); vertical-align: -2px; margin-left: 1px; animation: blink 1s steps(2) infinite; }
+.ai-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; min-height: 26px; }
+.ai-tags .chip { opacity: 0; transform: translateY(4px); transition: opacity .4s var(--ease), transform .4s var(--ease); }
+.ai-tags.on .chip { opacity: 1; transform: none; }
+.ai-tags.on .chip:nth-child(2) { transition-delay: .08s; } .ai-tags.on .chip:nth-child(3) { transition-delay: .16s; } .ai-tags.on .chip:nth-child(4) { transition-delay: .24s; }
+
+/* demo 3 audit */
+.au { margin-top: 18px; display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 16px; }
+.au-doc { padding: 16px 18px; font-size: 14px; line-height: 1.6; color: var(--ink2); }
+.au-doc mark { background: #FBD9D3; color: inherit; border-radius: 4px; padding: 0 2px; transition: background-color .6s var(--ease); }
+.au-doc.fixed mark { background: #DCF3E7; }
+.au-doc .ln { display: block; padding: 3px 0; }
+.ring { padding: 16px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring svg { width: 120px; height: 120px; transform: rotate(-90deg); }
+.ring .arc { transition: stroke-dashoffset 1.2s var(--ease), stroke 1.2s var(--ease); }
+.ring .rv2 { margin-top: -82px; height: 82px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ring .rl { font-size: 12.5px; color: var(--muted); margin-top: 6px; min-height: 36px; }
+.au-status { margin-top: 14px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* demo 4 hhax */
+.hx-top { margin-top: 18px; padding: 18px; }
+.hx-big { display: flex; align-items: baseline; gap: 10px; }
+.hx-big b { font-size: 44px; letter-spacing: -0.03em; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.hx-meter { position: relative; margin-top: 16px; height: 10px; border-radius: 999px; background: #EEEDF4; }
+.hx-meter i { position: absolute; inset: 0 auto 0 0; width: 94.2%; border-radius: 999px; background: linear-gradient(90deg, #9B7CF6, #6342EB); transition: width 1.1s var(--ease); }
+.hx-meter .th { position: absolute; left: 80%; top: -6px; bottom: -6px; width: 2px; background: var(--ink); border-radius: 2px; }
+.hx-meter .thl { position: absolute; left: 80%; top: 18px; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); white-space: nowrap; font-family: var(--mono); }
+.hx-list { margin-top: 38px; display: grid; gap: 8px; }
+.hx-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; background: #FAFAFD; border: 1px solid var(--line); font-size: 13.5px; }
+.hx-row .id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.hx-row .who { font-weight: 600; }
+.hx-row.ex { background: #FFF8F6; border-color: #F4D6D0; }
+.hx-row .swap { display: grid; }
+.hx-row .swap > * { grid-area: 1 / 1; transition: opacity .35s var(--ease); justify-self: end; }
+.hx-row .swap .later { opacity: 0; pointer-events: none; }
+.hx-row.sent .swap .now { opacity: 0; pointer-events: none; }
+.hx-row.sent .swap .later { opacity: 1; }
+.hx-row.sent { background: #F5FBF8; border-color: #CFEBDD; }
+
+/* demo 5 billing */
+.bl-head { margin-top: 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.bl-head .box { padding: 14px 16px; }
+.bl-head .k { font-size: 12px; color: var(--muted); }
+.bl-head .v { margin-top: 4px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.bl-lines { margin-top: 14px; display: grid; gap: 8px; }
+.bl-line { display: grid; grid-template-columns: 130px minmax(0,1fr) 70px 96px; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: #FAFAFD; font-size: 13.5px; }
+.bl-line .hc { font-family: var(--mono); font-size: 12.5px; font-weight: 600; }
+.bl-line .bar { height: 6px; border-radius: 999px; background: #EEEDF4; overflow: hidden; }
+.bl-line .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #9B7CF6, #6342EB); transition: width .9s var(--ease); }
+.bl-line .n, .bl-line .amt { text-align: right; font-variant-numeric: tabular-nums; }
+.bl-line .amt { font-weight: 600; }
+.bl-line.held { background: #FFF8EE; border-color: #F2DFBF; }
+.bl-foot { margin-top: 14px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.timer { font-family: var(--mono); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+/* marquee */
+.mq { margin-top: 110px; position: relative; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.mq-label { text-align: center; font-size: 13.5px; color: var(--muted); margin-bottom: 22px; }
+.mq-track { display: flex; gap: 14px; width: max-content; animation: mq 46s linear infinite; }
+.mq-track span { display: inline-flex; align-items: center; height: 46px; padding: 0 20px; border-radius: 14px; background: rgba(255,255,255,.7); border: 1px solid rgba(99,66,235,.1); font-family: var(--mono); font-size: 13.5px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+@keyframes mq { to { transform: translateX(-50%); } }
+
+/* bento */
+.bento { margin-top: 110px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+.bc { background: #fff; border: 1px solid rgba(99,66,235,.1); border-radius: var(--r); padding: 26px; box-shadow: 0 1px 0 rgba(20,27,45,.03); transition: transform .45s var(--ease), box-shadow .45s var(--ease); overflow: hidden; }
+@media (hover: hover) and (pointer: fine) { .bc:hover { transform: translateY(-3px); box-shadow: var(--shadow); } }
+.bc.w4 { grid-column: span 4; } .bc.w2 { grid-column: span 2; } .bc.w3 { grid-column: span 3; }
+.bc h3 { margin: 0; font-size: 21px; letter-spacing: -0.02em; font-weight: 650; }
+.bc p { margin: 8px 0 0; font-size: 15px; color: var(--ink2); }
+.bc .viz { margin-top: 22px; }
+.auth-bar { position: relative; height: 12px; border-radius: 999px; background: #EEEDF4; overflow: visible; }
+.auth-bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 999px; background: linear-gradient(90deg, #9B7CF6, #E39B2D); transition: width 1.6s var(--ease); }
+.in .auth-bar i { width: 78%; }
+.auth-bar .m75 { position: absolute; left: 75%; top: -6px; bottom: -6px; width: 2px; background: var(--ink); }
+.auth-meta { margin-top: 14px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; flex-wrap: wrap; gap: 6px; }
+.mar { display: grid; grid-template-columns: 70px repeat(7, 1fr); gap: 5px; font-size: 12px; }
+.mar .h { color: var(--hint); text-align: center; font-family: var(--mono); font-size: 11px; }
+.mar .m { color: var(--ink2); font-weight: 600; font-size: 12px; align-self: center; }
+.mar .c { height: 26px; border-radius: 7px; display: grid; place-items: center; font-weight: 700; font-size: 11.5px; background: #F3F1FD; color: var(--violet); }
+.mar .c.r { background: var(--warn-soft); color: #9A5B13; }
+.mar .c.e { background: #F6F6F9; color: var(--hint); }
+.pdf { display: flex; gap: 10px; }
+.pdf .pg { flex: 1; aspect-ratio: .77; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 10px; display: grid; align-content: start; gap: 5px; box-shadow: 0 6px 16px -12px rgba(20,27,45,.4); }
+.pdf .pg i { display: block; height: 4px; border-radius: 2px; background: #ECEAF3; }
+.pdf .pg i.s { width: 60%; } .pdf .pg i.t { height: 6px; width: 45%; background: #D9D1FB; }
+.hold { display: grid; gap: 8px; }
+.hold div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #FAFAFD; border: 1px solid var(--line); font-size: 13.5px; }
+
+/* pricing */
+.price { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 60px; }
+.pcalc, .pres { background: #fff; border: 1px solid var(--line); border-radius: 26px; padding: 34px; box-shadow: var(--shadow); }
+.pres { background: var(--ink); color: #fff; border-color: transparent; display: flex; flex-direction: column; }
+.pcalc .lab { display: flex; justify-content: space-between; align-items: baseline; }
+.pcalc .lab b { font-size: 56px; letter-spacing: -0.04em; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.pcalc .lab span { color: var(--muted); font-size: 15px; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px; margin: 30px 0 10px; background: linear-gradient(90deg, var(--violet) var(--p, 0%), #E9E7F1 var(--p, 0%)); outline: none; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid var(--violet); box-shadow: 0 4px 12px -4px rgba(99,66,235,.6); cursor: grab; transition: transform .2s var(--ease); }
+input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 2px solid var(--violet); cursor: grab; }
+input[type=range]:active::-webkit-slider-thumb { transform: scale(1.1); cursor: grabbing; }
+.ticks { display: flex; justify-content: space-between; font-size: 12px; color: var(--hint); font-family: var(--mono); }
+.prow { display: flex; justify-content: space-between; padding: 14px 0; border-top: 1px solid var(--line); font-size: 15px; font-variant-numeric: tabular-nums; }
+.prow:first-of-type { margin-top: 26px; }
+.prow span:first-child { color: var(--ink2); }
+.pres .k { font-size: 14px; color: rgba(255,255,255,.6); }
+.pres .total { margin-top: 10px; display: flex; align-items: baseline; gap: 8px; }
+.pres .total b { font-size: clamp(56px, 7vw, 84px); font-weight: 700; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; }
+.pres .total span { color: rgba(255,255,255,.6); }
+.pres ul { list-style: none; padding: 0; margin: 28px 0 30px; display: grid; gap: 12px; font-size: 15px; color: rgba(255,255,255,.85); }
+.pres li { display: flex; gap: 10px; align-items: flex-start; }
+.pres li svg { width: 18px; height: 18px; color: var(--lav); flex: none; margin-top: 3px; }
+.pres .btn { margin-top: auto; align-self: flex-start; background: #fff; color: var(--ink); }
+
+/* faq */
+.faq { margin-top: 56px; border-top: 1px solid var(--line2); }
+.faq details { border-bottom: 1px solid var(--line2); }
+.faq summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 26px 0; cursor: pointer; font-size: clamp(18px, 2vw, 22px); font-weight: 600; letter-spacing: -0.015em; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary .pl { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line2); display: grid; place-items: center; transition: transform .45s var(--ease), background-color .3s var(--ease), border-color .3s var(--ease); }
+.faq summary .pl svg { width: 14px; height: 14px; }
+.faq details[open] summary .pl { transform: rotate(45deg); background: var(--ink); color: #fff; border-color: var(--ink); }
+.faq .ans { padding: 0 60px 28px 0; color: var(--ink2); font-size: 16.5px; max-width: 760px; }
+.faq details[open] .ans { animation: fade .5s var(--ease); }
+@keyframes fade { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* closing */
+.close-card { position: relative; border-radius: 34px; padding: clamp(40px, 7vw, 96px); background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow-lg); overflow: hidden; text-align: center; isolation: isolate; }
+.close-card::before { content: ""; position: absolute; inset: auto -10% -60% -10%; height: 90%; background: radial-gradient(ellipse at 50% 0%, rgba(155,124,246,.28), rgba(124,196,246,.14) 40%, transparent 70%); z-index: -1; }
+.close-card .stat { font-size: clamp(80px, 15vw, 200px); font-weight: 700; letter-spacing: -0.06em; line-height: .9; font-variant-numeric: tabular-nums; }
+.close-card .stat span { font-family: var(--serif); font-weight: 400; font-style: italic; color: var(--violet); letter-spacing: -0.03em; }
+.close-card p { margin: 26px auto 0; max-width: 560px; color: var(--ink2); font-size: 18.5px; }
+.close-card .ctas { margin-top: 36px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+/* footer */
+footer { padding: 90px 0 46px; }
+.fgrid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 40px; }
+.fgrid .logo svg { height: 24px; }
+.fgrid p { margin: 16px 0 0; color: var(--muted); font-size: 15px; max-width: 320px; }
+.fgrid h5 { margin: 0 0 14px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-family: var(--mono); color: var(--hint); font-weight: 500; }
+.fgrid a { display: block; padding: 5px 0; font-size: 15px; color: var(--ink2); transition: color .2s var(--ease); }
+@media (hover: hover) and (pointer: fine) { .fgrid a:hover { color: var(--ink); } }
+.fbase { margin-top: 70px; padding-top: 24px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; font-size: 13.5px; color: var(--hint); }
+
+/* modal */
+.modal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; visibility: hidden; transition: visibility 0s linear .35s; }
+.modal.on { visibility: visible; transition: visibility 0s; }
+.modal .veil { position: absolute; inset: 0; background: rgba(20,27,45,.32); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; transition: opacity .35s var(--ease); }
+.modal.on .veil { opacity: 1; }
+.dialog { position: relative; width: min(100%, 520px); max-height: calc(100svh - 40px); overflow: auto; background: #fff; border-radius: 26px; padding: 34px; box-shadow: 0 40px 120px -30px rgba(20,27,45,.5); opacity: 0; transform: translateY(14px) scale(.97); transition: opacity .35s var(--ease), transform .35s var(--ease); }
+.modal.on .dialog { opacity: 1; transform: none; }
+.dialog h3 { margin: 0; font-size: 28px; letter-spacing: -0.03em; font-weight: 700; }
+.dialog .meta { margin-top: 8px; color: var(--muted); font-size: 15px; }
+.dialog form { margin-top: 24px; display: grid; gap: 14px; }
+.dialog label { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+.dialog input, .dialog select { height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line2); background: #fff; font: 400 1rem var(--sans); color: var(--ink); transition: border-color .2s var(--ease), box-shadow .2s var(--ease); }
+.dialog input:focus, .dialog select:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px rgba(99,66,235,.14); }
+.dialog .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dialog .x { position: absolute; top: 16px; right: 16px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; transition: transform .2s var(--ease); }
+.dialog .x:active { transform: scale(.97); }
+.dialog .note { font-size: 13px; color: var(--muted); }
+
+/* responsive */
+@media (max-width: 1020px) {
+  .fix { grid-template-columns: 1fr; gap: 30px; }
+  .stage-wrap { position: relative; top: 0; order: -1; }
+  .steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 80%); gap: 14px; overflow-x: auto; padding: 0 0 8px; scroll-snap-type: x mandatory; }
+  .rail { display: none; }
+  .step { scroll-snap-align: start; background: rgba(255,255,255,.6); border: 1px solid rgba(99,66,235,.12); border-radius: 18px; padding: 18px 18px 20px; }
+  .step::before { display: none; }
+  .step.on { background: #fff; border-color: rgba(99,66,235,.3); }
+  .prob-grid { grid-template-columns: 1fr; }
+  .pcard { min-height: 0; }
+  .bento .bc.w4, .bento .bc.w2, .bento .bc.w3 { grid-column: span 6; }
+  .price { grid-template-columns: 1fr; }
+  .fgrid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .sec { padding: 90px 0; }
+  .pane { padding: 20px 18px 22px; min-height: 580px; }
+  .v-grid, .au { grid-template-columns: 1fr; }
+  .bl-head { grid-template-columns: 1fr 1fr 1fr; }
+  .bl-head .v { font-size: 17px; }
+  .bl-line { grid-template-columns: 1fr auto; }
+  .bl-line .bar, .bl-line .n { display: none; }
+  .faq .ans { padding-right: 0; }
+  .dialog .row2 { grid-template-columns: 1fr; }
+  .dialog { padding: 28px 22px; }
+  .pcalc, .pres { padding: 26px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  .hero-in, .rv { opacity: 1; transform: none; }
+  .mq-track { animation: none; flex-wrap: wrap; width: auto; justify-content: center; }
+  .mq-track [aria-hidden] { display: none; }
+  .aura { animation: none; }
+  .hero h1 .l2 { animation: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .nav, .nav.scrolled { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-bottom-color: var(--line); }
+  .modal .veil { background: rgba(20,27,45,.6); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .aura { opacity: .25; }
+  .mq-track span, .btn-ghost { background: #fff; }
+}
 </style>
 </head>
 <body>
-<!-- type: software
-deal: hero split, nav nav-centre, close close-type, footer footer-statement, rhythm dark-band, buttons solid,
-mark: the client's own wordmark; palette: the client's brand (EVVora blue, darkened to #00708e for 4.5:1 labels)
-type: host (Host Grotesk + JetBrains Mono, self-hosted: the site's CSP allows fonts from self only)
-moments: letters-assemble (#statement) -->
-<header class="nav nav--centre">
-  <div class="wrap nav__bar">
-    <a class="skip-link" href="#top">Skip to content</a>
-    <a class="nav__logo" href="/" aria-label="EVVora home"><img src="/site/evvora-wordmark.svg" alt="EVVora" width="83" height="22"></a>
-    <nav class="nav__links" aria-label="Main">
-      <div class="nav__item"><a class="nav__link" href="/clinical">Clinical</a></div>
-      <div class="nav__item"><a class="nav__link" href="/practice">Practice</a></div>
-      <div class="nav__item"><a class="nav__link" href="/pricing">Pricing</a></div>
-      <div class="nav__item"><a class="nav__link" href="/questions">Questions</a></div>
-    </nav>
-    <div class="nav__actions">
-      <a class="nav__link" href="/login">Log in</a>
-      <a class="btn btn--primary" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo</a>
-    </div>
-    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-    </button>
-  </div>
-</header>
-<main id="top">
 
-  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
-    <div class="wrap"><div class="hero-text grid hero__grid">
-      <div class="hero__text span-5">
-        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>$65 per user a month, implementation $0</p>
-        <h1 id="hero-h">EVV and service notes for 245D agencies</h1>
-        <p class="hero__lead">Caregivers clock in, write the note and collect the client's signature on one phone. Your office reviews only the visits that would fail EVV or billing.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#queue">See the review queue</a></div>
-      </div>
-      <div class="hero__media span-6 start-7">
-        <img src="/site/img/note.jpg" alt="A printed daily service note: client, date, hours and units, the narrative, supports provided, outcome answers and the medications given" style="--ly-pos: 50% 8%" width="1000" height="1113" fetchpriority="high">
-        <div class="ly-float">
-          <div class="ly-float__row"><span class="ly-live">EVV verified</span><span>6:02 AM</span></div>
-          <div class="ly-float__title">Night supervision, 8 hours, 32 units</div>
-        </div>
-      </div>
-    </div></div>
-  </section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="wm" viewBox="0 0 1360 360">
+    <g fill="#141B2D">
+      <path d="M88 70H228V116H112V145H214V189H112V234H228V280H88C58 280 42 263 42 234V116C42 87 58 70 88 70Z"/>
+      <path d="M220 70H278L346 219L414 70H470L538 219L606 70H664L570 269C564 282 553 290 539 290C526 290 515 282 509 269L442 125L375 269C369 282 358 290 345 290C331 290 320 282 314 269L220 70Z"/>
+      <path fill-rule="evenodd" d="M772 64C705 64 658 111 658 175C658 239 705 286 772 286C839 286 886 239 886 175C886 111 839 64 772 64ZM772 112C809 112 834 138 834 175C834 212 809 238 772 238C735 238 710 212 710 175C710 138 735 112 772 112Z"/>
+      <path fill-rule="evenodd" d="M910 70H1000C1064 70 1097 99 1097 149C1097 183 1080 208 1048 220L1092 280H1028L988 227H963V280H910V70ZM963 114V184H997C1028 184 1044 172 1044 149C1044 126 1028 114 997 114H963Z"/>
+      <path fill-rule="evenodd" d="M1206 70H1248L1335 280H1276L1259 235H1193L1176 280H1117L1206 70ZM1226 130L1208 191H1244L1226 130Z"/>
+    </g>
+    <path d="M92 256C270 268 486 276 635 226" fill="none" stroke="#9B7CF6" stroke-width="18" stroke-linecap="round"/>
+    <path d="M1199 199H1253L1263 221H1191L1199 199Z" fill="#9B7CF6"/>
+  </symbol>
+  <symbol id="ck" viewBox="0 0 20 20"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 
-  <section class="section" id="queue" aria-labelledby="queue-h">
-    <div class="wrap">
-      <div class="grid">
-        <h2 class="span-5" id="queue-h">Every visit lands in one review queue</h2>
-        <div class="span-6 start-7 stack-4">
-          <p class="t-lead">Each note arrives with its GPS, signatures and units already checked. Open one that needs you and the problem is marked on the note itself.</p>
-          <a class="link" href="/clinical">See the clinical record</a>
-        </div>
-      </div>
-      <div class="ui app fill" role="img" aria-label="The EVVora review queue: a list of visits beside an open daily service note with two problems marked" data-ui-pause-host>
-        <div class="app__pane app__pane--list">
-<div class="ui ui-panel ui-win" data-ui="window" data-open="Open" data-work="Checking" data-done="Accepted">
-  <div class="ui-win__bar">
-    <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-    <span class="ui-win__crumb">Review <i>/</i> <b>Needs you</b></span>
-    <span class="ui-spacer"></span>
-    <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
-  </div>
-  <div class="ui-win__body">
-    <nav class="ui-win__side" aria-hidden="true">
-      <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>Needs you<em>4</em></span>
-      <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="6" r="2.5"/><path d="M3.5 13.5c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5"/></svg>Unsigned<em>2</em></span>
-      <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Due soon<em>3</em></span>
-      <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg>Accepted</span>
-      <span class="ui-win__label">Services</span>
-      <span class="ui-win__nav"><span class="ui-win__hash">#</span>S5135 UA</span>
-      <span class="ui-win__nav"><span class="ui-win__hash">#</span>S5150</span>
-    </nav>
-    <div class="ui-win__main">
-      <div class="ui-win__cols" aria-hidden="true"><span>Client</span><span>Visit</span><span>Status</span><span>Age</span></div>
-      <ul class="ui-win__rows">
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HL</span><span class="ui-win__who">Hal Lindqvist</span><span class="ui-win__sub">Night supervision, 32 units</span><span class="ui-win__st" data-st>Open</span><span class="ui-win__age">4m</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MO</span><span class="ui-win__who">Maren Ostby</span><span class="ui-win__sub">Home supports with training, 18 units</span><span class="ui-win__st" data-st>Open</span><span class="ui-win__age">9m</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">DK</span><span class="ui-win__who">Devon Kask</span><span class="ui-win__sub">Respite care, 16 units</span><span class="ui-win__st" data-st>Open</span><span class="ui-win__age">14m</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HL</span><span class="ui-win__who">Hal Lindqvist</span><span class="ui-win__sub">Homemaker, 6 units</span><span class="ui-win__st is-you" data-st>Client unsigned</span><span class="ui-win__age">22m</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MO</span><span class="ui-win__who">Maren Ostby</span><span class="ui-win__sub">Night supervision, 32 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">41m</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">DK</span><span class="ui-win__who">Devon Kask</span><span class="ui-win__sub">Home supports with training, 16 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">1h</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HL</span><span class="ui-win__who">Hal Lindqvist</span><span class="ui-win__sub">Home supports with training, 17 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">2h</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">MO</span><span class="ui-win__who">Maren Ostby</span><span class="ui-win__sub">Respite care, 12 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">3h</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">DK</span><span class="ui-win__who">Devon Kask</span><span class="ui-win__sub">Night supervision, 32 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">5h</span></li>
-          <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HL</span><span class="ui-win__who">Hal Lindqvist</span><span class="ui-win__sub">Respite care, 16 units</span><span class="ui-win__st is-done" data-st>Accepted</span><span class="ui-win__age">6h</span></li>
-      </ul>
-    </div>
-  </div>
-</div>
-        </div>
-        <div class="app__pane app__pane--open" data-ui-loop>
-<div class="ui ui-doc" data-ui="doc">
-  <article class="ui-doc__page">
-    <div class="ui-doc__label">Daily service note, Sept 30</div>
-    <div class="ui-doc__title">Hal Lindqvist, home supports with training</div>
-    <div class="ui-doc__text">Cued Hal through the morning routine with the picture schedule. One verbal prompt for brushing his teeth. Lisinopril 10 mg given at 8:00 AM.</div>
-    <div class="ui-doc__text">Walked to the mailbox and back; Hal named both landmarks without help. <mark class="ui-doc__mark is-on">Clocked out at 12:15 PM</mark> after checking the stove knob covers.</div>
-    <div class="ui-doc__text">Outcomes worked on: morning routine with cueing, take every medication as prescribed.</div>
-    <div class="ui-doc__text"><mark class="ui-doc__mark" data-kind="Signature" data-msg="Hal has not signed yet. The hours stay out of pay until he does." data-where="Signatures">Client signature</mark> requested at clock-out with Hal's own code.</div>
-  </article>
-  <aside class="ui-doc__note ui-panel is-on" aria-live="polite">
-    <div class="ui-doc__kind"><span class="ui-doc__dot"></span><span data-doc-kind>EVV</span></div>
-    <div class="ui-doc__msg" data-doc-msg>Clock-out GPS is 410 ft from the service address.</div>
-    <div class="ui-doc__where" data-doc-where>Care location on file</div>
-  </aside>
-</div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="evv" aria-labelledby="evv-h">
-    <div class="wrap grid">
-      <div class="span-5 stack-5">
-        <h2 id="evv-h">EVV checked as each visit ends</h2>
-        <p class="t-lead">Clock-in and clock-out carry GPS, checked against the client's address on file. Visits go to the HHAeXchange aggregator, and a rejection comes back with its reason and a way to resend.</p>
-        <ul class="rows">
-          <li><span class="rows__name">Compliance tracked against the 80% threshold</span></li>
-          <li><span class="rows__name">A manual entry keeps its written reason</span></li>
-          <li><span class="rows__name">Corrections never change the original clock times</span></li>
-        </ul>
-        <a class="link" href="/practice">See billing and EVV</a>
-      </div>
-      <div class="frame frame--split span-6 start-7">
-        <div class="stage stage--fade-br">
-          <div class="at-corner to-edge wide" style="--ax: 48px; --ay: 48px; --w: 760px"><img class="shot" src="/site/img/screen-evv.jpg" alt="The EVV list in EVVora: each visit with its compliance status, submission status and due date" width="1600" height="1039" loading="lazy"></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section statement" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h">
-    <div class="wrap">
-      <h2 class="mo-la__type" id="statement-h">Written during the visit</h2>
-      <p class="mo-la__sub">The note is finished before the caregiver leaves the house: the narrative, the outcomes, the doses given and the client's signature. Nobody rebuilds it the week before a licensing review.</p>
-    </div>
-  </section>
-
-  <section class="section g2 ground-inverse" id="rules" aria-labelledby="rules-h">
-    <div class="wrap">
-      <div class="group">
-        <div class="section-head">
-          <h2 id="rules-h">What EVVora enforces. <span class="muted">Staff do not have to remember it.</span></h2>
-        </div>
-        <div class="grid">
-          <article class="card card--row m-nolift span-6">
-            <h3>Counts units against each authorization</h3>
-            <p>Every note draws down 15-minute units. The office hears about it at 75% used, not at billing.</p>
-            <div class="panel panel--flush"><div class="stage stage--fade-b"><div class="at-corner wide" style="--ax: 32px; --ay: 32px; --w: 720px"><img class="shot" src="/site/img/screen-record.jpg" alt="A client record in EVVora: four authorizations with units left and the percent used" width="2000" height="1083" loading="lazy"></div></div></div>
-          </article>
-          <article class="card card--row m-nolift span-6">
-            <h3>Keeps the MAR a week at a time</h3>
-            <p>Each dose is marked given, refused, held or missed, with the initials of the caregiver who recorded it.</p>
-            <div class="panel panel--flush"><div class="stage stage--fade-b"><div class="at-corner wide" style="--ax: 32px; --ay: 32px; --w: 720px"><img class="shot" src="/site/img/screen-mar.jpg" alt="The medication administration record: one row per medication and time, seven days of marks" width="1600" height="908" loading="lazy"></div></div></div>
-          </article>
-        </div>
-      </div>
-      <div class="grid">
-        <article class="card card--row m-nolift span-6">
-          <h3>Prints the note a licensor expects</h3>
-          <p>One page per visit with both signatures and the visit verification on it, ready to hand over.</p>
-          <div class="panel panel--flush"><div class="stage stage--fade-b"><div class="at-corner wide" style="--ax: 32px; --ay: 32px; --w: 720px"><img class="shot" src="/site/img/screen-note.jpg" alt="A daily service note open in EVVora's note viewer, with the list of nearby notes underneath" width="1600" height="1224" loading="lazy"></div></div></div>
-        </article>
-        <article class="card card--row m-nolift span-6">
-          <h3>Holds pay for unsigned notes</h3>
-          <p>A visit the caregiver or client has not signed stays out of the payroll hours until it is signed.</p>
-          <div class="panel panel--flush"><div class="stage stage--fade-b"><div class="at-corner wide" style="--ax: 32px; --ay: 32px; --w: 720px"><img class="shot" src="/site/img/notes.jpg" alt="The notes list in EVVora with unsigned visits flagged in red" width="1600" height="800" loading="lazy"></div></div></div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-
-</main>
-<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+<nav class="nav" id="nav" aria-label="Main">
   <div class="wrap">
-    <div class="closing__cta close--type">
-      <div class="section-head">
-        <h2 id="close-h">See a week of visits in EVVora</h2>
-        <p>$325 a month covers your first five users, $65 for each after that, and implementation is $0.</p>
-      </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="mailto:demo@evvora.com?subject=EVVora%20demo">Book a demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    <a class="logo" href="/" aria-label="EVVora home"><svg viewBox="0 0 1360 360" width="83" height="22" role="img" aria-label="EVVora"><use href="#wm"/></svg></a>
+    <div class="nav-links">
+      <a href="#problem">The problem</a>
+      <a href="#fix">How it works</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">Questions</a>
     </div>
-    <div class="closing__links">
-      <div class="grid">
-        <div class="span-4 stack-4">
-          <a class="nav__logo" href="/" aria-label="EVVora home"><img src="/site/evvora-wordmark.svg" alt="EVVora" width="98" height="26"></a>
-          <p class="footer__lede">Records, EVV and billing for Minnesota 245D agencies.</p>
+    <div class="nav-right">
+      <a class="nav-login" href="/login">Log in</a>
+      <button class="btn btn-ink btn-sm" type="button" data-open-demo>See it in action</button>
+    </div>
+  </div>
+</nav>
+
+<main>
+<!-- ======================= HERO ======================= -->
+<section class="hero" id="top">
+  <div class="aura a1" aria-hidden="true"></div>
+  <div class="aura a2" aria-hidden="true"></div>
+  <div class="aura a3" aria-hidden="true"></div>
+  <div class="dots" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="receipt hero-in" role="status" aria-live="polite">
+      <i class="live" aria-hidden="true"></i>
+      <span class="rt" id="rcpt-time">9:41 AM</span>
+      <span class="rx" id="rcpt-text">Clock-in verified, GPS matched at the client's home</span>
+    </div>
+    <h1 class="hero-in d1">You care for your clients.<span class="l2">We handle EVV, notes &amp; billing.</span></h1>
+    <p class="lead hero-in d2">EVVora is the record Minnesota 245D agencies run on. Visits are verified, service notes stay honest, and claims leave for MN-ITS in minutes instead of a weekend.</p>
+    <div class="ctas hero-in d3">
+      <button class="btn btn-ink" type="button" data-open-demo>See it in action <span class="arr" aria-hidden="true">&rarr;</span></button>
+      <a class="btn btn-ghost" href="#fix">How it works</a>
+    </div>
+    <div class="caps hero-in d4">
+      <span><svg aria-hidden="true"><use href="#ck"/></svg>Built for Chapter 245D</span>
+      <span><svg aria-hidden="true"><use href="#ck"/></svg>HHAeXchange v2 EVV</span>
+      <span><svg aria-hidden="true"><use href="#ck"/></svg>MN-ITS 837P claims</span>
+      <span><svg aria-hidden="true"><use href="#ck"/></svg>15-minute units</span>
+      <span><svg aria-hidden="true"><use href="#ck"/></svg><b class="num">$0</b>&nbsp;implementation</span>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= PROBLEM ======================= -->
+<section class="sec" id="problem">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">The problem</span>
+      <h2 class="h2">Good care, buried under <em>paperwork that bites back.</em></h2>
+      <p class="sub">Three things quietly cost 245D agencies their licence reviews, their EVV score and their weekends.</p>
+    </div>
+    <div class="prob-grid">
+      <article class="pcard c1 rv">
+        <span class="pn">01</span>
+        <h3>Copy-paste notes that fail a DHS audit</h3>
+        <p>When Tuesday's note reads like Monday's, a licensor sees cloned documentation, not care. One pattern can put months of billing at risk.</p>
+        <div class="pviz" aria-hidden="true">
+          <svg viewBox="0 0 300 150">
+            <rect x="0" y="0" width="300" height="150" rx="14" fill="#fff" stroke="rgba(20,27,45,.08)"/>
+            <rect x="18" y="20" width="150" height="8" rx="4" fill="#E9E5DC"/>
+            <rect x="18" y="42" width="240" height="8" rx="4" class="duprow"/>
+            <rect x="18" y="62" width="210" height="8" rx="4" class="duprow"/>
+            <rect x="18" y="82" width="230" height="8" rx="4" class="duprow"/>
+            <rect x="18" y="102" width="180" height="8" rx="4" fill="#E9E5DC"/>
+            <rect x="18" y="122" width="120" height="8" rx="4" fill="#E9E5DC"/>
+            <g class="scanline"><rect x="10" y="22" width="280" height="2" fill="#E36B5B" opacity=".7"/><rect x="10" y="14" width="280" height="16" fill="#E36B5B" opacity=".07"/></g>
+            <g class="dupflag"><rect x="200" y="10" width="86" height="26" rx="13" fill="#FCEBE9"/><text x="243" y="27" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#A62B2B">84% DUP</text></g>
+          </svg>
         </div>
-        <div class="span-2 start-7 footer__col"><h3>Product</h3><ul><li><a href="/clinical">Clinical</a></li><li><a href="/practice">Practice</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Buying</h3><ul><li><a href="/pricing">Pricing</a></li><li><a href="/questions">Questions</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Account</h3><ul><li><a href="/login">Log in</a></li><li><a href="mailto:demo@evvora.com?subject=EVVora%20demo">Email us</a></li></ul></div>
+      </article>
+      <article class="pcard c2 rv">
+        <span class="pn">02</span>
+        <h3>Weak sign-ins and HHAeXchange gaps</h3>
+        <p>A shared phone, a missing clock-out, a visit that never reached the aggregator. Each one drags your EVV compliance toward the 80% line.</p>
+        <div class="pviz" aria-hidden="true">
+          <svg viewBox="0 0 300 150">
+            <rect x="0" y="0" width="300" height="150" rx="14" fill="#fff" stroke="rgba(20,27,45,.08)"/>
+            <line x1="18" y1="92" x2="282" y2="92" stroke="#141B2D" stroke-width="1.5" stroke-dasharray="4 4"/>
+            <text x="282" y="86" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="#6A7083">80% LINE</text>
+            <path class="dropline" d="M18 40 L70 44 L120 50 L160 62 L200 80 L240 100 L282 112" fill="none" stroke="#6342EB" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <g class="dropdot"><circle cx="282" cy="112" r="6" fill="#D9483B"/><circle cx="282" cy="112" r="12" fill="#D9483B" opacity=".15"/></g>
+            <text x="18" y="134" font-family="JetBrains Mono, monospace" font-size="10" fill="#9AA0AF">JUL</text>
+            <text x="262" y="134" font-family="JetBrains Mono, monospace" font-size="10" fill="#9AA0AF">DEC</text>
+          </svg>
+        </div>
+      </article>
+      <article class="pcard c3 rv">
+        <span class="pn">03</span>
+        <h3>Hand-keying units into MN-ITS every week</h3>
+        <p>Fifteen-minute units, HCPCS codes and modifiers typed one claim at a time, then retyped when a denial comes back.</p>
+        <div class="pviz" aria-hidden="true">
+          <svg viewBox="0 0 300 150">
+            <rect x="0" y="0" width="300" height="150" rx="14" fill="#fff" stroke="rgba(20,27,45,.08)"/>
+            <g font-family="JetBrains Mono, monospace" font-size="11" fill="#3B4256">
+              <text x="18" y="30">H2014</text><text x="18" y="58">S5135</text><text x="18" y="86">H2015</text><text x="18" y="114">S5150</text>
+            </g>
+            <line class="typing" x1="80" y1="26" x2="200" y2="26" stroke="#2FA37A" stroke-width="7" stroke-linecap="round" opacity=".35"/>
+            <line class="typing t2" x1="80" y1="54" x2="200" y2="54" stroke="#2FA37A" stroke-width="7" stroke-linecap="round" opacity=".35"/>
+            <line class="typing t3" x1="80" y1="82" x2="200" y2="82" stroke="#E3B23C" stroke-width="7" stroke-linecap="round" opacity=".45"/>
+            <line class="typing t4" x1="80" y1="110" x2="200" y2="110" stroke="#E3B23C" stroke-width="7" stroke-linecap="round" opacity=".45"/>
+            <rect class="keycur" x="214" y="104" width="2" height="14" fill="#141B2D"/>
+            <text x="18" y="138" font-family="JetBrains Mono, monospace" font-size="10" fill="#9AA0AF">CLAIM 37 OF 48, BY HAND</text>
+          </svg>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= MIST BAND ======================= -->
+<section class="sec mist" id="fix">
+  <div class="wrap">
+    <div class="head-row rv">
+      <div>
+        <span class="eyebrow">The fix</span>
+        <h2 class="h2">One record from <em>clock-in to paid claim.</em></h2>
       </div>
-      <div class="footer__legal">
-        <span>&copy; 2026 EVVora</span>
-        <div class="socials"></div>
+      <p class="sub" style="margin:0">Five things EVVora does that a spreadsheet and three portals never will. Pick a step to try it.</p>
+    </div>
+
+    <div class="fix">
+      <div class="steps" id="steps" role="tablist" aria-label="EVVora walkthrough">
+        <div class="rail" aria-hidden="true"><i id="rail"></i></div>
+        <button class="step on" role="tab" aria-selected="true" aria-controls="pane-0" id="step-0" data-step="0">
+          <span class="sn">01 Verify</span>
+          <h3>Face ID and the client's own signing code</h3>
+          <p>GPS is matched at clock-out, then the client signs with Face ID or a private code only they know. No signature, no payroll.</p>
+        </button>
+        <button class="step" role="tab" aria-selected="false" aria-controls="pane-1" id="step-1" data-step="1" tabindex="-1">
+          <span class="sn">02 AI Assist</span>
+          <h3>A clinical writer built into the note</h3>
+          <p>Quick shift bullets become an objective, CSSP-linked 245D narrative that agrees with the MAR and the units billed.</p>
+        </button>
+        <button class="step" role="tab" aria-selected="false" aria-controls="pane-2" id="step-2" data-step="2" tabindex="-1">
+          <span class="sn">03 Audit Tracker</span>
+          <h3>Copy-paste caught before it's submitted</h3>
+          <p>Every note is compared with the client's prior shifts. Cloned text is flagged and held until it describes this visit.</p>
+        </button>
+        <button class="step" role="tab" aria-selected="false" aria-controls="pane-3" id="step-3" data-step="3" tabindex="-1">
+          <span class="sn">04 HHAeXchange</span>
+          <h3>Direct HHAeXchange v2 EVV, watched for you</h3>
+          <p>Visits go to the state aggregator at clock-out. Exceptions resend with the right reason code and the original clock times.</p>
+        </button>
+        <button class="step" role="tab" aria-selected="false" aria-controls="pane-4" id="step-4" data-step="4" tabindex="-1">
+          <span class="sn">05 MN-ITS Billing</span>
+          <h3>Batch 837P claims in under five minutes</h3>
+          <p>Verified, signed shifts become scrubbed claim lines. Anything unsigned is set aside, the rest go out together.</p>
+        </button>
+      </div>
+
+      <div class="stage-wrap">
+        <div class="stage">
+          <div class="stage-bar">
+            <span class="dots3" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="title" id="stage-title">Visit for Kevin N., clock-out</span>
+            <span class="tag" id="stage-tag">01 of 05</span>
+          </div>
+          <div class="panes">
+            <!-- 01 VERIFY -->
+            <div class="pane on" id="pane-0" role="tabpanel" aria-labelledby="step-0">
+              <h4>Verify the visit</h4>
+              <div class="meta">IHS w/ training, Tue Dec 9, 8:00 AM to 12:15 PM, 17 units</div>
+              <div class="v-grid">
+                <div class="box v-card">
+                  <div class="k">Caregiver at clock-out</div>
+                  <div class="v">Emma J., GPS 38 ft from home</div>
+                  <div style="margin-top:10px"><span class="chip ok"><svg width="12" height="12" aria-hidden="true"><use href="#ck"/></svg>Location matched</span></div>
+                  <div class="faceid" id="faceid" aria-hidden="true">
+                    <svg viewBox="0 0 92 92" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M8 26V16a8 8 0 0 1 8-8h10M66 8h10a8 8 0 0 1 8 8v10M84 66v10a8 8 0 0 1-8 8H66M26 84H16a8 8 0 0 1-8-8V66"/><path d="M32 34v6M60 34v6M46 36v16h-5M36 62c6 5 14 5 20 0"/></svg>
+                    <span class="sweep"></span>
+                  </div>
+                  <div class="flabel" id="faceid-label">Client signs with Face ID</div>
+                </div>
+                <div class="box v-card">
+                  <div class="k">Or the client's signing code</div>
+                  <div class="v">Only Kevin knows it</div>
+                  <div class="code" id="code" aria-label="Signing code">
+                    <span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="gap"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span>
+                  </div>
+                  <div class="flabel" id="code-label">Nobody can type it for him</div>
+                </div>
+              </div>
+              <div class="box payroll">
+                <span class="t" id="pay-t">Payroll hold: waiting for the client's signature</span>
+                <span class="chip warn" id="pay-chip">On hold</span>
+              </div>
+              <div class="act">
+                <button class="btn btn-v btn-sm" type="button" id="btn-face">Sign with Face ID</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="btn-code">Enter code instead</button>
+              </div>
+            </div>
+
+            <!-- 02 AI -->
+            <div class="pane" id="pane-1" role="tabpanel" aria-labelledby="step-1">
+              <h4>Write the service note</h4>
+              <div class="meta">Emma's bullets from the shift, before AI Assist</div>
+              <div class="box ai-in">
+                <ul>
+                  <li>morning routine w/ picture schedule, 1 verbal prompt</li>
+                  <li>8:30 meds given per MAR, no refusals</li>
+                  <li>walked to mailbox, needed reminder to stop at curb</li>
+                  <li>made toast w/ hand-over-hand at the stove</li>
+                </ul>
+              </div>
+              <div class="box ai-out" aria-live="polite">
+                <div class="txt" id="ai-txt"><span style="color:var(--hint)">The narrative appears here.</span></div>
+                <div class="ai-tags" id="ai-tags">
+                  <span class="chip v">CSSP outcome 2</span><span class="chip v">MAR 8:30 matched</span><span class="chip v">17 units, 4.25 h</span><span class="chip ok">Objective language</span>
+                </div>
+              </div>
+              <div class="act">
+                <button class="btn btn-v btn-sm" type="button" id="btn-ai">Write the narrative</button>
+                <span class="hint">Nothing is added that Emma didn't mark.</span>
+              </div>
+            </div>
+
+            <!-- 03 AUDIT -->
+            <div class="pane" id="pane-2" role="tabpanel" aria-labelledby="step-2">
+              <h4>Note audit tracker</h4>
+              <div class="meta">Compared with Kevin's last 7 notes</div>
+              <div class="au">
+                <div class="box au-doc" id="au-doc">
+                  <span class="ln" id="au-1"><mark>Kevin had a good day and completed all tasks with staff support.</mark></span>
+                  <span class="ln" id="au-2"><mark>Staff assisted with ADLs and meals as needed.</mark></span>
+                  <span class="ln" id="au-3">Took 8:30 Lisinopril with water at the table.</span>
+                  <span class="ln" id="au-4"><mark>Kevin was in a good mood and had no behaviors.</mark></span>
+                </div>
+                <div class="box ring">
+                  <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#EEEDF4" stroke-width="10"/><circle class="arc" id="au-arc" cx="60" cy="60" r="50" fill="none" stroke="#D9483B" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="263.9"/></svg>
+                  <div class="rv2" id="au-num"><span class="num">16%</span></div>
+                  <div class="rl" id="au-lab">unique, 84% overlaps prior shifts</div>
+                </div>
+              </div>
+              <div class="box au-status">
+                <span style="font-size:14px;font-weight:600" id="au-st">Submission blocked until the note describes this visit</span>
+                <span class="chip bad" id="au-chip">Blocked</span>
+              </div>
+              <div class="act">
+                <button class="btn btn-v btn-sm" type="button" id="btn-au">Rewrite flagged lines</button>
+                <span class="hint">Lines are rewritten from this shift's own facts.</span>
+              </div>
+            </div>
+
+            <!-- 04 HHAX -->
+            <div class="pane" id="pane-3" role="tabpanel" aria-labelledby="step-3">
+              <h4>HHAeXchange v2 EVV monitor</h4>
+              <div class="meta">December, all EVV-required visits</div>
+              <div class="box hx-top">
+                <div class="hx-big"><b id="hx-pct">94.2%</b><span class="chip ok">Above threshold</span></div>
+                <div class="hx-meter"><i id="hx-bar"></i><span class="th"></span><span class="thl">80% MN Stat. 256B.073</span></div>
+              </div>
+              <div class="hx-list">
+                <div class="hx-row"><div><div class="who">Kevin N., Dec 9</div><div class="id">EVVMSID ~EVV-2026-118402</div></div><span class="chip ok">Accepted</span></div>
+                <div class="hx-row"><div><div class="who">Ruth C., Dec 9</div><div class="id">EVVMSID ~EVV-2026-118397</div></div><span class="chip ok">Accepted</span></div>
+                <div class="hx-row ex" id="hx-ex"><div><div class="who">Marcus D., Dec 8</div><div class="id">Clock-out missing, original times 2:00 PM to 6:00 PM</div></div>
+                  <div class="swap"><button class="btn btn-v btn-sm now" type="button" id="btn-hx">Resend, reason 204</button><span class="chip ok later">Accepted on resend</span></div>
+                </div>
+                <div class="hx-row"><div><div class="who">Hal L., Dec 8</div><div class="id">EVVMSID ~EVV-2026-118361</div></div><span class="chip ok">Accepted</span></div>
+              </div>
+              <div class="act"><span class="hint">Clock times are kept as recorded. Only the reason code is added.</span></div>
+            </div>
+
+            <!-- 05 BILLING -->
+            <div class="pane" id="pane-4" role="tabpanel" aria-labelledby="step-4">
+              <h4>MN-ITS 837P batch</h4>
+              <div class="meta">Pay period Nov 29 to Dec 12, sent through Waystar</div>
+              <div class="bl-head">
+                <div class="box"><div class="k">Claims scrubbed</div><div class="v"><span id="bl-n">0</span> / 48</div></div>
+                <div class="box"><div class="k">Batch total</div><div class="v" id="bl-amt">$0.00</div></div>
+                <div class="box"><div class="k">Held</div><div class="v" id="bl-held">0</div></div>
+              </div>
+              <div class="bl-lines">
+                <div class="bl-line"><span class="hc">H2014:UC:U3</span><span class="bar"><i></i></span><span class="n">18 claims</span><span class="amt">$6,210.00</span></div>
+                <div class="bl-line"><span class="hc">S5135:UA</span><span class="bar"><i></i></span><span class="n">14 claims</span><span class="amt">$4,165.00</span></div>
+                <div class="bl-line"><span class="hc">H2015:U3</span><span class="bar"><i></i></span><span class="n">10 claims</span><span class="amt">$3,020.00</span></div>
+                <div class="bl-line"><span class="hc">S5150</span><span class="bar"><i></i></span><span class="n">5 claims</span><span class="amt">$1,425.00</span></div>
+                <div class="bl-line held" id="bl-heldrow" style="opacity:.4"><span class="hc">S5135:UA</span><span class="bar"><i style="background:#E39B2D"></i></span><span class="n">1 claim</span><span class="amt" style="color:#9A5B13">Unsigned</span></div>
+              </div>
+              <div class="box bl-foot">
+                <span><span style="font-size:13px;color:var(--muted)">Elapsed</span> <span class="timer" id="bl-timer">00:00</span></span>
+                <span class="chip v" id="bl-chip">Ready to run</span>
+              </div>
+              <div class="act">
+                <button class="btn btn-v btn-sm" type="button" id="btn-bl">Run the batch</button>
+                <span class="hint">The unsigned shift waits. Nothing bills without a signature.</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
+
+    <!-- marquee -->
+    <div class="mq rv" aria-label="Payers and systems EVVora works with">
+      <div class="mq-label">Works with Minnesota DHS, the aggregator and the managed care plans</div>
+      <div class="mq-track">
+        <span>MN-ITS 837P</span><span>HHAeXchange v2</span><span>MIWS</span><span>MICS</span><span>BCMP</span><span>HPMP</span><span>HHMP</span><span>MDMP</span><span>PWMP</span><span>SCMP</span><span>MOHP</span><span>ICMP</span>
+        <span aria-hidden="true">MN-ITS 837P</span><span aria-hidden="true">HHAeXchange v2</span><span aria-hidden="true">MIWS</span><span aria-hidden="true">MICS</span><span aria-hidden="true">BCMP</span><span aria-hidden="true">HPMP</span><span aria-hidden="true">HHMP</span><span aria-hidden="true">MDMP</span><span aria-hidden="true">PWMP</span><span aria-hidden="true">SCMP</span><span aria-hidden="true">MOHP</span><span aria-hidden="true">ICMP</span>
+      </div>
+    </div>
+
+    <!-- bento -->
+    <div class="rv" style="margin-top:110px">
+      <span class="eyebrow">245D guardrails</span>
+      <h2 class="h2">The rules, <em>built in.</em></h2>
+    </div>
+    <div class="bento" style="margin-top:44px">
+      <div class="bc w4 rv">
+        <h3>Authorization alerts at 75%</h3>
+        <p>Hear about a service agreement running low while there's time to ask the county, not when the claim denies.</p>
+        <div class="viz">
+          <div class="auth-bar"><i></i><span class="m75"></span></div>
+          <div class="auth-meta"><span>SA 230180457, IHS w/ training</span><span class="num">3,276 of 4,200 units used</span><span class="chip warn">78% drawn down</span></div>
+        </div>
+      </div>
+      <div class="bc w2 rv">
+        <h3>Licensor-ready packet</h3>
+        <p>Notes, MAR and signatures as one clean PDF.</p>
+        <div class="viz pdf" aria-hidden="true">
+          <div class="pg"><i class="t"></i><i></i><i></i><i class="s"></i><i></i><i class="s"></i></div>
+          <div class="pg"><i class="t"></i><i></i><i class="s"></i><i></i><i></i></div>
+        </div>
+      </div>
+      <div class="bc w3 rv">
+        <h3>A weekly MAR, kept live</h3>
+        <p>Given, refused, held or missed, recorded during the visit with initials.</p>
+        <div class="viz mar" aria-hidden="true">
+          <span></span><span class="h">M</span><span class="h">T</span><span class="h">W</span><span class="h">T</span><span class="h">F</span><span class="h">S</span><span class="h">S</span>
+          <span class="m">Lisinopril</span><span class="c">G</span><span class="c">G</span><span class="c">G</span><span class="c r">R</span><span class="c">G</span><span class="c e">+</span><span class="c e">+</span>
+          <span class="m">Metoprolol</span><span class="c">G</span><span class="c">G</span><span class="c">G</span><span class="c">G</span><span class="c">G</span><span class="c e">+</span><span class="c e">+</span>
+          <span class="m">Donepezil</span><span class="c">G</span><span class="c r">H</span><span class="c">G</span><span class="c">G</span><span class="c">G</span><span class="c e">+</span><span class="c e">+</span>
+        </div>
+      </div>
+      <div class="bc w3 rv">
+        <h3>Automatic payroll hold</h3>
+        <p>An unsigned or copied note keeps that shift out of payroll until it's fixed.</p>
+        <div class="viz hold">
+          <div><span>Kevin N., Dec 9, 4.25 h</span><span class="chip ok">Ready to pay</span></div>
+          <div><span>Ruth C., Dec 9, 3.00 h</span><span class="chip warn">Client unsigned</span></div>
+          <div><span>Hal L., Dec 8, 6.00 h</span><span class="chip bad">Copied note</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= PRICING ======================= -->
+<section class="sec" id="pricing">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">Pricing</span>
+      <h2 class="h2">One price, <em>out in the open.</em></h2>
+      <p class="sub">$325 a month covers your first five users. Each user after that is $65. No setup fee, no contract to decode.</p>
+    </div>
+    <div class="price">
+      <div class="pcalc rv">
+        <div class="lab"><span>Users at your agency</span><b><span id="pr-n" class="num">12</span></b></div>
+        <label class="sr" for="pr-range">Number of users</label>
+        <input type="range" id="pr-range" min="5" max="60" step="1" value="12">
+        <div class="ticks"><span>5</span><span>20</span><span>40</span><span>60</span></div>
+        <div class="prow"><span>Base, first 5 users</span><span class="num">$325</span></div>
+        <div class="prow"><span>Additional users <span id="pr-x" class="num">7</span> &times; $65</span><span class="num" id="pr-add">$455</span></div>
+        <div class="prow"><span>Implementation</span><span class="num">$0</span></div>
+      </div>
+      <div class="pres rv">
+        <span class="k">Your estimated monthly price</span>
+        <div class="total"><b id="pr-total" class="num">$780</b><span>/ month</span></div>
+        <ul>
+          <li><svg aria-hidden="true"><use href="#ck"/></svg>Every module: EVV, notes, MAR, scheduling, billing, payroll prep</li>
+          <li><svg aria-hidden="true"><use href="#ck"/></svg>Count staff or clients as users, whichever suits you</li>
+          <li><svg aria-hidden="true"><use href="#ck"/></svg>One invoice, billed the 1st of each month</li>
+        </ul>
+        <button class="btn btn-sm" type="button" data-open-demo>See it in action <span class="arr" aria-hidden="true">&rarr;</span></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= FAQ ======================= -->
+<section class="sec" id="faq" style="padding-top:40px">
+  <div class="wrap">
+    <div class="rv">
+      <span class="eyebrow">Questions</span>
+      <h2 class="h2">The usual <em>questions.</em></h2>
+    </div>
+    <div class="faq rv">
+      <details>
+        <summary>How does the client signature work?<span class="pl" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
+        <div class="ans">At clock-out the caregiver hands over the phone. The client signs with Face ID on a passkey they enrolled themselves, or enters a private signing code that only they know. The code rotates and nobody in the office can type it for them. Until the client signs, the shift stays out of payroll and out of billing.</div>
+      </details>
+      <details>
+        <summary>Does AI Assist write things that didn't happen?<span class="pl" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
+        <div class="ans">No. It only works from what the caregiver marked during the visit: supports given, outcomes worked on, medications recorded, units worked. The caregiver reads the draft, edits it and signs it. Missing details become blanks to fill, not guesses.</div>
+      </details>
+      <details>
+        <summary>What does the note audit tracker look for?<span class="pl" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
+        <div class="ans">Each note is compared with the same client's recent notes. Lines that repeat earlier shifts are highlighted, and a note that is mostly copied is held before it can be submitted, so the caregiver describes the visit that actually happened.</div>
+      </details>
+      <details>
+        <summary>Do we still need to log into HHAeXchange?<span class="pl" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
+        <div class="ans">EVVora sends visits to the HHAeXchange aggregator through its v2 API at clock-out and shows your compliance against the 80% threshold. Rejections come back into your review queue with the reason, and you resend from there with the right edit code.</div>
+      </details>
+      <details>
+        <summary>How do claims reach MN-ITS?<span class="pl" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
+        <div class="ans">Signed, verified shifts become 837P claim lines with the right HCPCS codes, modifiers and 15-minute units. You review the batch and send it through our clearinghouse partner, Waystar. Remittances post back onto each claim, and denials explain what to fix.</div>
+      </details>
+      <details>
+        <summary>How long does it take to get started?<span class="pl" aria-hidden="true"><svg viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
+        <div class="ans">Implementation is $0. Upload your DHS service agreements and referral packets and EVVora reads them to fill in clients and authorizations. Caregivers learn three buttons: clock in, write the note, hand the phone to the client.</div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= CLOSING ======================= -->
+<section class="sec" style="padding-top:20px">
+  <div class="wrap">
+    <div class="close-card rv">
+      <span class="eyebrow">From verified shift to submitted batch</span>
+      <div class="stat" style="margin-top:24px"><span>&lt;</span>&thinsp;5&nbsp;min</div>
+      <p>That's how long it takes to turn a pay period of verified 245D shifts into an MN-ITS claim batch. The rest of the weekend is yours.</p>
+      <div class="ctas">
+        <button class="btn btn-ink" type="button" data-open-demo>See it in action <span class="arr" aria-hidden="true">&rarr;</span></button>
+        <a class="btn btn-ghost" href="/login">Log in</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <a class="logo" href="/" aria-label="EVVora home"><svg viewBox="0 0 1360 360" width="91" height="24" role="img" aria-label="EVVora"><use href="#wm"/></svg></a>
+        <p>EVV, service notes and billing for Minnesota 245D home and community-based services.</p>
+      </div>
+      <div><h5>Product</h5><a href="/clinical">Clinical</a><a href="/practice">Practice management</a><a href="/pricing">Pricing</a><a href="/questions">Questions</a></div>
+      <div><h5>On this page</h5><a href="#problem">The problem</a><a href="#fix">How it works</a><a href="#faq">Questions</a></div>
+      <div><h5>Company</h5><a href="mailto:demo@evvora.com?subject=EVVora%20walkthrough">Book a walkthrough</a><a href="mailto:demo@evvora.com">Contact</a><a href="/login">Staff sign in</a></div>
+    </div>
+    <div class="fbase"><span>Made for Minnesota 245D providers</span><span>&copy; 2026 EVVora</span></div>
   </div>
 </footer>
-<script type="module" src="/site/assets/system.js"></script>
-<script type="module" src="/site/assets/motion/motion.js"></script>
-<script type="module" src="/site/assets/layout/layout.js"></script>
+
+<!-- walkthrough modal -->
+<div class="modal" id="modal" aria-hidden="true">
+  <div class="veil" data-close></div>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <button class="x" type="button" data-close aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    <h3 id="m-title">See EVVora in action</h3>
+    <p class="meta">A 20-minute walkthrough on your own agency's workflow. Tell us a little and we'll reply with times.</p>
+    <form id="m-form">
+      <label>Your name<input name="name" required autocomplete="name"></label>
+      <label>Work email<input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+      <div class="row2">
+        <label>Agency<input name="agency" autocomplete="organization"></label>
+        <label>Staff and clients<select name="size"><option>Under 10</option><option>10 to 25</option><option>26 to 60</option><option>More than 60</option></select></label>
+      </div>
+      <button class="btn btn-ink" type="submit" style="justify-content:center;margin-top:6px">Request a walkthrough <span class="arr" aria-hidden="true">&rarr;</span></button>
+      <span class="note">This opens an email to demo@evvora.com with your details filled in.</span>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* nav border on scroll */
+  var nav = $("nav");
+  function onScroll() { nav.classList.toggle("scrolled", window.scrollY > 8); }
+  window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
+
+  /* reveal on scroll */
+  var rvs = document.querySelectorAll(".rv");
+  if ("IntersectionObserver" in window && !reduce) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+    rvs.forEach(function (el) { io.observe(el); });
+  } else { rvs.forEach(function (el) { el.classList.add("in"); }); }
+
+  /* live receipt pill */
+  var events = [
+    ["9:41 AM", "Clock-in verified, GPS matched at the client's home"],
+    ["9:52 AM", "Lisinopril 8:30 recorded as given on the MAR"],
+    ["10:07 AM", "Client signed with Face ID, payroll hold cleared"],
+    ["10:14 AM", "Visit accepted by HHAeXchange, EVVMSID returned"],
+    ["10:26 AM", "Note audit: 96% unique, ready for review"],
+    ["10:40 AM", "Batch of 48 claims sent to MN-ITS through Waystar"]
+  ];
+  var ri = 0, rt = $("rcpt-time"), rx = $("rcpt-text");
+  if (!reduce) setInterval(function () {
+    rx.classList.add("out");
+    setTimeout(function () { ri = (ri + 1) % events.length; rt.textContent = events[ri][0]; rx.textContent = events[ri][1]; rx.classList.remove("out"); }, 360);
+  }, 3200);
+
+  /* steps / stage */
+  var steps = Array.prototype.slice.call(document.querySelectorAll(".step"));
+  var panes = Array.prototype.slice.call(document.querySelectorAll(".pane"));
+  var titles = ["Visit for Kevin N., clock-out", "Service note, Kevin N., Dec 9", "Note audit, Kevin N.", "EVV, HHAeXchange v2", "Billing, MN-ITS 837P"];
+  var current = 0;
+  function show(i, focus) {
+    current = i;
+    steps.forEach(function (s, k) {
+      var on = k === i;
+      s.classList.toggle("on", on); s.classList.toggle("done", k < i);
+      s.setAttribute("aria-selected", on ? "true" : "false"); s.tabIndex = on ? 0 : -1;
+    });
+    panes.forEach(function (p, k) { p.classList.toggle("on", k === i); });
+    $("rail").style.height = ((i + 1) / steps.length * 100) + "%";
+    $("stage-title").textContent = titles[i];
+    $("stage-tag").textContent = "0" + (i + 1) + " of 05";
+    if (focus) steps[i].focus();
+  }
+  steps.forEach(function (s, k) {
+    s.addEventListener("click", function () { show(k); });
+    s.addEventListener("keydown", function (e) {
+      var n = null;
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") n = (k + 1) % steps.length;
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft") n = (k - 1 + steps.length) % steps.length;
+      if (n !== null) { e.preventDefault(); show(n, true); }
+    });
+  });
+  show(0);
+
+  /* demo 01: verify */
+  var face = $("faceid"), faceL = $("faceid-label"), codeEl = $("code"), codeL = $("code-label");
+  var payT = $("pay-t"), payC = $("pay-chip"), bFace = $("btn-face"), bCode = $("btn-code");
+  var verifying = false;
+  function cleared(how) {
+    payT.textContent = "Signed by the client " + how + ". Payroll hold cleared.";
+    payC.textContent = "Cleared"; payC.className = "chip ok";
+    bFace.textContent = "Reset"; bFace.disabled = false; bCode.disabled = true; verifying = false;
+  }
+  function resetVerify() {
+    face.className = "faceid"; faceL.textContent = "Client signs with Face ID";
+    codeEl.querySelectorAll(".slot").forEach(function (s) { s.textContent = ""; s.classList.remove("f"); });
+    codeL.textContent = "Nobody can type it for him";
+    payT.textContent = "Payroll hold: waiting for the client's signature";
+    payC.textContent = "On hold"; payC.className = "chip warn";
+    bFace.textContent = "Sign with Face ID"; bCode.disabled = false;
+  }
+  bFace.addEventListener("click", function () {
+    if (bFace.textContent === "Reset") { resetVerify(); return; }
+    if (verifying) return; verifying = true; bFace.disabled = true; bCode.disabled = true;
+    face.className = "faceid scan"; faceL.textContent = "Kevin looks at the phone";
+    setTimeout(function () { face.className = "faceid ok"; faceL.textContent = "Face ID matched Kevin's passkey"; cleared("with Face ID"); }, reduce ? 50 : 2300);
+  });
+  bCode.addEventListener("click", function () {
+    if (verifying) return; verifying = true; bFace.disabled = true; bCode.disabled = true;
+    var digits = ["4", "8", "2", "9", "1", "3"], slots = codeEl.querySelectorAll(".slot"), i = 0;
+    codeL.textContent = "Kevin enters his code";
+    (function next() {
+      if (i < digits.length) {
+        var s = slots[i]; s.textContent = digits[i]; s.classList.add("f");
+        (function (el) { setTimeout(function () { el.textContent = "•"; }, reduce ? 0 : 350); })(s);
+        i++; setTimeout(next, reduce ? 0 : 260);
+      } else { setTimeout(function () { codeL.textContent = "Code matched"; cleared("with his signing code"); }, reduce ? 0 : 450); }
+    })();
+  });
+
+  /* demo 02: AI */
+  var aiText = "Kevin completed his morning routine using his picture schedule and needed one verbal prompt to move from dressing to grooming. At 8:30 he took his scheduled medications as listed on the MAR with no refusals. He walked to the mailbox with staff, which supports CSSP outcome 2, and needed one reminder to stop at the curb before crossing. In the kitchen he made toast with hand-over-hand support at the stove. 17 units (4.25 hours) of IHS w/ training were provided.";
+  var aiBtn = $("btn-ai"), aiOut = $("ai-txt"), aiTags = $("ai-tags"), aiBusy = false;
+  aiBtn.addEventListener("click", function () {
+    if (aiBusy) return;
+    if (aiBtn.textContent === "Reset") { aiOut.innerHTML = '<span style="color:var(--hint)">The narrative appears here.</span>'; aiTags.classList.remove("on"); aiBtn.textContent = "Write the narrative"; return; }
+    aiBusy = true; aiBtn.disabled = true; aiTags.classList.remove("on");
+    if (reduce) { aiOut.textContent = aiText; done(); return; }
+    var n = 0; aiOut.innerHTML = '<span id="ai-s"></span><span class="cur"></span>';
+    var span = $("ai-s");
+    var t = setInterval(function () {
+      n += 3; span.textContent = aiText.slice(0, n);
+      if (n >= aiText.length) { clearInterval(t); aiOut.textContent = aiText; done(); }
+    }, 16);
+    function done() { aiTags.classList.add("on"); aiBtn.textContent = "Reset"; aiBtn.disabled = false; aiBusy = false; }
+  });
+
+  /* demo 03: audit */
+  var auBtn = $("btn-au"), auDone = false;
+  var auFixed = {
+    "au-1": "Kevin finished his picture-schedule routine with one verbal prompt between dressing and grooming.",
+    "au-2": "He made toast with hand-over-hand support at the stove and ate at the table.",
+    "au-4": "He laughed while sorting mail and asked twice when his sister would visit."
+  };
+  var auOrig = {};
+  Object.keys(auFixed).forEach(function (k) { auOrig[k] = $(k).innerHTML; });
+  function ringTo(pct, color) {
+    var c = 314.16; $("au-arc").style.strokeDashoffset = String(c * (1 - pct / 100)); $("au-arc").style.stroke = color;
+  }
+  function countTo(el, from, to, ms, fmt) {
+    if (reduce) { el.textContent = fmt(to); return; }
+    var t0 = performance.now();
+    (function f(now) { var p = Math.min(1, (now - t0) / ms); var e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) requestAnimationFrame(f); })(t0);
+  }
+  auBtn.addEventListener("click", function () {
+    var num = $("au-num").querySelector(".num");
+    if (auDone) {
+      Object.keys(auOrig).forEach(function (k) { $(k).innerHTML = auOrig[k]; });
+      $("au-doc").classList.remove("fixed"); ringTo(16, "#D9483B"); num.textContent = "16%";
+      $("au-lab").textContent = "unique, 84% overlaps prior shifts";
+      $("au-st").textContent = "Submission blocked until the note describes this visit";
+      $("au-chip").textContent = "Blocked"; $("au-chip").className = "chip bad";
+      auBtn.textContent = "Rewrite flagged lines"; auDone = false; return;
+    }
+    Object.keys(auFixed).forEach(function (k) { $(k).innerHTML = "<mark>" + auFixed[k] + "</mark>"; });
+    $("au-doc").classList.add("fixed");
+    ringTo(96, "#1F8A5B");
+    countTo(num, 16, 96, 1200, function (v) { return Math.round(v) + "%"; });
+    $("au-lab").textContent = "unique and licensor-ready";
+    $("au-st").textContent = "Ready to sign and submit";
+    $("au-chip").textContent = "Cleared"; $("au-chip").className = "chip ok";
+    auBtn.textContent = "Reset"; auDone = true;
+  });
+
+  /* demo 04: HHAX */
+  var hxBtn = $("btn-hx");
+  hxBtn.addEventListener("click", function () {
+    hxBtn.disabled = true;
+    $("hx-ex").classList.add("sent");
+    $("hx-bar").style.width = "96.4%";
+    countTo($("hx-pct"), 94.2, 96.4, 1100, function (v) { return v.toFixed(1) + "%"; });
+    setTimeout(function () {
+      // allow replay
+      var r = document.createElement("button"); r.type = "button"; r.className = "btn btn-ghost btn-sm"; r.textContent = "Reset";
+      r.addEventListener("click", function () { $("hx-ex").classList.remove("sent"); $("hx-bar").style.width = "94.2%"; $("hx-pct").textContent = "94.2%"; hxBtn.disabled = false; r.remove(); });
+      document.querySelector("#pane-3 .act").prepend(r);
+    }, reduce ? 0 : 1200);
+  });
+
+  /* demo 05: billing */
+  var blBtn = $("btn-bl"), blRunning = false, blDone = false;
+  var lines = Array.prototype.slice.call(document.querySelectorAll("#pane-4 .bl-line:not(.held) .bar i"));
+  function fmtMoney(v) { return "$" + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function fmtTime(s) { s = Math.round(s); var m = Math.floor(s / 60), r = s % 60; return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r; }
+  function resetBilling() {
+    lines.forEach(function (b) { b.style.width = "0"; });
+    document.querySelector("#bl-heldrow .bar i").style.width = "0"; $("bl-heldrow").style.opacity = ".4";
+    $("bl-n").textContent = "0"; $("bl-amt").textContent = "$0.00"; $("bl-held").textContent = "0"; $("bl-timer").textContent = "00:00";
+    $("bl-chip").textContent = "Ready to run"; $("bl-chip").className = "chip v"; blBtn.textContent = "Run the batch"; blDone = false;
+  }
+  blBtn.addEventListener("click", function () {
+    if (blRunning) return;
+    if (blDone) { resetBilling(); return; }
+    blRunning = true; blBtn.disabled = true; $("bl-chip").textContent = "Scrubbing"; $("bl-chip").className = "chip warn";
+    var dur = reduce ? 10 : 3400, t0 = performance.now(), total = 14820, claims = 48, secs = 222;
+    lines.forEach(function (b, i) { setTimeout(function () { b.style.width = "100%"; }, reduce ? 0 : i * 600); });
+    setTimeout(function () { $("bl-heldrow").style.opacity = "1"; document.querySelector("#bl-heldrow .bar i").style.width = "100%"; $("bl-held").textContent = "1"; }, reduce ? 0 : 2500);
+    (function f(now) {
+      var p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 2);
+      $("bl-n").textContent = String(Math.round(claims * e));
+      $("bl-amt").textContent = fmtMoney(total * e);
+      $("bl-timer").textContent = fmtTime(secs * p);
+      if (p < 1) requestAnimationFrame(f);
+      else { $("bl-chip").textContent = "Batch submitted"; $("bl-chip").className = "chip ok"; blBtn.textContent = "Reset"; blBtn.disabled = false; blRunning = false; blDone = true; }
+    })(t0);
+  });
+
+  /* pricing */
+  var range = $("pr-range");
+  function price() {
+    var n = parseInt(range.value, 10), extra = Math.max(0, n - 5), total = 325 + extra * 65;
+    $("pr-n").textContent = String(n); $("pr-x").textContent = String(extra);
+    $("pr-add").textContent = "$" + (extra * 65).toLocaleString("en-US");
+    $("pr-total").textContent = "$" + total.toLocaleString("en-US");
+    range.style.setProperty("--p", ((n - 5) / 55 * 100) + "%");
+    range.setAttribute("aria-valuetext", n + " users, $" + total + " per month");
+  }
+  range.addEventListener("input", price); price();
+
+  /* modal */
+  var modal = $("modal"), lastFocus = null;
+  function openM() { lastFocus = document.activeElement; modal.classList.add("on"); modal.setAttribute("aria-hidden", "false"); document.body.style.overflow = "hidden"; setTimeout(function () { modal.querySelector("input").focus(); }, 60); }
+  function closeM() { modal.classList.remove("on"); modal.setAttribute("aria-hidden", "true"); document.body.style.overflow = ""; if (lastFocus) lastFocus.focus(); }
+  document.querySelectorAll("[data-open-demo]").forEach(function (b) { b.addEventListener("click", openM); });
+  modal.querySelectorAll("[data-close]").forEach(function (b) { b.addEventListener("click", closeM); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && modal.classList.contains("on")) closeM(); });
+  $("m-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var f = e.target, v = function (n) { return (f.elements[n].value || "").trim(); };
+    var body = "Name: " + v("name") + "\nEmail: " + v("email") + "\nAgency: " + v("agency") + "\nStaff and clients: " + v("size") + "\n\nI'd like a walkthrough of EVVora.";
+    window.location.href = "mailto:demo@evvora.com?subject=" + encodeURIComponent("EVVora walkthrough" + (v("agency") ? ", " + v("agency") : "")) + "&body=" + encodeURIComponent(body);
+    closeM();
+  });
+})();
+</script>
 </body>
 </html>
