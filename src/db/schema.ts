@@ -431,6 +431,8 @@ export interface VisitTask {
   code: string;
   label: string;
   completed: boolean;
+  /** Outcome status from the shift companion (Dec 11, 2026); `completed` is true for met and partial. */
+  status?: "planned" | "met" | "partial" | "not_met";
 }
 
 /**
@@ -467,12 +469,24 @@ export const visits = pgTable(
 
     clockInAt: timestamp("clock_in_at", { withTimezone: true }).notNull(),
     clockOutAt: timestamp("clock_out_at", { withTimezone: true }),
-    clockInLat: doublePrecision("clock_in_lat").notNull(),
-    clockInLng: doublePrecision("clock_in_lng").notNull(),
+    /** Null only when the phone had no GPS fix at clock-in (`gpsPending`); EVV review flags those. */
+    clockInLat: doublePrecision("clock_in_lat"),
+    clockInLng: doublePrecision("clock_in_lng"),
     clockInAccuracyM: doublePrecision("clock_in_accuracy_m"),
     clockOutLat: doublePrecision("clock_out_lat"),
     clockOutLng: doublePrecision("clock_out_lng"),
     clockOutAccuracyM: doublePrecision("clock_out_accuracy_m"),
+
+    /**
+     * The mobile shift companion (Dec 11, 2026). Each punch carries the device's idempotency key so a
+     * retried or queued punch never makes a second visit or closes one twice; `recordedOffline` marks
+     * a punch captured with no signal and synced later (its times are the device's, not the sync's);
+     * `gpsPending` marks a punch the phone could not place.
+     */
+    clockInKey: text("clock_in_key"),
+    clockOutKey: text("clock_out_key"),
+    recordedOffline: boolean("recorded_offline").notNull().default(false),
+    gpsPending: boolean("gps_pending").notNull().default(false),
 
     /** True when any timestamp or location was keyed in rather than captured live. */
     manualEntry: boolean("manual_entry").notNull().default(false),
@@ -557,6 +571,8 @@ export const visits = pgTable(
     index("visits_staff_idx").on(t.staffId),
     index("visits_agreement_idx").on(t.serviceAgreementId),
     index("visits_clock_in_idx").on(t.clockInAt),
+    uniqueIndex("visits_clock_in_key_idx").on(t.clockInKey),
+    uniqueIndex("visits_clock_out_key_idx").on(t.clockOutKey),
     check("visits_manual_reason", sql`${t.manualEntry} = false or ${t.manualEntryReason} is not null`),
     check("visits_completed_has_clock_out", sql`${t.status} <> 'completed' or ${t.clockOutAt} is not null`),
     check("visits_clock_order", sql`${t.clockOutAt} is null or ${t.clockOutAt} >= ${t.clockInAt}`),

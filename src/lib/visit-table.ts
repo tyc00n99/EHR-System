@@ -80,7 +80,7 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam, det
     id: v.id, clockIn: fmtDateTime(v.clockInAt), day: fmtDate(v.clockInAt), time: `${fmtTime(v.clockInAt)}${v.clockOutAt ? ` – ${fmtTime(v.clockOutAt)}` : ""}`, clockInIso: v.clockInAt.toISOString(),
     minutes: v.clockOutAt ? minutesBetween(v.clockInAt, v.clockOutAt) : null, client: `${personFirst} ${personLast}`, personId: v.personId, staff: `${staffFirst} ${staffLast}`, staffId: v.staffId,
     serviceLabel: labelForCode(v.serviceCode, v.modifiers), serviceKey: serviceKey(v), serviceCode: v.serviceCode, units: v.units, status: v.status, manual: v.manualEntry, returned: Boolean(v.returnedAt), edits: editCount, signed: Boolean(v.clientSignedAt), evv: v.evvStatus,
-    pmi: v.pmi, clockOutIso: v.clockOutAt?.toISOString() ?? null, preview: preview(v.shiftNote), manualReason: v.manualEntry ? v.manualEntryReason : null, gps: v.clockOutAt && v.clockOutLat == null && !v.manualEntry ? "missing" : "ok",
+    pmi: v.pmi, clockOutIso: v.clockOutAt?.toISOString() ?? null, preview: preview(v.shiftNote), manualReason: v.manualEntry ? v.manualEntryReason : null, gps: ((v.clockOutAt && v.clockOutLat == null) || v.clockInLat == null) && !v.manualEntry ? "missing" : "ok",
   }));
   const filters: VisitFilters = { client: fClient, staff: fStaff, service: fService, state, rangeParam: range.param, rangeLabel: range.label, from: range.from, to: range.to };
   const completed = all.filter((r) => r.visit.status === "completed");
@@ -88,7 +88,7 @@ export async function buildVisitTable({ sp, personId, staffId, defaultParam, det
   const details: Record<string, VisitDetail> = {};
   if (detail) for (const { visit: v, staffTitle } of all) details[v.id] = {
     staffTitle: staffTitle ?? null, note: v.shiftNote, submittedIso: (v.noteSavedAt ?? v.staffSignedAt)?.toISOString() ?? null, clockInIso: v.clockInAt.toISOString(), clockOutIso: v.clockOutAt?.toISOString() ?? null,
-    inPoint: { lat: v.clockInLat, lng: v.clockInLng, accuracy: v.clockInAccuracyM }, outPoint: v.clockOutLat != null && v.clockOutLng != null ? { lat: v.clockOutLat, lng: v.clockOutLng, accuracy: v.clockOutAccuracyM } : null,
+    inPoint: v.clockInLat != null && v.clockInLng != null ? { lat: v.clockInLat, lng: v.clockInLng, accuracy: v.clockInAccuracyM } : null, outPoint: v.clockOutLat != null && v.clockOutLng != null ? { lat: v.clockOutLat, lng: v.clockOutLng, accuracy: v.clockOutAccuracyM } : null,
     clientSignedIso: v.clientSignedAt?.toISOString() ?? null, unsignedReason: v.clientUnsignedReason, returnReason: v.returnedAt ? v.returnReason : null, locked: Boolean(v.lockedAt),
   };
   return { rows, filters, options, presets, range, totals, details, rules, unsignedAny, scopeCounts, single: { staff: fStaff.length === 1 ? fStaff[0] : staffId ?? null, service: fService.length === 1 ? all[0]?.visit.serviceCode ?? null : null } };

@@ -49,15 +49,18 @@ function Shell({ eyebrow, title, children }: { eyebrow?: string; title: string; 
   );
 }
 
-function Done({ title, body }: { title: string; body: string }) {
+function Done({ title, body, next }: { title: string; body: string; next?: string | null }) {
   return (
     <div className="pt-10 text-center">
       <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#ecfdf3] text-[#067647]"><Check className="size-7" strokeWidth={2.5} /></div>
       <h1 className="mt-5 text-[24px] font-semibold tracking-[-0.02em]">{title}</h1>
       <p className="mt-2 text-[15px] leading-relaxed text-[#4b5563]">{body}</p>
+      {/* Signed on the caregiver's phone at clock-out: one tap hands it back to them. */}
+      {next && <a href={next} className={`${BTN} mt-6`}>Hand the phone back</a>}
     </div>
   );
 }
+
 
 function Problem({ message }: { message: string }) {
   return <p role="alert" className="mt-3 text-[14px] leading-snug text-[#b42318]">{message}</p>;
@@ -175,7 +178,7 @@ function Review({ s }: { s: Summary }) {
   );
 }
 
-export function SignFlow({ token }: { token: string }) {
+export function SignFlow({ token, next }: { token: string; next?: string | null }) {
   const [state, setState] = useState<"loading" | "ready" | "working" | "done" | "dead">("loading");
   const [data, setData] = useState<SignStart | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -248,7 +251,7 @@ export function SignFlow({ token }: { token: string }) {
   if (state === "loading") return <div className="flex justify-center pt-20 text-[#68625A]"><Loader2 className="size-6 animate-spin" /></div>;
   if (state === "dead") return <Shell title="This link can't be used"><p className="text-[15px] text-[#4b5563]">{error}</p></Shell>;
   const s = data!.summary;
-  if (state === "done") return <Done title={`Thank you, ${s.firstName}`} body="Your visit is signed. You can close this page." />;
+  if (state === "done") return <Done title={`Thank you, ${s.firstName}`} body={next ? "Your visit is signed." : "Your visit is signed. You can close this page."} next={next} />;
 
   return (
     <Shell eyebrow={s.agencyName} title="Review and sign your visit">

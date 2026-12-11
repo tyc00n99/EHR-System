@@ -599,3 +599,27 @@ main, [data-scroll-pane] { scrollbar-gutter: stable; }
   button:active, [role="button"]:active, a[data-slot="button"]:active { transform: none; }
   [data-slot="popover-content"][data-starting-style], [data-slot="dropdown-menu-content"][data-starting-style] { transform: none; }
 }
+
+/* ---------- Mobile DSP shift companion (Dec 11, 2026) ---------- */
+/* Links that behave as buttons press like buttons. */
+a.press:active { transform: scale(0.97); transition: transform 100ms ease-out; }
+/* The espresso CTA carries a specular top edge. */
+.dsp-cta { background: #231F1D; color: #FFFFFF; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(24, 22, 21, 0.14); }
+.dsp-cta:hover { background: #352F2C; }
+/* Recording dot: opacity only, so nothing reflows. */
+@keyframes dsp-rec { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.dsp-rec-dot { animation: dsp-rec 1.2s var(--ease-in-out) infinite; }
+/* Step 1 → step 2 of the shift: a short slide on transform and opacity, within 300ms. */
+@keyframes dsp-step-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes dsp-step-back { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.dsp-step-in { animation: dsp-step-in 260ms var(--ease-drawer) both; }
+.dsp-step-back { animation: dsp-step-back 260ms var(--ease-drawer) both; }
+/* Reveal a reserved block (Audit protection, unable-to-sign) by fading, never by growing. */
+.dsp-fade { transition: opacity 200ms var(--ease-out); }
+/* The caregiver tab bar sits on the home indicator's safe area. */
+.dsp-tabbar { padding-bottom: env(safe-area-inset-bottom); }
+@media (prefers-reduced-motion: reduce) {
+  .dsp-rec-dot { animation: none; }
+  .dsp-step-in, .dsp-step-back { animation: dsp-fade-only 160ms linear both; }
+  @keyframes dsp-fade-only { from { opacity: 0; } to { opacity: 1; } }
+}

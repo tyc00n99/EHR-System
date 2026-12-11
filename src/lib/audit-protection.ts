@@ -40,12 +40,18 @@ export function scoreNarrative(text: string, rows: BaselineNote[]): { pct: numbe
   return best ? { pct: best.pct, match: best.match } : { pct: 0, match: null };
 }
 
-/** The caregiver's last seven signed, completed notes, newest first, with their stored scores. */
-export async function rollingWindow(db: Executor, staffId: string) {
+/**
+ * The caregiver's last seven signed, completed notes, newest first, with their stored scores. With
+ * `personId` (the shift companion, Dec 11, 2026) it is their last seven submitted sessions for that
+ * client: a note scored at clock-out counts before the caregiver signs the full record.
+ */
+export async function rollingWindow(db: Executor, staffId: string, personId?: string) {
   return db
     .select({ id: visits.id, clockInAt: visits.clockInAt, personId: visits.personId, pct: visits.maxSimilarityPct, matchedSessionId: visits.matchedSessionId, text: visits.shiftNote, serviceCode: visits.serviceCode, modifiers: visits.modifiers })
     .from(visits)
-    .where(and(eq(visits.staffId, staffId), eq(visits.status, "completed"), isNotNull(visits.staffSignedAt)))
+    .where(personId
+      ? and(eq(visits.staffId, staffId), eq(visits.personId, personId), eq(visits.status, "completed"), isNotNull(visits.shiftNote))
+      : and(eq(visits.staffId, staffId), eq(visits.status, "completed"), isNotNull(visits.staffSignedAt)))
     .orderBy(desc(visits.clockInAt))
     .limit(WINDOW);
 }
@@ -54,8 +60,8 @@ export async function rollingWindow(db: Executor, staffId: string) {
  * The escalation rule: 2 or more of the caregiver's last 7 notes at 80% or higher opens an admin
  * task. An open task for that caregiver is updated in place, never repeated. Returns the task id.
  */
-export async function applyRollingRule(db: Executor, actor: { userId: string | null }, staffId: string): Promise<string | null> {
-  const win = await rollingWindow(db, staffId);
+export async function applyRollingRule(db: Executor, actor: { userId: string | null }, staffId: string, personId?: string): Promise<string | null> {
+  const win = await rollingWindow(db, staffId, personId);
   const hits = ruleHits(win.map((w) => w.pct));
   if (hits < RULE_HITS) return null;
   const flagged = win.find((w) => (w.pct ?? 0) >= HIT_PCT)!;

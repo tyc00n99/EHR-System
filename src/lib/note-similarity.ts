@@ -13,6 +13,8 @@
 
 export const WARN_PCT = 75;
 export const HIT_PCT = 80;
+/** The shift companion's inline nudge while the caregiver writes at clock-out (Dec 11, 2026). */
+export const NUDGE_PCT = 78;
 export const WINDOW = 7;
 export const RULE_HITS = 2;
 const K = 3;

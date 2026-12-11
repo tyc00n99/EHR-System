@@ -57,7 +57,7 @@ function evvFlag(r: VisitRow): Flag {
     return { tone: "warn", label: code ? `Manual (${code})` : "Manual", title: r.manualReason ?? undefined };
   }
   if (r.status === "in_progress") return { tone: "quiet", label: "Open" };
-  if (r.gps === "missing") return { tone: "err", label: "No clock-out GPS" };
+  if (r.gps === "missing") return { tone: "err", label: "Missing GPS" };
   return { tone: "quiet", label: "GPS" };
 }
 

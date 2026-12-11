@@ -10,6 +10,8 @@ import { ModulePanelProvider } from "@/components/module-panel";
 import { Avatar } from "@/components/kit";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MessagesPill } from "@/components/messages-pill";
+import { DspTabBar } from "@/components/dsp-tab-bar";
+import { OfflineSyncProvider } from "@/components/offline-sync-provider";
 import { HistoryPill } from "@/components/assistant/history-pill";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { NotePreview } from "@/components/note-preview";
@@ -34,7 +36,10 @@ const ROLE_LABEL = { admin: "Admin", supervisor: "Supervisor", dsp: "Caregiver" 
 export function AppShell({ user, orgName, counts, unread, palette, children }: { user: CurrentUser; orgName: string; counts: NavCounts; unread: number; palette: PaletteEntry[]; children: ReactNode }) {
   const gear = gearGroups(user.abilities);
   const names = palette.map((p) => ({ href: p.href, label: p.label }));
+  // Caregivers on a phone get the three-tab bar (Shift, My Hub, Messages) in place of the hub and the pill.
+  const caregiver = !user.abilities.includes("edit_visits") && user.staffId !== null;
   return (
+    <OfflineSyncProvider>
     <ModulePanelProvider>
     <HubProvider homeOpen={!(aiConfigured() && user.abilities.includes("all_clients"))}>
     <div className="app-frame flex h-screen flex-col overflow-hidden bg-page-bg">
@@ -98,18 +103,22 @@ export function AppShell({ user, orgName, counts, unread, palette, children }: {
 
       <Suspense fallback={null}><SectionNav abilities={user.abilities} /></Suspense>
 
-      <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-28 pt-5 md:px-8 md:pb-28 md:pt-6">
+      <main id="main-content" tabIndex={-1} className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-5 md:px-8 md:pb-28 md:pt-6 ${caregiver ? "pb-[calc(96px+env(safe-area-inset-bottom))]" : "pb-28"}`}>
         {/* One gutter for every page and no width cap (Oct 20, 2026, user: too much open space at the sides). */}
         <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
       </main>
 
-      <CornerHub abilities={user.abilities} counts={counts} />
-      <MessagesPill unread={unread} />
+      <div className={caregiver ? "hidden md:contents" : "contents"}>
+        <CornerHub abilities={user.abilities} counts={counts} />
+        <MessagesPill unread={unread} />
+      </div>
+      {caregiver && <DspTabBar unread={unread} />}
       <Suspense fallback={null}><NotePreview /></Suspense>
       {/* Toasts sit above the Messages pill rather than under it. */}
       <Toaster position="bottom-left" offset={{ bottom: 104, left: 28 }} richColors closeButton />
     </div>
     </HubProvider>
     </ModulePanelProvider>
+    </OfflineSyncProvider>
   );
 }
