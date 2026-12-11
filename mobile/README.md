@@ -1,7 +1,7 @@
 # EVVora caregiver app (iOS / Android shell)
 
 A Capacitor shell that ships the hosted web app as a store download. The app loads
-https://ehr-system-eight.vercel.app in a native webview, so caregivers always run the
+https://evvorahealth.com in a native webview, so caregivers always run the
 same product the office uses — no separate codebase, no app-only release train.
 
 ## What is already configured
@@ -15,7 +15,12 @@ same product the office uses — no separate codebase, no app-only release train
    and `xcodebuild -runFirstLaunch`. CocoaPods too: `brew install cocoapods`.
 2. **Android Studio** (free) for the Android side.
 
-Then, from `mobile/`: `npx cap sync && npx cap run ios` (or `android`).
+Then, from `mobile/`: `npm install`, `npx cap sync`, and `npx cap open android` (or `ios`)
+to open the project in Android Studio or Xcode, where the Run button installs it on a phone or emulator.
+
+To hand an Android build to a caregiver without the Play Store: in Android Studio,
+Build > Generate App Bundles or APKs > Generate APKs, then send the APK
+(`android/app/build/outputs/apk/debug/app-debug.apk`).
 
 ## To actually distribute
 - Apple Developer Program: $99/year, needed for TestFlight and the App Store.

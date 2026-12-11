@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
   appName: "EVVora",
   webDir: "www",
   server: {
-    url: "https://ehr-system-eight.vercel.app",
+    url: "https://evvorahealth.com",
     cleartext: false,
   },
   ios: {
