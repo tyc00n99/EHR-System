@@ -84,7 +84,7 @@ export function MentionText({ body, names, meName, tone }: { body: string; names
     <>
       {body.split(re).map((part, i) =>
         part.startsWith("@") && names.includes(part.slice(1))
-          ? <span key={i} className={cx("font-semibold", tone === "light" ? "text-white underline decoration-white/50 underline-offset-2" : tone === "blue" ? "text-[var(--imsg-blue)]" : "text-[var(--brand-ink,#00708e)]", part.slice(1) === meName && tone !== "light" && "rounded bg-[var(--imsg-sky)] px-1")}>{part}</span>
+          ? <span key={i} className={cx("font-semibold", tone === "light" ? "text-white underline decoration-white/50 underline-offset-2" : tone === "blue" ? "text-[var(--imsg-blue)]" : "text-[var(--brand-ink,#8F3F29)]", part.slice(1) === meName && tone !== "light" && "rounded bg-[var(--imsg-sky)] px-1")}>{part}</span>
           : <Fragment key={i}>{part}</Fragment>,
       )}
     </>

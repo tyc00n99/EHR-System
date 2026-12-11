@@ -563,14 +563,18 @@ Built to Tycoon's two approved screenshots. Apple's blue (`--imsg-*` in globals.
 - **Voice** (`voice.tsx`): dictate to text (live waveform, ✓ to keep) or send a voice note (waveform bubble with a collapsible transcript). Audio goes to `POST /api/messages/transcribe` (`src/lib/transcribe.ts`): signed-in only, 4 MB cap, Deepgram `nova-3-medical` with medical keyterms when `DEEPGRAM_API_KEY` is set, otherwise 501 and the browser's own recognition is used. The key stays server-side, nothing is logged but the status, and no PHI goes in a URL. Set the key only after a BAA with Deepgram.
 - **Attachments**: drop anywhere on the conversation ("Drop to attach"), paste with ⌘V, chips with upload progress; images open in a lightbox and PDFs through `PdfPages`.
 
-<!-- BEGIN:nextjs-agent-rules -->
+## Option 1W: Pure White & Terracotta Clay, Type B (December 11, 2026)
+Tycoon's design system; supersedes every earlier palette and typeface note (Tide, Passage blue, one ink, Geist-only headings).
+- **Colour** lives once in `src/app/globals.css` under `:root, :root[data-theme="evvora"]`. Canvas and cards `#FFFFFF`; insets, wells and segmented rails `#F6F6F7`; ink `#1A1816`, muted `#68625A`, hint `#8C857D`; primary actions espresso `#231F1D` (hover `#352F2C`, with a faint specular top edge); accent terracotta clay `#B85A3F` (`--accent-clay`, `--ring`), its text `#8F3F29` (`text-clay-text`) and wash `#FDF2EE` (`bg-primary-soft`). Clay is only for "where you are": active nav, the selected row (`bg-row-selected` + a 3px clay bar), record links, the EVVora AI mark. Buttons are never clay.
+- **Status is exception-first**: `--ok #2F6B4F` appears only as a 6px dot; a healthy row says "Accepted", "Signed", "Active" in muted text (`Badge tone="ok"` and the directory `StatusPill tone="ok"` render that way). Warn `#9A5B13`/`#FCF6EC`, danger `#A62B2B`/`#FBF1F1`.
+- **Elevation over hairlines**: cards use `shadow-card` (a 1px ring + whisper of drop), never a tan border. The top strip is white with a 1px shadow.
+- Only one theme exists (`evvora`); the saved-theme key moved to `ehr.theme.v3` so old "tide" choices are ignored. The `--blue-*` scale is clay now, for old utilities.
+- **Type B**: Newsreader (variable with optical size, `src/fonts/Newsreader-variable.woff2`, OFL) for `h1`, `h2` and `.font-display`; Geist for everything else; IBM Plex Mono only for identifiers (PMI, Auth ID, HCPCS code, ICD-10, CARC/RARC). Each screen's old `MONO` constant now means Geist tabular figures and `IDENT` is the Plex one. Fonts are local files, never a font CDN. Body 14px/1.5, h1 30px/1.12, h2 24px/1.18, h3 16px/600, table headers 12px/600 at 0.05em. Fields are 16px under 640px so iOS Safari never zooms.
+- **Motion**: `--ease-out`, `--ease-in-out`, `--ease-drawer` tokens; no `transition-all`, no ease-in. Buttons press to `scale(0.97)`; menus open from 96% at their trigger; the ⌘K palette opens with no animation; reduced motion keeps only opacity. Tailwind v4 already gates `hover:` behind `(hover: hover)`.
+- **Copy**: no middots anywhere (separators became commas or a `|`), never "SIRS", MN service names (IHS w/ training, IHS w/o training, Night supervision).
+- Lint ignores `public/site/assets/**` (the vendored website kit, never edited).
 
-## Marketing site rebuilt on the design-taste skill (December 10, 2026)
-Tycoon asked to "fix the entire website" with the `Leonxlnx/taste-skill@design-taste-frontend` skill. Supersedes every earlier note about `public/site` styling (site.css, theme.css, book.js, Libre Franklin, the Ascenix and Hubble looks, the booking popup).
-- Five pages (`index`, `clinical`, `practice`, `pricing`, `questions`) are built on the skill's kit, copied **unchanged** into `public/site/assets/` (system.css/js, ui fragments, motion, layout, backgrounds, moments). Never edit kit files; page-specific CSS goes in each page's own `<style>`.
-- Palette is EVVora's blue darkened to `#00708e` for contrast on `#f7f7f5`; type is Host Grotesk + JetBrains Mono, self-hosted under `public/site` (the CSP allows fonts from self only). The wordmark is `evvora-wordmark.svg`.
-- Every "Book a demo" is a plain `mailto:demo@evvora.com` link: the skill forbids modals, so the booking popup is gone. Real screenshots stay in `public/site/img/` (fictional Northstar / Hal Lindqvist data).
-- Each page passes the skill's gate (`node <skill>/scripts/gate.mjs --start <page> --root public …`, then `gate.mjs <page> --root public`) except four phone-only findings on Questions (screens too small a share of the FAQ sections at 390px, and the next section peeking in). `.taste-skill/` is gitignored.
+<!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
 

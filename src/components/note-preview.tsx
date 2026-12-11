@@ -114,9 +114,9 @@ export function NotePreview() {
               {strip.map((n) => {
                 const on = n.id === id;
                 return (
-                  <button key={n.id} type="button" data-note={n.id} onClick={() => go(n.id)} aria-current={on ? "true" : undefined} title={`${n.day} · ${n.time} · ${n.client} · ${n.staff}`} className={cx("flex h-9 shrink-0 flex-col justify-center rounded-lg border px-3 text-left leading-[1.15]", on ? "border-transparent bg-primary-soft text-primary" : "border-line bg-card hover:bg-tab-hover")}>
+                  <button key={n.id} type="button" data-note={n.id} onClick={() => go(n.id)} aria-current={on ? "true" : undefined} title={`${n.day}, ${n.time}, ${n.client}, ${n.staff}`} className={cx("flex h-9 shrink-0 flex-col justify-center rounded-lg border px-3 text-left leading-[1.15]", on ? "border-transparent bg-primary-soft text-primary" : "border-line bg-card hover:bg-tab-hover")}>
                     <span className="text-[13px] font-medium">{n.day}{n.unsigned && <span aria-label="Unsigned" className="ml-1 inline-block size-1.5 rounded-full bg-danger align-middle" />}</span>
-                    <span className={cx("text-[13px]", on ? "text-primary/80" : "text-muted-foreground")}>{n.time.split(" – ")[0]} · {n.staff.split(" ").map((w, i, a) => (i === a.length - 1 ? `${w[0]}.` : w)).join(" ")}</span>
+                    <span className={cx("text-[13px]", on ? "text-primary/80" : "text-muted-foreground")}>{n.time.split(" – ")[0]}, {n.staff.split(" ").map((w, i, a) => (i === a.length - 1 ? `${w[0]}.` : w)).join(" ")}</span>
                   </button>
                 );
               })}

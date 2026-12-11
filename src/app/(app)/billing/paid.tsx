@@ -23,22 +23,22 @@ export function PaidTab({ rows }: { rows: PaidRow[] }) {
           </div>
         )}
         {shown.length === 0 ? (
-          <div className="px-3 py-10 text-center text-[13.5px] text-[#9ca3af]">No remittances in this range</div>
+          <div className="px-3 py-10 text-center text-[13.5px] text-[#8C857D]">No remittances in this range</div>
         ) : (
           <Table label="Remittances" head={[{ label: "Paid Date" }, { label: "EFT / Check #" }, { label: "Payer", className: "hidden sm:table-cell" }, { label: "Client / Claims", className: "hidden md:table-cell" }, { label: "Billed → Paid", align: "right" }, { label: "Status", className: "hidden sm:table-cell" }]}>
             {shown.map((r) => (
               <Row key={r.id} on={r.id === open} onOpen={() => setOpen(r.id)} label={`Remittance ${r.eft ?? ""}`}>
-                <td className={cx(MONO, "whitespace-nowrap text-[#374151]")}>{r.paidDate ? day(r.paidDate) : "—"}</td>
-                <td className={cx(MONO, "whitespace-nowrap text-[#111827]")}>{r.eft ?? "—"}</td>
-                <td className="hidden whitespace-nowrap text-[#374151] sm:table-cell">{r.payer}</td>
+                <td className={cx(MONO, "whitespace-nowrap text-[#46413C]")}>{r.paidDate ? day(r.paidDate) : "—"}</td>
+                <td className={cx(MONO, "whitespace-nowrap text-[#1A1816]")}>{r.eft ?? "—"}</td>
+                <td className="hidden whitespace-nowrap text-[#46413C] sm:table-cell">{r.payer}</td>
                 <td className="hidden md:table-cell">
-                  <div className="truncate text-[#111827]">{r.claims.length === 1 ? r.claims[0].personName : `${new Set(r.claims.map((c) => c.personName)).size} clients`}</div>
-                  <div className={cx(MONO, "text-[12px] text-[#9ca3af]")}>{r.claims.length} claim{r.claims.length === 1 ? "" : "s"}</div>
+                  <div className="truncate text-[#1A1816]">{r.claims.length === 1 ? r.claims[0].personName : `${new Set(r.claims.map((c) => c.personName)).size} clients`}</div>
+                  <div className={cx(MONO, "text-[12px] text-[#8C857D]")}>{r.claims.length} claim{r.claims.length === 1 ? "" : "s"}</div>
                 </td>
                 <td className={cx(MONO, "whitespace-nowrap text-right")}>
-                  <span className="text-[#9ca3af]">{money(r.billedCents)} → </span><span className="text-[#111827]">{money(r.paidCents)}</span>
+                  <span className="text-[#8C857D]">{money(r.billedCents)} → </span><span className="text-[#1A1816]">{money(r.paidCents)}</span>
                 </td>
-                <td className="hidden text-[13px] text-[#9ca3af] sm:table-cell">Paid</td>
+                <td className="hidden text-[13px] text-[#8C857D] sm:table-cell">Paid</td>
               </Row>
             ))}
           </Table>
@@ -55,8 +55,8 @@ export function PaidTab({ rows }: { rows: PaidRow[] }) {
           <Inset title={`Claims (${row.claims.length})`}>
             {row.claims.map((c) => (
               <div key={c.pcn} className="flex items-baseline justify-between gap-4 py-[5px] text-[13.5px]">
-                <span className="min-w-0"><span className="block truncate text-[#111827]">{c.personName}</span><span className={cx(MONO, "text-[12px] text-[#9ca3af]")}>{c.pcn}</span></span>
-                <span className={cx(MONO, "shrink-0 text-[#111827]")}>{money(c.paidCents)}</span>
+                <span className="min-w-0"><span className="block truncate text-[#1A1816]">{c.personName}</span><span className={cx(MONO, "text-[12px] text-[#8C857D]")}>{c.pcn}</span></span>
+                <span className={cx(MONO, "shrink-0 text-[#1A1816]")}>{money(c.paidCents)}</span>
               </div>
             ))}
           </Inset>

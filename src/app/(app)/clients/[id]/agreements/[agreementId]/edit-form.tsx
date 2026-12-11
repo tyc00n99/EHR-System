@@ -30,7 +30,7 @@ export function AgreementEditForm({ action, defaults, cancelHref, onSaved, onCan
         <Field label="Status" error={e.status} className="md:col-span-3"><Select name="status" defaultValue={defaults.status}><option value="active">Active</option><option value="exhausted">Exhausted</option><option value="expired">Expired</option><option value="cancelled">Cancelled</option></Select></Field>
         <Field label="Service" error={e.serviceCode} className="col-span-2 md:col-span-6">
           <Select value={codeKey} onChange={(ev) => { setCodeKey(ev.target.value); const s = SERVICE_CODES.find((c) => serviceCodeKey(c) === ev.target.value); if (s) setModifiers(s.modifiers); }}>
-            {SERVICE_CODES.map((s) => <option key={serviceCodeKey(s)} value={serviceCodeKey(s)}>{s.label} · {serviceCodeKey(s)}</option>)}<option value={OTHER}>Other code…</option>
+            {SERVICE_CODES.map((s) => <option key={serviceCodeKey(s)} value={serviceCodeKey(s)}>{s.label}, {serviceCodeKey(s)}</option>)}<option value={OTHER}>Other code…</option>
           </Select>
         </Field>
         {codeKey === OTHER && <Field label="HCPCS code" className="md:col-span-2"><Input value={otherCode} onChange={(ev) => setOtherCode(ev.target.value)} className="uppercase" maxLength={5} /></Field>}

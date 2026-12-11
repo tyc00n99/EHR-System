@@ -14,11 +14,11 @@ export default async function SitesPage() {
   const sites = await listSitesWithPrograms();
   return (
     <div>
-      <PageHeader title="Sites and programs" meta={<span>{sites.length} sites · {sites.reduce((n, s) => n + s.programs.length, 0)} programs</span>} actions={<LinkButton href="/sites/new" variant="primary">New site</LinkButton>} />
+      <PageHeader title="Sites and programs" meta={<span>{sites.length} sites, {sites.reduce((n, s) => n + s.programs.length, 0)} programs</span>} actions={<LinkButton href="/sites/new" variant="primary">New site</LinkButton>} />
       {sites.length === 0 ? <Card><Empty icon="sites" title="No sites yet" action={<LinkButton href="/sites/new" variant="primary">Add a site</LinkButton>} /></Card> : (
         <div className="grid gap-4 md:grid-cols-2">
           {sites.map((s) => (
-            <Card key={s.id} title={s.name} description={`${TYPE_LABEL[s.type]}${s.licenseNumber ? ` · License ${s.licenseNumber}` : ""}`} actions={<Link href={`/sites/${s.id}`} className="text-[13px] font-medium text-primary hover:underline">Manage</Link>}>
+            <Card key={s.id} title={s.name} description={`${TYPE_LABEL[s.type]}${s.licenseNumber ? `, License ${s.licenseNumber}` : ""}`} actions={<Link href={`/sites/${s.id}`} className="text-[13px] font-medium text-primary hover:underline">Manage</Link>}>
               {s.address1 && <div className="flex items-center gap-2 border-b border-line-soft px-5 py-2.5 text-[13px] text-muted-foreground"><Icon.pin size={14} className="text-gray-400" />{s.address1}, {s.city} {s.zip}</div>}
               {s.programs.length === 0 ? <p className="px-5 py-4 text-[13px] text-muted-foreground">No programs at this site.</p> : (
                 <ul className="divide-y divide-line-soft">

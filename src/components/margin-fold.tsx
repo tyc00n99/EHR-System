@@ -17,7 +17,7 @@ export function MarginFold({ label, note, summary, children, defaultOpen = false
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left transition-colors hover:bg-sidebar">
         <span className="min-w-0 flex-1">
           <span className="block text-[15.5px] font-semibold text-text-strong">{label}</span>
-          <span className="mt-0.5 block truncate text-[13.5px] text-muted-foreground">{note ? <>{note}{" · "}</> : null}{summary}</span>
+          <span className="mt-0.5 block truncate text-[13.5px] text-muted-foreground">{note ? <>{note}{", "}</> : null}{summary}</span>
         </span>
         <Icon.chevron size={18} className={cx("shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>

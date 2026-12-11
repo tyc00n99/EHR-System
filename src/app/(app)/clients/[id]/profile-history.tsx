@@ -38,11 +38,10 @@ export function ProfileHistory({ rows }: { rows: HistoryRow[] }) {
   const head = (col: Column, label: string, className?: string) => {
     const on = sort.col === col;
     return (
-      <th className={cx("border-b border-line px-2.5 py-2 text-left font-medium", className)}>
+      <th aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"} className={cx("border-b border-line px-2.5 py-2 text-left font-medium", className)}>
         <button
           type="button"
           onClick={() => { setSort((s) => ({ col, desc: s.col === col ? !s.desc : true })); setPage(0); }}
-          aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"}
           className={cx("inline-flex items-center gap-1 text-[13px] transition-colors", on ? "text-text-strong" : "text-muted-foreground hover:text-text-strong")}
         >
           {label}

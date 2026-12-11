@@ -11,7 +11,7 @@ import {
  * or citations, and no middots.
  */
 
-const INK = "#000000", LINE = "#d4d4d4", SOFT = "#f7f6f2", GHOST = "#737373", OK = "#1f6b4a";
+const INK = "#000000", LINE = "#d4d4d4", SOFT = "#F6F6F7", GHOST = "#737373", OK = "#1f6b4a";
 const SANS = "Charter", SCRIPT = "Great Vibes";
 
 const s = StyleSheet.create({

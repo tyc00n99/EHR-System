@@ -239,7 +239,7 @@ function messageFrom(body: unknown): string {
     for (const k of ["title", "detail", "message", "errorMessage"]) if (typeof o[k] === "string") parts.push(o[k] as string);
     const errs = o.errors ?? o.Errors ?? o.errorDetails;
     if (errs) parts.push(JSON.stringify(errs).slice(0, 400));
-    if (parts.length) return parts.join(" · ").slice(0, 500);
+    if (parts.length) return parts.join(", ").slice(0, 500);
   }
   return "Rejected by HHAeXchange";
 }

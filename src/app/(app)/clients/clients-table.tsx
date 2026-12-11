@@ -95,22 +95,22 @@ export function ClientsTable({
               <div className="min-w-0">
                 <Link
                   href={`/clients/${r.id}`}
-                  className="block truncate font-medium text-[#0f172a] hover:text-primary hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="block truncate font-medium text-[#1A1816] hover:text-primary hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   {r.name}
                 </Link>
                 <div className="ux-subtle flex flex-wrap items-center gap-x-1.5 text-[12.5px]">
                   <span>{r.waiverProgram}</span>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true">|</span>
                   <span>{r.county} County</span>
                   <span className="md:hidden" aria-hidden="true">
-                    ·
+                    |
                   </span>
                   <span className="tabular-nums md:hidden">PMI {r.pmi}</span>
                 </div>
                 {r.activeAuthCount > 0 && r.lowestAuth && (
                   <div className="ux-muted mt-1 text-[12px] tabular-nums sm:hidden">
-                    {r.activeAuthCount} active · <span className="font-mono">{r.lowestAuth.code}</span>{" "}
+                    {r.activeAuthCount} active, <span className="font-mono">{r.lowestAuth.code}</span>{" "}
                     {r.lowestAuth.remainingUnits.toLocaleString()} / {r.lowestAuth.authorizedUnits.toLocaleString()} left
                   </div>
                 )}
@@ -124,7 +124,7 @@ export function ClientsTable({
         header: "PMI",
         meta: { hideBelow: "md" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => (
-          <span className="font-mono text-[13px] text-[#334155] tabular-nums">{row.original.pmi}</span>
+          <span className="font-mono text-[13px] text-[#46413C] tabular-nums">{row.original.pmi}</span>
         ),
       },
       {
@@ -153,12 +153,12 @@ export function ClientsTable({
           return (
             <div className="min-w-0 space-y-0.5">
               <div className="text-[13px] tabular-nums">
-                <span className="font-medium text-[#0f172a]">{r.activeAuthCount} active</span>
-                {r.earliestAuthEnd && <span className="ux-subtle"> · Thru {r.earliestAuthEnd}</span>}
+                <span className="font-medium text-[#1A1816]">{r.activeAuthCount} active</span>
+                {r.earliestAuthEnd && <span className="ux-subtle">, Thru {r.earliestAuthEnd}</span>}
               </div>
               <div className={cn("text-[12.5px] tabular-nums", lowTone)}>
                 {r.activeAuthCount > 1 ? "Lowest " : ""}
-                <span className="font-mono">{r.lowestAuth.code}</span> ·{" "}
+                <span className="font-mono">{r.lowestAuth.code}</span>,{" "}
                 {r.lowestAuth.remainingUnits.toLocaleString()} / {r.lowestAuth.authorizedUnits.toLocaleString()} left ({r.lowestAuth.remainingPct}%)
               </div>
             </div>
@@ -226,7 +226,7 @@ export function ClientsTable({
                 {canEditVisits && (
                   <Link
                     href={`/clients/${r.id}?tab=notes`}
-                    className="inline-flex h-7 items-center rounded-[6px] border border-[#e5e7eb] bg-white px-2.5 text-[12.5px] font-medium text-[#334155] hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="inline-flex h-7 items-center rounded-[6px] border border-[#ECEBE9] bg-white px-2.5 text-[12.5px] font-medium text-[#46413C] hover:bg-[#F6F6F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     Sessions
                   </Link>
@@ -235,14 +235,14 @@ export function ClientsTable({
                   <Link
                     href={`/clients/${r.id}/edit`}
                     aria-label={`Edit ${r.name}`}
-                    className="inline-flex size-7 items-center justify-center rounded-[6px] border border-[#e5e7eb] bg-white text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="inline-flex size-7 items-center justify-center rounded-[6px] border border-[#ECEBE9] bg-white text-[#46413C] hover:bg-[#F6F6F7] hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <SquarePen className="size-3.5" aria-hidden="true" />
                   </Link>
                 )}
                 <Link
                   href={`/clients/${r.id}`}
-                  className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[#0f172a] px-2.5 text-[12.5px] font-medium text-white hover:bg-[#1e293b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[#1A1816] px-2.5 text-[12.5px] font-medium text-white hover:bg-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <span>Open</span>
                   <ArrowRight className="size-3" aria-hidden="true" />
@@ -252,7 +252,7 @@ export function ClientsTable({
                 href={`/clients/${r.id}`}
                 aria-label={`Open ${r.name}`}
                 tabIndex={-1}
-                className="pointer-events-none flex size-7 items-center justify-center text-[#94a3b8] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
+                className="pointer-events-none flex size-7 items-center justify-center text-[#8C857D] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
               >
                 <ChevronRight className="size-4" aria-hidden="true" />
               </Link>
@@ -271,7 +271,7 @@ export function ClientsTable({
         summary={
           <>
             <span className="tabular-nums">{counts.active} active</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true">|</span>
             <span className="tabular-nums">
               {counts.activeAuthTotal} active {counts.activeAuthTotal === 1 ? "authorization" : "authorizations"}
             </span>
@@ -327,7 +327,7 @@ export function ClientsTable({
                 setFilter("all");
                 setSearch("");
               }}
-              className="inline-flex h-8 items-center rounded-[8px] border border-[#e5e7eb] bg-white px-3 text-[13px] font-medium text-[#0f172a] hover:bg-[#f8fafc]"
+              className="inline-flex h-8 items-center rounded-[8px] border border-[#ECEBE9] bg-white px-3 text-[13px] font-medium text-[#1A1816] hover:bg-[#F6F6F7]"
             >
               Reset filters
             </button>

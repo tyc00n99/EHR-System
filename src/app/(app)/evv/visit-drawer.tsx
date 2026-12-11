@@ -13,7 +13,7 @@ import { serviceShort } from "@/lib/note-fields";
 import { fmtDateTime, toLocalInput } from "@/lib/format";
 import type { ActionState } from "@/lib/validation";
 import { acknowledgeAction, commentAction, correctVisitAction, exceptionAction, resubmitAction, reviewVisitAction, voidVisitAction } from "./actions";
-import { AMBER, KICKER, MONO, RED, WELL } from "./ui";
+import { AMBER, KICKER, MONO, IDENT, RED, WELL } from "./ui";
 
 type Detail = Awaited<ReturnType<typeof visitDetail>>;
 
@@ -21,7 +21,7 @@ const TZ = "America/Chicago";
 const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
 const REJECTED = ["rejected", "correction_required", "permanently_failed"];
 const AWAITING = ["submitted", "transmitting", "retry_scheduled", "blocked"];
-const tonal = "inline-flex h-8 items-center justify-center rounded-[8px] bg-[#f5f4f0] px-2.5 text-[13px] font-medium text-[#374151] hover:bg-[#ebe9e3] hover:text-[#111827] disabled:opacity-40";
+const tonal = "inline-flex h-8 items-center justify-center rounded-[8px] bg-[#f5f4f0] px-2.5 text-[13px] font-medium text-[#46413C] hover:bg-[#EEEEEF] hover:text-[#1A1816] disabled:opacity-40";
 const field = "border-0 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
 
 function useToast(state: ActionState, onOk?: () => void) {
@@ -110,14 +110,14 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
   });
 
   return (
-    <aside aria-label="Visit" className="fixed inset-0 z-40 overflow-y-auto bg-[#f6f5f1] p-3 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:bg-transparent xl:p-0">
+    <aside aria-label="Visit" className="fixed inset-0 z-40 overflow-y-auto bg-[#F6F6F7] p-3 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:bg-transparent xl:p-0">
       <div className="flex min-h-full flex-col rounded-[14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] xl:max-h-[calc(100vh-9rem)] xl:min-h-[560px] xl:overflow-y-auto">
         <div className="flex-1 p-5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <div className={cx("text-[11px] font-semibold uppercase tracking-[0.08em]", rejected ? "text-[#b91c1c]" : "text-[#b45309]")}>{kicker}</div>
-              <div className="mt-0.5 truncate text-[19px] font-semibold text-[#111827]">{person.name}</div>
-              <div className={cx("mt-0.5 text-[12px] text-[#6b7280]", MONO)}>{["PMI " + person.pmi, fmtDob && `DOB ${fmtDob}`, person.waiver && `${person.waiver} Waiver`].filter(Boolean).join(" | ")}</div>
+              <div className={cx("text-[11px] font-semibold uppercase tracking-[0.08em]", rejected ? "text-[#A62B2B]" : "text-[#9A5B13]")}>{kicker}</div>
+              <div className="mt-0.5 truncate text-[19px] font-semibold text-[#1A1816]">{person.name}</div>
+              <div className={cx("mt-0.5 text-[12px] text-[#68625A]", IDENT)}>{["PMI " + person.pmi, fmtDob && `DOB ${fmtDob}`, person.waiver && `${person.waiver} Waiver`].filter(Boolean).join(" | ")}</div>
             </div>
             <div className="flex shrink-0 gap-1">
               <button type="button" aria-label="Previous visit" disabled={!prevHref} onClick={() => prevHref && router.push(prevHref, { scroll: false })} className={cx(tonal, "w-8 px-0")}><ArrowUp size={14} /></button>
@@ -131,31 +131,31 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
           <div className={cx(WELL, "mt-3 px-3.5 py-3")}>
             <div className={KICKER}>Visit details</div>
             <dl className="mt-2 grid gap-1.5 text-[13.5px]">
-              <Row k="Service" v={<b className="font-semibold text-[#111827]">{serviceShort(v.serviceCode, v.modifiers)} ({[v.serviceCode, ...v.modifiers].join(" ")})</b>} />
+              <Row k="Service" v={<b className="font-semibold text-[#1A1816]">{serviceShort(v.serviceCode, v.modifiers)} ({[v.serviceCode, ...v.modifiers].join(" ")})</b>} />
               <Row k="Caregiver" v={caregiver} />
               <Row k="Clock-In / Out" v={<span className={MONO}>{v.clockInAt ? clock.format(v.clockInAt) : "—"} {method("clock_in")} → {v.clockOutAt ? clock.format(v.clockOutAt) : "—"} {method("clock_out")}</span>} />
-              <Row k="EVVMSID" v={<span className={cx("text-[12.5px]", MONO)}>~{v.id.slice(0, 18)}</span>} />
+              <Row k="EVVMSID" v={<span className={cx("text-[12.5px]", IDENT)}>~{v.id.slice(0, 18)}</span>} />
             </dl>
           </div>
 
           <form ref={form} onSubmit={(e) => e.preventDefault()} className={cx(WELL, "mt-3 grid gap-2.5 px-3.5 py-3")}>
             <div className={KICKER}>MN DHS Appendix B</div>
-            <label className="grid gap-1 text-[13px] font-medium text-[#374151]">Reason Code
+            <label className="grid gap-1 text-[13px] font-medium text-[#46413C]">Reason Code
               <Select value={reason} onChange={(e) => setReason(e.target.value)} className={field} aria-label="Reason code">
                 {Object.entries(DHS_EDIT_REASONS).map(([c, l]) => <option key={c} value={c}>{c} — {l}</option>)}
               </Select>
             </label>
-            <label className="grid gap-1 text-[13px] font-medium text-[#374151]">Action Code
+            <label className="grid gap-1 text-[13px] font-medium text-[#46413C]">Action Code
               <Select value={action} onChange={(e) => setAction(e.target.value)} className={field} aria-label="Action code">
                 {Object.entries(DHS_EDIT_ACTIONS).map(([c, l]) => <option key={c} value={c}>{c} — {l}</option>)}
               </Select>
             </label>
             {canCorrect && (<>
               <div className="grid grid-cols-1 gap-2.5">
-                <div className="grid gap-1 text-[13px] font-medium text-[#374151]">Clock-in<DateTimeInput key={`in-${inAt}`} name="clockInAt" defaultValue={inAt} /></div>
-                <div className="grid gap-1 text-[13px] font-medium text-[#374151]">Clock-out<DateTimeInput key={`out-${outAt}`} name="clockOutAt" defaultValue={outAt} /></div>
+                <div className="grid gap-1 text-[13px] font-medium text-[#46413C]">Clock-in<DateTimeInput key={`in-${inAt}`} name="clockInAt" defaultValue={inAt} /></div>
+                <div className="grid gap-1 text-[13px] font-medium text-[#46413C]">Clock-out<DateTimeInput key={`out-${outAt}`} name="clockOutAt" defaultValue={outAt} /></div>
               </div>
-              <label className="grid gap-1 text-[13px] font-medium text-[#374151]">Correction note<textarea name="explanation" rows={2} className="own-focus rounded-[9px] bg-white px-3 py-2 text-[13.5px] font-normal text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" /></label>
+              <label className="grid gap-1 text-[13px] font-medium text-[#46413C]">Correction note<textarea name="explanation" rows={2} className="own-focus rounded-[9px] bg-white px-3 py-2 text-[13.5px] font-normal text-[#1A1816] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" /></label>
             </>)}
           </form>
 
@@ -163,7 +163,7 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
         </div>
         {canResubmit && v.evvRequired && v.status !== "voided" && (
           <div className="sticky bottom-0 rounded-b-[14px] bg-white p-4 pt-2">
-            <button type="button" disabled={pendingSave} onClick={save} className="h-10 w-full rounded-[9px] bg-[#111827] text-[14px] font-semibold text-white hover:bg-black disabled:opacity-50">{pendingSave ? "Saving…" : "Save & Resubmit to HHAX v2"}</button>
+            <button type="button" disabled={pendingSave} onClick={save} className="h-10 w-full rounded-[9px] bg-[#1A1816] text-[14px] font-semibold text-white hover:bg-black disabled:opacity-50">{pendingSave ? "Saving…" : "Save & Resubmit to HHAX v2"}</button>
           </div>
         )}
       </div>
@@ -172,7 +172,7 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
 }
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
-  return <div className="flex items-baseline justify-between gap-3"><dt className="shrink-0 text-[#6b7280]">{k}</dt><dd className="min-w-0 text-right text-[#111827]">{v}</dd></div>;
+  return <div className="flex items-baseline justify-between gap-3"><dt className="shrink-0 text-[#68625A]">{k}</dt><dd className="min-w-0 text-right text-[#1A1816]">{v}</dd></div>;
 }
 
 /** Everything else a reviewer can do, folded: review, void, acknowledge, exceptions, comments, history. */
@@ -184,7 +184,7 @@ function MoreActions({ detail, reviewers, canCorrect, canResubmit }: { detail: D
   const open = detail.exceptions.filter((e) => e.status === "open" || e.status === "acknowledged");
   return (
     <details className="group mt-3">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-[9px] px-1 py-1.5 text-[13px] font-medium text-[#6b7280] hover:text-[#111827] [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-[9px] px-1 py-1.5 text-[13px] font-medium text-[#68625A] hover:text-[#1A1816] [&::-webkit-details-marker]:hidden">
         <ChevronRight size={14} aria-hidden className="transition-transform group-open:rotate-90" />More{open.length ? ` (${open.length} open)` : ""}
       </summary>
       <div className="mt-1 grid gap-3">
@@ -201,10 +201,10 @@ function MoreActions({ detail, reviewers, canCorrect, canResubmit }: { detail: D
         )}
         <div className={cx(WELL, "px-3.5 py-3 text-[13px]")}>
           <div className={KICKER}>History</div>
-          <ul className="mt-2 grid gap-1 text-[#374151]">
-            {detail.submissions.map((s) => <li key={s.id} className="flex justify-between gap-3"><span className={MONO}>{s.transactionId ?? s.externalReferenceId ?? "—"}</span><span className="text-[#6b7280]">{fmtDateTime(s.lastAttemptAt ?? s.requestedAt)}</span></li>)}
-            {detail.submissions.length === 0 && <li className="text-[#6b7280]">Not sent yet.</li>}
-            {detail.comments.map((c) => <li key={c.id}><span className="text-[#6b7280]">{fmtDateTime(c.createdAt)}</span> {c.body}</li>)}
+          <ul className="mt-2 grid gap-1 text-[#46413C]">
+            {detail.submissions.map((s) => <li key={s.id} className="flex justify-between gap-3"><span className={IDENT}>{s.transactionId ?? s.externalReferenceId ?? "—"}</span><span className="text-[#68625A]">{fmtDateTime(s.lastAttemptAt ?? s.requestedAt)}</span></li>)}
+            {detail.submissions.length === 0 && <li className="text-[#68625A]">Not sent yet.</li>}
+            {detail.comments.map((c) => <li key={c.id}><span className="text-[#68625A]">{fmtDateTime(c.createdAt)}</span> {c.body}</li>)}
           </ul>
           <CommentForm visitId={v.id} />
         </div>
@@ -236,7 +236,7 @@ function VoidForm({ visitId, undo, onDone }: { visitId: string; undo: boolean; o
     <div className={cx(WELL, "grid gap-2 px-3.5 py-3")}>
       <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder={undo ? "Why the void is undone" : "Why this visit is voided"} className="own-focus rounded-[9px] bg-white px-3 py-2 text-[13.5px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" />
       <div className="flex gap-1.5">
-        <button type="button" disabled={pending || reason.trim().length < 5} onClick={() => start(async () => { const r = await voidVisitAction(visitId, reason, undo); if (r.ok) { toast.success(r.message); onDone(); } else toast.error(r.message ?? "Failed."); })} className="h-8 rounded-[8px] bg-[#111827] px-3 text-[13px] font-semibold text-white disabled:opacity-40">{undo ? "Undo void" : "Void visit"}</button>
+        <button type="button" disabled={pending || reason.trim().length < 5} onClick={() => start(async () => { const r = await voidVisitAction(visitId, reason, undo); if (r.ok) { toast.success(r.message); onDone(); } else toast.error(r.message ?? "Failed."); })} className="h-8 rounded-[8px] bg-[#1A1816] px-3 text-[13px] font-semibold text-white disabled:opacity-40">{undo ? "Undo void" : "Void visit"}</button>
         <button type="button" onClick={onDone} className={tonal}>Cancel</button>
       </div>
     </div>
@@ -250,7 +250,7 @@ function AckForm({ visitId, onDone }: { visitId: string; onDone: () => void }) {
     <form action={action} className={cx(WELL, "grid gap-2 px-3.5 py-3")}>
       <input name="externalReferenceId" required placeholder="Aggregator reference" aria-label="Aggregator reference" className="own-focus h-9 rounded-[9px] bg-white px-3 text-[13.5px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" />
       <input name="note" placeholder="Where the confirmation came from" aria-label="Note" className="own-focus h-9 rounded-[9px] bg-white px-3 text-[13.5px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" />
-      <div className="flex gap-1.5"><button type="submit" disabled={pending} className="h-8 rounded-[8px] bg-[#111827] px-3 text-[13px] font-semibold text-white disabled:opacity-40">Save</button><button type="button" onClick={onDone} className={tonal}>Cancel</button></div>
+      <div className="flex gap-1.5"><button type="submit" disabled={pending} className="h-8 rounded-[8px] bg-[#1A1816] px-3 text-[13px] font-semibold text-white disabled:opacity-40">Save</button><button type="button" onClick={onDone} className={tonal}>Cancel</button></div>
     </form>
   );
 }

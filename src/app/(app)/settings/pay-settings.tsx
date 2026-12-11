@@ -51,7 +51,7 @@ export function PayScheduleEditor({ schedules, onDone }: { schedules: ScheduleRo
             <li key={s.id} className="flex items-center gap-3 px-4 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="font-medium text-text-strong">{describePayRule(s)}</div>
-                <div className="text-[13px] text-muted-foreground">{s.effectiveFrom <= "2000-01-01" ? "From the start" : `From ${fmtDate(s.effectiveFrom)}`}{i === 0 ? " · in use now or next" : ""}</div>
+                <div className="text-[13px] text-muted-foreground">{s.effectiveFrom <= "2000-01-01" ? "From the start" : `From ${fmtDate(s.effectiveFrom)}`}{i === 0 ? ", in use now or next" : ""}</div>
               </div>
               {schedules.length > 1 && (
                 <button type="button" disabled={removing} onClick={() => { if (confirm("Remove this schedule? The one before it will run on in its place.")) startRemove(async () => { const r = await deletePaySchedule(s.id); if (r.error) toast.error(r.error); else toast.success(r.message ?? "Removed."); }); }} className="text-[13px] font-medium text-danger hover:underline disabled:opacity-50">Remove</button>
@@ -77,7 +77,7 @@ export function PayScheduleEditor({ schedules, onDone }: { schedules: ScheduleRo
         {preview && (
           <div className="rounded-lg bg-card px-3 py-2.5 text-[13.5px]">
             {preview.before && <div className="text-muted-foreground">The period before ends {fmtDate(preview.before.endDate)} ({preview.before.label}).</div>}
-            <div className="mt-0.5">Then: {preview.periods.map((p) => p.label).join(" · ")} …</div>
+            <div className="mt-0.5">Then: {preview.periods.map((p) => p.label).join(", ")} …</div>
           </div>
         )}
         <div className="flex gap-2">

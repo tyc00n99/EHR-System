@@ -69,7 +69,7 @@ function LocationReadiness() {
       <span className="min-w-0 flex-1">
         {state.kind === "idle" && "Location is recorded for EVV. Check it before you clock in."}
         {state.kind === "checking" && "Checking your location…"}
-        {state.kind === "ok" && (good ? `Location ready${state.accuracy != null ? ` · accurate to about ${Math.round(state.accuracy)} m` : ""}` : `Location found but only accurate to about ${Math.round(state.accuracy ?? 0)} m — step outside or wait a moment, then check again`)}
+        {state.kind === "ok" && (good ? `Location ready${state.accuracy != null ? `, accurate to about ${Math.round(state.accuracy)} m` : ""}` : `Location found but only accurate to about ${Math.round(state.accuracy ?? 0)} m — step outside or wait a moment, then check again`)}
         {state.kind === "error" && state.message}
       </span>
       <button type="button" onClick={check} disabled={state.kind === "checking"} className="shrink-0 font-medium underline disabled:opacity-60">{state.kind === "idle" ? "Check location" : "Check again"}</button>
@@ -176,7 +176,7 @@ function ClockOutPanel({ open }: { open: OpenVisit }) {
       <div className="rounded-lg border border-primary/30 bg-primary-soft px-4 py-3.5">
         <p className="text-[13px] font-medium text-primary">Visit in progress</p>
         <h2 className="mt-0.5">{open.personName}</h2>
-        <p className="mt-1 text-[13px] text-muted-foreground">{open.serviceCode} · since {since}</p>
+        <p className="mt-1 text-[13px] text-muted-foreground">{open.serviceCode}, since {since}</p>
         <p className="figure mt-2 text-[30px] leading-none text-text-strong">{elapsed}</p>
       </div>
       <FormError message={gpsError ?? state.message} />

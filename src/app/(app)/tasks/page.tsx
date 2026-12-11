@@ -14,7 +14,7 @@ const tz = "America/Chicago";
 const shortDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz });
 const wdDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: tz });
 const at = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz });
-const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const MONO = "tabular-nums";
 const RULE = `Rule: ≥ ${RULE_HITS} of ${WINDOW} ≥ ${HIT_PCT}%`;
 
 const SEVERITY: Record<string, { label: string; dot: string; text: string }> = {
@@ -50,11 +50,11 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         </div>
         <div className="mt-4 flex gap-1.5">
           {([["open", "Open", open.length], ["resolved", "Resolved", resolved.length]] as const).map(([k, label, n]) => (
-            <Link key={k} href={href({ tab: k })} className={cx("rounded-md px-3 py-1 text-[14px] font-medium", tab === k ? "bg-text-strong text-white" : "bg-[#f7f6f2] text-muted-foreground hover:text-text")}>{label} {n}</Link>
+            <Link key={k} href={href({ tab: k })} className={cx("rounded-md px-3 py-1 text-[14px] font-medium", tab === k ? "bg-text-strong text-white" : "bg-[#F6F6F7] text-muted-foreground hover:text-text")}>{label} {n}</Link>
           ))}
         </div>
         <ul className="mt-4 grid gap-2.5">
-          {list.length === 0 && <li className="rounded-xl bg-[#f7f6f2] px-4 py-6 text-[14px] text-muted-foreground">{tab === "open" ? "Nothing open. Audit protection is watching every signed note." : "No resolved tasks yet."}</li>}
+          {list.length === 0 && <li className="rounded-xl bg-[#F6F6F7] px-4 py-6 text-[14px] text-muted-foreground">{tab === "open" ? "Nothing open. Audit protection is watching every signed note." : "No resolved tasks yet."}</li>}
           {list.map((t) => {
             const sev = SEVERITY[t.severity] ?? SEVERITY.needs_review;
             const on = current?.id === t.id;
@@ -76,7 +76,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         </ul>
       </section>
 
-      <section className="min-w-0 rounded-2xl border border-line-soft bg-[#f7f6f2] p-6">
+      <section className="min-w-0 rounded-2xl border border-line-soft bg-[#F6F6F7] p-6">
         {!current ? <p className="text-[14px] text-muted-foreground">Choose a task to see what triggered it.</p>
           : !detail || !detail.staff ? <p className="text-[14px] text-muted-foreground">This task&apos;s caregiver record is no longer available.</p>
           : (() => {

@@ -165,7 +165,7 @@ export function ManualNoteForm({ agreements, staff, initial, today, org }: { agr
                     <p className="mt-1.5 text-[13.5px] text-muted-foreground"><span className="font-semibold text-text">CSSP-A Method:</span> {goal.method?.trim() || "No method recorded in the addendum."}</p>
                     {status[goal.id] && (
                       <>
-                        <Textarea name={`goal_response_${goal.id}`} value={response[goal.id] ?? ""} onChange={(ev) => setResponse((c) => ({ ...c, [goal.id]: ev.target.value }))} className="mt-2 min-h-16 bg-[#f8fafc]" placeholder={status[goal.id] === "N/A" ? "Optional: why it did not apply today" : `What ${ctx.first} did today toward this outcome`} />
+                        <Textarea name={`goal_response_${goal.id}`} value={response[goal.id] ?? ""} onChange={(ev) => setResponse((c) => ({ ...c, [goal.id]: ev.target.value }))} className="mt-2 min-h-16 bg-[#F6F6F7]" placeholder={status[goal.id] === "N/A" ? "Optional: why it did not apply today" : `What ${ctx.first} did today toward this outcome`} />
                         {e[`goal_response_${goal.id}`] && <p className="mt-1 text-[13px] text-danger">{e[`goal_response_${goal.id}`]}</p>}
                       </>
                     )}
@@ -229,7 +229,7 @@ export function ManualNoteForm({ agreements, staff, initial, today, org }: { agr
             </div>
             {e.incidentKind && <p className="mt-1 text-[13px] text-danger">{e.incidentKind}</p>}
             {incidentKind === "report" && (
-              <div className="mt-3 grid gap-3 rounded-xl bg-[#f8fafc] p-4 sm:grid-cols-2">
+              <div className="mt-3 grid gap-3 rounded-xl bg-[#F6F6F7] p-4 sm:grid-cols-2">
                 <Field label="What happened" error={e.incidentWhat} className="sm:col-span-2"><Textarea name="incidentWhat" value={incidentWhat} onChange={(ev) => setIncidentWhat(ev.target.value)} className="min-h-16" /></Field>
                 <Field label="Immediate action taken" error={e.incidentAction} className="sm:col-span-2"><Textarea name="incidentAction" value={incidentAction} onChange={(ev) => setIncidentAction(ev.target.value)} className="min-h-14" /></Field>
                 <Field label="Legal representative notified"><DateTimeInput name="incidentLegalRep" /></Field>

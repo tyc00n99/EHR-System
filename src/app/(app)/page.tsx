@@ -49,7 +49,7 @@ async function EvvMine({ staffId }: { staffId: string }) {
               <span className="min-w-0 flex-1 font-medium text-text-strong">{name(v.personId)}</span>
               <Badge tone={c.tone}>{v.evvRequired ? c.label : "Not required"}</Badge>
             </Link>
-            {reasons.length > 0 && <div className="mt-0.5 text-[13px] text-muted-foreground">{reasons.slice(0, 2).map(reasonLabel).join(" · ")}</div>}
+            {reasons.length > 0 && <div className="mt-0.5 text-[13px] text-muted-foreground">{reasons.slice(0, 2).map(reasonLabel).join(", ")}</div>}
           </li>
         ); })}
       </ul>
@@ -150,7 +150,7 @@ async function CaregiverHome({ staffId, userId, name, day }: { staffId: string; 
         <Link href="/clock" className="mb-4 block rounded-xl border border-primary/30 bg-primary-soft px-4 py-4 hover:bg-primary-soft/70">
           <div className="text-[13px] font-medium text-primary">Visit in progress</div>
           <div className="mt-0.5 text-[17px] font-semibold text-text-strong">{fullName(open.person)}</div>
-          <div className="text-[13px] text-muted-foreground">Since {fmtDateTime(open.visit.clockInAt)} · write the note as you go, then clock out and sign</div>
+          <div className="text-[13px] text-muted-foreground">Since {fmtDateTime(open.visit.clockInAt)}, write the note as you go, then clock out and sign</div>
         </Link>
       ) : (
         <Link href="/clock" className="mb-4 flex items-center justify-between rounded-xl bg-primary px-4 py-4 text-primary-foreground hover:opacity-95">
@@ -243,7 +243,7 @@ async function CaregiverHome({ staffId, userId, name, day }: { staffId: string; 
       {attention.length > 0 && (
         <Notice tone="warn" action={<LinkButton href="/me" variant="outline">My profile</LinkButton>}>
           <div className="font-medium text-text-strong">{attention.length} training item{attention.length === 1 ? "" : "s"} need attention</div>
-          <div className="text-[13px] text-muted-foreground">{attention.map((i) => i.label).join(" · ")}</div>
+          <div className="text-[13px] text-muted-foreground">{attention.map((i) => i.label).join(", ")}</div>
         </Notice>
       )}
 

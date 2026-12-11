@@ -28,7 +28,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     : NO_COUNTS;
 
   const palette: PaletteEntry[] = [
-    ...people.map((p) => ({ id: p.id, label: `${p.firstName} ${p.lastName}`, hint: `PMI ${p.pmi} · ${p.waiverProgram}`, href: `/clients/${p.id}`, group: "Clients" as const })),
+    ...people.map((p) => ({ id: p.id, label: `${p.firstName} ${p.lastName}`, hint: `PMI ${p.pmi}, ${p.waiverProgram}`, href: `/clients/${p.id}`, group: "Clients" as const })),
     ...staff.map((s) => ({ id: s.id, label: `${s.firstName} ${s.lastName}`, hint: s.title, href: `/staff/${s.id}`, group: "Staff" as const })),
   ];
   return <AppShell user={user} orgName={org.name} counts={counts} unread={unread} palette={palette}>{children}</AppShell>;

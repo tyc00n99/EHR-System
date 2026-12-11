@@ -105,6 +105,8 @@ export function DataTable<T>({ columns, data, searchPlaceholder, suggestions, ro
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `go` is stable enough; the columns rarely change
   }, [columns, selectable, rowAction, rowMenu]);
 
+  // TanStack Table returns fresh functions each render; the compiler skips this component on purpose.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data,
     columns: allColumns,

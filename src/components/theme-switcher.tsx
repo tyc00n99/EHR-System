@@ -4,14 +4,12 @@ import { useState } from "react";
 import { Check, Palette } from "lucide-react";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 
-export const DEFAULT_THEME = "tide";
-const STORAGE_KEY = "ehr.theme.v2";
+export const DEFAULT_THEME = "evvora";
+// v3 (Dec 11, 2026): a new key so a browser that saved "tide" under v2 lands on Pure White & Terracotta Clay.
+const STORAGE_KEY = "ehr.theme.v3";
 
 export const THEMES = [
-  { key: "hubble", label: "Hubble", hint: "Paper, ink, navy signal" },
-  { key: "tide", label: "Tide", hint: "Light frame, teal" },
-  { key: "slate", label: "Slate", hint: "Dark frame, indigo" },
-  { key: "sage", label: "Sage", hint: "Cream, forest green" },
+  { key: "evvora", label: "Pure White & Terracotta Clay", hint: "White canvas, espresso ink, clay accent" },
 ] as const;
 
 export function ThemeMenuItems() {
@@ -33,4 +31,4 @@ export function ThemeMenuItems() {
 }
 
 /** Runs before hydration so the chosen theme paints on first frame. */
-export const THEME_BOOT = `try{var t=localStorage.getItem("ehr.theme.v2");if(t)document.documentElement.dataset.theme=t;}catch(e){}`;
+export const THEME_BOOT = `try{var t=localStorage.getItem("ehr.theme.v3");if(t==="evvora")document.documentElement.dataset.theme=t;}catch(e){}`;

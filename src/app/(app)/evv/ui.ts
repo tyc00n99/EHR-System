@@ -3,14 +3,16 @@
  * warm-stone canvas, borderless white cards, tonal wells, and pills only on exceptions.
  * Client-safe: no database imports.
  */
-export const CANVAS = "bg-[#f6f5f1]";
-export const CARD = "rounded-[14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
-export const WELL = "rounded-[11px] bg-[#f6f5f1]";
-export const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
-export const KICKER = "text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6b7280]";
-export const AMBER = "bg-[#fffbeb] text-[#b45309]";
-export const RED = "bg-[#fef2f2] text-[#b91c1c]";
-export const QUIET = "text-[#9ca3af]";
+export const CANVAS = "bg-background";
+export const CARD = "rounded-[14px] bg-white shadow-card";
+export const WELL = "rounded-[11px] bg-[#F6F6F7]";
+export const MONO = "tabular-nums";
+// Identifiers (PMI, Auth ID, HCPCS code, CARC/RARC) keep IBM Plex Mono; figures and dates read in Geist tabular.
+export const IDENT = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+export const KICKER = "text-[11px] font-semibold uppercase tracking-[0.08em] text-[#68625A]";
+export const AMBER = "bg-[#FCF6EC] text-[#9A5B13]";
+export const RED = "bg-[#FBF1F1] text-[#A62B2B]";
+export const QUIET = "text-[#8C857D]";
 
 export type CaptureKind = "gps" | "manual" | "unverified";
 export type SyncKind = "accepted" | "pending" | "rejected" | "unsent" | "none";

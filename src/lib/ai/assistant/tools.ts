@@ -170,7 +170,7 @@ async function rangeOf(scope: ToolScope, i: z.infer<typeof NoteRange>) {
 }
 
 function noteRef(scope: ToolScope, v: { id: string; clockInAt: Date }, who: string) {
-  return cite(scope, { ref: `note:${remember(scope, v.id)}`, kind: "note", label: `Note · ${who}`, detail: when(v.clockInAt), href: `?note=${v.id}` });
+  return cite(scope, { ref: `note:${remember(scope, v.id)}`, kind: "note", label: `Note, ${who}`, detail: when(v.clockInAt), href: `?note=${v.id}` });
 }
 
 const listNotes = tool({
@@ -532,7 +532,7 @@ const proposeDraft = tool({
   schema: z.object({ kind: z.enum(DRAFT_KINDS), title: z.string().min(1).max(160), body: z.string().min(1).max(12000), client_id: z.string().optional(), note_id: z.string().optional(), missing: z.array(z.string().max(200)).max(20).optional(), source_refs: z.array(z.string()).max(60).optional() }),
   json: obj({
     kind: { type: "string", enum: DRAFT_KINDS, description: "progress_review for the open note's progress review; progress_summary and incident_report for reports" },
-    title: str("Short title, e.g. 'Progress summary · Kevin Nguyen · Jul–Sep 2026'"),
+    title: str("Short title, e.g. 'Progress summary, Kevin Nguyen, Jul–Sep 2026'"),
     body: str("The full draft in plain text. Paragraphs separated by blank lines; short headings on their own line are fine for reports. For a progress_review: one paragraph, past tense, objective."),
     client_id: str("Client the draft is about"),
     note_id: str("The note a progress_review belongs to"),

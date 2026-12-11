@@ -76,7 +76,7 @@ export function fmtLongDate(iso: string | null | undefined): string {
 export function fmtHistoryAt(v: Date): string {
   const d = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Chicago" }).format(v);
   const t = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(v);
-  return `${d} · ${t}`;
+  return `${d}, ${t}`;
 }
 
 /** The current time in milliseconds, for server components that pass "now" down (the React Compiler lint rejects a bare Date.now() in render). */

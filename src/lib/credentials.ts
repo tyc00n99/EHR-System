@@ -77,7 +77,7 @@ export function evaluateCompliance(hireDate: string, rows: StaffCredential[], to
 
   const annual = latest("annual_training");
   const annualDue = annual ? addYear(annual.completedOn) : addYear(hireDate);
-  items.push({ type: "annual_training", label: "Annual training", cite: "245D.09, subd. 5", status: statusFor(annualDue, today), due: annualDue, detail: `${annual ? `Last ${annual.completedOn}${annual.hours ? ` · ${annual.hours} h` : ""}. ` : ""}Due ${annualDue}.` });
+  items.push({ type: "annual_training", label: "Annual training", cite: "245D.09, subd. 5", status: statusFor(annualDue, today), due: annualDue, detail: `${annual ? `Last ${annual.completedOn}${annual.hours ? `, ${annual.hours} h` : ""}. ` : ""}Due ${annualDue}.` });
 
   // Only the driver's licence is tracked beyond the statutory items (Sept 13, 2026: the user
   // removed first aid, CPR and auto insurance from the file).

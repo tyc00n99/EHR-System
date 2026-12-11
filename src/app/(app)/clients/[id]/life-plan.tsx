@@ -204,7 +204,7 @@ function OutcomeCard({ g, days, now, onOpen }: { g: GoalView; days: number; now:
         </span>
       )}
       <span className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-2.5 text-[13px]" style={{ marginTop: 12 }}>
-        <span className="text-muted-foreground">{count} · {stat}</span>
+        <span className="text-muted-foreground">{count}, {stat}</span>
         <span className="font-medium text-primary">{attention ? "Log & review →" : "Open →"}</span>
       </span>
     </button>
@@ -220,14 +220,14 @@ function printAddendum(personName: string, goals: GoalView[]) {
   const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
   const body = goals.map((g, i) => {
     const r = g.reviews[0];
-    return `<section><h2>${i + 1}. ${esc(g.title)}</h2><p class="meta">${esc(areaLabel(areaKey(g.category)))} · ${esc(standing(g).label)}${g.targetDate ? ` · Target ${esc(g.targetDate)}` : ""}</p>`
+    return `<section><h2>${i + 1}. ${esc(g.title)}</h2><p class="meta">${esc(areaLabel(areaKey(g.category)))}, ${esc(standing(g).label)}${g.targetDate ? `, Target ${esc(g.targetDate)}` : ""}</p>`
       + `<h3>Outcome</h3><p>${esc(g.outcome ?? "Not written yet.")}</p>`
       + `<h3>Supports and methods</h3><p>${esc(g.supports ?? "Not written yet.")}</p>`
       + `<h3>How progress is measured</h3><p>${esc(g.measurement ?? "Not written yet.")}</p>`
       + (r ? `<h3>Latest review</h3><p>${esc(r.note)} — ${esc(r.by)}, ${esc(shortDate(r.reviewedAt))}</p>` : "")
       + `</section>`;
   }).join("");
-  w.document.write(`<!doctype html><html><head><title>Support plan addendum summary · ${esc(personName)}</title><style>body{font:14px/1.5 Georgia,serif;margin:48px;color:#000}h1{font-size:22px;margin:0}h2{font-size:17px;margin:28px 0 2px}h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:12px 0 2px;color:#444}p{margin:0;white-space:pre-line}.meta{color:#555;font-size:13px}section{break-inside:avoid}</style></head><body><h1>Support plan addendum summary</h1><p class="meta">${esc(personName)} · ${goals.length} active outcome${goals.length === 1 ? "" : "s"} · printed ${esc(today)}</p>${body}</body></html>`);
+  w.document.write(`<!doctype html><html><head><title>Support plan addendum summary, ${esc(personName)}</title><style>body{font:14px/1.5 Georgia,serif;margin:48px;color:#000}h1{font-size:22px;margin:0}h2{font-size:17px;margin:28px 0 2px}h3{font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin:12px 0 2px;color:#444}p{margin:0;white-space:pre-line}.meta{color:#555;font-size:13px}section{break-inside:avoid}</style></head><body><h1>Support plan addendum summary</h1><p class="meta">${esc(personName)}, ${goals.length} active outcome${goals.length === 1 ? "" : "s"}, printed ${esc(today)}</p>${body}</body></html>`);
   w.document.close();
   w.focus();
   w.print();
@@ -255,8 +255,8 @@ function GoalDetail({ personId, g, manage, days, startReviewing }: { personId: s
 
   // The log: notes and hand-written entries, reviews, and the day the outcome was added — one list, newest first.
   const log: LogRow[] = [
-    ...g.entries.map((e): LogRow => ({ key: `e${e.id}`, at: e.at, kind: e.visitId ? `Note · ${e.by}` : `Entry · ${e.by}`, body: e.body?.trim() || "Worked on during this visit.", visitId: e.visitId })),
-    ...g.reviews.map((r): LogRow => { const a = ASSESSMENT[r.assessment]; return { key: `r${r.id}`, at: r.reviewedAt, kind: `Review · ${r.by}`, kindTone: a?.tone === "neutral" ? undefined : a?.tone, body: `${a?.label ?? r.assessment}. ${r.note}` }; }),
+    ...g.entries.map((e): LogRow => ({ key: `e${e.id}`, at: e.at, kind: e.visitId ? `Note, ${e.by}` : `Entry, ${e.by}`, body: e.body?.trim() || "Worked on during this visit.", visitId: e.visitId })),
+    ...g.reviews.map((r): LogRow => { const a = ASSESSMENT[r.assessment]; return { key: `r${r.id}`, at: r.reviewedAt, kind: `Review, ${r.by}`, kindTone: a?.tone === "neutral" ? undefined : a?.tone, body: `${a?.label ?? r.assessment}. ${r.note}` }; }),
     { key: "start", at: g.startDate ? new Date(`${g.startDate}T12:00:00`) : g.createdAt, kind: "Started", body: g.startDate ? `Outcome in effect from ${fmtDate(g.startDate)}.` : "Outcome added." },
   ].sort((a, b) => b.at.getTime() - a.at.getTime());
   const shown = showAll ? log : log.slice(0, 12);
@@ -268,7 +268,7 @@ function GoalDetail({ personId, g, manage, days, startReviewing }: { personId: s
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="max-w-3xl text-[21px] leading-tight">{g.title}</h2>
-          <div className="mt-1 text-[13px] text-muted-foreground">{[g.startDate && `Since ${fmtDate(g.startDate)}`, g.targetDate && `Target ${fmtDate(g.targetDate)}`, recent ? `${recent} log ${recent === 1 ? "entry" : "entries"} in the last ${days} days` : null].filter(Boolean).join(" · ")}</div>
+          <div className="mt-1 text-[13px] text-muted-foreground">{[g.startDate && `Since ${fmtDate(g.startDate)}`, g.targetDate && `Target ${fmtDate(g.targetDate)}`, recent ? `${recent} log ${recent === 1 ? "entry" : "entries"} in the last ${days} days` : null].filter(Boolean).join(", ")}</div>
         </div>
         <Badge tone={st.tone}>{st.label}</Badge>
         {manage && (<>
@@ -302,7 +302,7 @@ function GoalDetail({ personId, g, manage, days, startReviewing }: { personId: s
       <section className="mt-6 border-t border-line-soft pt-4">
         <div className="mb-2 flex flex-wrap items-center gap-3">
           <div className={cx(H4, "mb-0")}>Progress log</div>
-          <span className="text-[13px] text-muted-foreground">{log.length - 1} {log.length - 1 === 1 ? "entry" : "entries"} · from notes, entries and reviews</span>
+          <span className="text-[13px] text-muted-foreground">{log.length - 1} {log.length - 1 === 1 ? "entry" : "entries"}, from notes, entries and reviews</span>
           {manage && <button type="button" onClick={() => setAdding((v) => !v)} className="ml-auto text-[13px] font-medium text-primary hover:underline">{adding ? "Cancel" : "+ Add an entry"}</button>}
         </div>
         {adding && manage && <EntryForm personId={personId} goalId={g.id} onDone={() => setAdding(false)} />}
@@ -312,7 +312,7 @@ function GoalDetail({ personId, g, manage, days, startReviewing }: { personId: s
               <span className="text-[13px] text-muted-foreground tabular-nums">{fmtDate(r.at)}</span>
               <span className={cx("text-[13px]", r.kindTone === "warn" || r.kindTone === "danger" ? "font-medium text-warn" : r.kindTone ? "text-primary" : "text-muted-foreground", "md:block hidden")}>{r.kind}</span>
               <span className="whitespace-pre-line">
-                <span className={cx("mr-1.5 text-[13px] md:hidden", r.kindTone ? "text-primary" : "text-muted-foreground")}>{r.kind} ·</span>
+                <span className={cx("mr-1.5 text-[13px] md:hidden", r.kindTone ? "text-primary" : "text-muted-foreground")}>{r.kind}:</span>
                 {r.body}
                 {r.visitId && <button type="button" onClick={() => openNote(r.visitId!)} className="ml-2 text-[13px] font-medium text-primary hover:underline">Open note</button>}
               </span>
@@ -325,7 +325,7 @@ function GoalDetail({ personId, g, manage, days, startReviewing }: { personId: s
       {(live.length > 0 || retired.length > 0 || (manage && g.status === "active")) && (
         <details className="mt-6 border-t border-line-soft pt-4">
           <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
-            <span className={cx(H4, "mb-0")}>Daily questions · optional{live.length ? ` · ${live.length}` : ""}</span>
+            <span className={cx(H4, "mb-0")}>Daily questions, optional{live.length ? `, ${live.length}` : ""}</span>
             <span className="text-[13px] text-muted-foreground">Yes/no prompts a caregiver can answer when they tick this outcome on a note. Not required.</span>
             <span className="ml-auto text-muted-foreground">⌄</span>
           </summary>
@@ -333,14 +333,14 @@ function GoalDetail({ personId, g, manage, days, startReviewing }: { personId: s
             {live.map((q) => { const total = q.yes + q.no; const pct = total ? Math.round((q.yes / total) * 100) : null; return (
               <li key={q.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[14px]">
                 <span className="min-w-0 flex-1">{q.prompt}</span>
-                <span className="text-[13px] tabular-nums text-muted-foreground">{pct == null ? "no answers yet" : `${pct}% yes · ${q.yes} / ${total}`}{q.na ? ` · ${q.na} n/a` : ""}</span>
+                <span className="text-[13px] tabular-nums text-muted-foreground">{pct == null ? "no answers yet" : `${pct}% yes, ${q.yes} / ${total}`}{q.na ? `, ${q.na} n/a` : ""}</span>
                 {manage && <button type="button" disabled={pending} onClick={() => { if (confirm("Retire this question? Past responses stay.")) start(() => retireGoalQuestion(q.id, personId)); }} className="text-[13px] hover:text-danger">Retire</button>}
               </li>
             ); })}
             {retired.map((q) => { const total = q.yes + q.no; return (
               <li key={q.id} className="flex flex-wrap items-center gap-3 py-2.5 text-[14px]">
                 <span className="min-w-0 flex-1 text-text-strong line-through decoration-danger decoration-1">{q.prompt}</span>
-                <span className="text-[13px] tabular-nums text-muted-foreground">{total ? `${q.yes} yes · ${q.no} no` : "no answers yet"}{q.na ? ` · ${q.na} n/a` : ""}</span>
+                <span className="text-[13px] tabular-nums text-muted-foreground">{total ? `${q.yes} yes, ${q.no} no` : "no answers yet"}{q.na ? `, ${q.na} n/a` : ""}</span>
                 {manage && g.status === "active" && <button type="button" disabled={pending} onClick={() => start(async () => { await reinstateGoalQuestion(q.id, personId); toast.success("Question reinstated"); })} className="text-[13px] font-medium text-primary hover:underline">Reinstate</button>}
               </li>
             ); })}

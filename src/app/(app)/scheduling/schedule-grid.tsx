@@ -71,9 +71,9 @@ export interface GridDay {
 }
 
 const STATUS: Record<GridEvent["status"], { chip: string; label?: string; labelCls?: string }> = {
-  scheduled: { chip: "bg-[#f8fafc]" },
+  scheduled: { chip: "bg-[#F6F6F7]" },
   in_progress: { chip: "bg-ok-soft", label: "Live", labelCls: "text-ok" },
-  completed: { chip: "bg-[#f8fafc]", label: "Done", labelCls: "text-muted-foreground" },
+  completed: { chip: "bg-[#F6F6F7]", label: "Done", labelCls: "text-muted-foreground" },
   cancelled: { chip: "bg-danger-soft/60", label: "Cancelled", labelCls: "text-danger" },
   missed: { chip: "bg-warn-soft", label: "Missed", labelCls: "text-warn" },
 };
@@ -159,7 +159,7 @@ export function ScheduleGrid({
                       <span className="block truncate text-[14px] text-muted-foreground">New draft shift</span>
                     </div>
                   )}
-                  {cell.length === 0 && !preview && <div className="flex flex-1 items-center justify-center rounded-lg bg-[#f8fafc]/70 text-[14px] text-[#b8bcc6] group-hover/cell:hidden" title={off ? "No availability this day" : undefined}>Off</div>}
+                  {cell.length === 0 && !preview && <div className="flex flex-1 items-center justify-center rounded-lg bg-[#F6F6F7]/70 text-[14px] text-[#b8bcc6] group-hover/cell:hidden" title={off ? "No availability this day" : undefined}>Off</div>}
                   {cell.map((e) => {
                     const s = STATUS[e.status];
                     const chipCls = cx("block w-full rounded-md border-l-[3px] px-3 py-2 text-left transition-shadow hover:shadow-sm", s.chip);

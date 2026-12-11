@@ -4,285 +4,123 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens — palette and type sampled from notion.com (2026-09-02).
-   Notion's "tatami" grays are warm-tinted; blue is the single accent. */
-/* Palette (Notion-derived warm neutrals, blue primary) and shadcn semantic tokens mapped onto it. */
-/* Base theme "Hubble": paper background, ink text, navy signal, lilac, solar amber.
-   Sampled from hubble.ai (2026-09-03). Fonts: Public Sans / Fraunces / Inconsolata. */
-:root {
-  --gray-100: #f8f7f3;
-  --gray-200: #f0efeb;
-  --gray-300: #e3dfd6;
-  --gray-400: #b0aaa0;
-  --gray-500: #857f76;
-  --gray-600: #5e5952;
-  --gray-700: #3f3b37;
-  --gray-800: #2a2726;
-  --gray-900: #1b1818;
+/* ---- Option 1W: Pure White & Terracotta Clay (Dec 11, 2026, Tycoon's pick) ----
+   One white canvas, espresso ink and actions, a muted terracotta clay accent kept for "where you
+   are" (active nav, the selected row's bar, record links, the EVVora AI mark). Cards are told apart
+   by a micro-ring shadow, not a tan hairline. Status colour is for exceptions only. */
+:root,
+:root[data-theme="evvora"] {
+  --gray-100: #FAFAFA;
+  --gray-200: #F6F6F7;
+  --gray-300: #E9E8E6;
+  --gray-400: #B4AEA7;
+  --gray-500: #8C857D;
+  --gray-600: #68625A;
+  --gray-700: #46413C;
+  --gray-800: #2E2A27;
+  --gray-900: #1A1816;
 
-  --blue-100: #eef9fc;
-  --blue-200: #dff3fa;
-  --blue-300: #9fdcec;
-  --blue-500: #0098c0;
-  --blue-600: #0081a5;
-  --blue-700: #006a88;
+  /* The --blue-* names are historical: old utilities (bg-blue-100, border-blue-300) resolve to clay. */
+  --blue-100: #FDF2EE;
+  --blue-200: #F6DDD4;
+  --blue-300: #E8B9A9;
+  --blue-500: #B85A3F;
+  --blue-600: #A04C33;
+  --blue-700: #8F3F29;
 
-  --text: #1b1818;
-  --text-strong: #1b1818;
-  --text-muted: rgba(27, 24, 24, 0.66);
-  --text-hint: #b0aaa0;
+  --text: #1A1816;
+  --text-strong: #1A1816;
+  --text-muted: #68625A;
+  --text-hint: #8C857D;
 
-  --page: #ffffff;
-  --page-bg: #f0efeb;
-  --sidebar: #f8f7f3;
-  --panel: #f0efeb;
-  /* Filled cards; every theme inherits this unless it sets its own. */
-  --card-soft: color-mix(in srgb, var(--panel) 92%, #000);
-  --line: #d6d1c7;
-  --line-soft: #e8e4dc;
-  --hover: rgba(27, 24, 24, 0.04);
-  --tab-hover: #ebe8e1;
-  --active: rgba(27, 24, 24, 0.07);
+  --page: #FFFFFF;
+  --page-bg: #FFFFFF;
+  --sidebar: #FFFFFF;
+  --panel: #F6F6F7;
+  --card-soft: #F6F6F7;
+  --line: #ECEBE9;
+  --line-soft: #F2F1F0;
+  --hover: rgba(24, 22, 21, 0.04);
+  --tab-hover: #F6F6F7;
+  --active: rgba(24, 22, 21, 0.06);
 
-  --nav: #f8f7f3;
-  --nav-border: #d6d1c7;
-  --nav-text: rgba(27, 24, 24, 0.72);
-  --nav-text-strong: #1b1818;
-  --nav-hover: rgba(27, 24, 24, 0.05);
-  --nav-active: rgba(11, 38, 114, 0.09);
-  --nav-active-text: #0b2672;
-  --nav-group: #b0aaa0;
-  --nav-badge: #b3261e;
-  --nav-cta: #e1e5f1;
-  --nav-cta-border: #aeb8da;
+  --nav: #FFFFFF;
+  --nav-border: #ECEBE9;
+  --nav-text: #68625A;
+  --nav-text-strong: #1A1816;
+  --nav-hover: rgba(24, 22, 21, 0.04);
+  --nav-active: #FDF2EE;
+  --nav-active-text: #8F3F29;
+  --nav-group: #8C857D;
+  --nav-badge: #A62B2B;
+  --nav-cta: #FDF2EE;
+  --nav-cta-border: #F0CFC3;
 
-  --shadow-sm: 0 1px 2px rgba(27, 24, 24, 0.05), 0 1px 3px rgba(27, 24, 24, 0.04);
-  --shadow-md: 0 8px 24px rgba(27, 24, 24, 0.10), 0 2px 6px rgba(27, 24, 24, 0.06);
+  --accent-clay: #B85A3F;
+  --accent-clay-text: #8F3F29;
+  --row-selected: rgba(184, 90, 63, 0.05);
+  --row-warn: rgba(196, 134, 48, 0.06);
 
-  --ok: #1f6b4a;
-  --ok-soft: #e3efe8;
-  --warn: #9a5f06;
-  --warn-soft: rgba(218, 138, 20, 0.15);
-  --danger: #b3261e;
-  --danger-soft: #f7e3e1;
+  /* Elevation over hairlines: a 1px ring plus a whisper of drop. */
+  --shadow-sm: 0 0 0 1px rgba(24, 22, 21, 0.055), 0 1px 3px rgba(24, 22, 21, 0.025);
+  --shadow-card: 0 0 0 1px rgba(24, 22, 21, 0.075), 0 2px 8px rgba(24, 22, 21, 0.03);
+  --shadow-md: 0 0 0 1px rgba(24, 22, 21, 0.065), 0 8px 24px -4px rgba(24, 22, 21, 0.09), 0 2px 6px rgba(24, 22, 21, 0.04);
+  --shadow-header: 0 1px 0 rgba(24, 22, 21, 0.06);
+  --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(24, 22, 21, 0.14);
+
+  --ok: #2F6B4F;
+  --ok-soft: #EBF4EF;
+  --warn: #9A5B13;
+  --warn-soft: #FCF6EC;
+  --danger: #A62B2B;
+  --danger-soft: #FBF1F1;
+
+  /* Motion (emil-design-eng): strong ease-out for UI, a drawer curve for sheets. Never ease-in. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --radius: 0.75rem;
-  --radius-btn: 9999px;
-  --banner: #ffffff;
-  --banner-line: #e2e8f0;
-  --font-display: var(--font-sans);
-  --background: #ffffff;
-  --foreground: var(--text);
-  --card: #ffffff;
-  --card-foreground: var(--text);
-  --popover: #ffffff;
-  --popover-foreground: var(--text);
-  --primary: #0098c0;
-  --primary-foreground: #ffffff;
-  --primary-hover: #0081a5;
-  --primary-soft: #e1e5f1;
-  --secondary: var(--gray-200);
-  --secondary-foreground: var(--text-strong);
-  --muted: var(--gray-200);
-  --muted-foreground: var(--text-muted);
-  --accent: var(--gray-200);
-  --accent-foreground: var(--text-strong);
-  --destructive: var(--danger);
-  --border: var(--gray-300);
-  --input: var(--gray-300);
-  --ring: #0098c0;
-  --chart-1: #0098c0;
-  --chart-2: #da8a14;
-  --chart-3: #5656b9;
-  --chart-4: #1f6b4a;
-  --chart-5: #9a5f06;
-  --sidebar-foreground: var(--text);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: var(--gray-200);
-  --sidebar-accent-foreground: var(--text-strong);
-  --sidebar-border: var(--gray-300);
-  --sidebar-ring: var(--ring);
+  --radius-btn: 0.5rem;
+  --banner: #FFFFFF;
+  --banner-line: #ECEBE9;
+  --background: #FFFFFF;
+  --foreground: #1A1816;
+  --card: #FFFFFF;
+  --card-foreground: #1A1816;
+  --popover: #FFFFFF;
+  --popover-foreground: #1A1816;
+  --primary: #231F1D;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #352F2C;
+  --primary-soft: #FDF2EE;
+  --secondary: #F6F6F7;
+  --secondary-foreground: #1A1816;
+  --muted: #F6F6F7;
+  --muted-foreground: #68625A;
+  --accent: #F6F6F7;
+  --accent-foreground: #1A1816;
+  --destructive: #A62B2B;
+  --border: #ECEBE9;
+  --input: #E3E1DE;
+  --ring: #B85A3F;
+  --chart-1: #231F1D;
+  --chart-2: #B85A3F;
+  --chart-3: #2F6B4F;
+  --chart-4: #9A5B13;
+  --chart-5: #68625A;
+  --sidebar-foreground: #1A1816;
+  --sidebar-primary: #231F1D;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #F6F6F7;
+  --sidebar-accent-foreground: #1A1816;
+  --sidebar-border: #ECEBE9;
+  --sidebar-ring: #B85A3F;
 }
 
-/* ---- Tide: cool slate neutrals, white sidebar, clinical blue. Green is reserved for status. ---- */
-:root[data-theme="tide"] {
-  --banner: #ffffff;
-  --banner-line: #e2e8f0;
-  --gray-100: #f8fafc;
-  --gray-200: #f1f5f9;
-  --gray-300: #e2e8f0;
-  --gray-400: #94a3b8;
-  --gray-500: #64748b;
-  --gray-600: #475569;
-  --gray-700: #334155;
-  --gray-800: #1e293b;
-  --gray-900: #0f172a;
-
-  --blue-100: #eef9fc;
-  --blue-200: #dff3fa;
-  --blue-300: #9fdcec;
-  --blue-500: #0098c0;
-  --blue-600: #0081a5;
-  --blue-700: #006a88;
-
-  --text: #0f172a;
-  --text-strong: #0b1220;
-  --text-muted: #64748b;
-  --text-hint: #94a3b8;
-
-  --page: #ffffff;
-  --page-bg: #ffffff;
-  --sidebar: #f8fafc;
-  --panel: #f1f5f9;
-  /* Filled cards on a white page need a step more contrast than --panel gives. */
-  --card-soft: #f1f4f8;
-  --line: #e2e8f0;
-  --line-soft: #eef2f6;
-  --hover: rgba(15, 23, 42, 0.04);
-  --tab-hover: #f4f2ed;
-  --active: rgba(15, 23, 42, 0.07);
-
-  /* frame */
-  --nav: #ffffff;
-  --nav-border: #e2e8f0;
-  --nav-text: #475569;
-  --nav-text-strong: #0f172a;
-  --nav-hover: rgba(15, 23, 42, 0.04);
-  --nav-active: #dff3fa;
-  --nav-active-text: #173e6d;
-  --nav-group: #94a3b8;
-  --nav-badge: #dc2626;
-  --nav-cta: #dff3fa;
-  --nav-cta-border: #9fdcec;
-  --nav-cta: #dff3fa;
-  --nav-cta-border: #9fdcec;
-
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.06);
-
-  --ok: #15803d;
-  --ok-soft: #dcfce7;
-  --warn: #b45309;
-  --warn-soft: #fef3c7;
-  --danger: #dc2626;
-  --danger-soft: #fee2e2;
-
-  /* shadcn semantic tokens */
-  --radius: 0.5rem;
-  --background: #ffffff;
-  --foreground: var(--text);
-  --card: #ffffff;
-  --card-foreground: var(--text);
-  --popover: #ffffff;
-  --popover-foreground: var(--text);
-  --primary: #0098c0;
-  --primary-foreground: #ffffff;
-  --primary-hover: #0081a5;
-  --primary-soft: #dff3fa;
-  --secondary: var(--gray-200);
-  --secondary-foreground: var(--text-strong);
-  --muted: var(--gray-200);
-  --muted-foreground: var(--text-muted);
-  --accent: var(--gray-200);
-  --accent-foreground: var(--text-strong);
-  --destructive: var(--danger);
-  --border: var(--gray-300);
-  --input: var(--gray-300);
-  --ring: #0098c0;
-  --chart-1: #0098c0;
-  --chart-2: #f59e0b;
-  --chart-3: #6366f1;
-  --chart-4: #0ea5e9;
-  --chart-5: #b45309;
-  --sidebar-foreground: var(--text);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: var(--gray-200);
-  --sidebar-accent-foreground: var(--text-strong);
-  --sidebar-border: var(--gray-300);
-  --sidebar-ring: var(--ring);
-}
-
-/* ---- Slate: dark navy frame, indigo primary ---- */
-:root[data-theme="slate"] {
-  --gray-100: #f8fafc; --gray-200: #f1f5f9; --gray-300: #e2e8f0; --gray-400: #94a3b8; --gray-500: #64748b; --gray-600: #475569; --gray-700: #334155; --gray-800: #1e293b; --gray-900: #0f172a;
-  --text: #0f172a; --text-strong: #0b1220; --text-muted: #64748b; --text-hint: #94a3b8;
-  --sidebar: #f8fafc; --panel: #f1f5f9; --line: #e2e8f0; --line-soft: #eef2f6; --border: #e2e8f0; --input: #e2e8f0;
-  --tab-hover: #f3f1ec;
-  --radius: 0.5rem;
-  --page-bg: #f5f6f8;
-  --nav: #111827;
-  --nav-border: #111827;
-  --nav-text: rgba(255, 255, 255, 0.70);
-  --nav-text-strong: #ffffff;
-  --nav-hover: rgba(255, 255, 255, 0.08);
-  --nav-active: rgba(255, 255, 255, 0.14);
-  --nav-active-text: #ffffff;
-  --nav-group: rgba(255, 255, 255, 0.40);
-  --nav-cta: rgba(255, 255, 255, 0.12);
-  --nav-cta-border: rgba(255, 255, 255, 0.25);
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-soft: #e0e7ff;
-  --ring: #6366f1;
-  --blue-100: #eef2ff;
-  --blue-200: #e0e7ff;
-  --blue-300: #a5b4fc;
-  --blue-500: #6366f1;
-  --blue-600: #4f46e5;
-  --blue-700: #4338ca;
-  --chart-1: #0098c0;
-  --chart-2: #f97316;
-}
-
-/* ---- Sage: cream page, deep green frame, forest primary ---- */
-:root[data-theme="sage"] {
-  --gray-100: #faf9f6;
-  --gray-200: #f3f1ec;
-  --gray-300: #e4e0d8;
-  --gray-400: #a39e93;
-  --gray-500: #78736a;
-  --gray-600: #5c574f;
-  --gray-700: #423f39;
-  --gray-800: #2b2925;
-  --gray-900: #1a1917;
-  --text: #1f1d1a;
-  --text-strong: #14130f;
-  --text-muted: #6f6a61;
-  --text-hint: #a39e93;
-  --page-bg: #f6f4ef;
-  --sidebar: #faf9f6;
-  --panel: #f3f1ec;
-  --tab-hover: #ece9e1;
-  --line: #e4e0d8;
-  --line-soft: #ece9e2;
-  --nav: #1f2a24;
-  --nav-border: #1f2a24;
-  --nav-text: rgba(255, 255, 255, 0.70);
-  --nav-text-strong: #ffffff;
-  --nav-hover: rgba(255, 255, 255, 0.08);
-  --nav-active: rgba(255, 255, 255, 0.14);
-  --nav-active-text: #ffffff;
-  --nav-group: rgba(255, 255, 255, 0.40);
-  --nav-cta: rgba(255, 255, 255, 0.12);
-  --nav-cta-border: rgba(255, 255, 255, 0.25);
-  --primary: #2f6f4e;
-  --primary-hover: #245a3f;
-  --primary-soft: #dcefe3;
-  --ring: #3f8a63;
-  --blue-100: #eef6f1;
-  --blue-200: #dcefe3;
-  --blue-300: #9dcdb2;
-  --blue-500: #3f8a63;
-  --blue-600: #2f6f4e;
-  --blue-700: #245a3f;
-  --chart-1: #0098c0;
-  --chart-2: #c2410c;
-  --ok: #2f6f4e;
-  --ok-soft: #dcefe3;
-  --border: #e4e0d8;
-  --input: #e4e0d8;
+/* The card shadow is a theme value of its own so `shadow-card` resolves to the micro-ring. */
+@theme {
+  --shadow-card: 0 0 0 1px rgba(24, 22, 21, 0.075), 0 2px 8px rgba(24, 22, 21, 0.03);
 }
 
 @theme inline {
@@ -328,10 +166,13 @@
   --color-page-bg: var(--page-bg);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
-  --shadow-card: var(--shadow-sm);
   --shadow-pop: var(--shadow-md);
 
   --color-accent: var(--accent);
+  --color-clay: var(--accent-clay);
+  --color-clay-text: var(--accent-clay-text);
+  --color-row-selected: var(--row-selected);
+  --color-row-warn: var(--row-warn);
   --color-primary-hover: var(--primary-hover);
   --color-primary-soft: var(--primary-soft);
 
@@ -342,8 +183,9 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
 
-  --font-sans: var(--font-geist), "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: var(--font-sans);
+  --font-sans: var(--font-geist), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: var(--font-newsreader), Georgia, serif;
+  --font-serif: var(--font-display);
   --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
 
   --radius-app: var(--radius);
@@ -351,7 +193,7 @@
   --color-nav-cta: var(--nav-cta);
   --color-nav-cta-border: var(--nav-cta-border);
 
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-display);
 
   --color-sidebar-ring: var(--sidebar-ring);
 
@@ -418,50 +260,99 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* ---- Type B (Dec 11, 2026): Newsreader headings, Geist interface, IBM Plex Mono identifiers ----
+   better-typography: smoothing on the root only, unitless line-heights, tabular figures for data. */
 html {
   font-family: var(--font-sans);
-  /* The reference runs a 15px interface; ours was 14 and read noticeably tighter. */
-  font-size: 15px;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-size: 14px;
+  font-feature-settings: "cv11", "ss01";
   font-synthesis-weight: none;
-  line-height: 20px;
+  line-height: 1.5;
   color: var(--text);
-  background: var(--gray-100);
+  background: #FFFFFF;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  scrollbar-gutter: stable;
 }
 
 body {
   background: var(--page-bg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
 }
 
-/* The heading steps are measured off the reference, not chosen: each size is the one whose
-   rendered width matches theirs to within a percent at the same weight. See AGENTS.md. */
-h1, h2 {
+h1, .font-display {
   color: var(--text-strong);
   font-family: var(--font-display);
+  font-optical-sizing: auto;
   font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
-/* Headings are medium weight, not bold (Sept 20, 2026, "Direction 2": one face, one texture;
-   the tighter tracking is what keeps a 26px medium heading from looking loose). */
-h1 { font-size: 26px; line-height: 32px; letter-spacing: -0.02em; }
-h2 { font-size: 21px; line-height: 28px; letter-spacing: -0.02em; }
-h3 { color: var(--text-strong); font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; }
+h1 { font-size: 30px; }
+h2 {
+  color: var(--text-strong);
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 500;
+  font-size: 24px;
+  line-height: 1.18;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+h3 {
+  color: var(--text-strong);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
 
-/* Data reads in mono, the Hubble way: numbers, codes, times. */
-.tabular-nums { font-family: var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.figure { font-family: var(--font-sans); font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+/* Overlines and table headers: never under 12px, never lighter than 600 at that size. */
+th, .overline {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+}
+
+/* Figures: KPI dollars, unit counts, percentages, dates, shift times and tab counts line up. */
+.tabular-nums, .figure { font-family: var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.figure { font-weight: 500; letter-spacing: -0.01em; }
 kbd { font-family: var(--font-sans); }
+
+/* Identifiers only (PMI, Auth ID, HCPCS code, CARC/RARC) read in IBM Plex Mono. */
+.ident, .mono-id { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+
+/* Reading measure for shift notes and AI summaries. */
+.prose-note { max-width: 65ch; line-height: 1.55; text-wrap: pretty; }
+
+/* Pills, tabs and nav links never wrap; buttons and badges trim to the cap height so labels sit
+   optically centred. */
+[role="tab"], [data-slot="badge"], nav a { white-space: nowrap; }
+[data-slot="button"], [data-slot="badge"] { text-box: trim-both cap alphabetic; }
+
+/* iOS Safari zooms any field under 16px: on phones fields are 16px, from sm up they return to 14. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+}
 
 /* Notion-style selection and quiet scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--gray-300) transparent; }
 
 ::selection {
-  background: var(--blue-300);
-  color: var(--gray-900);
+  background: #F6DDD4;
+  color: #1A1816;
 }
 
 :focus-visible {
-  outline: 2px solid var(--blue-500);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 /* For controls that draw their own focus ring (the schedule toolbar's teal border + soft blue
@@ -514,58 +405,16 @@ kbd { font-family: var(--font-sans); }
     @apply font-sans;
   }
 }
-/* Care workspace refresh: restrained surfaces, readable labels, clear actions.
-   Primary is a clinical blue; green is reserved for status such as signed, clocked in, and completed. */
-:root {
-  --font-display: var(--font-sans);
-  --radius-btn: 0.5rem;
-}
-:root[data-theme="tide"] {
-  --banner: #ffffff;
-  --banner-line: #e2e8f0;
-  --nav: #f8fafb;
-  --nav-group: #607381;
-  --nav-active: #dff3fa;
-  --nav-cta: #dff3fa;
-  --nav-cta-border: #9fdcec;
-  --text-muted: #526575;
-  --text-hint: #697d8d;
-  --primary: #0098c0;
-  --primary-hover: #0081a5;
-  --primary-soft: #dff3fa;
-  --blue-500: #0098c0;
-  --ring: #0098c0;
-  --radius: 0.75rem;
-}
-/* This later block wins over the one above it, so the heading weight has to be set twice. */
-h1, h2 { font-weight: 500; }
-.figure { font-family: var(--font-sans); font-weight: 500; letter-spacing: -0.01em; }
-/* Identifiers keep the monospace: a PMI, a service code and a unit count should look like data. */
-.tabular-nums { font-family: var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
 }
 
 /* Geist is a variable font (100–900), so every weight is a real cut and nothing needs clamping.
-   Bold is capped at 600: in Direction 2 nothing on a screen is heavier than a name or a title. */
-.font-semibold, th { font-weight: 600; }
+   Bold is capped at 600: nothing on a screen is heavier than a name or a title. */
+.font-semibold { font-weight: 600; }
 .font-bold, strong, b { font-weight: 600; }
 
-/* Identifiers: PMI numbers, HCPCS codes, dates in tables, unit counts, money. */
-.ident { font-family: var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-
-/* ---- One ink (Sept 15, 2026, user's request: no gray text anywhere) ----
-   Secondary text used a muted gray for hierarchy; the user wants every word in the same black.
-   The tokens collapse here rather than in 450 class names, so the hierarchy can come back by
-   deleting this block. Placeholders stay gray: an empty field must not look filled. Unlayered so
-   it beats Tailwind's layered utilities. */
-:root, :root[data-theme="tide"], :root[data-theme="slate"], :root[data-theme="hubble"] {
-  --text-muted: var(--text);
-  --text-hint: var(--text);
-  --muted-foreground: var(--text);
-}
-.text-gray-400, .text-gray-500, .text-gray-600, .text-gray-700, .text-hint, .text-muted, .text-muted-foreground { color: var(--text); }
-input::placeholder, textarea::placeholder { color: #94a3b8; opacity: 1; }
+input::placeholder, textarea::placeholder { color: #8C857D; opacity: 1; }
 
 /* Number fields have no spinner arrows (user, Sept 22, 2026): units and rates are typed, not nudged. */
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -581,7 +430,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   height: 2px;
   background: var(--primary);
   opacity: 0;
-  transition: opacity .15s;
+  transition: opacity 150ms var(--ease-out);
 }
 .tab-line[aria-current="page"] { background: var(--tab-hover); }
 .tab-line[aria-current="page"]::after { opacity: 1; }
@@ -596,7 +445,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 /* ---- Client signature motion (Dec 9, 2026) ----
    Face ID QR and 6-digit code. Only transform, opacity, border-color and stroke-dashoffset move;
    nothing animates layout, nothing blurs, nothing bounces, nothing loops while idle. */
-:root { --sig-out: cubic-bezier(0.16, 1, 0.3, 1); --sig-in: cubic-bezier(0.4, 0, 1, 1); --sig-ok: #047857; --sig-bad: #dc2626; }
+:root { --sig-out: cubic-bezier(0.16, 1, 0.3, 1); --sig-in: var(--ease-drawer); --sig-ok: #2F6B4F; --sig-bad: #A62B2B; }
 @keyframes sig-qr-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes sig-tl { from { transform: translate(-3px, -3px); } to { transform: translate(0, 0); } }
 @keyframes sig-tr { from { transform: translate(3px, -3px); } to { transform: translate(0, 0); } }
@@ -641,8 +490,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 @keyframes notes-sheet-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes notes-sheet-in-phone { from { transform: translateX(100%); } to { transform: none; } }
 @keyframes notes-veil-in { from { opacity: 0; } to { opacity: 1; } }
-.notes-sheet { animation: notes-sheet-in-phone 240ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-.notes-sheet-veil { animation: notes-veil-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.notes-sheet { animation: notes-sheet-in-phone 280ms var(--ease-drawer) both; }
+.notes-sheet-veil { animation: notes-veil-in 200ms var(--ease-out) both; }
 @media (min-width: 1024px) { .notes-sheet { animation-name: notes-sheet-in; } }
 @media (prefers-reduced-motion: reduce) { .notes-sheet, .notes-sheet-veil { animation: none; } }
 
@@ -652,11 +501,11 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 :root {
   --imsg-blue: #007aff;
   --imsg-sky: #eaf3ff;
-  --imsg-stone: #f6f5f1;
-  --imsg-rail: #f8f7f4;
-  --imsg-in: #efeee9;
-  --imsg-ink: #1d1d1f;
-  --imsg-muted: #86868b;
+  --imsg-stone: #FFFFFF;
+  --imsg-rail: #FFFFFF;
+  --imsg-in: #F6F6F7;
+  --imsg-ink: #1A1816;
+  --imsg-muted: #68625A;
 }
 .imsg-out { background: linear-gradient(180deg, #1b88ff 0%, #007aff 100%); color: #fff; border-radius: 18px 18px 5px 18px; }
 .imsg-in { background: var(--imsg-in); color: var(--imsg-ink); border-radius: 18px 18px 18px 5px; }
@@ -671,9 +520,82 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
    frame while the workspace is on screen, and no hairline under the top strip. Unlayered, so it
    wins over the frame's `bg-page-bg` utility. */
 .app-frame:has([data-ai-canvas]) {
-  background: radial-gradient(ellipse 75% 55% at 50% 22%, #ffffff 0%, #f7f6f2 55%, #efede6 100%);
+  background: #FFFFFF;
 }
 .app-frame:has([data-ai-canvas]) .app-strip {
   border-color: transparent;
-  background: transparent;
+  background: #FFFFFF;
+}
+
+/* ---- Option 1W surfaces and interaction craft (Dec 11, 2026) ----
+   Unlayered so they win over component utilities. */
+
+/* The top strip sits on white and is separated by a hairline shadow, not a border. */
+.app-strip { background: #FFFFFF; border-bottom-color: transparent !important; box-shadow: var(--shadow-header); }
+
+/* Primary (espresso) buttons carry a faint specular top edge. */
+[data-slot="button"].bg-primary, button.bg-primary, a.bg-primary {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 100%);
+  box-shadow: var(--shadow-primary);
+}
+
+/* Cards: white on white, separated by a micro-ring instead of a tan hairline. */
+[data-slot="card"] { border-color: transparent; box-shadow: var(--shadow-card); }
+
+/* Selected table row: a clay wash and a 3px rounded clay bar on the left. */
+tr[aria-selected="true"], tr[data-state="selected"], .row-selected {
+  background-color: var(--row-selected);
+  box-shadow: inset 3px 0 0 var(--accent-clay);
+}
+.row-warn { background-color: var(--row-warn); }
+
+/* Tactile press: instant scale on any button, 100ms back. */
+button, [role="button"], a[data-slot="button"] {
+  transition-property: background-color, color, border-color, opacity, box-shadow, transform;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+}
+button:not(:disabled):active, [role="button"]:active, a[data-slot="button"]:active {
+  transform: scale(0.97);
+  transition: transform 100ms ease-out;
+}
+
+/* Popovers and menus enter from 96% scale, anchored to their trigger, never from zero. */
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="select-content"], [data-slot="tooltip-content"] {
+  transform-origin: var(--transform-origin, var(--radix-popper-transform-origin, top));
+}
+[data-slot="popover-content"][data-starting-style], [data-slot="dropdown-menu-content"][data-starting-style],
+[data-slot="popover-content"][data-ending-style], [data-slot="dropdown-menu-content"][data-ending-style] {
+  opacity: 0;
+  transform: scale(0.96);
+}
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"] {
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+
+/* Sheets and drawers glide on the drawer curve. */
+[data-slot="sheet-content"] { transition-timing-function: var(--ease-drawer) !important; transition-duration: 300ms; }
+
+/* The command palette opens instantly: it is keyboard-initiated. */
+[data-slot="dialog-content"]:has([data-slot="command"]),
+body:has([data-slot="command-input"]) [data-slot="dialog-overlay"] { animation: none !important; transition: none !important; }
+
+/* Primary scroll containers keep their gutter so a sheet or menu never shifts the page width. */
+main, [data-scroll-pane] { scrollbar-gutter: stable; }
+
+/* Avatars keep their box before the image or initials arrive. */
+[data-slot="avatar"] { flex-shrink: 0; }
+
+/* Hover: Tailwind v4 already compiles every `hover:` utility inside @media (hover: hover), so touch
+   screens never stick in a hover state. Hand-written hover rules below follow the same gate. */
+
+/* Reduced motion: no slides or scales, but opacity still says what happened. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 120ms !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    transition-duration: 120ms !important;
+  }
+  button:active, [role="button"]:active, a[data-slot="button"]:active { transform: none; }
+  [data-slot="popover-content"][data-starting-style], [data-slot="dropdown-menu-content"][data-starting-style] { transform: none; }
 }

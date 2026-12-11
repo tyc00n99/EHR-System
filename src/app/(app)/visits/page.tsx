@@ -56,7 +56,7 @@ export default async function VisitsPage({ searchParams }: PageProps<"/visits">)
           <h1 className="text-[24px] leading-tight">{person ? `Notes for ${fullName(person)}` : "Notes"}</h1>
           <p className="mt-0.5 text-[14px] text-muted-foreground">Session documentation, EVV verification status, and printable Medicaid records</p>
         </div>
-        {can(user, "review") && <a href={`/reports/visits.pdf?${exportQ}`} className="inline-flex h-10 items-center rounded-lg border border-[#e7e5df] bg-white px-4 text-[14px] font-medium text-text-strong hover:bg-[#f7f6f2]">Export filtered PDF</a>}
+        {can(user, "review") && <a href={`/reports/visits.pdf?${exportQ}`} className="inline-flex h-10 items-center rounded-lg border border-[#e7e5df] bg-white px-4 text-[14px] font-medium text-text-strong hover:bg-[#F6F6F7]">Export filtered PDF</a>}
         {can(user, "edit_visits") && (user.role === "admin" || user.role === "supervisor") && <LinkButton href="/visits/new" variant="primary" className="h-10">+ Manual note</LinkButton>}
       </header>
       <NotesTable

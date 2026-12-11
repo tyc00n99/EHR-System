@@ -77,7 +77,7 @@ export function AttentionList({ groups, initialKind = "all" }: { groups: Group[]
             <FilterMenu aria-label="Priority" value={severity} disabled={pending} onChange={(v) => { setSeverity(v); resetSelection(); }} options={[{ value: "all", label: "All priorities" }, { value: "danger", label: "High priority" }, { value: "warn", label: "Needs review" }, { value: "accent", label: "Information" }]} />
           </div>
         </div>
-        <p role="status" className="mt-3 text-[13px] text-muted-foreground">{visibleCount} matching items · Grouped by issue; high priority first within each group.</p>
+        <p role="status" className="mt-3 text-[13px] text-muted-foreground">{visibleCount} matching items, Grouped by issue; high priority first within each group.</p>
       </Card>
       {filtered.length === 0 && <Card><Empty icon="search" title="No matching items" action={<Button variant="outline" onClick={() => { setQuery(""); setKind("all"); setSeverity("all"); resetSelection(); }}>Clear filters</Button>}>Try another name, issue type, or priority.</Empty></Card>}
       {filtered.map((g) => {

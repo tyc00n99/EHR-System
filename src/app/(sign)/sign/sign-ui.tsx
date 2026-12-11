@@ -42,7 +42,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<{ ok: true } & 
 function Shell({ eyebrow, title, children }: { eyebrow?: string; title: string; children: React.ReactNode }) {
   return (
     <div>
-      {eyebrow && <div className="text-[13px] font-medium text-[#6b7280]">{eyebrow}</div>}
+      {eyebrow && <div className="text-[13px] font-medium text-[#68625A]">{eyebrow}</div>}
       <h1 className="mt-1 text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#111]">{title}</h1>
       <div className="mt-5">{children}</div>
     </div>
@@ -65,7 +65,7 @@ function Problem({ message }: { message: string }) {
 
 function Privacy() {
   return (
-    <p className="mt-4 flex items-start gap-2 text-[13px] leading-snug text-[#6b7280]">
+    <p className="mt-4 flex items-start gap-2 text-[13px] leading-snug text-[#68625A]">
       <ShieldCheck className="mt-px size-4 shrink-0" /> Your face and fingerprint stay on your phone. We only receive a secure yes from it.
     </p>
   );
@@ -120,12 +120,12 @@ export function EnrollFlow({ token }: { token: string }) {
   }
 
   if (state === "done") return <Done title="You're set up" body={`Next time a visit ends, ${info?.agencyName ?? "your agency"} will ask you to confirm it with Face ID or Touch ID on this phone. You can close this page.`} />;
-  if (state === "loading") return <div className="flex justify-center pt-20 text-[#6b7280]"><Loader2 className="size-6 animate-spin" /></div>;
+  if (state === "loading") return <div className="flex justify-center pt-20 text-[#68625A]"><Loader2 className="size-6 animate-spin" /></div>;
   if (state === "dead") return <Shell title="This link can't be used"><p className="text-[15px] text-[#4b5563]">{error}</p><p className="mt-2 text-[15px] text-[#4b5563]">Ask your agency for a new one.</p></Shell>;
 
   return (
     <Shell eyebrow={info!.agencyName} title={`Hi ${info!.firstName}, set up Face ID to verify your home care visits`}>
-      <p className="text-[15px] leading-relaxed text-[#374151]">After each visit, you&apos;ll read the visit note on this phone and confirm it with Face ID or Touch ID. It takes a second, and nobody else can do it for you.</p>
+      <p className="text-[15px] leading-relaxed text-[#46413C]">After each visit, you&apos;ll read the visit note on this phone and confirm it with Face ID or Touch ID. It takes a second, and nobody else can do it for you.</p>
       <Privacy />
       {noPlatform && <p className="mt-4 text-[14px] text-[#92400e]">This browser may not support Face ID or Touch ID. If nothing happens, open this link in Safari on iPhone or Chrome on Android.</p>}
       <div className="mt-8">
@@ -147,7 +147,7 @@ type SignStart =
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2">
-      <dt className="text-[14px] text-[#6b7280]">{label}</dt>
+      <dt className="text-[14px] text-[#68625A]">{label}</dt>
       <dd className="text-right text-[15px] font-medium text-[#111]">{value}</dd>
     </div>
   );
@@ -165,7 +165,7 @@ function Review({ s }: { s: Summary }) {
         <Row label="Caregiver" value={s.caregiver} />
       </dl>
       <div className="mt-5">
-        <div className="text-[13px] font-medium text-[#6b7280]">Visit note</div>
+        <div className="text-[13px] font-medium text-[#68625A]">Visit note</div>
         <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-[#111]">{s.narrative || "No note was written."}</p>
       </div>
       <p className="mt-6 text-[13.5px] leading-relaxed text-[#4b5563]">
@@ -245,7 +245,7 @@ export function SignFlow({ token }: { token: string }) {
     }
   }
 
-  if (state === "loading") return <div className="flex justify-center pt-20 text-[#6b7280]"><Loader2 className="size-6 animate-spin" /></div>;
+  if (state === "loading") return <div className="flex justify-center pt-20 text-[#68625A]"><Loader2 className="size-6 animate-spin" /></div>;
   if (state === "dead") return <Shell title="This link can't be used"><p className="text-[15px] text-[#4b5563]">{error}</p></Shell>;
   const s = data!.summary;
   if (state === "done") return <Done title={`Thank you, ${s.firstName}`} body="Your visit is signed. You can close this page." />;
@@ -292,7 +292,7 @@ export function SignFlow({ token }: { token: string }) {
         )}
         {error && <Problem message={error} />}
         <Privacy />
-        <p className="mt-3 text-[13px] text-[#6b7280]">Something wrong? Don&apos;t sign. Tell your caregiver or call {s.agencyName}.</p>
+        <p className="mt-3 text-[13px] text-[#68625A]">Something wrong? Don&apos;t sign. Tell your caregiver or call {s.agencyName}.</p>
       </div>
     </Shell>
   );

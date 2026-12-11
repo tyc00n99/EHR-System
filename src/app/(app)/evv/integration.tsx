@@ -44,10 +44,10 @@ export function IntegrationTab({ adapterKey, health, profile, identifierCount, s
             { label: "Provider production switch", value: profile.productionEnabled ? "On" : "Off" },
             { label: "Production submission", value: <Badge tone={productionActive ? "ok" : "warn"}>{productionActive ? "Active" : "Not active"}</Badge> },
           ]} />
-          {health.problems.length > 0 && <ul className="mt-4 space-y-1 text-[13px] text-muted-foreground">{health.problems.map((p) => <li key={p}>· {p}</li>)}</ul>}
+          {health.problems.length > 0 && <ul className="mt-4 space-y-1 text-[13px] text-muted-foreground">{health.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
         </Card>
         <Card title="Provider readiness" padded>
-          {readiness.length === 0 ? <p className="text-[13px] text-ok">Provider enrollment data is complete.</p> : <ul className="space-y-1 text-[13px] text-warn">{readiness.map((r) => <li key={r}>· {r}</li>)}</ul>}
+          {readiness.length === 0 ? <p className="text-[13px] text-ok">Provider enrollment data is complete.</p> : <ul className="space-y-1 text-[13px] text-warn">{readiness.map((r) => <li key={r}>{r}</li>)}</ul>}
           <Notice tone="accent">
             <div className="text-[13px]">Built to the HHAeXchange Minnesota specification (rev. 10/28/2024). Visits are sent when the caregiver clocks out and after every correction or void, and the caregiver record goes first. Without the HHAX client ID, secret and scope the adapter fails closed: nothing is transmitted and no visit is shown as accepted. The external steps are listed in <code>docs/evv-hhax-integration-checklist.md</code>.</div>
           </Notice>
@@ -65,7 +65,7 @@ export function IntegrationTab({ adapterKey, health, profile, identifierCount, s
       <Card title="Recent submissions" description="Latest twenty, any status" className="mt-4">
         {submissions.length === 0 ? <p className="px-5 py-4 text-[13px] text-muted-foreground">Nothing has been queued yet.</p> : (
           <ul className="divide-y divide-line-soft">
-            {submissions.map((s) => <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-[13px]"><a href={`/evv?visit=${s.evvVisitId}`} className="font-medium text-primary hover:underline">Visit v{s.visitVersion} · {s.operation}</a><Badge tone={SUBMISSION[s.status].tone}>{SUBMISSION[s.status].label}</Badge><span className="text-muted-foreground">{s.attemptCount} attempt{s.attemptCount === 1 ? "" : "s"} · {fmtDateTime(s.updatedAt)}</span>{s.externalReferenceId && <span className="text-muted-foreground">ref {s.externalReferenceId}</span>}{s.rejectionMessage && <span className="text-danger">{s.rejectionMessage}</span>}</li>)}
+            {submissions.map((s) => <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-[13px]"><a href={`/evv?visit=${s.evvVisitId}`} className="font-medium text-primary hover:underline">Visit v{s.visitVersion}, {s.operation}</a><Badge tone={SUBMISSION[s.status].tone}>{SUBMISSION[s.status].label}</Badge><span className="text-muted-foreground">{s.attemptCount} attempt{s.attemptCount === 1 ? "" : "s"}, {fmtDateTime(s.updatedAt)}</span>{s.externalReferenceId && <span className="text-muted-foreground">ref {s.externalReferenceId}</span>}{s.rejectionMessage && <span className="text-danger">{s.rejectionMessage}</span>}</li>)}
           </ul>
         )}
       </Card>

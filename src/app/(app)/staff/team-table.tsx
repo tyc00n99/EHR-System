@@ -78,7 +78,7 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
                 <div className="flex items-center gap-2">
                   <Link
                     href={`/staff/${r.id}`}
-                    className="truncate font-medium text-[#0f172a] hover:text-primary hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="truncate font-medium text-[#1A1816] hover:text-primary hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     {r.name}
                   </Link>
@@ -88,7 +88,7 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
                   <span>{r.title ?? "Caregiver"}</span>
                   {r.email && (
                     <>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true">|</span>
                       <span className="truncate">{r.email}</span>
                     </>
                   )}
@@ -145,19 +145,19 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
               className="group/comp block min-w-0 max-w-[228px] space-y-0.5 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <div className="text-[13px] tabular-nums">
-                <span className="font-medium text-[#0f172a] group-hover/comp:text-primary group-hover/comp:underline">
+                <span className="font-medium text-[#1A1816] group-hover/comp:text-primary group-hover/comp:underline">
                   {r.compliantCount}/{r.totalRequired} on file
                 </span>
                 {r.overdue > 0 && (
                   <span className="ml-2 text-[12px] font-medium text-[#b42318]">
-                    · {r.overdue} open
+                   , {r.overdue} open
                   </span>
                 )}
               </div>
               {r.nextIssue && (
                 <div className="ux-subtle truncate text-[12px]">
                   {r.nextIssue.label}
-                  {r.nextIssue.due ? ` · due ${r.nextIssue.due}` : ""}
+                  {r.nextIssue.due ? `, due ${r.nextIssue.due}` : ""}
                 </div>
               )}
             </Link>
@@ -191,7 +191,7 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
               <div className="flex items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                 <Link
                   href={`/staff/${r.id}?tab=compliance`}
-                  className="inline-flex h-7 items-center rounded-[6px] border border-[#e5e7eb] bg-white px-2.5 text-[12.5px] font-medium text-[#334155] hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="inline-flex h-7 items-center rounded-[6px] border border-[#ECEBE9] bg-white px-2.5 text-[12.5px] font-medium text-[#46413C] hover:bg-[#F6F6F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   Trainings
                 </Link>
@@ -199,14 +199,14 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
                   <Link
                     href={`/staff/${r.id}/edit`}
                     aria-label={`Edit ${r.name}`}
-                    className="inline-flex size-7 items-center justify-center rounded-[6px] border border-[#e5e7eb] bg-white text-[#475569] hover:bg-[#f8fafc] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="inline-flex size-7 items-center justify-center rounded-[6px] border border-[#ECEBE9] bg-white text-[#46413C] hover:bg-[#F6F6F7] hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <SquarePen className="size-3.5" aria-hidden="true" />
                   </Link>
                 )}
                 <Link
                   href={`/staff/${r.id}`}
-                  className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[#0f172a] px-2.5 text-[12.5px] font-medium text-white hover:bg-[#1e293b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[#1A1816] px-2.5 text-[12.5px] font-medium text-white hover:bg-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <span>Open</span>
                   <ArrowRight className="size-3" aria-hidden="true" />
@@ -216,7 +216,7 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
                 href={`/staff/${r.id}`}
                 aria-label={`Open ${r.name}`}
                 tabIndex={-1}
-                className="pointer-events-none flex size-7 items-center justify-center text-[#94a3b8] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
+                className="pointer-events-none flex size-7 items-center justify-center text-[#8C857D] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
               >
                 <ChevronRight className="size-4" aria-hidden="true" />
               </Link>
@@ -235,7 +235,7 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
         summary={
           <>
             <span className="tabular-nums">{counts.active} active</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true">|</span>
             <span className="tabular-nums">{counts.compliant} compliant</span>
           </>
         }
@@ -289,7 +289,7 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
                 setFilter("all");
                 setSearch("");
               }}
-              className="inline-flex h-8 items-center rounded-[8px] border border-[#e5e7eb] bg-white px-3 text-[13px] font-medium text-[#0f172a] hover:bg-[#f8fafc]"
+              className="inline-flex h-8 items-center rounded-[8px] border border-[#ECEBE9] bg-white px-3 text-[13px] font-medium text-[#1A1816] hover:bg-[#F6F6F7]"
             >
               Reset filters
             </button>

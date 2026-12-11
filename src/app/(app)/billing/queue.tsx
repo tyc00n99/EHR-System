@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { cx } from "@/components/kit";
 import type { QueueRow } from "@/billing/workspace";
 import { capToRemaining, excludeLine, includeLine } from "./actions";
-import { Alert, CARD, Chip, Drawer, Fact, Inset, MONO, PRIMARY, Pill, Row, TONAL, Table, day, dob, money, neighbours } from "./parts";
+import { Alert, CARD, Chip, Drawer, Fact, Inset, MONO, IDENT, PRIMARY, Pill, Row, TONAL, Table, day, dob, money, neighbours } from "./parts";
 
 const ATTENTION = "attention";
 
@@ -27,29 +27,29 @@ export function QueueTab({ rows }: { rows: QueueRow[] }) {
         <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
           <Chip on={filter === ATTENTION} onClick={() => setFilter(ATTENTION)} dot={attention > 0}>Needs attention ({attention})</Chip>
           <Chip on={filter === "all"} onClick={() => setFilter("all")}>All {rows.length}</Chip>
-          {codes.map((c) => <Chip key={c} on={filter === c} onClick={() => setFilter(c)}><span className={MONO}>{c}</span></Chip>)}
+          {codes.map((c) => <Chip key={c} on={filter === c} onClick={() => setFilter(c)}><span className={IDENT}>{c}</span></Chip>)}
         </div>
         {shown.length === 0 ? (
-          <div className="px-3 py-10 text-center text-[13.5px] text-[#9ca3af]">{filter === ATTENTION ? "Nothing held" : "No lines in this range"}</div>
+          <div className="px-3 py-10 text-center text-[13.5px] text-[#8C857D]">{filter === ATTENTION ? "Nothing held" : "No lines in this range"}</div>
         ) : (
           <Table label="Claim queue" head={[{ label: "Date", className: "hidden sm:table-cell" }, { label: "Client" }, { label: "Service", className: "hidden md:table-cell" }, { label: "Units / Amount", align: "right" }, { label: "EVV", className: "hidden sm:table-cell" }, { label: "Status" }]}>
             {shown.map((r) => (
               <Row key={r.id} on={r.id === open} onOpen={() => setOpen(r.id)} label={`${r.personName} ${day(r.date)}`}>
-                <td className={cx(MONO, "hidden whitespace-nowrap text-[#374151] sm:table-cell")}>{day(r.date)}</td>
+                <td className={cx(MONO, "hidden whitespace-nowrap text-[#46413C] sm:table-cell")}>{day(r.date)}</td>
                 <td className="min-w-0">
-                  <div className="truncate font-medium text-[#111827]">{r.personName}</div>
-                  <div className={cx(MONO, "text-[12px] text-[#9ca3af]")}><span className="sm:hidden">{day(r.date)} | </span>{r.pmi}</div>
+                  <div className="truncate font-medium text-[#1A1816]">{r.personName}</div>
+                  <div className={cx(IDENT, "text-[12px] text-[#8C857D]")}><span className="sm:hidden">{day(r.date)} | </span>{r.pmi}</div>
                 </td>
                 <td className="hidden md:table-cell">
-                  <div className="whitespace-nowrap text-[#111827]">{r.service}</div>
-                  <div className={cx(MONO, "text-[12px] text-[#9ca3af]")}>{r.code}</div>
+                  <div className="whitespace-nowrap text-[#1A1816]">{r.service}</div>
+                  <div className={cx(IDENT, "text-[12px] text-[#8C857D]")}>{r.code}</div>
                 </td>
                 <td className={cx(MONO, "whitespace-nowrap text-right")}>
-                  <div className="text-[#111827]">{money(r.amountCents)}</div>
-                  <div className="text-[12px] text-[#9ca3af]">{r.units} u</div>
+                  <div className="text-[#1A1816]">{money(r.amountCents)}</div>
+                  <div className="text-[12px] text-[#8C857D]">{r.units} u</div>
                 </td>
                 <td className="hidden sm:table-cell"><Pill mark={r.evv} dot={r.evv.label === "Pending"} /></td>
-                <td>{r.excluded ? <span className="text-[13px] text-[#9ca3af]">Excluded</span> : <Pill mark={r.status} />}</td>
+                <td>{r.excluded ? <span className="text-[13px] text-[#8C857D]">Excluded</span> : <Pill mark={r.status} />}</td>
               </Row>
             ))}
           </Table>
@@ -87,10 +87,10 @@ function Inspector({ row, onClose, onPrev, onNext }: { row: QueueRow; onClose: (
       </>}>
       {row.alert && <Alert tone={tone === "danger" ? "danger" : "warn"}>{row.alert}</Alert>}
       <Inset title="837P Claim Line">
-        <Fact label="Service">{row.service} <span className={cx(MONO, "text-[#6b7280]")}>{row.code}</span></Fact>
+        <Fact label="Service">{row.service} <span className={cx(IDENT, "text-[#68625A]")}>{row.code}</span></Fact>
         <Fact label="Place of Service">{row.placeOfService}</Fact>
         <Fact label="Rendering staff">{row.rendering}</Fact>
-        <Fact label="Authorization"><span className={MONO}>{row.agreement}</span></Fact>
+        <Fact label="Authorization"><span className={IDENT}>{row.agreement}</span></Fact>
         <Fact label="Units / Amount" strong><span className={MONO}>{row.units} u / {money(row.amountCents)}</span></Fact>
         <Fact label="Route">{row.route}</Fact>
       </Inset>

@@ -129,7 +129,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
     setMode(m); setQuery(""); setActive(0); focus();
   };
 
-  const tool = "flex size-[30px] items-center justify-center rounded-[8px] bg-[#f3f2ee] text-[14px] font-medium text-[#4b5563] transition-colors hover:bg-[#e9e7e1] hover:text-[#111827] disabled:opacity-40";
+  const tool = "flex size-[30px] items-center justify-center rounded-[8px] bg-[#F6F6F7] text-[14px] font-medium text-[#4b5563] transition-colors hover:bg-[#e9e7e1] hover:text-[#1A1816] disabled:opacity-40";
   const open = mode !== null;
 
   return (
@@ -138,10 +138,10 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
         {chips.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
             {chips.map((c) => (
-              <span key={c.id} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#f0f9ff] pl-1 pr-1.5 text-[13px] font-medium text-[#075985]">
-                <span className="flex size-5 items-center justify-center rounded-full bg-[#e0f2fe] text-[10px] font-semibold">{initials(c.name)}</span>
+              <span key={c.id} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#FDF2EE] pl-1 pr-1.5 text-[13px] font-medium text-[#8F3F29]">
+                <span className="flex size-5 items-center justify-center rounded-full bg-[#FDF2EE] text-[10px] font-semibold">{initials(c.name)}</span>
                 @{c.name}
-                <button type="button" aria-label={`Remove ${c.name}`} onClick={() => setChips((x) => x.filter((y) => y.id !== c.id))} className="flex size-4 items-center justify-center rounded-full text-[#0369a1] hover:bg-[#e0f2fe]"><X className="size-3" /></button>
+                <button type="button" aria-label={`Remove ${c.name}`} onClick={() => setChips((x) => x.filter((y) => y.id !== c.id))} className="flex size-4 items-center justify-center rounded-full text-[#8F3F29] hover:bg-[#FDF2EE]"><X className="size-3" /></button>
               </span>
             ))}
           </div>
@@ -160,45 +160,45 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
           aria-activedescendant={open && count ? `evvora-ai-opt-${cur}` : undefined}
           aria-label="Ask EVVora AI"
           placeholder={placeholder}
-          className="block max-h-[200px] min-h-[28px] w-full resize-none bg-transparent text-[16px] leading-7 text-[#111827] placeholder:text-[#9ca3af] focus:outline-none"
+          className="block max-h-[200px] min-h-[28px] w-full resize-none bg-transparent text-[16px] leading-7 text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none"
         />
         <div className="mt-3 flex items-center gap-1.5">
-          <button type="button" aria-label="Attach a client or team member" title="Attach a client or team member" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("mention")} disabled={!directory.length} className={cx(tool, mode === "mention" && "bg-[#e0f2fe] text-[#0284c7]")}>@</button>
-          <button type="button" aria-label="Workflows" title="Workflows" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("slash")} disabled={!workflows.length} className={cx(tool, mode === "slash" && "bg-[#e0f2fe] text-[#0284c7]")}>/</button>
+          <button type="button" aria-label="Attach a client or team member" title="Attach a client or team member" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("mention")} disabled={!directory.length} className={cx(tool, mode === "mention" && "bg-[#FDF2EE] text-[#8F3F29]")}>@</button>
+          <button type="button" aria-label="Workflows" title="Workflows" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("slash")} disabled={!workflows.length} className={cx(tool, mode === "slash" && "bg-[#FDF2EE] text-[#8F3F29]")}>/</button>
           <Dictation variant="icon" disabled={busy} onText={(t) => { const v = text ? `${text.replace(/\s+$/, "")} ${t}` : t; setText(v); focus(); }} />
           <span className="flex-1" />
-          <span className="mr-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#374151]"><EvvoraAiMark />EVVora AI</span>
+          <span className="mr-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46413C]"><EvvoraAiMark />EVVora AI</span>
           {busy
-            ? <button type="button" onClick={onStop} aria-label="Stop" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#111827] text-white hover:bg-black"><Square className="size-3 fill-current" /></button>
-            : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#111827] text-white hover:bg-black disabled:opacity-25"><ArrowUp className="size-4" /></button>}
+            ? <button type="button" onClick={onStop} aria-label="Stop" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#1A1816] text-white hover:bg-black"><Square className="size-3 fill-current" /></button>
+            : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#1A1816] text-white hover:bg-black disabled:opacity-25"><ArrowUp className="size-4" /></button>}
         </div>
       </div>
 
       {open && (
         <div id="evvora-ai-menu" role="listbox" className={cx("absolute inset-x-0 z-30 max-h-[50vh] overflow-y-auto rounded-[18px] bg-white p-1.5 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_18px_48px_-12px_rgba(17,24,39,0.22)]", dock ? "bottom-full mb-2" : "top-full mt-2")}>
-          <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[#9ca3af]">
+          <div className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[#8C857D]">
             {mode === "mention" ? (pendingFlow ? `${pendingFlow.label}: choose a client` : "Attach a client or team member") : "Workflows"}
           </div>
           {mode === "mention" && (people.length ? people.map((p, i) => (
             <button key={p.id} id={`evvora-ai-opt-${i}`} type="button" role="option" aria-selected={i === cur} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(p)}
               className={cx("flex w-full items-center gap-3 rounded-[12px] px-3 py-2 text-left", i === cur && "bg-[#f5f4f0]")}>
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#e0f2fe] text-[11px] font-semibold text-[#075985]">{initials(p.name)}</span>
-              <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-[#111827]">{p.name}</span>
-              <span className="shrink-0 text-[13px] text-[#6b7280]">{p.kind === "client" ? "Client" : p.title || "Team"}</span>
-              {i === cur && <CornerDownLeft className="size-3.5 text-[#9ca3af]" />}
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#FDF2EE] text-[11px] font-semibold text-[#8F3F29]">{initials(p.name)}</span>
+              <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium text-[#1A1816]">{p.name}</span>
+              <span className="shrink-0 text-[13px] text-[#68625A]">{p.kind === "client" ? "Client" : p.title || "Team"}</span>
+              {i === cur && <CornerDownLeft className="size-3.5 text-[#8C857D]" />}
             </button>
-          )) : <div className="px-3 py-3 text-[14px] text-[#6b7280]">Nobody by that name.</div>)}
+          )) : <div className="px-3 py-3 text-[14px] text-[#68625A]">Nobody by that name.</div>)}
           {mode === "slash" && (flows.length ? flows.map((w, i) => (
             <button key={w.key} id={`evvora-ai-opt-${i}`} type="button" role="option" aria-selected={i === cur} onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => runFlow(w)}
               className={cx("flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-left", i === cur && "bg-[#f5f4f0]")}>
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[#f3f2ee] text-[13px] font-medium text-[#4b5563]">/</span>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-[#F6F6F7] text-[13px] font-medium text-[#4b5563]">/</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[14.5px] font-medium text-[#111827]">{w.label}</span>
-                <span className="block truncate text-[13px] text-[#6b7280]">{w.detail}</span>
+                <span className="block text-[14.5px] font-medium text-[#1A1816]">{w.label}</span>
+                <span className="block truncate text-[13px] text-[#68625A]">{w.detail}</span>
               </span>
-              {i === cur && <CornerDownLeft className="size-3.5 text-[#9ca3af]" />}
+              {i === cur && <CornerDownLeft className="size-3.5 text-[#8C857D]" />}
             </button>
-          )) : <div className="px-3 py-3 text-[14px] text-[#6b7280]">No workflow by that name.</div>)}
+          )) : <div className="px-3 py-3 text-[14px] text-[#68625A]">No workflow by that name.</div>)}
         </div>
       )}
     </div>

@@ -3,11 +3,11 @@
 
 .ux-scope {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  --ux-ink: #0f172a;
-  --ux-ink-muted: #526071;
-  --ux-ink-subtle: #64748b;
-  --ux-border: #eaecf0;
-  --ux-divider: #f1f5f9;
+  --ux-ink: #1A1816;
+  --ux-ink-muted: #68625A;
+  --ux-ink-subtle: #8C857D;
+  --ux-border: #ECEBE9;
+  --ux-divider: #F2F1F0;
 }
 
 .ux-canvas {
@@ -76,7 +76,7 @@
 }
 
 .ux-scope .ux-row:hover {
-  background-color: #f8fafc;
+  background-color: #FFFFFF;
 }
 
 .ux-scope .ux-row-warn {

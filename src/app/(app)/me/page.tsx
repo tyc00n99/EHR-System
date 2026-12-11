@@ -21,7 +21,7 @@ export default async function MePage() {
 
   return (
     <div>
-      <PageHeader icon={<PageIcon text={name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")} tone="accent" />} title={name} meta={<><span>{ROLE[user.role]}</span><span className="text-hint">·</span><span>{user.email}</span></>} />
+      <PageHeader icon={<PageIcon text={name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")} tone="accent" />} title={name} meta={<><span>{ROLE[user.role]}</span><span className="text-hint">|</span><span>{user.email}</span></>} />
       <div className="grid gap-6 lg:grid-cols-[300px_1fr] lg:gap-8">
         <aside className="space-y-3">
           {s && (
@@ -59,7 +59,7 @@ export default async function MePage() {
                   <ul className="divide-y divide-line-soft">
                     {assignments.filter((a) => a.assignment.active).map((a) => (
                       <li key={a.assignment.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                        <div><Link href={`/clients/${a.person.id}`} className="font-medium text-text-strong hover:underline">{fullName(a.person)}</Link><div className="text-[13px] text-muted-foreground">{a.person.waiverProgram} · {a.person.county} County</div></div>
+                        <div><Link href={`/clients/${a.person.id}`} className="font-medium text-text-strong hover:underline">{fullName(a.person)}</Link><div className="text-[13px] text-muted-foreground">{a.person.waiverProgram}, {a.person.county} County</div></div>
                         {a.assignment.orientedOn ? <Badge tone="ok">oriented {fmtDate(a.assignment.orientedOn)}</Badge> : <Badge tone="warn">orientation pending</Badge>}
                       </li>
                     ))}
@@ -70,7 +70,7 @@ export default async function MePage() {
                 {credentials.length === 0 ? <Empty icon="doc" title="Nothing recorded yet" /> : (
                   <ul className="divide-y divide-line-soft">
                     {credentials.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-3"><div><div className="font-medium text-text-strong">{c.title}</div><div className="text-[13px] text-muted-foreground">{credentialLabel(c.type)} · {fmtDate(c.completedOn)}{c.hours ? ` · ${c.hours} h` : ""}</div></div>{c.expiresOn && <span className="text-[13px] text-muted-foreground tabular-nums">expires {fmtDate(c.expiresOn)}</span>}</li>
+                      <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-3"><div><div className="font-medium text-text-strong">{c.title}</div><div className="text-[13px] text-muted-foreground">{credentialLabel(c.type)}, {fmtDate(c.completedOn)}{c.hours ? `, ${c.hours} h` : ""}</div></div>{c.expiresOn && <span className="text-[13px] text-muted-foreground tabular-nums">expires {fmtDate(c.expiresOn)}</span>}</li>
                     ))}
                   </ul>
                 )}

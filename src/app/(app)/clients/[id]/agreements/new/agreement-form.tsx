@@ -90,7 +90,7 @@ export function AgreementForm({ action, extract, cancelHref, defaultCounty, aiRe
                   <div className="mt-1 grid gap-x-6 gap-y-0.5 text-[13px] sm:grid-cols-2">
                     {ex.extracted.recipientName && <span>Recipient: {ex.extracted.recipientName}</span>}
                     {ex.extracted.effectiveDate && <span>Agreement dates: {ex.extracted.effectiveDate} to {ex.extracted.throughDate ?? "?"}</span>}
-                    {ex.extracted.caseManagerName && <span>Case manager: {ex.extracted.caseManagerName}{ex.extracted.caseManagerPhone ? ` · ${ex.extracted.caseManagerPhone}` : ""}</span>}
+                    {ex.extracted.caseManagerName && <span>Case manager: {ex.extracted.caseManagerName}{ex.extracted.caseManagerPhone ? `, ${ex.extracted.caseManagerPhone}` : ""}</span>}
                     {ex.extracted.icd10 && <span>Diagnosis: {ex.extracted.icd10}</span>}
                     {ex.extracted.providerName && <span>Issued to: {ex.extracted.providerName}{ex.extracted.providerId ? ` (${ex.extracted.providerId})` : ""}</span>}
                   </div>
@@ -104,7 +104,7 @@ export function AgreementForm({ action, extract, cancelHref, defaultCounty, aiRe
                 <div className="flex flex-wrap gap-1.5">
                   {ex.extracted.lines.map((l, i) => (
                     <button key={i} type="button" onClick={() => { setLineIdx(i); applyLine(ex.extracted!, i); }} className={cx("rounded-md border px-2 py-1 text-[13px]", i === lineIdx ? "border-primary bg-primary-soft text-primary" : "border-line bg-page text-text hover:bg-hover")}>
-                      Line {l.lineNumber ?? i + 1} · {l.procedureCode} {l.modifiers.join(" ")} · {l.quantity ?? "?"} units{l.status && !/approved/i.test(l.status) ? ` · ${l.status}` : ""}
+                      Line {l.lineNumber ?? i + 1}, {l.procedureCode} {l.modifiers.join(" ")}, {l.quantity ?? "?"} units{l.status && !/approved/i.test(l.status) ? `, ${l.status}` : ""}
                     </button>
                   ))}
                 </div>
@@ -131,7 +131,7 @@ export function AgreementForm({ action, extract, cancelHref, defaultCounty, aiRe
           <Field label="Rate per unit" error={e.unitRate}><Input name="unitRate" type="number" min={0.01} step={0.01} placeholder="0.00" value={fields.unitRate} onChange={set("unitRate")} required /></Field>
           <Field label="Service" error={e.serviceCode} className="col-span-2 md:col-span-4">
             <Select value={codeKey} onChange={(ev) => pickCode(ev.target.value)}>
-              {SERVICE_CODES.map((s) => <option key={serviceCodeKey(s)} value={serviceCodeKey(s)}>{s.label} · {serviceCodeKey(s)}</option>)}
+              {SERVICE_CODES.map((s) => <option key={serviceCodeKey(s)} value={serviceCodeKey(s)}>{s.label}, {serviceCodeKey(s)}</option>)}
               <option value={OTHER}>Other code…</option>
             </Select>
           </Field>
@@ -139,7 +139,7 @@ export function AgreementForm({ action, extract, cancelHref, defaultCounty, aiRe
             <Field label="HCPCS code" error={e.serviceCode}><Input value={otherCode} onChange={(ev) => setOtherCode(ev.target.value)} placeholder="T2016" className="uppercase" maxLength={5} /></Field>
           )}
           <div className="col-span-2 md:col-span-2">
-            <span className="mb-1.5 block text-[13px] font-medium text-text">Modifiers <span className="font-normal text-muted-foreground">· up to four</span></span>
+            <span className="mb-1.5 block text-[13px] font-medium text-text">Modifiers <span className="font-normal text-muted-foreground">(up to four)</span></span>
             <Popover>
               <PopoverTrigger render={<button type="button" className="flex h-9 w-full cursor-pointer items-center gap-1.5 rounded-md border border-line bg-page px-3 text-left hover:border-gray-400 data-[popup-open]:border-primary" />}>
                 {modifiers.length === 0 ? <span className="text-hint">No modifiers</span> : modifiers.map((m) => <span key={m} className="rounded bg-panel px-1.5 py-0.5 text-[13px] font-medium tabular-nums text-gray-700">{m}</span>)}
@@ -158,7 +158,7 @@ export function AgreementForm({ action, extract, cancelHref, defaultCounty, aiRe
             {e.modifiers && <span className="mt-1.5 block text-[13px] text-danger">{e.modifiers}</span>}
           </div>
           <div className="col-span-2 flex items-center gap-1.5 self-end pb-2.5 text-[13px] text-muted-foreground md:col-span-2">
-            <span>Claim line: <span className="font-medium tabular-nums text-text-strong">{serviceCode || "—"}{modifiers.length ? ` ${modifiers.join(" ")}` : ""}</span> · 15-minute units</span>
+            <span>Claim line: <span className="font-medium tabular-nums text-text-strong">{serviceCode || "—"}{modifiers.length ? ` ${modifiers.join(" ")}` : ""}</span>, 15-minute units</span>
             <Rule name="units" />
           </div>
         </div>

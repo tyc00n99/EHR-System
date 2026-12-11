@@ -10,7 +10,7 @@ export function SsnField({ staffId, last4, canReveal }: { staffId: string; last4
   return (
     <span className="tabular-nums">
       •••-••-{last4}
-      {canReveal && <button disabled={pending} onClick={() => { if (confirm("Reveal the full SSN? This is recorded in the audit log.")) start(async () => { const r = await revealSsn(staffId); setSsn(r.ssn ?? r.message); }); }} className="ml-2.5 font-sans text-[13.5px] font-medium text-[#0098c0] hover:underline disabled:opacity-50">{pending ? "…" : "Show"}</button>}
+      {canReveal && <button disabled={pending} onClick={() => { if (confirm("Reveal the full SSN? This is recorded in the audit log.")) start(async () => { const r = await revealSsn(staffId); setSsn(r.ssn ?? r.message); }); }} className="ml-2.5 font-sans text-[13.5px] font-medium text-clay-text hover:underline disabled:opacity-50">{pending ? "…" : "Show"}</button>}
     </span>
   );
 }

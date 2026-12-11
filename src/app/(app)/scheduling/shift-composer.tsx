@@ -71,7 +71,7 @@ export function ShiftComposer({ clients, staff, agreements, defaultDate, default
 
   const checks: GuardrailCheck[] | null = current?.checks ?? null;
   return (
-    <aside className="flex w-full shrink-0 flex-col border-l border-line-soft bg-[#f7f6f2] lg:w-[420px]">
+    <aside className="flex w-full shrink-0 flex-col border-l border-line-soft bg-[#F6F6F7] lg:w-[420px]">
       <form action={submit} className="flex min-h-0 flex-1 flex-col">
         <input type="hidden" name="repeatWeeks" value="1" />
         <input type="hidden" name="serviceAgreementId" value={agreement?.id ?? ""} />

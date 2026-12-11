@@ -21,8 +21,8 @@ type Link = { signUrl: string; expiresAt: string; hasPasskey: boolean };
 type Mode = "faceid" | "pin";
 export type SignedInfo = { at: string; method: "faceid" | "pin" };
 
-const BTN = "inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-line bg-white px-3 text-[13px] font-medium text-text-strong hover:bg-[#f7f6f2] disabled:opacity-60";
-const INK = "#111827";
+const BTN = "inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-line bg-white px-3 text-[13px] font-medium text-text-strong hover:bg-[#F6F6F7] disabled:opacity-60";
+const INK = "#1A1816";
 
 /** Matches Tailwind's `sm` breakpoint: under 640px the phone gets the sheet and the touch pad. */
 function usePhone() {
@@ -62,7 +62,7 @@ export function ClientSignChooser({
 
   return (
     <div className="mt-2 w-full">
-      <div role="tablist" aria-label="How the client signs" className="relative grid h-9 w-full max-w-[360px] grid-cols-2 rounded-[9px] border border-line bg-[#f7f6f2] p-0.5">
+      <div role="tablist" aria-label="How the client signs" className="relative grid h-9 w-full max-w-[360px] grid-cols-2 rounded-[9px] border border-line bg-[#F6F6F7] p-0.5">
         <span aria-hidden className="sig-thumb pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-[7px] bg-white shadow-[0_1px_2px_rgba(17,24,39,0.08)]" style={{ transform: mode === "pin" ? "translateX(100%)" : "translateX(0)" }} />
         {(["faceid", "pin"] as const).map((m) => (
           <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)} className={cx("relative z-[1] rounded-[7px] text-[13px] font-medium", mode === m ? "text-text-strong" : "text-muted-foreground hover:text-text")}>
@@ -87,7 +87,7 @@ function Receipt({ who, info }: { who: string; info: SignedInfo & { live: boolea
   const when = fmtSigned(new Date(info.at));
   const text = info.method === "faceid" ? `Signed ${when} — Face ID` : `Signed ${when} w/ PIN`;
   return (
-    <div className={cx("mt-2 flex min-h-11 items-center gap-3 rounded-[10px] border border-[#a7f3d0] bg-[#ecfdf5] px-4 py-2.5", info.live && "sig-receipt")} role="status">
+    <div className={cx("mt-2 flex min-h-11 items-center gap-3 rounded-[10px] border border-[#a7f3d0] bg-[#EBF4EF] px-4 py-2.5", info.live && "sig-receipt")} role="status">
       <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-text-strong">{who}</span>
       <span className="relative inline-flex size-5 shrink-0 items-center justify-center">
         {info.live && <span aria-hidden className="sig-badge-ring absolute inset-0 rounded-full bg-[var(--sig-ok)]" />}
@@ -111,7 +111,7 @@ function QrSvg({ url, size, dim, pill, revealKey }: { url: string; size: number;
     for (let y = 0; y < m.size; y++) for (let x = 0; x < m.size; x++) if (m.get(x, y)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
     return { n: m.size + 8, path: d }; // 4-module white quiet zone on every side
   }, [url]);
-  const B = "absolute size-3.5 border-[#111827]";
+  const B = "absolute size-3.5 border-[#1A1816]";
   return (
     <div key={revealKey} className="relative shrink-0 p-1.5" style={{ width: size + 12, height: size + 12 }}>
       <span aria-hidden className={cx(B, "sig-br-tl left-0 top-0 border-l border-t")} />
@@ -184,7 +184,7 @@ function FaceIdPanel({ visitId, who, onSigned }: { visitId: string; who: string;
       <div className="space-y-3 text-[13.5px]">
         <p className="max-w-[56ch] text-muted-foreground">{who} signs on their own phone w/ Face ID or Touch ID. Show a QR code to scan, or text the link.</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => make(false)} disabled={busy !== null} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[#111827] px-3 text-[13px] font-medium text-white hover:bg-black disabled:opacity-60">
+          <button type="button" onClick={() => make(false)} disabled={busy !== null} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[#1A1816] px-3 text-[13px] font-medium text-white hover:bg-black disabled:opacity-60">
             {busy === "make" ? <Loader2 className="size-3.5 animate-spin" /> : <ScanFace className="size-3.5" />} Show QR code
           </button>
           <button type="button" onClick={() => make(true)} disabled={busy !== null} className={BTN}>
@@ -213,7 +213,7 @@ function FaceIdPanel({ visitId, who, onSigned }: { visitId: string; who: string;
         <div className="min-w-0 flex-1 space-y-2 pt-1">
           <p className="font-semibold text-text-strong">{opened ? `${who} opened the signing sheet` : `Ask ${who} to scan w/ their phone camera`}</p>
           <p className="flex items-center gap-2 text-muted-foreground" aria-live="polite">
-            {!expired && <span aria-hidden className={cx("size-1.5 rounded-full", opened ? "bg-[#d97706]" : "bg-[#0098c0]")} />}
+            {!expired && <span aria-hidden className={cx("size-1.5 rounded-full", opened ? "bg-[#9A5B13]" : "bg-primary")} />}
             <span className="tabular-nums">{status}</span>
           </p>
           {!link.hasPasskey && !expired && <p className="max-w-[56ch] text-muted-foreground">Face ID is not set up for {who} yet. Their phone asks for their 6-digit code once, then Face ID from then on.</p>}
@@ -231,12 +231,12 @@ function FaceIdPanel({ visitId, who, onSigned }: { visitId: string; who: string;
       </div>
 
       {/* Phone: a bottom sheet (a nested dialog, portaled, so the record behind it stays put).
-          260 ms ease-out up, 180 ms ease-in down; no blur anywhere. */}
+          260 ms ease-out up, 180 ms on the drawer curve down; no blur anywhere. */}
       <SheetPrimitive.Root open={sheet} onOpenChange={setSheet}>
         <SheetPrimitive.Portal>
-          <SheetPrimitive.Backdrop forceRender className="fixed inset-0 z-50 bg-[#111827]/30 transition-opacity duration-[260ms] ease-[var(--sig-out)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[180ms] data-[ending-style]:ease-[var(--sig-in)] data-[starting-style]:opacity-0 sm:hidden" />
+          <SheetPrimitive.Backdrop forceRender className="fixed inset-0 z-50 bg-[#1A1816]/30 transition-opacity duration-[260ms] ease-[var(--sig-out)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[180ms] data-[ending-style]:ease-[var(--sig-in)] data-[starting-style]:opacity-0 sm:hidden" />
           <SheetPrimitive.Popup aria-label="Scan to sign w/ Face ID" className="fixed inset-x-0 bottom-0 z-50 rounded-t-[18px] border-t border-line bg-white px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-2.5 outline-none transition-transform duration-[260ms] ease-[var(--sig-out)] data-[ending-style]:translate-y-full data-[ending-style]:duration-[180ms] data-[ending-style]:ease-[var(--sig-in)] data-[starting-style]:translate-y-full sm:hidden">
-            <div aria-hidden className="mx-auto mb-3 h-1 w-9 rounded-full bg-[#e5e7eb]" />
+            <div aria-hidden className="mx-auto mb-3 h-1 w-9 rounded-full bg-[#ECEBE9]" />
             <div className="flex items-start justify-between gap-3">
               <div>
                 <SheetPrimitive.Title className="text-[16px] font-semibold text-text-strong">Scan to sign w/ Face ID</SheetPrimitive.Title>
@@ -250,7 +250,7 @@ function FaceIdPanel({ visitId, who, onSigned }: { visitId: string; who: string;
             <p className="mt-3 text-center text-[13px] text-muted-foreground tabular-nums">{status}</p>
             <div className="mt-4 grid grid-cols-2 gap-2.5">
               <button type="button" onClick={copy} disabled={expired} className="h-11 rounded-[10px] border border-line bg-white text-[14px] font-medium text-text-strong disabled:opacity-60">Copy link</button>
-              <button type="button" onClick={() => make(true)} disabled={busy !== null} className="h-11 rounded-[10px] bg-[#111827] text-[14px] font-medium text-white disabled:opacity-60">Text link</button>
+              <button type="button" onClick={() => make(true)} disabled={busy !== null} className="h-11 rounded-[10px] bg-[#1A1816] text-[14px] font-medium text-white disabled:opacity-60">Text link</button>
             </div>
           </SheetPrimitive.Popup>
         </SheetPrimitive.Portal>
@@ -344,7 +344,7 @@ function PinPanel({ who, signWithCode, onSigned }: { who: string; signWithCode: 
     "sig-slot flex h-12 w-10 items-center justify-center rounded-[9px] border bg-white text-[20px] font-semibold tabular-nums outline-none sm:h-11",
     state === "error" ? "border-[var(--sig-bad)] text-[var(--sig-bad)]"
       : state === "ok" ? "border-[var(--sig-ok)] text-[var(--sig-ok)]"
-      : cx("text-[#111827]", i === digits.length && state === "entry" ? "border-[#111827]" : digits[i] ? "border-[#9ca3af]" : "border-line"),
+      : cx("text-[#1A1816]", i === digits.length && state === "entry" ? "border-[#1A1816]" : digits[i] ? "border-[#8C857D]" : "border-line"),
   );
   const slotStyle = (i: number) => (state === "ok" ? { transitionDelay: `${Math.min(i * 25, 125)}ms` } : undefined);
   const glyphNode = (i: number) => {
@@ -376,10 +376,10 @@ function PinPanel({ who, signWithCode, onSigned }: { who: string; signWithCode: 
             maxLength={6}
             disabled={state === "verifying" || state === "ok"}
             aria-label={`Digit ${i + 1} of 6`}
-            className={cx(slotClass(i), "caret-transparent text-transparent focus:border-[#111827] focus:ring-2 focus:ring-[#111827]/10 own-focus")}
+            className={cx(slotClass(i), "caret-transparent text-transparent focus:border-[#1A1816] focus:ring-2 focus:ring-[#1A1816]/10 own-focus")}
             style={slotStyle(i)}
           />
-          <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center text-[20px] font-semibold tabular-nums" style={{ color: state === "error" ? "var(--sig-bad)" : state === "ok" ? "var(--sig-ok)" : "#111827" }}>{glyphNode(i)}</span>
+          <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center text-[20px] font-semibold tabular-nums" style={{ color: state === "error" ? "var(--sig-bad)" : state === "ok" ? "var(--sig-ok)" : "#1A1816" }}>{glyphNode(i)}</span>
         </span>
       )}
     </span>
@@ -389,7 +389,7 @@ function PinPanel({ who, signWithCode, onSigned }: { who: string; signWithCode: 
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-3 sm:justify-start">
         <span className="text-[13.5px] text-muted-foreground">{phone ? `Hand the phone to ${who}` : `${who} types their code`}</span>
-        <button type="button" onClick={() => setReveal((r) => !r)} aria-pressed={reveal} className="h-7 rounded-[7px] border border-line bg-white px-2.5 text-[12.5px] font-medium text-text-strong hover:bg-[#f7f6f2]">{reveal ? "Hide" : "Show"}</button>
+        <button type="button" onClick={() => setReveal((r) => !r)} aria-pressed={reveal} className="h-7 rounded-[7px] border border-line bg-white px-2.5 text-[12.5px] font-medium text-text-strong hover:bg-[#F6F6F7]">{reveal ? "Hide" : "Show"}</button>
       </div>
 
       <div className="relative w-fit">
@@ -398,7 +398,7 @@ function PinPanel({ who, signWithCode, onSigned }: { who: string; signWithCode: 
         </div>
         {/* 2px hairline under the slots while the code is checked in place. */}
         <div aria-hidden className="mt-2 h-0.5 w-full overflow-hidden rounded-full" style={{ opacity: state === "verifying" ? 1 : 0, transition: "opacity 120ms" }}>
-          {state === "verifying" && <div className="sig-glide h-full w-1/3 bg-[#111827]" />}
+          {state === "verifying" && <div className="sig-glide h-full w-1/3 bg-[#1A1816]" />}
         </div>
       </div>
 
@@ -407,13 +407,13 @@ function PinPanel({ who, signWithCode, onSigned }: { who: string; signWithCode: 
       </p>
 
       {phone && (
-        <div className="grid grid-cols-3 gap-2 rounded-[12px] bg-[#f7f6f2] p-2">
+        <div className="grid grid-cols-3 gap-2 rounded-[12px] bg-[#F6F6F7] p-2">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((k) => (
-            <button key={k} type="button" onClick={() => put(k, digits.length)} className="h-12 rounded-[9px] border border-line bg-white text-[18px] font-semibold text-text-strong active:bg-[#f3f4f6]">{k}</button>
+            <button key={k} type="button" onClick={() => put(k, digits.length)} className="h-12 rounded-[9px] border border-line bg-white text-[18px] font-semibold text-text-strong active:bg-[#F2F1F0]">{k}</button>
           ))}
-          <button type="button" onClick={clear} className="h-12 rounded-[9px] border border-line bg-white text-[14px] font-medium text-muted-foreground active:bg-[#f3f4f6]">Clear</button>
-          <button type="button" onClick={() => put("0", digits.length)} className="h-12 rounded-[9px] border border-line bg-white text-[18px] font-semibold text-text-strong active:bg-[#f3f4f6]">0</button>
-          <button type="button" onClick={back} aria-label="Delete last digit" className="flex h-12 items-center justify-center rounded-[9px] border border-line bg-white text-text-strong active:bg-[#f3f4f6]"><Delete className="size-5" /></button>
+          <button type="button" onClick={clear} className="h-12 rounded-[9px] border border-line bg-white text-[14px] font-medium text-muted-foreground active:bg-[#F2F1F0]">Clear</button>
+          <button type="button" onClick={() => put("0", digits.length)} className="h-12 rounded-[9px] border border-line bg-white text-[18px] font-semibold text-text-strong active:bg-[#F2F1F0]">0</button>
+          <button type="button" onClick={back} aria-label="Delete last digit" className="flex h-12 items-center justify-center rounded-[9px] border border-line bg-white text-text-strong active:bg-[#F2F1F0]"><Delete className="size-5" /></button>
         </div>
       )}
     </div>

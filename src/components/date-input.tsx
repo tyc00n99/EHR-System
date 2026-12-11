@@ -105,8 +105,8 @@ export function DateInput({ name, value, defaultValue, onChange, required, disab
             onNext={() => setMonth(shiftMonth(month, 1))}
           />
           <div className="mt-3 flex items-center justify-between text-[13px]">
-            <button type="button" onClick={() => { const t = chicagoToday(); if (inRange(t)) { commit(t); setText(null); setOpen(false); } }} className="rounded-[9px] bg-[#111827] px-3 py-1 font-semibold text-white hover:bg-black">Today</button>
-            {iso && !required && <button type="button" onClick={() => { commit(""); setText(null); setOpen(false); }} className="rounded-[8px] px-2 py-1 font-medium text-[#6b7280] hover:text-[#111827]">Clear</button>}
+            <button type="button" onClick={() => { const t = chicagoToday(); if (inRange(t)) { commit(t); setText(null); setOpen(false); } }} className="rounded-[9px] bg-[#1A1816] px-3 py-1 font-semibold text-white hover:bg-black">Today</button>
+            {iso && !required && <button type="button" onClick={() => { commit(""); setText(null); setOpen(false); }} className="rounded-[8px] px-2 py-1 font-medium text-[#68625A] hover:text-[#1A1816]">Clear</button>}
           </div>
         </PopoverContent>
       </Popover>

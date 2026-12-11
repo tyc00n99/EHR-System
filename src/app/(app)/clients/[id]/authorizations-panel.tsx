@@ -49,7 +49,7 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
       <>
         <span className="min-w-0">
           <span className="block truncate text-[14px] font-medium text-text-strong">{labelForCode(a.serviceCode, a.modifiers)}</span>
-          <span className="ident block text-[12.5px] text-muted-foreground">{a.serviceCode}{a.modifiers.length ? " " + a.modifiers.join(" ") : ""}{ends.length > 1 ? ` · through ${fmtDateNum(a.endDate)}` : ""}</span>
+          <span className="ident block text-[12.5px] text-muted-foreground">{a.serviceCode}{a.modifiers.length ? " " + a.modifiers.join(" ") : ""}{ends.length > 1 ? `, through ${fmtDateNum(a.endDate)}` : ""}</span>
         </span>
         <span className="col-span-2 row-start-2 md:col-span-1 md:row-start-auto">
           <span className="relative block h-1.5 rounded-full bg-panel" aria-label={`${Math.round(pace.used * 100)}% of units used, ${Math.round(pace.elapsed * 100)}% of the time passed`}>
@@ -71,7 +71,7 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
           <p className="py-2 text-[14px] text-muted-foreground">No active authorization. Notes cannot be recorded until one exists.</p>
         ) : (
           <div>
-            <div className={cx(cols, "hidden border-b border-line pb-2 text-[12.5px] text-muted-foreground md:grid")}><span>Service</span><span>{ends.length === 1 ? `Used · through ${fmtDate(ends[0])}` : "Used"}</span><span>Units left</span></div>
+            <div className={cx(cols, "hidden border-b border-line pb-2 text-[12.5px] text-muted-foreground md:grid")}><span>Service</span><span>{ends.length === 1 ? `Used, through ${fmtDate(ends[0])}` : "Used"}</span><span>Units left</span></div>
             {items.map((a) => manage
               ? <button key={a.id} type="button" onClick={() => setOpen(a.id)} className={cx(rowCls, "cursor-pointer hover:bg-sidebar")}>{row(a)}</button>
               : <div key={a.id} className={rowCls}>{row(a)}</div>)}
@@ -101,9 +101,9 @@ function AgreementDialog({ personId, item: current, defaultCounty, aiReady, onCl
             <div className="text-[19px] font-semibold text-text-strong">{current ? labelForCode(current.serviceCode, current.modifiers) : "New service agreement"}</div>
             {current && (
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-                <span className="ident">{current.agreementNumber}</span><span>·</span>
-                <span className="ident">{current.unitsUsed.toLocaleString()} of {current.authorizedUnits.toLocaleString()} units used</span><span>·</span>
-                <span>{fmtDate(current.startDate)} – {fmtDate(current.endDate)}</span><span>·</span>
+                <span className="ident">{current.agreementNumber}</span><span>|</span>
+                <span className="ident">{current.unitsUsed.toLocaleString()} of {current.authorizedUnits.toLocaleString()} units used</span><span>|</span>
+                <span>{fmtDate(current.startDate)} – {fmtDate(current.endDate)}</span><span>|</span>
                 <span>{fmtMoney(current.unitRate)} / unit</span>
                 <Badge tone={current.status === "active" ? "ok" : current.status === "cancelled" ? "danger" : "neutral"}>{current.status}</Badge>
                 {current.documentPath && <a href={`/agreements/${current.id}/document`} target="_blank" rel="noreferrer" className="text-primary hover:underline">{current.documentName ?? "Letter PDF"}</a>}

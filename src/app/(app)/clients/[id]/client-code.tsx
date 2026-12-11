@@ -76,7 +76,7 @@ export function ClientCodePanel({
           {manage && <button type="button" onClick={reveal} disabled={pending} className="font-medium text-primary hover:underline disabled:opacity-60">{code ? "Hide" : "Show"}</button>}
           {manage && <button type="button" onClick={generate} disabled={pending} className="font-medium text-primary hover:underline disabled:opacity-60">{pending ? "Generating…" : "New code"}</button>}
         </div>
-        <div className="mt-0.5 text-muted-foreground" title={notRotating ? `${notRotating}. ${delivery.text}` : delivery.text}>Set {setAt}{rotatesOn ? ` · rotates ${rotatesOn}` : notRotating ? " · not rotating" : ""}</div>
+        <div className="mt-0.5 text-muted-foreground" title={notRotating ? `${notRotating}. ${delivery.text}` : delivery.text}>Set {setAt}{rotatesOn ? `, rotates ${rotatesOn}` : notRotating ? ", not rotating" : ""}</div>
         {fresh && <div className="mt-0.5 text-ok">New code. Give it to the person now.</div>}
       </div>
     );
@@ -91,7 +91,7 @@ export function ClientCodePanel({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-1.5">
             <span className={cx("ident inline-flex h-8 items-center rounded-md border px-3 text-[16px] tracking-[0.22em]", code ? "border-primary bg-primary-soft text-primary" : "border-line bg-panel text-text-strong")}>{code ?? "••••••"}</span>
             {manage && <button type="button" onClick={reveal} disabled={pending} className="inline-flex h-8 items-center rounded-md border border-line bg-card px-3 text-[13.5px] font-medium hover:bg-hover disabled:opacity-60">{code ? "Hide" : "Show"}</button>}
-            <span className="ident text-[14px] text-muted-foreground">Set {setAt}{rotatesOn ? ` · rotates ${rotatesOn}` : notRotating ? ` · ${notRotating.toLowerCase()}` : ""}</span>
+            <span className="ident text-[14px] text-muted-foreground">Set {setAt}{rotatesOn ? `, rotates ${rotatesOn}` : notRotating ? `, ${notRotating.toLowerCase()}` : ""}</span>
             {fresh && <span className="text-[13px] text-ok">New code. Give it to the person now.</span>}
           </div>
         )}

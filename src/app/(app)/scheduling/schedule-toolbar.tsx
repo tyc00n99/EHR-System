@@ -45,7 +45,7 @@ const STATUSES = [
   ["cancelled", "Cancelled"],
 ] as const;
 
-const SOFT = "bg-[#f8fafc]";
+const SOFT = "bg-[#F6F6F7]";
 const SEG_WRAP = cx("flex h-10 items-center rounded-lg p-1", SOFT);
 const seg = (on: boolean) => cx("flex h-8 items-center rounded-md px-3.5 text-[14.5px] font-medium transition-colors", on ? "bg-card text-text-strong shadow-sm" : "text-muted-foreground hover:text-text-strong");
 

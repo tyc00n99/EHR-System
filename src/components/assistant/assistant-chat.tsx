@@ -92,7 +92,7 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
           <div className="flex items-center gap-2 px-2 pb-2 pt-1">
             {contextLabel && <span className="inline-flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-[13px] text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full bg-brand" /><span className="truncate">{contextLabel}</span></span>}
             <span className="flex-1" />
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#374151]"><EvvoraAiMark />EVVora AI</span>
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46413C]"><EvvoraAiMark />EVVora AI</span>
             {busy
               ? <button type="button" onClick={stop} aria-label="Stop" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85"><Square className="size-3 fill-current" /></button>
               : <button type="button" onClick={() => ask(input)} disabled={!input.trim()} aria-label="Send" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85 disabled:opacity-20"><ArrowUp className="size-4" /></button>}

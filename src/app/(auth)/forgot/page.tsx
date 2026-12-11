@@ -24,7 +24,7 @@ export default async function ForgotPage() {
             Password reset by email isn&rsquo;t set up on this deployment yet. Ask your administrator — they can set a new password for you from your staff record&rsquo;s Login tab.
           </p>
         )}
-        <div className="mt-6 text-[13.5px] font-semibold text-[#0098c0]">
+        <div className="mt-6 text-[13.5px] font-semibold text-clay-text">
           <a href="/login" className="hover:underline">← Back to log in</a>
         </div>
       </div>

@@ -36,10 +36,10 @@ type Row = {
 };
 
 const STATUS: Record<Tone, string> = {
-  ok: "text-[#047857]",
-  due: "text-[#b45309]",
-  missing: "text-[#64748b]",
-  archived: "text-[#64748b]",
+  ok: "text-[#2F6B4F]",
+  due: "text-[#9A5B13]",
+  missing: "text-[#68625A]",
+  archived: "text-[#68625A]",
 };
 
 /** "Yearly", "Every 6 mos", "At intake": the cadence as a short subline. */
@@ -86,7 +86,7 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
     const t = typeOf(d);
     const when = kind === "archived" && d.archivedAt ? `Archived ${fmtDate(d.archivedAt)}` : fmtDate(d.effectiveOn ?? d.createdAt);
     return {
-      key: `doc:${d.id}`, kind, title: cleanTitle(d.title), sub: `${t?.label ?? "Other file"} · ${when}`, every: "As needed",
+      key: `doc:${d.id}`, kind, title: cleanTitle(d.title), sub: `${t?.label ?? "Other file"}, ${when}`, every: "As needed",
       renews: { text: "—", mono: false, warn: false },
       status: kind === "archived" ? { tone: "archived", label: "Archived" } : { tone: "ok", label: "On file" },
       doc: d, typeId: t?.id ?? fallbackType, cadence: t ? cadenceLabel(t.renewMonths) : "As needed", renewBy: null,
@@ -141,15 +141,15 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
         <div role="tablist" aria-label="Documents view" className="flex flex-wrap items-center gap-1">
           {tabs.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={view === t.key} onClick={() => { setView(t.key); setSelected(null); }}
-              className={cx("inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[13.5px] font-medium transition-colors", view === t.key ? "bg-[#f1f5f9] text-text-strong" : "text-[#475569] hover:bg-[#f8fafc] hover:text-text-strong")}>
+              className={cx("inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[13.5px] font-medium transition-colors", view === t.key ? "bg-[#F2F1F0] text-text-strong" : "text-[#46413C] hover:bg-[#F6F6F7] hover:text-text-strong")}>
               {t.label}
-              <span className={cx("font-[family-name:var(--font-plex-mono)] text-[13px] [font-variant-numeric:tabular-nums]", t.warn ? "text-[#b45309]" : "text-[#94a3b8]")}>{t.count}</span>
+              <span className={cx("font-[family-name:var(--font-plex-mono)] text-[13px] [font-variant-numeric:tabular-nums]", t.warn ? "text-[#9A5B13]" : "text-[#8C857D]")}>{t.count}</span>
             </button>
           ))}
         </div>
         {(manage || canEditTypes) && (
           <div className="flex items-center gap-2">
-            {canEditTypes && <button type="button" onClick={() => setEditingList(true)} className="inline-flex h-8 items-center rounded-[8px] px-3 text-[13.5px] font-medium text-text hover:bg-[#f8fafc]">Edit list</button>}
+            {canEditTypes && <button type="button" onClick={() => setEditingList(true)} className="inline-flex h-8 items-center rounded-[8px] px-3 text-[13.5px] font-medium text-text hover:bg-[#F6F6F7]">Edit list</button>}
             {manage && <button type="button" onClick={() => setUpload(items[0]?.type.id ?? fallbackType)} className="inline-flex h-8 items-center rounded-[8px] bg-primary px-3 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover">+ Upload</button>}
           </div>
         )}
@@ -159,34 +159,34 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
         <div className="min-w-0">
           {nothingAtAll ? (
             <div className="py-16 text-center">
-              <FileText className="mx-auto size-6 text-[#94a3b8]" aria-hidden />
+              <FileText className="mx-auto size-6 text-[#8C857D]" aria-hidden />
               <div className="mt-3 text-[15px] font-medium text-text-strong">No documents yet</div>
-              <p className="mt-1 text-[14px] text-[#64748b]">{orgName} has not set a required list, and nothing has been uploaded for this client.</p>
+              <p className="mt-1 text-[14px] text-[#68625A]">{orgName} has not set a required list, and nothing has been uploaded for this client.</p>
             </div>
           ) : (
             // A framed table capped at 900px (user's pick "A", Dec 9, 2026): the columns sit beside the
             // names instead of across the screen, and group rows carry the section titles.
-            <div className="overflow-hidden rounded-[12px] border border-[#e5e7eb]">
+            <div className="overflow-hidden rounded-[12px] border border-[#ECEBE9]">
               <table className="w-full table-auto border-separate sm:table-fixed border-spacing-0 text-[14px]">
                 <thead>
-                  <tr className="bg-[#f8fafc] text-left text-[13px] text-[#64748b]">
-                    <th className="border-b border-[#e5e7eb] px-3.5 py-2.5 font-medium">Document</th>
-                    <th className="hidden border-b border-[#e5e7eb] px-3.5 py-2.5 font-medium sm:table-cell sm:w-[112px]">Cadence</th>
-                    <th className="hidden border-b border-[#e5e7eb] px-3.5 py-2.5 font-medium sm:table-cell sm:w-[128px]">Renews</th>
-                    <th className="border-b border-[#e5e7eb] w-[104px] px-3.5 py-2.5 font-medium">Status</th>
-                    {manage && <th className="w-[84px] border-b border-[#e5e7eb] px-3.5 py-2.5"><span className="sr-only">Action</span></th>}
+                  <tr className="bg-[#F6F6F7] text-left text-[13px] text-[#68625A]">
+                    <th className="border-b border-[#ECEBE9] px-3.5 py-2.5 font-medium">Document</th>
+                    <th className="hidden border-b border-[#ECEBE9] px-3.5 py-2.5 font-medium sm:table-cell sm:w-[112px]">Cadence</th>
+                    <th className="hidden border-b border-[#ECEBE9] px-3.5 py-2.5 font-medium sm:table-cell sm:w-[128px]">Renews</th>
+                    <th className="border-b border-[#ECEBE9] w-[104px] px-3.5 py-2.5 font-medium">Status</th>
+                    {manage && <th className="w-[84px] border-b border-[#ECEBE9] px-3.5 py-2.5"><span className="sr-only">Action</span></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {sections.map((s) => (
                     <Fragment key={s.title}>
                       <tr>
-                        <td colSpan={manage ? 5 : 4} className="border-b border-[#f1f5f9] bg-[#fcfcfd] px-3.5 py-2 text-[13.5px] font-semibold text-text-strong">
-                          {s.title}<span className="ml-2 font-[family-name:var(--font-plex-mono)] text-[13px] font-normal [font-variant-numeric:tabular-nums] text-[#94a3b8]">{s.count}</span>
+                        <td colSpan={manage ? 5 : 4} className="border-b border-[#F2F1F0] bg-[#fcfcfd] px-3.5 py-2 text-[13.5px] font-semibold text-text-strong">
+                          {s.title}<span className="ml-2 font-[family-name:var(--font-plex-mono)] text-[13px] font-normal [font-variant-numeric:tabular-nums] text-[#8C857D]">{s.count}</span>
                         </td>
                       </tr>
                       {s.rows.length === 0 ? (
-                        <tr><td colSpan={manage ? 5 : 4} className="border-b border-[#f1f5f9] px-3.5 py-3 text-[14px] text-[#64748b]">{
+                        <tr><td colSpan={manage ? 5 : 4} className="border-b border-[#F2F1F0] px-3.5 py-3 text-[14px] text-[#68625A]">{
                           view === "due" ? "Nothing renews in the next 30 days." : view === "archived" ? "Nothing archived." : s.title === "Additional files" ? "No other files. Medical orders, correspondence and anything staff should read before a shift go here." : `${orgName} has not set a required list yet.`
                         }</td></tr>
                       ) : s.rows.map((r) => (
@@ -236,8 +236,8 @@ export function DocumentsTab({ personId, items, others, archived, types, uploade
 
 function Dot({ tone }: { tone: Tone }) {
   return tone === "missing" || tone === "archived"
-    ? <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full ring-1 ring-inset ring-[#94a3b8]" />
-    : <span aria-hidden className={cx("inline-block size-1.5 shrink-0 rounded-full", tone === "ok" ? "bg-[#047857]" : "bg-[#b45309]")} />;
+    ? <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full ring-1 ring-inset ring-[#8C857D]" />
+    : <span aria-hidden className={cx("inline-block size-1.5 shrink-0 rounded-full", tone === "ok" ? "bg-[#2F6B4F]" : "bg-[#9A5B13]")} />;
 }
 
 function StatusText({ status }: { status: Row["status"] }) {
@@ -246,27 +246,27 @@ function StatusText({ status }: { status: Row["status"] }) {
 
 function DocRow({ row: r, active, manage, personId, onOpen, onUpload }: { row: Row; active: boolean; manage: boolean; personId: string; onOpen: () => void; onUpload: () => void }) {
   const clickable = Boolean(r.doc) || manage;
-  const td = "border-b border-[#f1f5f9] px-3.5 py-2.5 align-middle";
+  const td = "border-b border-[#F2F1F0] px-3.5 py-2.5 align-middle";
   return (
     <tr
       tabIndex={clickable ? 0 : undefined}
       aria-selected={r.doc ? active : undefined}
       onClick={clickable ? onOpen : undefined}
       onKeyDown={(e) => { if (clickable && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onOpen(); } }}
-      className={cx("outline-none transition-colors focus-visible:bg-[#f8fafc] [&:last-child>td]:border-b-0", clickable && "cursor-pointer", active ? "bg-[#eff9fc]" : "hover:bg-[#f8fafc]")}
+      className={cx("outline-none transition-colors focus-visible:bg-[#F6F6F7] [&:last-child>td]:border-b-0", clickable && "cursor-pointer", active ? "bg-row-selected" : "hover:bg-[#F6F6F7]")}
     >
-      <td className={cx(td, active && "shadow-[inset_3px_0_0_#0098c0]")}>
+      <td className={cx(td, active && "shadow-[inset_3px_0_0_var(--accent-clay)]")}>
         <div className="font-medium text-text-strong sm:truncate">{r.title}</div>
-        {r.sub && <div className="mt-0.5 text-[13px] text-[#64748b] sm:truncate">{r.sub}</div>}
-        <div className="mt-0.5 text-[13px] text-[#64748b] sm:hidden">{r.every}{r.renews.text !== "—" && ` · ${r.renews.text}`}</div>
+        {r.sub && <div className="mt-0.5 text-[13px] text-[#68625A] sm:truncate">{r.sub}</div>}
+        <div className="mt-0.5 text-[13px] text-[#68625A] sm:hidden">{r.every}{r.renews.text !== "—" && `, ${r.renews.text}`}</div>
       </td>
-      <td className={cx(td, "hidden whitespace-nowrap text-[13.5px] text-[#64748b] sm:table-cell")}>{r.every}</td>
-      <td className={cx(td, "hidden whitespace-nowrap text-[13.5px] sm:table-cell", r.renews.mono && "font-[family-name:var(--font-plex-mono)] text-[13px] [font-variant-numeric:tabular-nums]", r.renews.warn ? "text-[#b45309]" : r.renews.mono ? "text-text-strong" : "text-[#64748b]")}>{r.renews.text}</td>
+      <td className={cx(td, "hidden whitespace-nowrap text-[13.5px] text-[#68625A] sm:table-cell")}>{r.every}</td>
+      <td className={cx(td, "hidden whitespace-nowrap text-[13.5px] sm:table-cell", r.renews.mono && "font-[family-name:var(--font-plex-mono)] text-[13px] [font-variant-numeric:tabular-nums]", r.renews.warn ? "text-[#9A5B13]" : r.renews.mono ? "text-text-strong" : "text-[#68625A]")}>{r.renews.text}</td>
       <td className={cx(td, "whitespace-nowrap")}><StatusText status={r.status} /></td>
       {manage && (
         <td className={cx(td, "text-right")} onClick={(e) => e.stopPropagation()}>
           {r.kind === "required" ? (
-            <button type="button" onClick={onUpload} className={cx("text-[13.5px] font-medium hover:underline", r.doc ? "text-[#475569]" : "text-primary")}>{r.doc ? "Replace" : "+ Add"}</button>
+            <button type="button" onClick={onUpload} className={cx("text-[13.5px] font-medium hover:underline", r.doc ? "text-[#46413C]" : "text-primary")}>{r.doc ? "Replace" : "+ Add"}</button>
           ) : r.doc && (
             <ArchiveDocument id={r.doc.id} personId={personId} archived={r.kind === "archived"} />
           )}
@@ -287,21 +287,21 @@ function PreviewSheet({ row, doc, personId, manage, today, addedBy, onClose, onU
   const [failed, setFailed] = useState(false);
   const left = row.renewBy ? dayDiff(today, row.renewBy) : null;
   const renews = row.renewBy
-    ? <span className={cx("font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]", row.status.tone === "due" ? "text-[#b45309]" : "text-text-strong")}>{fmtDate(row.renewBy)}{row.status.tone === "due" && left != null && ` (${left < 0 ? `${-left}d overdue` : `${left}d`})`}</span>
-    : <span className="text-[#64748b]">{row.renews.text}</span>;
-  const subtitle = [fileKind(doc.mimeType), row.renewBy ? `Renews ${fmtDate(row.renewBy)}` : row.kind === "required" ? "One-time" : row.kind === "archived" ? "Archived" : null].filter(Boolean).join(" · ");
+    ? <span className={cx("font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]", row.status.tone === "due" ? "text-[#9A5B13]" : "text-text-strong")}>{fmtDate(row.renewBy)}{row.status.tone === "due" && left != null && ` (${left < 0 ? `${-left}d overdue` : `${left}d`})`}</span>
+    : <span className="text-[#68625A]">{row.renews.text}</span>;
+  const subtitle = [fileKind(doc.mimeType), row.renewBy ? `Renews ${fmtDate(row.renewBy)}` : row.kind === "required" ? "One-time" : row.kind === "archived" ? "Archived" : null].filter(Boolean).join(", ");
   const fallback = (
     <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-      <FileText className="size-7 text-[#94a3b8]" aria-hidden />
-      <p className="text-[13.5px] text-[#475569]">{failed ? "This file could not be shown here." : `A ${fileKind(doc.mimeType).toLowerCase()} cannot be previewed in the browser.`}</p>
-      <a href={href} download className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13.5px] font-medium text-text-strong shadow-[0_0_0_1px_rgba(15,23,42,0.08)] hover:bg-[#f8fafc]"><Download className="size-3.5" aria-hidden /> Download</a>
+      <FileText className="size-7 text-[#8C857D]" aria-hidden />
+      <p className="text-[13.5px] text-[#46413C]">{failed ? "This file could not be shown here." : `A ${fileKind(doc.mimeType).toLowerCase()} cannot be previewed in the browser.`}</p>
+      <a href={href} download className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13.5px] font-medium text-text-strong shadow-[0_0_0_1px_rgba(15,23,42,0.08)] hover:bg-[#F6F6F7]"><Download className="size-3.5" aria-hidden /> Download</a>
     </div>
   );
 
   return (
     <aside
       aria-label={`${row.title} preview`}
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[420px] flex-col overflow-y-auto bg-[#f8fafc] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_0_0_1px_rgba(15,23,42,0.05)] animate-in slide-in-from-right duration-200 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:w-[420px] lg:min-w-[420px] lg:max-h-[calc(100vh-2rem)] lg:rounded-[12px] lg:animate-none"
+      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[420px] flex-col overflow-y-auto bg-[#F6F6F7] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05),0_0_0_1px_rgba(15,23,42,0.05)] animate-in slide-in-from-right duration-200 lg:sticky lg:inset-auto lg:top-4 lg:z-auto lg:w-[420px] lg:min-w-[420px] lg:max-h-[calc(100vh-2rem)] lg:rounded-[12px] lg:animate-none"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -309,20 +309,20 @@ function PreviewSheet({ row, doc, personId, manage, today, addedBy, onClose, onU
             <span className="text-[16px] font-semibold text-text-strong">{row.title}</span>
             <StatusText status={row.status} />
           </div>
-          <div className="mt-0.5 text-[13px] text-[#64748b]">{subtitle}</div>
+          <div className="mt-0.5 text-[13px] text-[#68625A]">{subtitle}</div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close preview" className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#64748b] hover:bg-[#eef2f6] hover:text-text-strong"><X className="size-4" /></button>
+        <button type="button" onClick={onClose} aria-label="Close preview" className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#68625A] hover:bg-[#F2F1F0] hover:text-text-strong"><X className="size-4" /></button>
       </div>
 
       <div className="mt-4 overflow-hidden rounded-[10px] bg-[#e9eef4]">
-        <div className="flex h-9 items-center justify-between px-3 text-[13px] text-[#64748b]">
+        <div className="flex h-9 items-center justify-between px-3 text-[13px] text-[#68625A]">
           <span className="font-[family-name:var(--font-plex-mono)]">{fileKind(doc.mimeType)}</span>
           {(isPdf || isImage) && <PreviewButton variant="fullscreen" href={href} title={row.title} mime={doc.mimeType} />}
         </div>
         <div className="relative h-[360px] px-1 pb-1 lg:h-[300px]">
           {isPdf ? (
             <>
-              {!ready && <div className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] text-[#64748b]"><Loader2 className="size-4 animate-spin" aria-hidden /> Opening…</div>}
+              {!ready && <div className="absolute inset-0 flex items-center justify-center gap-2 text-[13px] text-[#68625A]"><Loader2 className="size-4 animate-spin" aria-hidden /> Opening…</div>}
               <PdfPages src={href} fit="width" onFirstPage={() => setReady(true)} />
             </>
           ) : isImage && !failed ? (
@@ -333,15 +333,15 @@ function PreviewSheet({ row, doc, personId, manage, today, addedBy, onClose, onU
       </div>
 
       <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-[13.5px]">
-        <div><dt className="text-[#64748b]">Effective</dt><dd className="mt-0.5 font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums] text-text-strong">{fmtDate(doc.effectiveOn ?? doc.createdAt)}</dd></div>
-        <div><dt className="text-[#64748b]">Renews</dt><dd className="mt-0.5">{renews}</dd></div>
-        <div><dt className="text-[#64748b]">Cadence</dt><dd className="mt-0.5 text-text-strong">{row.kind === "required" ? row.cadence : "As needed"}</dd></div>
-        <div><dt className="text-[#64748b]">Added by</dt><dd className="mt-0.5 truncate text-text-strong">{addedBy || "Unknown"}<span className="text-[#64748b]"> · {fmtDate(doc.createdAt)}</span></dd></div>
+        <div><dt className="text-[#68625A]">Effective</dt><dd className="mt-0.5 font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums] text-text-strong">{fmtDate(doc.effectiveOn ?? doc.createdAt)}</dd></div>
+        <div><dt className="text-[#68625A]">Renews</dt><dd className="mt-0.5">{renews}</dd></div>
+        <div><dt className="text-[#68625A]">Cadence</dt><dd className="mt-0.5 text-text-strong">{row.kind === "required" ? row.cadence : "As needed"}</dd></div>
+        <div><dt className="text-[#68625A]">Added by</dt><dd className="mt-0.5 truncate text-text-strong">{addedBy || "Unknown"}<span className="text-[#68625A]">, {fmtDate(doc.createdAt)}</span></dd></div>
       </dl>
 
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-6">
-        {manage && <span className="[&_button]:inline-flex [&_button]:h-8 [&_button]:items-center [&_button]:rounded-[8px] [&_button]:bg-white [&_button]:px-3 [&_button]:text-[13.5px] [&_button]:text-text-strong [&_button]:no-underline [&_button]:shadow-[0_0_0_1px_rgba(15,23,42,0.08)] [&_button:hover]:bg-[#f1f5f9]"><ArchiveDocument id={doc.id} personId={personId} archived={Boolean(doc.archivedAt)} /></span>}
-        <a href={href} download className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13.5px] font-medium text-text-strong shadow-[0_0_0_1px_rgba(15,23,42,0.08)] hover:bg-[#f1f5f9]"><Download className="size-3.5" aria-hidden /> Download</a>
+        {manage && <span className="[&_button]:inline-flex [&_button]:h-8 [&_button]:items-center [&_button]:rounded-[8px] [&_button]:bg-white [&_button]:px-3 [&_button]:text-[13.5px] [&_button]:text-text-strong [&_button]:no-underline [&_button]:shadow-[0_0_0_1px_rgba(15,23,42,0.08)] [&_button:hover]:bg-[#F2F1F0]"><ArchiveDocument id={doc.id} personId={personId} archived={Boolean(doc.archivedAt)} /></span>}
+        <a href={href} download className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13.5px] font-medium text-text-strong shadow-[0_0_0_1px_rgba(15,23,42,0.08)] hover:bg-[#F2F1F0]"><Download className="size-3.5" aria-hidden /> Download</a>
         {manage && row.kind === "archived" && <span className="px-1"><DeleteDocument id={doc.id} personId={personId} /></span>}
         {manage && row.kind !== "archived" && (
           <button type="button" onClick={onUpload} className="ml-auto inline-flex h-8 items-center gap-1 rounded-[8px] bg-primary px-3 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover">
@@ -349,7 +349,7 @@ function PreviewSheet({ row, doc, personId, manage, today, addedBy, onClose, onU
           </button>
         )}
       </div>
-      <p className="mt-3 hidden text-[13px] text-[#94a3b8] lg:block">↑ ↓ to step through files · Esc to close</p>
+      <p className="mt-3 hidden text-[13px] text-[#8C857D] lg:block">↑ ↓ to step through files, Esc to close</p>
     </aside>
   );
 }

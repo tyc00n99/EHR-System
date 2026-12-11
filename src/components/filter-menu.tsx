@@ -47,8 +47,8 @@ export function FilterMenu({ label, icon, name, value, options, onChange, submit
       <DropdownMenuContent align={align} className="w-auto min-w-56 max-w-[440px]">
         <DropdownMenuRadioGroup value={value} onValueChange={(v) => { const next = String(v); if (ref.current) { ref.current.value = next; if (submit) ref.current.form?.requestSubmit(); } onChange?.(next); }}>
           {options.map((o) => (
-            <DropdownMenuRadioItem key={o.value} value={o.value} aria-label={o.hint ? `${o.label} · ${o.hint}` : o.label} className="py-1.5 pr-9 pl-2.5 text-[14px]">
-              <span className="whitespace-nowrap">{o.label}</span>{o.hint && <span className="ml-1 shrink-0 whitespace-nowrap text-muted-foreground">· {o.hint}</span>}
+            <DropdownMenuRadioItem key={o.value} value={o.value} aria-label={o.hint ? `${o.label}, ${o.hint}` : o.label} className="py-1.5 pr-9 pl-2.5 text-[14px]">
+              <span className="whitespace-nowrap">{o.label}</span>{o.hint && <span className="ml-1 shrink-0 whitespace-nowrap text-muted-foreground">{o.hint}</span>}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

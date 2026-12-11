@@ -32,7 +32,7 @@ export default async function CompliancePage() {
                     return (
                       <td key={c.type} className="px-3 py-2.5">
                         <Link href={`/staff/${s.id}?tab=compliance`} title={i.detail} className={cx("inline-flex h-7 min-w-14 items-center justify-center gap-1 rounded-md px-2 text-[13px] font-medium", TONE[i.status] === "ok" ? "bg-ok-soft text-ok" : TONE[i.status] === "warn" ? "bg-warn-soft text-warn" : "bg-danger-soft text-danger")}>
-                          {SHORT[i.status]}{i.due && i.status !== "ok" && <span className="font-normal opacity-80">· {fmtDate(i.due).replace(/, \d{4}$/, "")}</span>}
+                          {SHORT[i.status]}{i.due && i.status !== "ok" && <span className="font-normal opacity-80">, {fmtDate(i.due).replace(/, \d{4}$/, "")}</span>}
                         </Link>
                       </td>
                     );

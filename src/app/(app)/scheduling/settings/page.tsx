@@ -36,7 +36,7 @@ export default async function ScheduleSettingsPage() {
   return (
     <div className="mx-auto w-full max-w-[1060px] px-6 py-6">
       <header className="mb-6 flex items-center gap-4">
-        <Link href="/scheduling" className="flex h-10 items-center gap-1 rounded-lg bg-[#f8fafc] px-3.5 text-[14.5px] font-medium text-text-strong hover:bg-hover">
+        <Link href="/scheduling" className="flex h-10 items-center gap-1 rounded-lg bg-[#F6F6F7] px-3.5 text-[14.5px] font-medium text-text-strong hover:bg-hover">
           <Icon.chevronLeft size={15} />Schedule
         </Link>
         <h1 className="mr-auto text-[28px] leading-none">Schedule settings</h1>

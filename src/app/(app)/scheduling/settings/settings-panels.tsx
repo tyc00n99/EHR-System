@@ -8,7 +8,7 @@ import { serviceColor } from "@/components/chart";
 import { saveCalendarSettings, saveCancellationReason, setCancellationReasonActive, setOrientationBlocks } from "../actions";
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const SOFT = "bg-[#f8fafc]";
+const SOFT = "bg-[#F6F6F7]";
 const hourLabel = (h: number) => (h === 24 ? "Midnight" : `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`);
 
 /** One group of the sheet: title and a line of explanation on the left, the controls on the right. */
@@ -169,7 +169,7 @@ export function OrientationSetting({ blocks }: { blocks: boolean }) {
         onClick={() => start(async () => { const next = !on; setOn(next); const r = await setOrientationBlocks(next); toast.message(r.message); })}
         className={cx("relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60", on ? "bg-primary" : "bg-gray-300")}
       >
-        <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", on ? "left-[22px]" : "left-0.5")} />
+        <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-150", on ? "left-0.5 translate-x-5" : "left-0.5")} />
       </button>
     </div>
   );

@@ -26,7 +26,7 @@ export default async function AgreementsPage() {
     <div>
       <PageHeader
         title="Authorizations"
-        meta={<span>{active.length} active · {pressing} running low on units or ending within 60 days</span>}
+        meta={<span>{active.length} active, {pressing} running low on units or ending within 60 days</span>}
       />
       <Card
         title="Every service agreement"

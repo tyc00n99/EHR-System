@@ -45,7 +45,7 @@ export function AttentionMenu({ groups, label }: { groups: ActionGroup[]; label:
             type="button"
             className={cx(
               "flex h-10 items-center gap-2 rounded-lg px-3.5 text-[14.5px] font-medium transition-colors",
-              total ? "bg-warn-soft text-warn hover:bg-warn-soft/80" : "bg-[#f8fafc] text-muted-foreground hover:text-text-strong",
+              total ? "bg-warn-soft text-warn hover:bg-warn-soft/80" : "bg-[#F6F6F7] text-muted-foreground hover:text-text-strong",
             )}
           />
         }

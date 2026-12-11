@@ -81,16 +81,16 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
   const row = (l: PayLine) => {
     const isHeld = l.held.length > 0;
     return (
-      <tr key={l.note.id} className={cx("align-top", isHeld && "bg-[#fffbeb]")}>
-        <td className="whitespace-nowrap rounded-l-[8px] py-2.5 pl-3 pr-3"><NoteLink id={l.note.id} className="text-left text-[14px] text-[#334155] hover:underline">{dayIso(l.date)}</NoteLink></td>
-        <td className="px-3 py-2.5 text-[14px] font-medium text-[#0f172a]">{l.note.clientName}</td>
-        <td className="px-3 py-2.5 text-[14px] text-[#334155]">
+      <tr key={l.note.id} className={cx("align-top", isHeld && "bg-[#FCF6EC]")}>
+        <td className="whitespace-nowrap rounded-l-[8px] py-2.5 pl-3 pr-3"><NoteLink id={l.note.id} className="text-left text-[14px] text-[#46413C] hover:underline">{dayIso(l.date)}</NoteLink></td>
+        <td className="px-3 py-2.5 text-[14px] font-medium text-[#1A1816]">{l.note.clientName}</td>
+        <td className="px-3 py-2.5 text-[14px] text-[#46413C]">
           {shortService(labelForCode(l.note.serviceCode, l.note.modifiers))}
-          {isHeld && <div className="text-[13px] text-[#b45309]" title={l.held.map((h) => (h === "client_reason" && l.note.clientReason ? `Reason recorded: ${l.note.clientReason}` : HOLD_DETAIL[h])).join(". ")}>{l.held.map((h) => HOLD_LABEL[h]).join(", ")}</div>}
+          {isHeld && <div className="text-[13px] text-[#9A5B13]" title={l.held.map((h) => (h === "client_reason" && l.note.clientReason ? `Reason recorded: ${l.note.clientReason}` : HOLD_DETAIL[h])).join(". ")}>{l.held.map((h) => HOLD_LABEL[h]).join(", ")}</div>}
         </td>
-        <td className={cx("px-3 py-2.5 text-right text-[14px] text-[#334155]", MONO)}>{l.hours == null ? "open" : hrs(l.hours)}</td>
-        <td className={cx("px-3 py-2.5 text-right text-[14px]", MONO, l.overtimeHours > 0 ? "text-[#007ea0]" : "text-[#cbd5e1]")}>{l.overtimeHours > 0 ? hrs(l.overtimeHours) : "–"}</td>
-        <td className={cx("rounded-r-[8px] py-2.5 pl-3 pr-3 text-right text-[14px]", MONO, isHeld ? "text-[#b45309]" : "text-[#0f172a]")}>{l.pay == null ? "–" : fmtMoney(l.pay)}</td>
+        <td className={cx("px-3 py-2.5 text-right text-[14px] text-[#46413C]", MONO)}>{l.hours == null ? "open" : hrs(l.hours)}</td>
+        <td className={cx("px-3 py-2.5 text-right text-[14px]", MONO, l.overtimeHours > 0 ? "text-clay-text" : "text-[#D9D6D2]")}>{l.overtimeHours > 0 ? hrs(l.overtimeHours) : "–"}</td>
+        <td className={cx("rounded-r-[8px] py-2.5 pl-3 pr-3 text-right text-[14px]", MONO, isHeld ? "text-[#9A5B13]" : "text-[#1A1816]")}>{l.pay == null ? "–" : fmtMoney(l.pay)}</td>
       </tr>
     );
   };
@@ -102,30 +102,30 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
       <div className="min-w-0">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <PayRangePicker base={base} label={period.label} prev={prevParam} next={nextParam} presets={presets} current={{ from: period.startDate, to: period.endDate, param: custom ? `from=${custom.from}&to=${custom.to}` : q(period) }} />
-          <span className="text-[14px] text-[#64748b]">{status}</span>
+          <span className="text-[14px] text-[#68625A]">{status}</span>
         </div>
 
         {held.length === 1 && (
-          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] bg-[#fffbeb] px-4 py-3 text-[14px]">
-            <span className="font-medium text-[#b45309]">1 note on hold (<span className={MONO}>{fmtMoney(summary.held.pay)}</span>)</span>
-            <span className="text-[#334155]">{dayIso(held[0].date)} w/ {held[0].note.clientName}</span>
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] bg-[#FCF6EC] px-4 py-3 text-[14px]">
+            <span className="font-medium text-[#9A5B13]">1 note on hold (<span className={MONO}>{fmtMoney(summary.held.pay)}</span>)</span>
+            <span className="text-[#46413C]">{dayIso(held[0].date)} w/ {held[0].note.clientName}</span>
             <span className="ml-auto">{held[0].held.includes("open") ? <Link href={fixHref(held[0].note.id)} className={LINK}>Fix times ›</Link> : <NoteLink id={held[0].note.id} className={LINK}>Open note ›</NoteLink>}</span>
           </div>
         )}
         {held.length > 1 && (
-          <details className="group mb-4 rounded-[10px] bg-[#fffbeb] text-[14px]">
+          <details className="group mb-4 rounded-[10px] bg-[#FCF6EC] text-[14px]">
             <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-              <span className="font-medium text-[#b45309]">{held.length} notes on hold (<span className={MONO}>{fmtMoney(summary.held.pay)}</span>)</span>
-              <span className="text-[#64748b]">Paid once both signatures are in{summary.held.open > 0 ? `; ${summary.held.open} still clocked in` : ""}</span>
-              <span className="ml-auto text-[13.5px] font-medium text-[#0098c0]"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span></span>
+              <span className="font-medium text-[#9A5B13]">{held.length} notes on hold (<span className={MONO}>{fmtMoney(summary.held.pay)}</span>)</span>
+              <span className="text-[#68625A]">Paid once both signatures are in{summary.held.open > 0 ? `; ${summary.held.open} still clocked in` : ""}</span>
+              <span className="ml-auto text-[13.5px] font-medium text-clay-text"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span></span>
             </summary>
             <ul className="px-4 pb-3">
               {held.map((l) => (
                 <li key={l.note.id} className="flex flex-wrap items-center gap-x-3 py-1.5">
-                  <span className={cx("w-24 text-[#334155]", MONO)}>{sd(l.date)}</span>
-                  <span className="font-medium text-[#0f172a]">{l.note.clientName}</span>
-                  <span className="text-[#b45309]">{l.held.map((h) => HOLD_LABEL[h]).join(", ")}</span>
-                  <span className={cx("ml-auto text-[#b45309]", MONO)}>{l.pay == null ? "" : fmtMoney(l.pay)}</span>
+                  <span className={cx("w-24 text-[#46413C]", MONO)}>{sd(l.date)}</span>
+                  <span className="font-medium text-[#1A1816]">{l.note.clientName}</span>
+                  <span className="text-[#9A5B13]">{l.held.map((h) => HOLD_LABEL[h]).join(", ")}</span>
+                  <span className={cx("ml-auto text-[#9A5B13]", MONO)}>{l.pay == null ? "" : fmtMoney(l.pay)}</span>
                   {l.held.includes("open") ? <Link href={fixHref(l.note.id)} className={LINK}>Fix times ›</Link> : <NoteLink id={l.note.id} className={LINK}>Open note ›</NoteLink>}
                 </li>
               ))}
@@ -139,7 +139,7 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left">
               <thead>
-                <tr className="text-[13px] text-[#64748b]">
+                <tr className="text-[13px] text-[#68625A]">
                   <th className="py-2 pl-3 pr-3 font-normal">Date</th>
                   <th className="px-3 py-2 font-normal">Client</th>
                   <th className="px-3 py-2 font-normal">Service</th>
@@ -155,12 +155,12 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
                   return [
                     <tr key={`w-${w.startDate}`}>
                       <td colSpan={6} className="pb-1 pt-3">
-                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-[8px] bg-[#f8fafc] px-3 py-2 text-[13.5px]">
-                          <span><span className="font-medium text-[#0f172a]">Week {w.n}</span><span className="ml-2 text-[#64748b]">{clip(w)}</span></span>
-                          <span className={cx("flex gap-4 text-[13px] text-[#64748b]", MONO)}>
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-[8px] bg-[#F6F6F7] px-3 py-2 text-[13.5px]">
+                          <span><span className="font-medium text-[#1A1816]">Week {w.n}</span><span className="ml-2 text-[#68625A]">{clip(w)}</span></span>
+                          <span className={cx("flex gap-4 text-[13px] text-[#68625A]", MONO)}>
                             <span>{hrs(regular)} h reg</span>
-                            <span className={w.overtimeHours > 0 ? "text-[#007ea0]" : undefined}>{hrs(w.overtimeHours)} h OT</span>
-                            <span className="text-[#0f172a]">{fmtMoney(subtotal)}</span>
+                            <span className={w.overtimeHours > 0 ? "text-clay-text" : undefined}>{hrs(w.overtimeHours)} h OT</span>
+                            <span className="text-[#1A1816]">{fmtMoney(subtotal)}</span>
                           </span>
                         </div>
                       </td>
@@ -175,12 +175,12 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
       </div>
 
       <Rail label="Payroll summary">
-        <RailSection title="Ready for payroll" action={<span className="text-[13px] font-medium text-[#047857]">Gross est.</span>}>
-          <div className={cx("mb-2 text-[34px] font-semibold leading-tight tracking-tight text-[#0f172a]", MONO)}>{fmtMoney(summary.ready.pay)}</div>
+        <RailSection title="Ready for payroll" action={<span className="text-[13px] font-medium text-[#2F6B4F]">Gross est.</span>}>
+          <div className={cx("mb-2 text-[34px] font-semibold leading-tight tracking-tight text-[#1A1816]", MONO)}>{fmtMoney(summary.ready.pay)}</div>
           <dl>
             <RailRow label="Regular hours" mono>{hrs(summary.ready.hours - summary.ready.overtimeHours)} h</RailRow>
             <RailRow label={`Overtime hours (${ot.multiplier}×)`} mono>{hrs(summary.ready.overtimeHours)} h</RailRow>
-            {summary.held.count > 0 && <RailRow label="Held (pending sig.)" mono><span className="text-[#b45309]">{hrs(summary.held.hours)} h ({fmtMoney(summary.held.pay)})</span></RailRow>}
+            {summary.held.count > 0 && <RailRow label="Held (pending sig.)" mono><span className="text-[#9A5B13]">{hrs(summary.held.hours)} h ({fmtMoney(summary.held.pay)})</span></RailRow>}
           </dl>
         </RailSection>
 
@@ -189,9 +189,9 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
             <RailRow label={summary.ratesUsed.length > 1 ? "Hourly rates" : "Hourly rate"} mono>{rateText}</RailRow>
             <RailRow label="Overtime rule">{otRule}</RailRow>
           </dl>
-          <div className="mt-2 text-[14px] text-[#334155]"><ExemptSwitch staffId={staff.id} exempt={staff.overtimeExempt} canEdit={canEditPay} /></div>
+          <div className="mt-2 text-[14px] text-[#46413C]"><ExemptSwitch staffId={staff.id} exempt={staff.overtimeExempt} canEdit={canEditPay} /></div>
           <details className="group mt-3">
-            <summary className="cursor-pointer list-none text-[13.5px] font-medium text-[#0098c0] [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">{canEditPay ? "Rate history & change rate" : "Rate history"}</span><span className="hidden group-open:inline">Hide rate history</span></summary>
+            <summary className="cursor-pointer list-none text-[13.5px] font-medium text-clay-text [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">{canEditPay ? "Rate history & change rate" : "Rate history"}</span><span className="hidden group-open:inline">Hide rate history</span></summary>
             <div className="mt-2"><RateHistory staffId={staff.id} canEdit={canEditPay} today={today} rates={rateRows.map((r) => ({ id: r.id, rate: r.rate, effectiveFrom: r.effectiveFrom, note: r.note }))} /></div>
           </details>
         </RailSection>
@@ -201,10 +201,10 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
             <ul className="space-y-1.5">
               {history.map(({ p, s }) => (
                 <li key={p.startDate}>
-                  <Link href={`${base}&${q(p)}`} className={cx(CHIP_ROW, "flex items-center gap-3 px-3 py-2.5 text-[14px] hover:bg-[#f1f5f9]")}>
-                    <span className="min-w-0 flex-1 truncate text-[#0f172a]">{sd(p.startDate)} – {sd(p.endDate)}</span>
-                    <span className={cx("text-[#64748b]", MONO)}>{hrs(s.total.hours)} h</span>
-                    <span className={cx("w-[84px] text-right text-[#0f172a]", MONO)}>{fmtMoney(s.total.pay)}</span>
+                  <Link href={`${base}&${q(p)}`} className={cx(CHIP_ROW, "flex items-center gap-3 px-3 py-2.5 text-[14px] hover:bg-[#F2F1F0]")}>
+                    <span className="min-w-0 flex-1 truncate text-[#1A1816]">{sd(p.startDate)} – {sd(p.endDate)}</span>
+                    <span className={cx("text-[#68625A]", MONO)}>{hrs(s.total.hours)} h</span>
+                    <span className={cx("w-[84px] text-right text-[#1A1816]", MONO)}>{fmtMoney(s.total.pay)}</span>
                   </Link>
                 </li>
               ))}

@@ -10,13 +10,15 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { cx } from "@/components/kit";
 import type { Mark, Tone } from "@/billing/workspace";
 
-export const CANVAS = "bg-[#f6f5f1]";
-export const CARD = "rounded-[14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
-export const WELL = "rounded-[12px] bg-[#f3f2ee]";
-export const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+export const CANVAS = "bg-background";
+export const CARD = "rounded-[14px] bg-white shadow-card";
+export const WELL = "rounded-[12px] bg-[#F6F6F7]";
+export const MONO = "tabular-nums";
+// Identifiers (PMI, Auth ID, HCPCS code, CARC/RARC) keep IBM Plex Mono; figures and dates read in Geist tabular.
+export const IDENT = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
 export const KICKER = "text-[11px] font-semibold uppercase tracking-[0.08em]";
-export const TONAL = "inline-flex h-9 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-[9px] bg-[#f3f2ee] px-3 text-[13.5px] font-medium text-[#111827] transition-colors hover:bg-[#eae8e2] disabled:opacity-50";
-export const PRIMARY = "inline-flex h-9 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-[9px] bg-[#111827] px-4 text-[13.5px] font-medium text-white transition-colors hover:bg-black disabled:cursor-not-allowed disabled:opacity-40";
+export const TONAL = "inline-flex h-9 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-[9px] bg-[#F6F6F7] px-3 text-[13.5px] font-medium text-[#1A1816] transition-colors hover:bg-[#EEEEEF] disabled:opacity-50";
+export const PRIMARY = "inline-flex h-9 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-[9px] bg-primary px-4 text-[13.5px] font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40";
 
 export const money = (cents: number) => `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const moneyShort = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
@@ -29,12 +31,12 @@ export const longDay = (iso: string) => (iso ? longFmt.format(new Date(`${iso.sl
 export const dob = (iso: string) => (iso ? dobFmt.format(new Date(`${iso}T12:00:00Z`)) : "");
 export const stamp = (iso: string) => stampFmt.format(new Date(iso));
 
-const PILL: Record<Exclude<Tone, "quiet">, string> = { warn: "bg-[#fffbeb] text-[#b45309]", danger: "bg-[#fef2f2] text-[#b91c1c]" };
+const PILL: Record<Exclude<Tone, "quiet">, string> = { warn: "bg-[#FCF6EC] text-[#9A5B13]", danger: "bg-[#FBF1F1] text-[#A62B2B]" };
 const SIGN: Record<string, string> = { danger: "✕", warn: "!" };
 
 /** Healthy is quiet grey text; an exception is a tinted pill with a mark. */
 export function Pill({ mark, dot, className }: { mark: Mark; dot?: boolean; className?: string }) {
-  if (mark.tone === "quiet") return <span className={cx("text-[13px] text-[#9ca3af]", className)}>{mark.label}</span>;
+  if (mark.tone === "quiet") return <span className={cx("text-[13px] text-[#8C857D]", className)}>{mark.label}</span>;
   return (
     <span className={cx("inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2 text-[12.5px] font-medium", PILL[mark.tone], className)}>
       {dot ? <span aria-hidden className="size-1.5 rounded-full bg-current" /> : <span aria-hidden className="font-semibold">{SIGN[mark.tone]}</span>}{mark.label}
@@ -46,8 +48,8 @@ export function Pill({ mark, dot, className }: { mark: Mark; dot?: boolean; clas
 export function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: ReactNode; dot?: boolean }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 text-[13px] font-medium transition-colors", on ? "bg-[#f0f9ff] text-[#0284c7]" : "bg-[#f3f2ee] text-[#374151] hover:bg-[#eae8e2]")}>
-      {dot && <span aria-hidden className="size-1.5 rounded-full bg-[#b91c1c]" />}{children}
+      className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 text-[13px] font-medium transition-colors", on ? "bg-[#FDF2EE] text-[#8F3F29]" : "bg-[#F6F6F7] text-[#46413C] hover:bg-[#EEEEEF]")}>
+      {dot && <span aria-hidden className="size-1.5 rounded-full bg-[#A62B2B]" />}{children}
     </button>
   );
 }
@@ -60,7 +62,7 @@ export function Table({ head, children, label }: { head: { label: string; align?
         <thead>
           <tr>
             {head.map((h, i) => (
-              <th key={h.label} scope="col" className={cx("bg-[#f6f5f1] px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6b7280]", i === 0 && "rounded-l-[9px]", i === head.length - 1 && "rounded-r-[9px]", h.align === "right" ? "text-right" : "text-left", h.className)}>{h.label}</th>
+              <th key={h.label} scope="col" className={cx("bg-[#F6F6F7] px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#68625A]", i === 0 && "rounded-l-[9px]", i === head.length - 1 && "rounded-r-[9px]", h.align === "right" ? "text-right" : "text-left", h.className)}>{h.label}</th>
             ))}
           </tr>
         </thead>
@@ -74,7 +76,7 @@ export function Table({ head, children, label }: { head: { label: string; align?
 export function Row({ on, onOpen, children, label }: { on: boolean; onOpen: () => void; children: ReactNode; label: string }) {
   return (
     <tr tabIndex={0} aria-selected={on} aria-label={label} onClick={onOpen} onKeyDown={(e) => { if (e.key === "Enter") onOpen(); }}
-      className={cx("group cursor-pointer outline-none [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px] [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-middle", on ? "[&>td]:bg-[#f0f9ff]" : "hover:[&>td]:bg-[#fbfaf8] focus-visible:[&>td]:bg-[#f0f9ff]")}>
+      className={cx("group cursor-pointer outline-none [&>td:first-child]:rounded-l-[10px] [&>td:last-child]:rounded-r-[10px] [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-middle", on ? "[&>td]:bg-[#FDF2EE]" : "hover:[&>td]:bg-[#fbfaf8] focus-visible:[&>td]:bg-[#FDF2EE]")}>
       {children}
     </tr>
   );
@@ -84,8 +86,8 @@ export function Row({ on, onOpen, children, label }: { on: boolean; onOpen: () =
 export function Fact({ label, children, strong, tone }: { label: string; children: ReactNode; strong?: boolean; tone?: Tone }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-[5px] text-[13.5px]">
-      <span className="shrink-0 text-[#374151]">{label}</span>
-      <span className={cx("min-w-0 text-right", strong && "font-semibold text-[#111827]", tone === "danger" ? "text-[#b91c1c]" : tone === "warn" ? "text-[#b45309]" : tone === "quiet" ? "text-[#9ca3af]" : !strong && "text-[#111827]")}>{children}</span>
+      <span className="shrink-0 text-[#46413C]">{label}</span>
+      <span className={cx("min-w-0 text-right", strong && "font-semibold text-[#1A1816]", tone === "danger" ? "text-[#A62B2B]" : tone === "warn" ? "text-[#9A5B13]" : tone === "quiet" ? "text-[#8C857D]" : !strong && "text-[#1A1816]")}>{children}</span>
     </div>
   );
 }
@@ -93,7 +95,7 @@ export function Fact({ label, children, strong, tone }: { label: string; childre
 export function Inset({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={cx(WELL, "px-4 py-3")}>
-      <div className={cx(KICKER, "mb-1.5 text-[#6b7280]")}>{title}</div>
+      <div className={cx(KICKER, "mb-1.5 text-[#68625A]")}>{title}</div>
       {children}
     </section>
   );
@@ -120,15 +122,15 @@ export function Drawer({ kicker, tone, title, identity, onPrev, onNext, onClose,
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const icon = "inline-flex size-8 items-center justify-center rounded-[8px] bg-[#f3f2ee] text-[#374151] transition-colors hover:bg-[#eae8e2] disabled:opacity-40";
+  const icon = "inline-flex size-8 items-center justify-center rounded-[8px] bg-[#F6F6F7] text-[#46413C] transition-colors hover:bg-[#EEEEEF] disabled:opacity-40";
   return (
-    <aside aria-label={label} className="billing-drawer fixed inset-0 z-40 flex bg-[#f6f5f1] p-3 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:max-h-[calc(100vh-7.5rem)] xl:bg-transparent xl:p-0">
+    <aside aria-label={label} className="billing-drawer fixed inset-0 z-40 flex bg-[#F6F6F7] p-3 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:max-h-[calc(100vh-7.5rem)] xl:bg-transparent xl:p-0">
       <div className={cx(CARD, "flex min-h-0 w-full flex-1 flex-col overflow-hidden")}>
         <div className="flex items-start gap-3 px-5 pb-3 pt-5">
           <div className="min-w-0 flex-1">
-            <div className={cx(KICKER, tone === "danger" ? "text-[#b91c1c]" : tone === "warn" ? "text-[#b45309]" : "text-[#6b7280]")}>{kicker}</div>
-            <div className="mt-1 truncate text-[19px] font-semibold tracking-[-0.01em] text-[#111827]">{title}</div>
-            <div className={cx(MONO, "mt-0.5 truncate text-[12.5px] text-[#6b7280]")}>{identity}</div>
+            <div className={cx(KICKER, tone === "danger" ? "text-[#A62B2B]" : tone === "warn" ? "text-[#9A5B13]" : "text-[#68625A]")}>{kicker}</div>
+            <div className="mt-1 truncate text-[19px] font-semibold tracking-[-0.01em] text-[#1A1816]">{title}</div>
+            <div className={cx(IDENT, "mt-0.5 truncate text-[12.5px] text-[#68625A]")}>{identity}</div>
           </div>
           <div className="flex shrink-0 gap-1">
             <button type="button" aria-label="Previous" disabled={!onPrev} onClick={() => onPrev?.()} className={icon}><ArrowUp size={14} /></button>
@@ -144,7 +146,7 @@ export function Drawer({ kicker, tone, title, identity, onPrev, onNext, onClose,
 }
 
 export function Alert({ tone, children }: { tone: "danger" | "warn"; children: ReactNode }) {
-  return <div role="note" className={cx("rounded-[11px] px-4 py-3 text-[13.5px] leading-[1.45]", tone === "danger" ? "bg-[#fef2f2] text-[#b91c1c]" : "bg-[#fffbeb] text-[#b45309]")}>{children}</div>;
+  return <div role="note" className={cx("rounded-[11px] px-4 py-3 text-[13.5px] leading-[1.45]", tone === "danger" ? "bg-[#FBF1F1] text-[#A62B2B]" : "bg-[#FCF6EC] text-[#9A5B13]")}>{children}</div>;
 }
 
 /** ↑ ↓ neighbours of the open row within the rows on screen. */

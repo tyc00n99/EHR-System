@@ -36,7 +36,7 @@ export function ReportPdf({ title, org, subtitle, columns, rows, totals, summary
     <Document title={title} author={org}>
       <Page size="LETTER" orientation={landscape ? "landscape" : "portrait"} style={s.page} wrap>
         <Text style={s.h1}>{title}</Text>
-        <Text style={s.meta}>{org} · {subtitle} · Generated {generated}</Text>
+        <Text style={s.meta}>{org}, {subtitle}, Generated {generated}</Text>
         {summary && summary.length > 0 && (
           <View style={s.summary}>
             {summary.map((x) => <View key={x.label}><Text style={s.sumLabel}>{x.label}</Text><Text style={s.sumValue}>{x.value}</Text></View>)}
@@ -46,7 +46,7 @@ export function ReportPdf({ title, org, subtitle, columns, rows, totals, summary
         {rows.map((r, i) => <View key={i} style={s.row} wrap={false}>{columns.map((c) => cell(c, r))}</View>)}
         {rows.length === 0 && <Text style={{ marginTop: 8, color: "#5e5952" }}>Nothing to report for this period.</Text>}
         {totals && <View style={s.total}>{columns.map((c) => cell(c, totals, s.bold))}</View>}
-        <View style={s.footer} fixed><Text>Confidential · {org}</Text><Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} /></View>
+        <View style={s.footer} fixed><Text>Confidential, {org}</Text><Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} /></View>
       </Page>
     </Document>
   );
