@@ -55,13 +55,13 @@ export function HomeAssistant({ abilities, name, now, directory = [], pulse }: {
         <EditorialChat first={first} directory={directory} workflows={workflows} canSave={canSave} />
       ) : (
         <div className="flex flex-1 flex-col items-center px-1 pt-[14vh] md:pt-[20vh]">
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.16em] text-[#6b7280]">{dateLabel(now)}</p>
-          <p role="heading" aria-level={1} className={cx(SERIF, "mt-3 text-center text-[38px] font-normal leading-[1.1] tracking-[-0.02em] text-[#111827] md:text-[46px]")}>{greeting(now)}, {name}</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[#68625A]">{dateLabel(now)}</p>
+          <p role="heading" aria-level={1} className={cx(SERIF, "mt-3 text-center text-[30px] leading-[1.12] tracking-[-0.02em] text-[#1A1816] md:text-[32px]")}>{greeting(now)}, {name}</p>
 
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {pulse.attention !== null && <PulsePill dot="bg-[#dc2626]" onClick={() => start(PROMPTS.briefing)}><b className="font-semibold">{pulse.attention}</b> need attention</PulsePill>}
-            <PulsePill dot="bg-[#0284c7]" onClick={() => start(PROMPTS.schedule)}>{pulse.shift}</PulsePill>
-            {pulse.readyToBill !== null && <PulsePill dot="bg-[#16a34a]" onClick={() => start(PROMPTS.billing)}><b className="font-[family-name:var(--font-plex-mono),ui-monospace,monospace] font-semibold [font-variant-numeric:tabular-nums]">{pulse.readyToBill}</b> ready to bill</PulsePill>}
+            {pulse.attention !== null && <PulsePill dot="bg-[#A62B2B]" onClick={() => start(PROMPTS.briefing)}><b className="font-semibold">{pulse.attention}</b> need attention</PulsePill>}
+            <PulsePill dot="bg-[#B85A3F]" onClick={() => start(PROMPTS.schedule)}>{pulse.shift}</PulsePill>
+            {pulse.readyToBill !== null && <PulsePill dot="bg-[#2F6B4F]" onClick={() => start(PROMPTS.billing)}><b className="font-[family-name:var(--font-plex-mono),ui-monospace,monospace] font-semibold [font-variant-numeric:tabular-nums]">{pulse.readyToBill}</b> ready to bill</PulsePill>}
           </div>
 
           <div className="mt-8 w-full max-w-[680px]">
@@ -75,7 +75,7 @@ export function HomeAssistant({ abilities, name, now, directory = [], pulse }: {
 
 function PulsePill({ dot, onClick, children }: { dot: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="inline-flex h-8 items-center gap-2 rounded-full bg-white/80 px-3.5 text-[13px] text-[#374151] shadow-[0_1px_2px_rgba(17,24,39,0.05)] transition-colors hover:bg-white hover:text-[#111827]">
+    <button type="button" onClick={onClick} className="inline-flex h-8 items-center gap-2 rounded-full bg-white/80 px-3.5 text-[13px] text-[#46413C] shadow-[0_1px_2px_rgba(17,24,39,0.05)] transition-colors hover:bg-white hover:text-[#1A1816]">
       <span className={cx("size-1.5 rounded-full", dot)} aria-hidden />
       <span>{children}</span>
     </button>

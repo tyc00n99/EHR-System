@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 import { FilterPill, type PillOption } from "@/components/filter-pill";
 import { cx } from "@/components/kit";
 import { resubmitAction, reviewVisitAction } from "./actions";
-import { AMBER, MONO, QUIET, RED, type EvvRow } from "./ui";
+import { AMBER, MONO, IDENT, QUIET, RED, type EvvRow } from "./ui";
 
 /** The capture cell: plain grey for GPS, a pill only for a manual or unverified visit. */
 function Capture({ c }: { c: EvvRow["capture"] }) {
@@ -18,7 +18,7 @@ function Capture({ c }: { c: EvvRow["capture"] }) {
 /** The HHAX cell: plain grey when accepted or simply queued, amber while pending, red when rejected. */
 function Sync({ s }: { s: EvvRow["sync"] }) {
   if (s.kind === "rejected") return <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12.5px] font-medium", RED)}><X size={12} aria-hidden />{s.text}</span>;
-  if (s.kind === "pending") return <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12.5px] font-medium", AMBER)}><span aria-hidden className="size-1.5 rounded-full bg-[#b45309]" />{s.text}</span>;
+  if (s.kind === "pending") return <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12.5px] font-medium", AMBER)}><span aria-hidden className="size-1.5 rounded-full bg-[#9A5B13]" />{s.text}</span>;
   return <span className={cx("text-[13px]", QUIET)}>{s.text}</span>;
 }
 
@@ -39,23 +39,23 @@ export function EvvTable({ rows, openId, selectable, empty }: { rows: EvvRow[]; 
     let ok = 0; for (const r of sel) { const x = await fn(r.id); if (x.ok) ok++; }
     toast[ok === sel.length ? "success" : "error"](`${label}: ${ok} of ${sel.length} done.`); setPicked(new Set()); router.refresh();
   });
-  const th = cx("px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6b7280] first:rounded-l-[9px] last:rounded-r-[9px]");
+  const th = cx("px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-[#68625A] first:rounded-l-[9px] last:rounded-r-[9px]");
   const td = "px-3 py-2.5 align-middle first:rounded-l-[11px] last:rounded-r-[11px]";
   return (
     <div>
       {selectable && sel.length > 0 && (
-        <div className="mb-2 flex h-10 items-center gap-1.5 rounded-[11px] bg-[#f6f5f1] pl-3 pr-1.5">
-          <span className="mr-auto text-[13.5px] font-medium text-[#111827]">{sel.length} selected</span>
-          <button type="button" disabled={pending} onClick={() => run("Resubmit", resubmitAction)} className="h-8 rounded-[8px] bg-white px-3 text-[13px] font-medium text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.04)] disabled:opacity-50">Resubmit</button>
-          <button type="button" disabled={pending} onClick={() => run("Mark reviewed", (id) => reviewVisitAction(id))} className="h-8 rounded-[8px] bg-white px-3 text-[13px] font-medium text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.04)] disabled:opacity-50">Mark reviewed</button>
-          <button type="button" onClick={() => setPicked(new Set())} className="h-8 rounded-[8px] px-3 text-[13px] text-[#6b7280] hover:text-[#111827]">Clear</button>
+        <div className="mb-2 flex h-10 items-center gap-1.5 rounded-[11px] bg-[#F6F6F7] pl-3 pr-1.5">
+          <span className="mr-auto text-[13.5px] font-medium text-[#1A1816]">{sel.length} selected</span>
+          <button type="button" disabled={pending} onClick={() => run("Resubmit", resubmitAction)} className="h-8 rounded-[8px] bg-white px-3 text-[13px] font-medium text-[#1A1816] shadow-[0_1px_2px_rgba(15,23,42,0.04)] disabled:opacity-50">Resubmit</button>
+          <button type="button" disabled={pending} onClick={() => run("Mark reviewed", (id) => reviewVisitAction(id))} className="h-8 rounded-[8px] bg-white px-3 text-[13px] font-medium text-[#1A1816] shadow-[0_1px_2px_rgba(15,23,42,0.04)] disabled:opacity-50">Mark reviewed</button>
+          <button type="button" onClick={() => setPicked(new Set())} className="h-8 rounded-[8px] px-3 text-[13px] text-[#68625A] hover:text-[#1A1816]">Clear</button>
         </div>
       )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[720px] border-separate border-spacing-y-[3px] text-[13.5px]">
           <thead>
-            <tr className="bg-[#f6f5f1]">
-              {selectable && <th className={cx(th, "w-8 pr-0")}><input type="checkbox" aria-label="Select all" checked={rows.length > 0 && sel.length === rows.length} onChange={() => setPicked(sel.length === rows.length ? new Set() : new Set(rows.map((r) => r.id)))} className="size-3.5 accent-[#0284c7]" /></th>}
+            <tr className="bg-[#F6F6F7]">
+              {selectable && <th className={cx(th, "w-8 pr-0")}><input type="checkbox" aria-label="Select all" checked={rows.length > 0 && sel.length === rows.length} onChange={() => setPicked(sel.length === rows.length ? new Set() : new Set(rows.map((r) => r.id)))} className="size-3.5 accent-[#B85A3F]" /></th>}
               <th className={th}>Date &amp; time</th>
               <th className={th}>Client &amp; caregiver</th>
               <th className={th}>Service</th>
@@ -65,15 +65,15 @@ export function EvvTable({ rows, openId, selectable, empty }: { rows: EvvRow[]; 
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={selectable ? 6 : 5} className="px-3 py-14 text-center text-[14px] text-[#6b7280]">{empty}</td></tr>
+              <tr><td colSpan={selectable ? 6 : 5} className="px-3 py-14 text-center text-[14px] text-[#68625A]">{empty}</td></tr>
             ) : rows.map((r) => {
               const on = r.id === openId;
               return (
-                <tr key={r.id} id={`evv-row-${r.id}`} aria-selected={on} onClick={() => open(r.id)} className={cx("cursor-pointer transition-colors", on ? "bg-[#f0f9ff]" : picked.has(r.id) ? "bg-[#fbfaf8]" : "hover:bg-[#fbfaf8]")}>
-                  {selectable && <td className={cx(td, "w-8 pr-0")} onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.client}, ${r.day}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="size-3.5 accent-[#0284c7]" /></td>}
-                  <td className={td}><div className="font-semibold text-[#111827]">{r.day}</div><div className={cx("text-[12px] text-[#6b7280]", MONO)}>{r.time}</div></td>
-                  <td className={td}><div className="font-semibold text-[#111827]">{r.client}</div><div className={cx("text-[12px] text-[#6b7280]", MONO)}>PMI {r.pmi} | {r.caregiver}</div></td>
-                  <td className={td}><div className="text-[#111827]">{r.service}</div><div className={cx("text-[12px] text-[#6b7280]", MONO)}>{r.code}</div></td>
+                <tr key={r.id} id={`evv-row-${r.id}`} aria-selected={on} onClick={() => open(r.id)} className={cx("cursor-pointer transition-colors", on ? "bg-[#FDF2EE]" : picked.has(r.id) ? "bg-[#fbfaf8]" : "hover:bg-[#fbfaf8]")}>
+                  {selectable && <td className={cx(td, "w-8 pr-0")} onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.client}, ${r.day}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="size-3.5 accent-[#B85A3F]" /></td>}
+                  <td className={td}><div className="font-semibold text-[#1A1816]">{r.day}</div><div className={cx("text-[12px] text-[#68625A]", MONO)}>{r.time}</div></td>
+                  <td className={td}><div className="font-semibold text-[#1A1816]">{r.client}</div><div className={cx("text-[12px] text-[#68625A]", IDENT)}>PMI {r.pmi} | {r.caregiver}</div></td>
+                  <td className={td}><div className="text-[#1A1816]">{r.service}</div><div className={cx("text-[12px] text-[#68625A]", IDENT)}>{r.code}</div></td>
                   <td className={td}><Capture c={r.capture} /></td>
                   <td className={td}><Sync s={r.sync} /></td>
                 </tr>
@@ -108,7 +108,7 @@ export function QueueFilters({ filter, counts, staff, services, q, onQ }: { filt
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const chip = (on: boolean, tone: "amber" | "red" | "plain") => cx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[13px] font-medium transition-colors",
-    on ? (tone === "red" ? RED : tone === "amber" ? AMBER : "bg-[#111827] text-white") : "bg-white text-[#374151] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]");
+    on ? (tone === "red" ? RED : tone === "amber" ? AMBER : "bg-[#1A1816] text-white") : "bg-white text-[#46413C] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]");
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <button type="button" aria-pressed={filter.needsAttention === "true"} onClick={() => go({ needsAttention: filter.needsAttention === "true" ? undefined : "true" })} className={chip(filter.needsAttention === "true", "amber")}>Needs attention ({counts.attention})</button>
@@ -117,9 +117,9 @@ export function QueueFilters({ filter, counts, staff, services, q, onQ }: { filt
       <FilterPill label="Caregiver" value={filter.staffId ? [filter.staffId] : []} options={staff} single search onApply={(v) => go({ staffId: v[0] })} />
       <FilterPill label="Service" value={filter.serviceCode ? [filter.serviceCode] : []} options={services} single onApply={(v) => go({ serviceCode: v[0] })} />
       <label className="ml-auto flex h-9 min-w-[220px] items-center rounded-[9px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-        <input ref={box} value={q} onChange={(e) => onQ(e.target.value)} placeholder="Filter client, PMI, caregiver…" aria-label="Filter visits" className="own-focus h-full min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-[#111827] outline-none placeholder:text-[#9ca3af]" />
-        {q ? <button type="button" onClick={() => onQ("")} aria-label="Clear filter" className="mr-2 text-[#9ca3af] hover:text-[#374151]"><X size={14} /></button>
-          : <kbd className={cx("mr-2 rounded-[5px] bg-[#f6f5f1] px-1.5 text-[11.5px] leading-[18px] text-[#6b7280]", MONO)}>/</kbd>}
+        <input ref={box} value={q} onChange={(e) => onQ(e.target.value)} placeholder="Filter client, PMI, caregiver…" aria-label="Filter visits" className="own-focus h-full min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-[#1A1816] outline-none placeholder:text-[#8C857D]" />
+        {q ? <button type="button" onClick={() => onQ("")} aria-label="Clear filter" className="mr-2 text-[#8C857D] hover:text-[#46413C]"><X size={14} /></button>
+          : <kbd className={cx("mr-2 rounded-[5px] bg-[#F6F6F7] px-1.5 text-[11.5px] leading-[18px] text-[#68625A]", MONO)}>/</kbd>}
       </label>
     </div>
   );

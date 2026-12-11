@@ -17,12 +17,12 @@ import { StaffOverview } from "./overview";
 import { PayTab, payEstimate } from "./pay-tab";
 import { StaffNotesTab, type ClientInfo } from "./notes-tab";
 import { LoginTab } from "./login-tab";
-import { MONO, dateIso } from "./ui";
+import { IDENT, dateIso } from "./ui";
 
 export async function generateMetadata({ params }: PageProps<"/staff/[id]">) {
   const { id } = await params;
   const s = await getStaff(id);
-  return { title: s ? `${s.firstName} ${s.lastName} · Team` : "Team member" };
+  return { title: s ? `${s.firstName} ${s.lastName}, Team` : "Team member" };
 }
 
 /**
@@ -79,13 +79,13 @@ export default async function StaffPage({ params, searchParams }: PageProps<"/st
         badges={<StatusPill tone={s.active ? "ok" : "neutral"} dot>{s.active ? "Active" : "Inactive"}</StatusPill>}
         facts={<span className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
           <span>{s.title}</span>
-          <span>Hired <span className="text-[#0f172a]">{dateIso(s.hireDate)}</span></span>
-          {(s.npi || s.umpi) && <span className={MONO}>{s.npi ? `NPI ${s.npi}` : `UMPI ${s.umpi}`}</span>}
+          <span>Hired <span className="text-[#1A1816]">{dateIso(s.hireDate)}</span></span>
+          {(s.npi || s.umpi) && <span className={IDENT}>{s.npi ? `NPI ${s.npi}` : `UMPI ${s.umpi}`}</span>}
           {(login?.email || s.email) && <span>{login?.email ?? s.email}</span>}
         </span>}
         actions={
           canManageStaff ? (
-            <Link href={`/staff/${id}/edit`} className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#0098c0] px-3.5 text-[14px] font-medium text-white hover:bg-[#0081a5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <Link href={`/staff/${id}/edit`} className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-primary px-3.5 text-[14px] font-medium text-white hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <SquarePen className="size-3.5" aria-hidden="true" />
               <span>Edit</span>
             </Link>

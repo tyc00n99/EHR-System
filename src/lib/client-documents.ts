@@ -66,5 +66,5 @@ export function checklistSummary(items: ChecklistItem[]) {
 /** One sentence for the file line: its effective date and, when the type renews, the date it is due. */
 export function documentLine(d: ClientDocument, renewBy: string | null): string {
   const eff = d.effectiveOn ? `effective ${fmtDate(d.effectiveOn)}` : `uploaded ${fmtDate(d.createdAt)}`;
-  return renewBy ? `${eff} · next by ${fmtDate(renewBy)}` : eff;
+  return renewBy ? `${eff}, next by ${fmtDate(renewBy)}` : eff;
 }

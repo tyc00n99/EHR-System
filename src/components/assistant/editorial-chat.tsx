@@ -22,10 +22,10 @@ import { useAssistant, type Turn } from "./use-assistant";
  * EVVora AI makes no PDF.
  */
 
-export const SERIF = "font-[Charter,'Bitstream_Charter','Iowan_Old_Style',Georgia,serif]";
+export const SERIF = "font-display [font-optical-sizing:auto] font-medium tracking-[-0.02em]";
 
-const TONE_DOT: Record<SummaryTone, string> = { danger: "bg-[#c2410c]", warn: "bg-[#d97706]", info: "bg-[#0284c7]", quiet: "bg-[#9ca3af]" };
-const TONE_FIG: Record<SummaryTone, string> = { danger: "text-[#b42318]", warn: "text-[#b54708]", info: "text-[#15803d]", quiet: "text-[#111827]" };
+const TONE_DOT: Record<SummaryTone, string> = { danger: "bg-[#A62B2B]", warn: "bg-[#9A5B13]", info: "bg-[#B85A3F]", quiet: "bg-[#8C857D]" };
+const TONE_FIG: Record<SummaryTone, string> = { danger: "text-[#b42318]", warn: "text-[#b54708]", info: "text-[#2F6B4F]", quiet: "text-[#1A1816]" };
 const FIGURE = "font-[family-name:var(--font-plex-mono),ui-monospace,monospace] [font-variant-numeric:tabular-nums]";
 
 interface Asked { id: string; text: string; chips: DirectoryEntry[] }
@@ -96,19 +96,19 @@ function Exchange({ q, turn, sources, canSave }: { q: Asked; turn: Turn; sources
   const [bodies, setBodies] = useState<Record<string, string>>({});
   return (
     <article>
-      <div role="heading" aria-level={2} className={cx(SERIF, "text-[28px] font-normal leading-[1.2] tracking-[-0.02em] text-[#111827] md:text-[32px]")}>{q.text}</div>
-      <div className="mt-3 flex items-center gap-2 text-[13.5px] font-medium text-[#111827]">
+      <div role="heading" aria-level={2} className={cx(SERIF, "text-[24px] leading-[1.18] tracking-[-0.02em] text-[#1A1816] md:text-[26px]")}>{q.text}</div>
+      <div className="mt-3 flex items-center gap-2 text-[13.5px] font-medium text-[#1A1816]">
         <EvvoraAiMark />EVVora AI
-        {q.chips.map((c) => <span key={c.id} className="text-[13px] font-normal text-[#6b7280]">@{c.name}</span>)}
+        {q.chips.map((c) => <span key={c.id} className="text-[13px] font-normal text-[#68625A]">@{c.name}</span>)}
       </div>
 
       <div className="mt-7 space-y-8">
         {turn.summaries.map((s) => <SummaryView key={s.id} s={s} />)}
-        {turn.text && <div className="[&>div]:text-[15.5px] [&>div]:leading-7 [&>div]:text-[#1f2937]"><RichText text={turn.text} sources={sources} /></div>}
+        {turn.text && <div className="[&>div]:text-[15.5px] [&>div]:leading-7 [&>div]:text-[#1A1816]"><RichText text={turn.text} sources={sources} /></div>}
         {turn.drafts.map((d) => <DraftView key={d.id} draft={d} body={bodies[d.id] ?? d.body} onChange={(v) => setBodies((b) => ({ ...b, [d.id]: v }))} />)}
         {turn.pending && (
-          <div className="flex items-center gap-2.5 text-[14px] text-[#6b7280]">
-            <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-[#7dd3fc] opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-[#0284c7]" /></span>
+          <div className="flex items-center gap-2.5 text-[14px] text-[#68625A]">
+            <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-[#E8B9A9] opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-[#B85A3F]" /></span>
             {turn.status ?? "Reading the record"}…
           </div>
         )}
@@ -130,20 +130,20 @@ function SummaryView({ s }: { s: AssistantSummary }) {
           {s.figures.map((f) => (
             <div key={f.label}>
               <div className={cx(FIGURE, "text-[30px] font-semibold leading-none tracking-[-0.02em]", TONE_FIG[f.tone])}>{f.value}</div>
-              <div className="mt-2 text-[13.5px] text-[#6b7280]">{f.label}</div>
+              <div className="mt-2 text-[13.5px] text-[#68625A]">{f.label}</div>
             </div>
           ))}
         </div>
       )}
       {s.groups.map((g) => (
         <section key={g.kicker}>
-          <div className="mb-3 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#6b7280]">{g.kicker}</div>
+          <div className="mb-3 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#68625A]">{g.kicker}</div>
           <ul className="space-y-4">
             {g.items.map((it, i) => (
               <li key={i} className="flex gap-3">
                 <span className={cx("mt-[9px] size-[7px] shrink-0 rounded-full", TONE_DOT[it.tone])} />
-                <p className="min-w-0 flex-1 text-[15px] leading-7 text-[#1f2937]"><span className="font-semibold text-[#111827]">{it.lead}</span> — <Figures text={it.text} /></p>
-                {it.action && <Link href={it.action.href} className="mt-[3px] shrink-0 whitespace-nowrap text-[14px] font-medium text-[#0284c7] hover:text-[#0369a1] hover:underline">{it.action.label} →</Link>}
+                <p className="min-w-0 flex-1 text-[15px] leading-7 text-[#1A1816]"><span className="font-semibold text-[#1A1816]">{it.lead}</span> — <Figures text={it.text} /></p>
+                {it.action && <Link href={it.action.href} className="mt-[3px] shrink-0 whitespace-nowrap text-[14px] font-medium text-[#8F3F29] hover:text-[#8F3F29] hover:underline">{it.action.label} →</Link>}
               </li>
             ))}
           </ul>
@@ -164,13 +164,13 @@ function DraftView({ draft, body, onChange }: { draft: AssistantDraft; body: str
   useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }, [body]);
   return (
     <div>
-      <div className="mb-3 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#6b7280]">{draft.title}</div>
+      <div className="mb-3 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#68625A]">{draft.title}</div>
       <textarea ref={ref} value={body} onChange={(e) => onChange(e.target.value)} aria-label={`${draft.title}, editable`} spellCheck
-        className="own-focus block w-full resize-none overflow-hidden rounded-[12px] bg-transparent px-0 text-[15.5px] leading-7 text-[#1f2937] outline-none transition-colors focus:bg-white/70 focus:px-3 focus:py-2" />
+        className="own-focus block w-full resize-none overflow-hidden rounded-[12px] bg-transparent px-0 text-[15.5px] leading-7 text-[#1A1816] outline-none transition-colors focus:bg-white/70 focus:px-3 focus:py-2" />
       {draft.missing.length > 0 && (
         <div className="mt-5">
           <div className="mb-2 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#b54708]">Still needed from you</div>
-          <ul className="space-y-1.5">{draft.missing.map((m) => <li key={m} className="flex gap-3 text-[14.5px] text-[#1f2937]"><span className="mt-[9px] size-[7px] shrink-0 rounded-full bg-[#d97706]" />{m}</li>)}</ul>
+          <ul className="space-y-1.5">{draft.missing.map((m) => <li key={m} className="flex gap-3 text-[14.5px] text-[#1A1816]"><span className="mt-[9px] size-[7px] shrink-0 rounded-full bg-[#9A5B13]" />{m}</li>)}</ul>
         </div>
       )}
     </div>
@@ -220,14 +220,14 @@ function Controls({ q, turn, sources, bodies, canSave, personId, clientFirst }: 
     if (r.ok) { setSaved("chart"); toast.success(r.message); } else toast.error(r.message);
   };
 
-  const quiet = "inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13.5px] font-medium text-[#111827] shadow-[0_1px_2px_rgba(17,24,39,0.06)] hover:bg-[#fafaf8]";
+  const quiet = "inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13.5px] font-medium text-[#1A1816] shadow-[0_1px_2px_rgba(17,24,39,0.06)] hover:bg-[#fafaf8]";
   return (
     <div className="mt-8 flex flex-wrap items-center gap-2">
-      <button type="button" onClick={copy} className={quiet} aria-live="polite">{copied ? <><Check className="size-3.5 text-[#0284c7]" />Copied</> : <><Copy className="size-3.5 text-[#6b7280]" />Copy summary</>}</button>
+      <button type="button" onClick={copy} className={quiet} aria-live="polite">{copied ? <><Check className="size-3.5 text-[#8F3F29]" />Copied</> : <><Copy className="size-3.5 text-[#68625A]" />Copy summary</>}</button>
       {chartable ? (
         <DropdownMenu>
           <DropdownMenuTrigger render={<button type="button" className={quiet} />}>
-            {saved ? <><Check className="size-3.5 text-[#0284c7]" />{saved === "chart" ? "Saved to chart" : "Saved"}</> : <>Save summary<ChevronDown className="size-3.5 text-[#6b7280]" /></>}
+            {saved ? <><Check className="size-3.5 text-[#8F3F29]" />{saved === "chart" ? "Saved to chart" : "Saved"}</> : <>Save summary<ChevronDown className="size-3.5 text-[#68625A]" /></>}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-72">
             <DropdownMenuGroup>
@@ -237,11 +237,11 @@ function Controls({ q, turn, sources, bodies, canSave, personId, clientFirst }: 
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <button type="button" onClick={toHistory} disabled={saved !== null} className={quiet}>{saved ? <><Check className="size-3.5 text-[#0284c7]" />Saved</> : "Save summary"}</button>
+        <button type="button" onClick={toHistory} disabled={saved !== null} className={quiet}>{saved ? <><Check className="size-3.5 text-[#8F3F29]" />Saved</> : "Save summary"}</button>
       )}
       <span className="flex-1" />
-      {primary && <Link href={primary.href} className="inline-flex h-8 items-center rounded-full bg-[#111827] px-4 text-[13.5px] font-medium text-white hover:bg-black">{primary.label} →</Link>}
-      {turn.pending && <Loader2 className="size-4 animate-spin text-[#9ca3af]" />}
+      {primary && <Link href={primary.href} className="inline-flex h-8 items-center rounded-full bg-[#1A1816] px-4 text-[13.5px] font-medium text-white hover:bg-black">{primary.label} →</Link>}
+      {turn.pending && <Loader2 className="size-4 animate-spin text-[#8C857D]" />}
     </div>
   );
 }

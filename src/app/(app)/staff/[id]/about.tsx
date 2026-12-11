@@ -23,7 +23,7 @@ export function AboutSection({ staffId, v, canEdit, showPay, ssn }: { staffId: s
   const [editing, setEditing] = useState(false);
   const [state, action, pending] = useActionState<ActionState, FormData>(updateStaff.bind(null, staffId), {});
   const e = state.errors ?? {};
-  const label = "mb-1 block text-[13px] text-[#64748b]";
+  const label = "mb-1 block text-[13px] text-[#68625A]";
   const field = "h-9 w-full";
   const city = [v.city, v.state].filter(Boolean).join(", ");
 
@@ -33,8 +33,8 @@ export function AboutSection({ staffId, v, canEdit, showPay, ssn }: { staffId: s
         <dl>
           <RailRow label="Role">{v.title}</RailRow>
           <RailRow label="Started" mono>{dateIso(v.hireDate)}</RailRow>
-          <RailRow label="Phone" mono>{v.phone || <span className="font-sans text-[#94a3b8]">Not added</span>}</RailRow>
-          <RailRow label="Address"><span title={[v.address1, v.address2, `${city} ${v.zip}`].filter(Boolean).join(", ")}>{v.address1}{city ? <span className="block text-[13px] text-[#64748b]">{city} {v.zip}</span> : null}</span></RailRow>
+          <RailRow label="Phone" mono>{v.phone || <span className="font-sans text-[#8C857D]">Not added</span>}</RailRow>
+          <RailRow label="Address"><span title={[v.address1, v.address2, `${city} ${v.zip}`].filter(Boolean).join(", ")}>{v.address1}{city ? <span className="block text-[13px] text-[#68625A]">{city} {v.zip}</span> : null}</span></RailRow>
           {showPay && <RailRow label="Base rate" mono>{fmtMoney(v.payRate)} / hr</RailRow>}
           {ssn && <RailRow label="SSN" mono>{ssn}</RailRow>}
         </dl>
@@ -65,7 +65,7 @@ export function AboutSection({ staffId, v, canEdit, showPay, ssn }: { staffId: s
               {(e.address1 || e.city || e.state || e.zip) && <p className="text-[13px] text-danger">{e.address1 ?? e.city ?? e.state ?? e.zip}</p>}
             </div>
           </div>
-          {showPay && <div><span className={label}>Base rate</span><div className="flex items-center gap-2"><span className="text-[#64748b]">$</span><Input name="payRate" type="number" step="0.01" min="0" defaultValue={v.payRate} required className="h-9 w-28 tabular-nums" /><span className="whitespace-nowrap text-[#64748b]">/ hr, from today</span></div>{e.payRate && <p className="mt-1 text-[13px] text-danger">{e.payRate}</p>}</div>}
+          {showPay && <div><span className={label}>Base rate</span><div className="flex items-center gap-2"><span className="text-[#68625A]">$</span><Input name="payRate" type="number" step="0.01" min="0" defaultValue={v.payRate} required className="h-9 w-28 tabular-nums" /><span className="whitespace-nowrap text-[#68625A]">/ hr, from today</span></div>{e.payRate && <p className="mt-1 text-[13px] text-danger">{e.payRate}</p>}</div>}
         </div>
         <div className="mt-4 flex gap-2"><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save"}</Button><Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button></div>
       </form>

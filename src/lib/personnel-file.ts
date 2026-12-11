@@ -56,7 +56,7 @@ const addMonths = (iso: string, months: number) => { const d = new Date(iso + "T
 const addYear = (iso: string) => addMonths(iso, 12);
 const dueStatus = (due: string, today: string): PersonnelStatus => (due < today ? "overdue" : addDays(today, SOON_DAYS) >= due ? "due_soon" : "ok");
 
-const GROUPS = { employment: "Employment", training: "Qualifications, orientation, training", background: "Background study", contact: "Direct contact · employees hired after Jan 1, 2014", extras: "Licences and other certificates" };
+const GROUPS = { employment: "Employment", training: "Qualifications, orientation, training", background: "Background study", contact: "Direct contact, employees hired after Jan 1, 2014", extras: "Licences and other certificates" };
 
 interface Spec { type: CredentialType; group: string; required: boolean; needsInstructor?: boolean; renews: "never" | "annual" | "expiry"; cite?: string; /** Satisfied by the recorded date alone; no document needed. */ dateOnly?: boolean; /** Satisfied by a written source when no document is attached. */ sourceOk?: boolean }
 
@@ -126,14 +126,14 @@ export function buildPersonnelFile(hireDate: string, rows: StaffCredential[], do
       const months = latest.renewMonths ?? 12;
       due = addMonths(latest.completedOn, months);
       status = dueStatus(due, today);
-      detail = `Last ${fmtDate(latest.completedOn)}${latest.hours ? ` · ${latest.hours} h` : ""}${latest.instructor ? ` · ${latest.instructor}` : ""}${months === 3 ? " · quarterly" : ""}. Due again ${fmtDate(due)}.`;
+      detail = `Last ${fmtDate(latest.completedOn)}${latest.hours ? `, ${latest.hours} h` : ""}${latest.instructor ? `, ${latest.instructor}` : ""}${months === 3 ? ", quarterly" : ""}. Due again ${fmtDate(due)}.`;
     } else if (spec.renews === "expiry" && latest.expiresOn) {
       due = latest.expiresOn;
       status = dueStatus(due, today);
       detail = `Expires ${fmtDate(latest.expiresOn)}.`;
     } else {
       status = "ok";
-      detail = `${fmtDate(latest.completedOn)}${latest.instructor ? ` · ${latest.instructor}` : ""}${latest.note ? ` · ${latest.note}` : ""}`;
+      detail = `${fmtDate(latest.completedOn)}${latest.instructor ? `, ${latest.instructor}` : ""}${latest.note ? `, ${latest.note}` : ""}`;
     }
 
     items.push({

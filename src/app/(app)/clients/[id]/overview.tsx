@@ -82,7 +82,7 @@ export async function ClientOverview({
       action: "Schedule",
       href: `/scheduling?week=${oldestMiss.shift.startAt.toISOString().slice(0, 10)}`,
       list: byDate.map((m) => ({
-        when: `${shortDay(m.shift.startAt)} · ${time(m.shift.startAt)}–${time(m.shift.endAt)}`,
+        when: `${shortDay(m.shift.startAt)}, ${time(m.shift.startAt)}–${time(m.shift.endAt)}`,
         who: `${m.staffFirst} ${m.staffLast}`,
         what: labelForCode(m.serviceCode, m.modifiers),
         href: `/scheduling?week=${m.shift.startAt.toISOString().slice(0, 10)}&shift=${m.shift.id}`,
@@ -128,7 +128,7 @@ export async function ClientOverview({
                 <span className="min-w-0 text-[14px]">
                   <span className="font-medium text-text-strong">{it.title}</span>
                   {it.count != null && <span className="ident ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-soft px-1.5 align-[1px] text-[12px] font-semibold text-danger">{it.count}</span>}
-                  {it.detail && <span className="text-muted-foreground"> · {it.detail}</span>}
+                  {it.detail && <span className="text-muted-foreground">, {it.detail}</span>}
                   {it.due && <span className="block text-[13px] text-muted-foreground md:hidden">{it.due}</span>}
                 </span>
               );
@@ -148,7 +148,7 @@ export async function ClientOverview({
                       {it.list.map((m, j) => (
                         <li key={j} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-line-soft px-3.5 py-2 text-[13.5px] first:border-t-0 md:grid-cols-[minmax(215px,auto)_minmax(0,1fr)_auto]">
                           <span className="whitespace-nowrap font-medium text-text-strong">{m.when}</span>
-                          <span className="col-start-1 min-w-0 truncate text-muted-foreground md:col-start-auto">{m.who} · {m.what}</span>
+                          <span className="col-start-1 min-w-0 truncate text-muted-foreground md:col-start-auto">{m.who}, {m.what}</span>
                           <Link href={m.href} className="col-start-2 row-start-1 whitespace-nowrap font-medium text-primary hover:underline md:col-start-auto md:row-start-auto">Resolve</Link>
                         </li>
                       ))}
@@ -184,7 +184,7 @@ export async function ClientOverview({
             {next ? (
               <>
                 <div className="mt-1.5 text-[15px] font-semibold text-text-strong">{when(next.shift.startAt, now)}</div>
-                <div className="text-[13px] text-muted-foreground">{next.staffFirst} {next.staffLast} · {labelForCode(next.serviceCode, next.modifiers)} · until {time(next.shift.endAt)}</div>
+                <div className="text-[13px] text-muted-foreground">{next.staffFirst} {next.staffLast}, {labelForCode(next.serviceCode, next.modifiers)}, until {time(next.shift.endAt)}</div>
               </>
             ) : <div className="mt-1.5 text-[14px] text-muted-foreground">Nothing scheduled in the next 30 days.</div>}
           </div>
@@ -192,7 +192,7 @@ export async function ClientOverview({
             <Eyebrow>Latest note</Eyebrow>
             {latest ? (
               <>
-                <div className="mt-1.5 text-[14.5px] font-semibold text-text-strong">{shortDay(latest.visit.clockInAt)} · {latest.staffFirst} {latest.staffLast}</div>
+                <div className="mt-1.5 text-[14.5px] font-semibold text-text-strong">{shortDay(latest.visit.clockInAt)}, {latest.staffFirst} {latest.staffLast}</div>
                 {latest.visit.shiftNote && <p className="mt-1 line-clamp-2 text-[13.5px] text-text">{latest.visit.shiftNote}</p>}
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-[13px]">
                   <span className={cx("rounded-full px-2.5 py-0.5 font-medium", latest.visit.clientSignedAt ? "bg-ok-soft text-ok" : "bg-panel text-muted-foreground")}>{latest.visit.clientSignedAt ? `Signed by ${callName}` : "Awaiting signature"}</span>
@@ -224,8 +224,8 @@ export async function ClientOverview({
                     <div className="mt-1 text-[13px] text-text">
                       {live ? <><span className="mr-1 inline-block size-1.5 -translate-y-px rounded-full bg-ok" />On shift now</>
                         : last ? `Last visit ${shortDate(last)}` : "No visits yet"}
-                      {miss && (!last || miss > last) && <span className="text-muted-foreground"> · missed {shortDate(miss)}</span>}
-                      {!t.orientedOn && <span className="text-muted-foreground"> · orientation due</span>}
+                      {miss && (!last || miss > last) && <span className="text-muted-foreground">, missed {shortDate(miss)}</span>}
+                      {!t.orientedOn && <span className="text-muted-foreground">, orientation due</span>}
                     </div>
                   </div>
                   {dm && <Link href={`/messages?dm=${dm}`} aria-label={`Message ${t.name}`} title={`Message ${t.name}`} className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong"><MessageSquare className="size-4" /></Link>}

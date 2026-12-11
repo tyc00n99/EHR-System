@@ -33,14 +33,14 @@ export const attentionItems = cache(async function attentionItems(): Promise<Att
 
   for (const v of visits) {
     if (v.visit.status !== "completed") continue;
-    if (v.visit.returnedAt) items.push({ kind: "returned", severity: "warn", title: `Returned for correction · ${v.personFirst} ${v.personLast}`, detail: `${v.visit.returnReason ?? "Supervisor sent this note back"}`, href: `/visits?visit=${v.visit.id}` });
-    if (!v.visit.clientSignedAt && !v.visit.clientUnsignedReason) items.push({ id: v.visit.id, kind: "unsigned", severity: "danger", title: `Unsigned note · ${v.personFirst} ${v.personLast}`, detail: `${v.staffFirst} ${v.staffLast} · ${v.visit.units} units · ${v.visit.clientUnsignedReason ?? "no reason recorded"}`, href: `/visits/${v.visit.id}` });
-    if (v.visit.manualEntry && v.visit.evvStatus === "pending" && !v.visit.manualEvidenceAt) items.push({ id: v.visit.id, kind: "manual", severity: "warn", title: `Manual note pending EVV evidence · ${v.personFirst} ${v.personLast}`, detail: v.visit.manualEntryReason ?? "", href: `/visits/${v.visit.id}` });
+    if (v.visit.returnedAt) items.push({ kind: "returned", severity: "warn", title: `Returned for correction, ${v.personFirst} ${v.personLast}`, detail: `${v.visit.returnReason ?? "Supervisor sent this note back"}`, href: `/visits?visit=${v.visit.id}` });
+    if (!v.visit.clientSignedAt && !v.visit.clientUnsignedReason) items.push({ id: v.visit.id, kind: "unsigned", severity: "danger", title: `Unsigned note, ${v.personFirst} ${v.personLast}`, detail: `${v.staffFirst} ${v.staffLast}, ${v.visit.units} units, ${v.visit.clientUnsignedReason ?? "no reason recorded"}`, href: `/visits/${v.visit.id}` });
+    if (v.visit.manualEntry && v.visit.evvStatus === "pending" && !v.visit.manualEvidenceAt) items.push({ id: v.visit.id, kind: "manual", severity: "warn", title: `Manual note pending EVV evidence, ${v.personFirst} ${v.personLast}`, detail: v.visit.manualEntryReason ?? "", href: `/visits/${v.visit.id}` });
   }
   for (const s of staffRows) {
     const c = complianceSummary(evaluateCompliance(s.hireDate, creds.get(s.id) ?? []));
-    if (c.overdue) items.push({ kind: "compliance", severity: "danger", title: `${s.firstName} ${s.lastName} · ${c.overdue} compliance item${c.overdue === 1 ? "" : "s"} overdue`, detail: "Licensing exposure until resolved", href: `/staff/${s.id}` });
-    else if (c.dueSoon) items.push({ kind: "compliance", severity: "warn", title: `${s.firstName} ${s.lastName} · training due within 30 days`, detail: `${c.dueSoon} item${c.dueSoon === 1 ? "" : "s"}`, href: `/staff/${s.id}` });
+    if (c.overdue) items.push({ kind: "compliance", severity: "danger", title: `${s.firstName} ${s.lastName}, ${c.overdue} compliance item${c.overdue === 1 ? "" : "s"} overdue`, detail: "Licensing exposure until resolved", href: `/staff/${s.id}` });
+    else if (c.dueSoon) items.push({ kind: "compliance", severity: "warn", title: `${s.firstName} ${s.lastName}, training due within 30 days`, detail: `${c.dueSoon} item${c.dueSoon === 1 ? "" : "s"}`, href: `/staff/${s.id}` });
     const unoriented = (await listAssignmentsForStaff(s.id)).filter((a) => a.assignment.active && !a.assignment.orientedOn);
     for (const a of unoriented) items.push({ kind: "orientation", severity: "warn", title: `${s.firstName} ${s.lastName} not oriented to ${a.person.firstName} ${a.person.lastName}`, detail: "Required before unsupervised contact. Blocks clock-in.", href: `/staff/${s.id}` });
   }
@@ -62,15 +62,15 @@ export const attentionItems = cache(async function attentionItems(): Promise<Att
   for (const a of agreements) {
     if (a.agreement.status !== "active" || a.agreement.endDate < today) continue;
     const pct = Math.round((a.unitsUsed / a.agreement.authorizedUnits) * 100);
-    if (pct >= 90) items.push({ kind: "authorization", severity: "danger", title: `${a.personFirst} ${a.personLast} · authorization ${pct}% used`, detail: `${a.agreement.agreementNumber} · ${a.agreement.serviceCode} · ends ${a.agreement.endDate}`, href: `/clients/${a.agreement.personId}` });
-    else if (pct >= 75 || a.agreement.endDate <= in60) items.push({ kind: "authorization", severity: "warn", title: `${a.personFirst} ${a.personLast} · authorization ${a.agreement.endDate <= in60 ? "ends soon" : `${pct}% used`}`, detail: `${a.agreement.agreementNumber} · ${a.agreement.serviceCode} · ends ${a.agreement.endDate}`, href: `/clients/${a.agreement.personId}` });
+    if (pct >= 90) items.push({ kind: "authorization", severity: "danger", title: `${a.personFirst} ${a.personLast}, authorization ${pct}% used`, detail: `${a.agreement.agreementNumber}, ${a.agreement.serviceCode}, ends ${a.agreement.endDate}`, href: `/clients/${a.agreement.personId}` });
+    else if (pct >= 75 || a.agreement.endDate <= in60) items.push({ kind: "authorization", severity: "warn", title: `${a.personFirst} ${a.personLast}, authorization ${a.agreement.endDate <= in60 ? "ends soon" : `${pct}% used`}`, detail: `${a.agreement.agreementNumber}, ${a.agreement.serviceCode}, ends ${a.agreement.endDate}`, href: `/clients/${a.agreement.personId}` });
   }
   for (const o of open) {
     const hours = (Date.now() - o.visit.clockInAt.getTime()) / 3_600_000;
-    if (hours > 12) items.push({ kind: "open", severity: "danger", title: `Clocked in ${Math.round(hours)} hours · ${o.staffFirst} ${o.staffLast} with ${o.personFirst} ${o.personLast}`, detail: "Probably a missed clock-out. Have the caregiver close it or a supervisor correct it.", href: `/visits/${o.visit.id}` });
+    if (hours > 12) items.push({ kind: "open", severity: "danger", title: `Clocked in ${Math.round(hours)} hours, ${o.staffFirst} ${o.staffLast} with ${o.personFirst} ${o.personLast}`, detail: "Probably a missed clock-out. Have the caregiver close it or a supervisor correct it.", href: `/visits/${o.visit.id}` });
   }
   for (const sh of recentShifts) {
-    if ((sh.shift.status === "scheduled" && sh.shift.endAt < new Date()) || sh.shift.status === "missed") items.push({ id: sh.shift.id, kind: "missed_shift", severity: "danger", title: `Missed shift · ${sh.staffFirst} ${sh.staffLast} with ${sh.personFirst} ${sh.personLast}`, detail: `Scheduled ${sh.shift.startAt.toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "medium", timeStyle: "short" })}. No clock-in was recorded.`, href: `/scheduling?week=${sh.shift.startAt.toISOString().slice(0, 10)}&shift=${sh.shift.id}` });
+    if ((sh.shift.status === "scheduled" && sh.shift.endAt < new Date()) || sh.shift.status === "missed") items.push({ id: sh.shift.id, kind: "missed_shift", severity: "danger", title: `Missed shift, ${sh.staffFirst} ${sh.staffLast} with ${sh.personFirst} ${sh.personLast}`, detail: `Scheduled ${sh.shift.startAt.toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "medium", timeStyle: "short" })}. No clock-in was recorded.`, href: `/scheduling?week=${sh.shift.startAt.toISOString().slice(0, 10)}&shift=${sh.shift.id}` });
   }
   const rank = { danger: 0, warn: 1, accent: 2 };
   return items.sort((a, b) => rank[a.severity] - rank[b.severity]);

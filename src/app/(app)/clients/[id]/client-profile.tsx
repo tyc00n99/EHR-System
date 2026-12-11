@@ -43,7 +43,9 @@ export interface ProfileProps {
   initialSection?: string;
 }
 
-const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const MONO = "tabular-nums";
+// Identifiers (PMI, Auth ID, HCPCS code, CARC/RARC) keep IBM Plex Mono; figures and dates read in Geist tabular.
+const IDENT = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const LOC_LABEL: Record<string, string> = { home: "Home", community: "Community", day_program: "Day program", residential: "Residential site", school: "School", telehealth: "Telehealth", other: "Other" };
 const PRIORITY: Record<string, string> = { primary: "Primary", secondary: "Secondary", tertiary: "Tertiary" };
@@ -80,16 +82,16 @@ function Tag({ tone, children }: { tone: "primary" | "legal" | "muted"; children
   return (
     <span className={cx(
       "inline-flex h-[20px] items-center rounded-[5px] px-1.5 text-[12.5px] font-medium leading-none",
-      tone === "primary" && "bg-[#eff9fc] text-[#007ea0]",
-      tone === "legal" && "bg-[#fef3c7] text-[#b45309]",
-      tone === "muted" && "bg-[#f1f5f9] text-[#475569]",
+      tone === "primary" && "bg-row-selected text-clay-text",
+      tone === "legal" && "bg-[#fef3c7] text-[#9A5B13]",
+      tone === "muted" && "bg-[#F2F1F0] text-[#46413C]",
     )}>{children}</span>
   );
 }
 
 function TextAction({ onClick, children, danger }: { onClick: () => void; children: ReactNode; danger?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className={cx("rounded px-1 text-[13px] font-medium text-[#64748b] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", danger ? "hover:text-danger" : "hover:text-[#0f172a]")}>
+    <button type="button" onClick={onClick} className={cx("rounded px-1 text-[13px] font-medium text-[#68625A] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", danger ? "hover:text-danger" : "hover:text-[#1A1816]")}>
       {children}
     </button>
   );
@@ -98,8 +100,8 @@ function TextAction({ onClick, children, danger }: { onClick: () => void; childr
 function SectionHead({ id, title, count, action }: { id: string; title: string; count?: number; action?: ReactNode }) {
   return (
     <div id={`profile-${id}`} className="mb-2.5 flex scroll-mt-6 items-baseline gap-2">
-      <div className="text-[16px] font-semibold text-[#0f172a]">{title}</div>
-      {count !== undefined && count > 0 && <span className={cx("text-[13px] text-[#94a3b8]", MONO)}>{count}</span>}
+      <div className="text-[16px] font-semibold text-[#1A1816]">{title}</div>
+      {count !== undefined && count > 0 && <span className={cx("text-[13px] text-[#8C857D]", MONO)}>{count}</span>}
       {action && <div className="ml-auto">{action}</div>}
     </div>
   );
@@ -114,14 +116,14 @@ function AddLink({ onClick, children }: { onClick: () => void; children: ReactNo
 }
 
 function EmptyLine({ children }: { children: ReactNode }) {
-  return <p className="rounded-[9px] bg-[#f8fafc] px-3.5 py-3 text-[14px] text-[#64748b]">{children}</p>;
+  return <p className="rounded-[9px] bg-[#F6F6F7] px-3.5 py-3 text-[14px] text-[#68625A]">{children}</p>;
 }
 
 function RailBlock({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="[&+&]:mt-6">
       <div className="mb-2 flex items-center">
-        <div className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[#64748b]">{title}</div>
+        <div className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[#68625A]">{title}</div>
         {action && <div className="ml-auto flex items-center gap-3">{action}</div>}
       </div>
       <dl className="grid gap-y-[7px]">{children}</dl>
@@ -132,13 +134,13 @@ function RailBlock({ title, action, children }: { title: string; action?: ReactN
 function KV({ label, children, mono }: { label: string; children: ReactNode; mono?: boolean }) {
   return (
     <div className="flex min-w-0 items-baseline gap-3">
-      <dt className="shrink-0 text-[14px] text-[#64748b]">{label}</dt>
-      <dd className={cx("ml-auto min-w-0 break-words text-right text-[14px] font-medium text-[#0f172a] [overflow-wrap:anywhere]", mono && MONO)}>{children}</dd>
+      <dt className="shrink-0 text-[14px] text-[#68625A]">{label}</dt>
+      <dd className={cx("ml-auto min-w-0 break-words text-right text-[14px] font-medium text-[#1A1816] [overflow-wrap:anywhere]", mono && MONO)}>{children}</dd>
     </div>
   );
 }
 
-const muted = (s: string) => <span className="font-normal text-[#94a3b8]">{s}</span>;
+const muted = (s: string) => <span className="font-normal text-[#8C857D]">{s}</span>;
 
 /**
  * The week as it reads: a window ending at midnight that the next day picks up at 00:00 is one
@@ -182,14 +184,14 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
     <div className="grid gap-8 pb-24 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 space-y-8">
         {missing.length > 0 && (
-          <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-[10px] bg-[#fffbeb] px-4 py-3 text-[14px] text-[#92400e]">
+          <div role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-[10px] bg-[#FCF6EC] px-4 py-3 text-[14px] text-[#92400e]">
             <span className="font-medium">Missing from intake:</span>
             {missing.map((m, i) => (
               <span key={m.key} className="inline-flex items-baseline">
                 {manage && m.open ? (
-                  <button type="button" onClick={m.open} className="font-medium text-[#b45309] underline decoration-[#fcd34d] underline-offset-2 hover:decoration-[#b45309]">{m.label}</button>
+                  <button type="button" onClick={m.open} className="font-medium text-[#9A5B13] underline decoration-[#fcd34d] underline-offset-2 hover:decoration-[#9A5B13]">{m.label}</button>
                 ) : manage && m.href ? (
-                  <Link href={m.href} className="font-medium text-[#b45309] underline decoration-[#fcd34d] underline-offset-2 hover:decoration-[#b45309]">{m.label}</Link>
+                  <Link href={m.href} className="font-medium text-[#9A5B13] underline decoration-[#fcd34d] underline-offset-2 hover:decoration-[#9A5B13]">{m.label}</Link>
                 ) : <span>{m.label}</span>}
                 {i < missing.length - 1 && <span aria-hidden="true">,</span>}
               </span>
@@ -203,21 +205,21 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
           {contacts.length === 0 ? <EmptyLine>No emergency contact on file. At least one is expected before services start.</EmptyLine> : (
             <div className="space-y-2">
               {contacts.map((c) => (
-                <div key={c.id} className="flex items-start gap-3 rounded-[9px] bg-[#f8fafc] px-3.5 py-3">
+                <div key={c.id} className="flex items-start gap-3 rounded-[9px] bg-[#F6F6F7] px-3.5 py-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-[14.5px] font-semibold text-[#0f172a]">{c.name}</span>
-                      <span className="text-[14px] text-[#64748b]">{c.relationship}</span>
+                      <span className="text-[14.5px] font-semibold text-[#1A1816]">{c.name}</span>
+                      <span className="text-[14px] text-[#68625A]">{c.relationship}</span>
                       {c.isPrimary && <Tag tone="primary">Primary</Tag>}
                       {c.isLegalRepresentative && <Tag tone="legal">Legal rep</Tag>}
                     </div>
                     {(c.phone || c.email) && (
-                      <div className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-[14px] text-[#0f172a]">
+                      <div className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-[14px] text-[#1A1816]">
                         {c.phone && <a href={`tel:${c.phone}`} className={cx("hover:underline", MONO)}>{c.phone}</a>}
                         {c.email && <a href={`mailto:${c.email}`} className="min-w-0 break-all hover:underline">{c.email}</a>}
                       </div>
                     )}
-                    {c.notes && <div className="mt-1 text-[13.5px] text-[#64748b]">{c.notes}</div>}
+                    {c.notes && <div className="mt-1 text-[13.5px] text-[#68625A]">{c.notes}</div>}
                   </div>
                   {manage && (
                     <div className="flex shrink-0 items-center gap-1">
@@ -237,9 +239,9 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
           {diagnoses.length === 0 ? <EmptyLine>No diagnosis recorded. Payers ask for the ICD-10 code that justifies the service.</EmptyLine> : (
             <div>
               {diagnoses.map((dx) => (
-                <div key={dx.id} className="group flex min-h-[38px] items-center gap-3 rounded-[8px] px-3 py-1.5 hover:bg-[#f8fafc]">
-                  <span className={cx("w-[74px] shrink-0 text-[14px] font-medium text-[#0f172a]", MONO)}>{dx.icdCode}</span>
-                  <span className="min-w-0 flex-1 text-[14.5px] text-[#0f172a]">{shorthand(dx.description)}</span>
+                <div key={dx.id} className="group flex min-h-[38px] items-center gap-3 rounded-[8px] px-3 py-1.5 hover:bg-[#F6F6F7]">
+                  <span className={cx("w-[74px] shrink-0 text-[14px] font-medium text-[#1A1816]", IDENT)}>{dx.icdCode}</span>
+                  <span className="min-w-0 flex-1 text-[14.5px] text-[#1A1816]">{shorthand(dx.description)}</span>
                   {manage && (
                     <span className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
                       <ArchiveDiagnosisButton personId={personId} id={dx.id} compact />
@@ -247,7 +249,7 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
                       <DeleteButton personId={personId} section="diagnoses" id={dx.id} />
                     </span>
                   )}
-                  <span className={cx("hidden w-[72px] shrink-0 text-right text-[13px] text-[#64748b] sm:inline", MONO)}>{fmtMonthYear(dx.diagnosedOn) ?? ""}</span>
+                  <span className={cx("hidden w-[72px] shrink-0 text-right text-[13px] text-[#68625A] sm:inline", MONO)}>{fmtMonthYear(dx.diagnosedOn) ?? ""}</span>
                   <span className="w-[60px] shrink-0 text-right">{dx.isPrimary && <Tag tone="primary">Primary</Tag>}</span>
                 </div>
               ))}
@@ -264,14 +266,14 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
               {locations.map((l) => {
                 const street = [l.address1, l.address2, [l.city, [l.state, l.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean).join(", ");
                 return (
-                  <div key={l.id} className="flex items-start gap-3 rounded-[9px] bg-[#f8fafc] px-3.5 py-3">
+                  <div key={l.id} className="flex items-start gap-3 rounded-[9px] bg-[#F6F6F7] px-3.5 py-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-[14.5px] font-semibold text-[#0f172a]">{l.label || LOC_LABEL[l.type] || l.type}</span>
-                        <span className={cx("text-[13px] text-[#64748b]", MONO)}>POS {l.posCode}</span>
+                        <span className="text-[14.5px] font-semibold text-[#1A1816]">{l.label || LOC_LABEL[l.type] || l.type}</span>
+                        <span className={cx("text-[13px] text-[#68625A]", IDENT)}>POS {l.posCode}</span>
                         {l.isDefault && <Tag tone="primary">Default</Tag>}
                       </div>
-                      <div className="mt-1 text-[14px] text-[#334155]">{street || muted("No street address")}</div>
+                      <div className="mt-1 text-[14px] text-[#46413C]">{street || muted("No street address")}</div>
                     </div>
                     {manage && (
                       <div className="flex shrink-0 items-center gap-1">
@@ -293,17 +295,17 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
             <>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
                 {displayWeek(schedule.days).map((windows, i) => (
-                  <div key={i} className="rounded-[8px] bg-[#f8fafc] px-2 py-2.5 text-center">
-                    <div className="text-[13px] font-semibold text-[#0f172a]">{DAY_SHORT[i]}</div>
-                    <div className={cx("mt-1.5 grid gap-0.5 text-[12.5px] text-[#334155]", MONO)}>
-                      {windows.length === 0 ? <span className="text-[#94a3b8]">None</span> : windows.map((w, j) => (
+                  <div key={i} className="rounded-[8px] bg-[#F6F6F7] px-2 py-2.5 text-center">
+                    <div className="text-[13px] font-semibold text-[#1A1816]">{DAY_SHORT[i]}</div>
+                    <div className={cx("mt-1.5 grid gap-0.5 text-[12.5px] text-[#46413C]", MONO)}>
+                      {windows.length === 0 ? <span className="text-[#8C857D]">None</span> : windows.map((w, j) => (
                         <span key={j} title={`${fullTime(w.start)}–${fullTime(w.end)}`}>{shortTime(w.start)}–{shortTime(w.end)}</span>
                       ))}
                     </div>
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[13px] text-[#64748b]">
+              <p className="mt-2 text-[13px] text-[#68625A]">
                 Central time. From <span className={MONO}>{fmtDay(schedule.startDate)}</span>{schedule.endDate ? <> to <span className={MONO}>{fmtDay(schedule.endDate)}</span></> : <> on</>}.
               </p>
             </>
@@ -313,9 +315,9 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
 
       {/* Summary rail */}
       <aside className="order-first min-w-0 lg:order-none lg:sticky lg:top-4 lg:self-start">
-        <div className="rounded-[12px] bg-[#f8fafc] p-[18px] shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
+        <div className="rounded-[12px] bg-[#F6F6F7] p-[18px] shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
           <RailBlock title="Demographics" action={manage && <Link href={editHref} className="text-[13.5px] font-medium text-primary hover:underline">Edit</Link>}>
-            {photo && <div className="mb-1 flex items-center gap-3"><dt className="text-[14px] text-[#64748b]">Photo</dt><dd className="ml-auto">{photo}</dd></div>}
+            {photo && <div className="mb-1 flex items-center gap-3"><dt className="text-[14px] text-[#68625A]">Photo</dt><dd className="ml-auto">{photo}</dd></div>}
             <KV label="Legal name">{d.legalName}</KV>
             <KV label="DOB" mono>{fmtDay(d.dob)}{d.age !== null && ` (${d.age})`}</KV>
             <KV label="Sex at birth">{d.sex ?? muted("Not recorded")}</KV>
@@ -333,12 +335,12 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
                 <KV label="Email">{cm.email ? <a href={`mailto:${cm.email}`} className="hover:underline">{cm.email}</a> : muted("Not recorded")}</KV>
               </>
             ) : manage ? (
-              <Link href={editHref} className="text-[14px] text-[#64748b] hover:text-primary hover:underline">Add case manager</Link>
-            ) : <span className="text-[14px] text-[#94a3b8]">No case manager recorded</span>}
+              <Link href={editHref} className="text-[14px] text-[#68625A] hover:text-primary hover:underline">Add case manager</Link>
+            ) : <span className="text-[14px] text-[#8C857D]">No case manager recorded</span>}
           </RailBlock>
 
           <RailBlock title="Funding" action={manage && <AddLink onClick={() => add("funding")}>+ Add</AddLink>}>
-            {funding.length === 0 ? <span className="text-[14px] text-[#94a3b8]">No funding source recorded</span> : funding.map((f, i) => (
+            {funding.length === 0 ? <span className="text-[14px] text-[#8C857D]">No funding source recorded</span> : funding.map((f, i) => (
               <div key={f.id} className={cx("group grid gap-y-[7px]", i > 0 && "mt-3")}>
                 <KV label="Payer">{f.payer}</KV>
                 <KV label="Program">{f.waiver ? `${f.waiver} waiver` : "No waiver"} ({PRIORITY[f.priority] ?? f.priority})</KV>
@@ -357,11 +359,11 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="mt-6 flex h-10 w-full items-center gap-2 rounded-[9px] bg-white px-3.5 text-left text-[14px] font-medium text-[#0f172a] shadow-[0_0_0_1px_rgba(15,23,42,0.06)] hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="mt-6 flex h-10 w-full items-center gap-2 rounded-[9px] bg-white px-3.5 text-left text-[14px] font-medium text-[#1A1816] shadow-[0_0_0_1px_rgba(15,23,42,0.06)] hover:bg-[#F2F1F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <span className="flex-1">Profile change history</span>
-            <span className={cx("text-[13px] text-[#64748b]", MONO)}>{history.length}</span>
-            <Icon.chevronRight size={14} className="text-[#94a3b8]" />
+            <span className={cx("text-[13px] text-[#68625A]", MONO)}>{history.length}</span>
+            <Icon.chevronRight size={14} className="text-[#8C857D]" />
           </button>
         </div>
       </aside>
@@ -374,7 +376,7 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
         <SheetContent side="right" className="w-full overflow-y-auto p-0 data-[side=right]:sm:max-w-[760px]">
           <SheetTitle className="border-b border-line px-5 py-3.5 text-[15px] font-medium text-text-strong">Profile change history</SheetTitle>
           <div className="px-5 py-4">
-            {history.length === 0 ? <p className="text-[14px] text-[#64748b]">Nothing has been recorded against this profile yet.</p> : <ProfileHistory rows={history} />}
+            {history.length === 0 ? <p className="text-[14px] text-[#68625A]">Nothing has been recorded against this profile yet.</p> : <ProfileHistory rows={history} />}
           </div>
         </SheetContent>
       </Sheet>

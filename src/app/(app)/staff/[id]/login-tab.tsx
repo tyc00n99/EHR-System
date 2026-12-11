@@ -27,10 +27,10 @@ const ROLES: { key: Role; label: string; can: string }[] = [
 
 function Band({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <section className="grid gap-3 py-6 first:pt-0 md:grid-cols-[230px_minmax(0,1fr)] md:gap-7 [&+&]:border-t [&+&]:border-[#f1f5f9]">
+    <section className="grid gap-3 py-6 first:pt-0 md:grid-cols-[230px_minmax(0,1fr)] md:gap-7 [&+&]:border-t [&+&]:border-[#F2F1F0]">
       <div>
-        <div className="text-[15px] font-semibold text-[#0f172a]">{title}</div>
-        <div className="mt-0.5 text-[14px] text-[#64748b]">{hint}</div>
+        <div className="text-[15px] font-semibold text-[#1A1816]">{title}</div>
+        <div className="mt-0.5 text-[14px] text-[#68625A]">{hint}</div>
       </div>
       <div className="min-w-0">{children}</div>
     </section>
@@ -44,7 +44,7 @@ export function LoginTab({ staffId, firstName, login, defaultEmail, isSelf, sign
     return (
       <div className="mx-auto max-w-[960px]">
         <Band title="Account" hint="Login identity and status">
-          <div className="max-w-md rounded-[12px] bg-[#f8fafc] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
+          <div className="max-w-md rounded-[12px] bg-[#F6F6F7] p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
             <LoginPanel staffId={staffId} login={null} defaultEmail={defaultEmail} isSelf={false} />
           </div>
         </Band>
@@ -90,10 +90,10 @@ function LoginSettings({ staffId, firstName, login, isSelf, signIns, emailReady 
       </form>
 
       <Band title="Account" hint="Login identity and status">
-        <div className="flex items-center gap-4 rounded-[12px] bg-[#f8fafc] px-5 py-4 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
+        <div className="flex items-center gap-4 rounded-[12px] bg-[#F6F6F7] px-5 py-4 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[15px] font-semibold text-[#0f172a]">{login.email}</div>
-            <div className="text-[14px] text-[#64748b]">Created <span className={MONO}>{login.createdAt}</span></div>
+            <div className="truncate text-[15px] font-semibold text-[#1A1816]">{login.email}</div>
+            <div className="text-[14px] text-[#68625A]">Created <span className={MONO}>{login.createdAt}</span></div>
           </div>
           <Tag tone={login.active ? "ok" : "muted"}>{login.active ? "Active" : "Turned off"}</Tag>
         </div>
@@ -106,13 +106,13 @@ function LoginSettings({ staffId, firstName, login, isSelf, signIns, emailReady 
             return (
               <button key={r.key} type="button" role="radio" aria-checked={on} disabled={saving || isSelf}
                 onClick={() => { if (r.key === role) return; setRole(r.key); submit({ role: r.key }, `${firstName} is now ${r.key === "dsp" ? "a caregiver" : `an ${r.label.toLowerCase()}`.replace("an supervisor", "a supervisor")}.`); }}
-                className={cx("h-10 rounded-[9px] px-4 text-[14.5px] font-medium transition-colors disabled:cursor-not-allowed", on ? "bg-[#eff9fc] text-[#007ea0] shadow-[0_0_0_1px_#7cc9de]" : "bg-[#f8fafc] text-[#334155] hover:bg-[#f1f5f9]", !on && isSelf && "opacity-50")}>
+                className={cx("h-10 rounded-[9px] px-4 text-[14.5px] font-medium transition-colors disabled:cursor-not-allowed", on ? "bg-row-selected text-clay-text shadow-[0_0_0_1px_#E8B9A9]" : "bg-[#F6F6F7] text-[#46413C] hover:bg-[#F2F1F0]", !on && isSelf && "opacity-50")}>
                 {r.label}
               </button>
             );
           })}
         </div>
-        <p className="mt-2.5 text-[14px] text-[#64748b]">{desc}{isSelf && " You cannot change your own role."}</p>
+        <p className="mt-2.5 text-[14px] text-[#68625A]">{desc}{isSelf && " You cannot change your own role."}</p>
         {state.errors?.role && <p className="mt-1 text-[13px] text-danger">{state.errors.role}</p>}
       </Band>
 
@@ -123,7 +123,7 @@ function LoginSettings({ staffId, firstName, login, isSelf, signIns, emailReady 
           )}
           <button type="button" onClick={() => setSettingPw((v) => !v)} className={BTN_QUIET}>Set a temporary password</button>
           {login.active ? (
-            <button type="button" disabled={saving || isSelf} title={isSelf ? "You cannot turn off your own login" : undefined} onClick={() => { if (confirm(`Turn off ${firstName}'s login? They will not be able to sign in or clock in until it is reactivated.`)) submit({ active: false }, "Login turned off."); }} className={cx(BTN_QUIET, "text-[#b91c1c]")}>Turn off login</button>
+            <button type="button" disabled={saving || isSelf} title={isSelf ? "You cannot turn off your own login" : undefined} onClick={() => { if (confirm(`Turn off ${firstName}'s login? They will not be able to sign in or clock in until it is reactivated.`)) submit({ active: false }, "Login turned off."); }} className={cx(BTN_QUIET, "text-[#A62B2B]")}>Turn off login</button>
           ) : (
             <button type="button" disabled={saving} onClick={() => submit({ active: true }, "Login reactivated.")} className={BTN_PRIMARY}>Reactivate</button>
           )}
@@ -131,15 +131,15 @@ function LoginSettings({ staffId, firstName, login, isSelf, signIns, emailReady 
         {settingPw && (
           <TempPassword error={state.errors?.password} saving={saving} onSave={(v) => submit({ password: v }, "Password set. Share it with them privately.")} onCancel={() => setSettingPw(false)} />
         )}
-        {!emailReady && <p className="mt-2.5 text-[13.5px] text-[#64748b]">Reset emails are off until email is set up, so set a temporary password and share it privately.</p>}
+        {!emailReady && <p className="mt-2.5 text-[13.5px] text-[#68625A]">Reset emails are off until email is set up, so set a temporary password and share it privately.</p>}
       </Band>
 
       <Band title="Recent sign-ins" hint={signIns.length ? `Last ${signIns.length} recorded` : "None recorded"}>
         {signIns.length === 0 ? (
-          <div className="rounded-[12px] bg-[#f8fafc] px-5 py-4 text-[14px] text-[#64748b]">Has not signed in yet.</div>
+          <div className="rounded-[12px] bg-[#F6F6F7] px-5 py-4 text-[14px] text-[#68625A]">Has not signed in yet.</div>
         ) : (
-          <ul className="rounded-[12px] bg-[#f8fafc] px-5 py-3 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
-            {signIns.map((s, i) => <li key={i} className={cx("py-1.5 text-[14px] text-[#0f172a]", MONO)}>{s}</li>)}
+          <ul className="rounded-[12px] bg-[#F6F6F7] px-5 py-3 shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]">
+            {signIns.map((s, i) => <li key={i} className={cx("py-1.5 text-[14px] text-[#1A1816]", MONO)}>{s}</li>)}
           </ul>
         )}
       </Band>
@@ -154,7 +154,7 @@ function TempPassword({ error, saving, onSave, onCancel }: { error?: string; sav
       <div className="flex gap-2">
         <Input value={v} onChange={(e) => setV(e.target.value)} type="text" autoComplete="off" placeholder="At least 10 characters" aria-label="Temporary password" className="h-9 flex-1" />
         <button type="button" disabled={saving || v.length < 10} onClick={() => onSave(v)} className={BTN_PRIMARY}>{saving ? "Saving…" : "Save"}</button>
-        <button type="button" onClick={onCancel} className="h-9 px-2 text-[14px] text-[#64748b] hover:text-[#0f172a]">Cancel</button>
+        <button type="button" onClick={onCancel} className="h-9 px-2 text-[14px] text-[#68625A] hover:text-[#1A1816]">Cancel</button>
       </div>
       {error && <p className="mt-1 text-[13px] text-danger">{error}</p>}
     </div>

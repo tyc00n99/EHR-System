@@ -5,7 +5,7 @@
  * "Authorized event types" list in Schedule settings all read the same map, so a service is one
  * colour on both screens. Keys are the code with its modifiers ("S5135 UC").
  */
-const PALETTE = ["#0098c0", "#6366f1", "#0f766e", "#d97706", "#be185d", "#4d7c0f", "#7c3aed", "#b45309"];
+const PALETTE = ["#B85A3F", "#6366f1", "#0f766e", "#d97706", "#be185d", "#4d7c0f", "#7c3aed", "#475569"];
 
 export function scheduleColors(services: { key: string; label: string }[]): Map<string, string> {
   const keys = [...new Map(services.map((s) => [s.key, s.label])).entries()]

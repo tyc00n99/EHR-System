@@ -53,7 +53,7 @@ export function AvailabilityList({ rows }: { rows: AvailabilityRow[] }) {
         <Icon.calendar size={15} className="text-muted-foreground" />
         <span className="text-muted-foreground">From</span><span className="ident font-medium text-text-strong">{first.startDate ? fmtDate(first.startDate) : "—"}</span>
         <span className="text-muted-foreground">to</span><span className="ident font-medium text-text-strong">{first.endDate ? fmtDate(first.endDate) : "open"}</span>
-        <span className="text-muted-foreground">· updated {fmtDate(first.updatedAt.toISOString().slice(0, 10))}</span>
+        <span className="text-muted-foreground">, updated {fmtDate(first.updatedAt.toISOString().slice(0, 10))}</span>
       </div>
       <dl className="grid grid-cols-[44px_1fr] gap-y-1 text-[14px]">
         {[0, 1, 2, 3, 4, 5, 6].map((d) => {

@@ -22,7 +22,7 @@ export type ServiceGroup =
 /** Planning rules that govern the service (see 245D.07 and 245D.071). */
 export type PlanningTrack = "245D.07" | "245D.071";
 /** What the two planning tracks are called on screen (Sept 24, 2026: statute numbers are not shown in the UI, they change). */
-export const planningLabel = (t: PlanningTrack) => (t === "245D.071" ? "Intensive · outcome-based" : "Basic");
+export const planningLabel = (t: PlanningTrack) => (t === "245D.071" ? "Intensive, outcome-based" : "Basic");
 
 export type Waiver = "BI" | "CAC" | "CADI" | "DD" | "EW";
 

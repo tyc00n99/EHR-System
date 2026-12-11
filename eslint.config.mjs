@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Vendored pdf.js worker (minified third-party code).
     "public/pdf.worker.min.mjs",
+    // The marketing site's vendored design-taste kit (never edited; see AGENTS.md).
+    "public/site/assets/**",
   ]),
 ]);
 

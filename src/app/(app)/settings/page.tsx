@@ -2,7 +2,7 @@ import { Card, PageHeader, Properties, Tabs } from "@/components/kit";
 import { getOrganization, listDocumentTypes, listRoleAbilities } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
 import Link from "next/link";
-import { currentPayPeriod, describePayRule, payPeriodContaining } from "@/lib/pay-period";
+import { currentPayPeriod, describePayRule } from "@/lib/pay-period";
 import { getOvertimeRules, getPayRules, listPaySchedules } from "@/db/pay-queries";
 import { PaySettings } from "./pay-settings";
 import { DocumentTypesEditor } from "./document-types";

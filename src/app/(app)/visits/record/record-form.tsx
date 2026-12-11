@@ -28,8 +28,8 @@ export interface FormOutcome { id: string; title: string; outcome: string | null
 export interface FormMed { id: string; name: string; dose: string; route: string; time: string; status: string; note: string }
 export interface FormIncident { kind: "none" | "report" | "unknown"; what: string; action: string; legalRep: string; caseManager: string }
 
-const SOFT = "bg-[#f8fafc]";
-const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const SOFT = "bg-[#F6F6F7]";
+const MONO = "tabular-nums";
 const LABEL = "text-[13px] font-semibold uppercase tracking-[0.08em] text-text-strong";
 
 /** Section headings carry no statute numbers (Dec 9, 2026): plain words only, on screen and on paper. */
@@ -140,7 +140,7 @@ export function RecordForm({
         {chosenActivities.map((a) => <input key={a} type="hidden" name="activities[]" value={a} />)}
         <input type="hidden" name="incidentKind" value={incidentKind === "unknown" ? "" : incidentKind} />
         <FormError message={state.errors ? state.message : undefined} />
-        {locked && lockedLabel && <div className="flex items-center gap-2 rounded-md bg-[#f8fafc] px-3 py-2 text-[13.5px] text-text"><Lock className="size-3.5 shrink-0" /> {lockedLabel}</div>}
+        {locked && lockedLabel && <div className="flex items-center gap-2 rounded-md bg-[#F6F6F7] px-3 py-2 text-[13.5px] text-text"><Lock className="size-3.5 shrink-0" /> {lockedLabel}</div>}
 
         <fieldset disabled={locked} className="min-w-0 space-y-7">
           {/* 1. Outcomes */}
@@ -345,7 +345,7 @@ export function RecordForm({
       </form>
 
       {/* Audit readiness rail. */}
-      <aside className={cx("h-fit rounded-xl p-5 xl:sticky xl:top-4", "bg-[#f7f6f2]")}>
+      <aside className={cx("h-fit rounded-xl p-5 xl:sticky xl:top-4", "bg-[#F6F6F7]")}>
         <div className="mb-3 text-[13px] font-semibold uppercase tracking-[0.1em] text-text-strong">Audit readiness</div>
         <ul className="divide-y divide-line-soft">
           {checks.map((c) => (

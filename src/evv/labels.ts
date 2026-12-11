@@ -7,22 +7,22 @@ export const COMPLIANCE: Record<string, { label: string; tone: Tone }> = {
   COMPLIANT: { label: "Compliant", tone: "ok" },
   NONCOMPLIANT: { label: "Noncompliant", tone: "danger" },
   INCOMPLETE: { label: "Incomplete", tone: "warn" },
-  EXEMPT_LIVE_IN: { label: "Exempt · live-in", tone: "accent" },
+  EXEMPT_LIVE_IN: { label: "Exempt, live-in", tone: "accent" },
   PENDING_REVIEW: { label: "Needs review", tone: "warn" },
 };
 
 export const SUBMISSION: Record<string, { label: string; tone: Tone }> = {
   queued: { label: "Queued", tone: "neutral" },
   transmitting: { label: "Transmitting", tone: "accent" },
-  submitted: { label: "Submitted · awaiting ack", tone: "accent" },
+  submitted: { label: "Submitted, awaiting ack", tone: "accent" },
   accepted: { label: "Accepted", tone: "ok" },
   accepted_with_warning: { label: "Accepted with warning", tone: "ok" },
   rejected: { label: "Rejected", tone: "danger" },
   retry_scheduled: { label: "Retry scheduled", tone: "warn" },
   correction_required: { label: "Correction required", tone: "danger" },
   resubmitted: { label: "Superseded", tone: "neutral" },
-  permanently_failed: { label: "Failed · needs attention", tone: "danger" },
-  blocked: { label: "Blocked · not configured", tone: "warn" },
+  permanently_failed: { label: "Failed, needs attention", tone: "danger" },
+  blocked: { label: "Blocked, not configured", tone: "warn" },
 };
 
 /** The Submission filter's four groups. Rows still show their exact status; "resubmitted"

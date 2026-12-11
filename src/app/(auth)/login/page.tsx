@@ -46,10 +46,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div aria-hidden className="absolute -inset-10 opacity-55 blur-[3px]">
         <div className="absolute inset-x-[4%] top-[6%] -bottom-[8%] rounded-3xl border border-[#e6e6e6] bg-[#fcfcfc] px-8 py-7 shadow-2xl">
           <div className="flex items-center gap-3 border-b border-[#e6e6e6] pb-4">
-            <span className="grid size-10 place-items-center rounded-full bg-[#dff3fa] text-[13px] font-bold text-[#0098c0]">KN</span>
+            <span className="grid size-10 place-items-center rounded-full bg-primary-soft text-[13px] font-bold text-clay-text">KN</span>
             <div>
               <div className="text-[16px] font-bold text-[#1a1a1a]">Kevin Nguyen</div>
-              <div className="text-[12.5px] font-medium text-[#757575]">PMI 12345678 · Client since Jul 1, 2026</div>
+              <div className="text-[12.5px] font-medium text-[#757575]">PMI 12345678, Client since Jul 1, 2026</div>
             </div>
           </div>
           {["62%", "84%", "71%", "78%", "52%", "66%"].map((w, i) => (
@@ -63,10 +63,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="rounded-[22px] border border-[#e6e6e6] bg-[#fafafa] p-9 shadow-[0_40px_100px_-24px_rgba(6,56,74,0.35)]">
         {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
         <img src="/evvora-wordmark.svg" alt="EVVora" width={84} height={22} className="h-[22px] w-auto" />
-        <div className="mt-5 text-[12px] font-semibold uppercase tracking-[0.14em] text-[#0098c0]">Welcome back</div>
+        <div className="mt-5 text-[12px] font-semibold uppercase tracking-[0.14em] text-clay-text">Welcome back</div>
         <div className="mb-6 mt-1 text-[26px] font-bold leading-tight tracking-tight text-[#1a1a1a]">Your agency is waiting.</div>
 
-        {sp.reset === "1" && <p className="mb-4 rounded-lg bg-[#e3efe6] px-3 py-2 text-[13.5px] font-medium text-[#1f7a55]">Your password is updated. Log in with it here.</p>}
+        {sp.reset === "1" && <p className="mb-4 rounded-lg bg-[#e3efe6] px-3 py-2 text-[13.5px] font-medium text-[#2F6B4F]">Your password is updated. Log in with it here.</p>}
         {sp.error && <p className="mb-4 rounded-lg bg-[#f6e3dc] px-3 py-2 text-[13.5px] font-medium text-[#b8412f]">{sp.error}</p>}
 
         <LoginForm />
@@ -102,7 +102,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </svg>
           HIPAA Compliant
         </span>
-        <span aria-hidden className="text-[#b9c0c3]">·</span>
+        <span aria-hidden className="text-[#b9c0c3]">|</span>
         <span className="flex items-center gap-1.5">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z" />
@@ -111,7 +111,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </svg>
           Audit Ready
         </span>
-        <span aria-hidden className="text-[#b9c0c3]">·</span>
+        <span aria-hidden className="text-[#b9c0c3]">|</span>
         <span className="flex items-center gap-1.5">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M3 11.5L12 4l9 7.5" />

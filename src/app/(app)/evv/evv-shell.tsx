@@ -30,15 +30,15 @@ export function EvvShell({ tab, range, presets, queueCount, canPoll, drawer, chi
   const [polling, start] = useTransition();
   const dates = `from=${range.from}&to=${range.to}`;
   const tabs: [EvvTab, string][] = [["compliance", "Compliance"], ["queue", `Review Queue (${queueCount})`], ["log", "HHAX Log"]];
-  const chip = "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[9px] bg-white px-3 text-[13.5px] font-medium text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8] disabled:opacity-50";
+  const chip = "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[9px] bg-white px-3 text-[13.5px] font-medium text-[#1A1816] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8] disabled:opacity-50";
   return (
     <div data-full-bleed className={cx("-mx-4 -mb-28 -mt-5 flex min-h-full flex-1 flex-col px-4 pb-28 pt-5 md:-mx-8 md:-mt-6 md:px-8 md:pt-6", CANVAS)}>
       <header className="mb-[18px] flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-[26px] font-semibold tracking-[-0.02em] text-[#111827]">EVV</h1>
-        <nav aria-label="EVV views" className="flex max-w-full gap-0.5 overflow-x-auto rounded-[10px] bg-[#eae8e2] p-[3px]">
+        <h1 className="mr-auto text-[26px] font-semibold tracking-[-0.02em] text-[#1A1816]">EVV</h1>
+        <nav aria-label="EVV views" className="flex max-w-full gap-0.5 overflow-x-auto rounded-[10px] bg-[#EEEEEF] p-[3px]">
           {tabs.map(([key, label]) => (
             <Link key={key} href={`/evv?tab=${key}&${dates}`} aria-current={tab === key ? "page" : undefined}
-              className={cx("whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[13px] transition-colors", tab === key ? "bg-white font-semibold text-[#111827] shadow-[0_1px_3px_rgba(15,23,42,0.08)]" : "font-medium text-[#6b7280] hover:text-[#111827]")}>
+              className={cx("whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[13px] transition-colors", tab === key ? "bg-white font-semibold text-[#1A1816] shadow-[0_1px_3px_rgba(15,23,42,0.08)]" : "font-medium text-[#68625A] hover:text-[#1A1816]")}>
               {label}
             </Link>
           ))}

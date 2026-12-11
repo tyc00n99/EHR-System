@@ -154,7 +154,7 @@ function RulesCard({ rules }: { rules: EvvServiceRule[] }) {
             <span className="w-40 shrink-0 font-medium tabular-nums text-text-strong">{r.serviceCode} {r.requiredModifiers.join(" ")}{r.excludedModifiers.length ? <span className="font-normal text-muted-foreground"> not {r.excludedModifiers.join(" ")}</span> : null}</span>
             <span className="min-w-0 flex-1 text-text">{r.label}</span>
             <Badge>{UNIT[r.unitType]}</Badge>{r.sharedCare && <Badge tone="accent">shared care</Badge>}{!r.requiresEvv && <Badge tone="warn">exempt</Badge>}
-            <span className="text-[13px] text-muted-foreground">from {fmtDate(r.effectiveFrom)}{r.effectiveTo ? ` to ${fmtDate(r.effectiveTo)}` : ""} · v{r.version}</span>
+            <span className="text-[13px] text-muted-foreground">from {fmtDate(r.effectiveFrom)}{r.effectiveTo ? ` to ${fmtDate(r.effectiveTo)}` : ""}, v{r.version}</span>
             <span className="flex gap-2 text-[13px]"><button type="button" onClick={() => { setAdding(false); setSupersedes(r); }} className="font-medium text-primary hover:underline">New version</button><button type="button" disabled={tPending} onClick={() => { if (confirm(`Retire ${r.serviceCode} ${r.requiredModifiers.join(" ")}? Visits already classified keep their rule.`)) start(async () => { const x = await retireRuleAction(r.id); if (x.ok) toast.success(x.message); else toast.error(x.message ?? "Failed."); }); }} className="font-medium text-danger hover:underline">Retire</button></span>
           </li>
         ))}
@@ -183,7 +183,7 @@ function LiveInCard({ liveIns, people, staff }: { liveIns: EvvLiveInRelationship
           <Field label="From"><DateInput name="effectiveFrom" required /></Field>
           <Field label="To"><DateInput name="effectiveTo" /></Field>
           <div className="flex items-end"><Button type="submit" variant="secondary" disabled={pending} className="h-9 w-full">Record</Button></div>
-          <Field label="Documentation" hint="Where the signed live-in documentation is filed" className="sm:col-span-2 lg:col-span-3"><Input name="documentationRef" required placeholder="Personnel file · live-in attestation 2026-09-01" /></Field>
+          <Field label="Documentation" hint="Where the signed live-in documentation is filed" className="sm:col-span-2 lg:col-span-3"><Input name="documentationRef" required placeholder="Personnel file, live-in attestation 2026-09-01" /></Field>
           <Field label="Note" className="sm:col-span-2"><Textarea name="note" className="min-h-9" /></Field>
         </div>
       </form>

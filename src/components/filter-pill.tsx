@@ -106,17 +106,17 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside
   const last = addDays(`${shiftMonth(ym, 1)}-01`, -1);
   const rows = Math.floor((utc(last) - utc(gridStart)) / DAY / 7) + 1;
   const cells = Array.from({ length: (hideOutside ? rows : 6) * 7 }, (_, i) => addDays(gridStart, i));
-  const nav = "flex size-[26px] items-center justify-center rounded-[8px] bg-[#f5f4f0] text-[#374151] transition-colors hover:bg-[#ebe9e3] hover:text-[#111827]";
+  const nav = "flex size-[26px] items-center justify-center rounded-[8px] bg-[#f5f4f0] text-[#46413C] transition-colors hover:bg-[#EEEEEF] hover:text-[#1A1816]";
   const ranged = Boolean(from && to && from !== to);
   return (
     <div className="w-full min-w-[238px]">
-      <div className="mb-2 grid h-[26px] grid-cols-[26px_1fr_26px] items-center text-[14px] font-semibold text-[#111827]">
+      <div className="mb-2 grid h-[26px] grid-cols-[26px_1fr_26px] items-center text-[14px] font-semibold text-[#1A1816]">
         {onPrev ? <button type="button" onClick={onPrev} aria-label="Previous month" className={cx(nav, prevClassName)}><ChevronLeft size={14} /></button> : <span />}
         <span className="text-center">{longMonth.format(new Date(utc(first)))}</span>
         {onNext ? <button type="button" onClick={onNext} aria-label="Next month" className={nav}><ChevronRight size={14} /></button> : <span />}
       </div>
       <div className="grid grid-cols-7">
-        {DOW.map((d, i) => <div key={i} className="flex h-6 items-center justify-center text-[10px] font-semibold tracking-wider text-[#9ca3af]">{d}</div>)}
+        {DOW.map((d, i) => <div key={i} className="flex h-6 items-center justify-center text-[10px] font-semibold tracking-wider text-[#8C857D]">{d}</div>)}
         {cells.map((d, i) => {
           const out = monthKey(d) !== ym;
           if (out && hideOutside) return <div key={d} aria-hidden className="h-[34px]" />;
@@ -137,11 +137,11 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside
                 aria-pressed={!out && end}
                 className={cx(
                   "relative z-[1] flex size-[30px] items-center justify-center rounded-full text-[13px] tabular-nums transition-colors",
-                  !out && end ? "bg-[#111827] font-semibold text-white shadow-[0_2px_6px_rgba(15,23,42,0.22)]" : out ? "text-[#c4c4c4] hover:bg-[#f5f4f0]" : "text-[#1f2937] hover:bg-[#ebe9e3]",
+                  !out && end ? "bg-[#1A1816] font-semibold text-white shadow-[0_2px_6px_rgba(15,23,42,0.22)]" : out ? "text-[#c4c4c4] hover:bg-[#f5f4f0]" : "text-[#1A1816] hover:bg-[#EEEEEF]",
                 )}
               >
                 {Number(d.slice(8))}
-                {isToday && <span aria-hidden className={cx("absolute bottom-[3px] left-1/2 size-[3.5px] -translate-x-1/2 rounded-full", !out && end ? "bg-white" : "bg-[#0284c7]")} />}
+                {isToday && <span aria-hidden className={cx("absolute bottom-[3px] left-1/2 size-[3.5px] -translate-x-1/2 rounded-full", !out && end ? "bg-white" : "bg-[#B85A3F]")} />}
               </button>
             </div>
           );
@@ -188,14 +188,14 @@ export function DateRangePill({ label, presets, current, onApply, align = "start
   const days = from && to && !pending ? Math.round((utc(to) - utc(from)) / DAY) + 1 : 0;
   const text = fmtDateRange(current.from, current.to) || label.replace(/\s*·\s*/g, " ");
   const summary = pending ? `${monthDay.format(new Date(utc(from)))} – …` : from && to ? `${monthDay.format(new Date(utc(from)))} – ${monthDay.format(new Date(utc(to)))}` : "Pick a start day";
-  const seg = (on: boolean) => cx("h-[26px] whitespace-nowrap rounded-[8px] px-2.5 text-[12.5px] transition-colors", on ? "bg-white font-semibold text-[#111827] shadow-[0_1px_3px_rgba(15,23,42,0.08)]" : "font-medium text-[#6b7280] hover:text-[#111827]");
+  const seg = (on: boolean) => cx("h-[26px] whitespace-nowrap rounded-[8px] px-2.5 text-[12.5px] transition-colors", on ? "bg-white font-semibold text-[#1A1816] shadow-[0_1px_3px_rgba(15,23,42,0.08)]" : "font-medium text-[#68625A] hover:text-[#1A1816]");
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) reset(); }}>
       <PopoverTrigger render={<button type="button" aria-label={`Dates: ${text}`} className={cx(
         "inline-flex h-9 shrink-0 items-center gap-2 rounded-[9px] px-3 text-[13.5px] font-medium transition-colors focus-visible:outline-none",
-        open ? "bg-[#f0f9ff] text-[#0284c7] ring-2 ring-[#0284c7]/15" : "bg-white text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]",
+        open ? "bg-[#FDF2EE] text-[#8F3F29] ring-2 ring-[#B85A3F]/15" : "bg-white text-[#1A1816] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]",
       )} />}>
-        <CalendarDays size={15} aria-hidden className={cx("shrink-0", open ? "text-[#0284c7]" : "text-[#6b7280]")} />
+        <CalendarDays size={15} aria-hidden className={cx("shrink-0", open ? "text-[#8F3F29]" : "text-[#68625A]")} />
         <span className="truncate tabular-nums">{text}</span>
         <ChevronDown size={14} aria-hidden className="shrink-0 opacity-60" />
       </PopoverTrigger>
@@ -209,15 +209,15 @@ export function DateRangePill({ label, presets, current, onApply, align = "start
               {picked && <span className={seg(true)}>Custom</span>}
             </div>
           ) : <span />}
-          <div className="text-[13px] font-semibold tabular-nums text-[#111827]">{summary}{days > 0 && <span className="ml-2 font-medium text-[#9ca3af]">{days}d</span>}</div>
+          <div className="text-[13px] font-semibold tabular-nums text-[#1A1816]">{summary}{days > 0 && <span className="ml-2 font-medium text-[#8C857D]">{days}d</span>}</div>
         </div>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div className="hidden sm:block"><Month ym={left} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} hideOutside /></div>
           <Month ym={shiftMonth(left, 1)} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} prevClassName="sm:invisible" onNext={() => setLeft(shiftMonth(left, 1))} hideOutside />
         </div>
         <div className="mt-4 flex items-center justify-between">
-          <button type="button" onClick={() => { setFrom(""); setTo(""); setPending(false); setPicked(true); }} className="rounded-[8px] px-2 py-1 text-[13px] font-medium text-[#6b7280] hover:text-[#111827]">Clear</button>
-          <button type="button" disabled={pending || !from || !to} onClick={() => { onApply(`from=${from}&to=${to}`); setOpen(false); }} className="rounded-[9px] bg-[#111827] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-40">Apply</button>
+          <button type="button" onClick={() => { setFrom(""); setTo(""); setPending(false); setPicked(true); }} className="rounded-[8px] px-2 py-1 text-[13px] font-medium text-[#68625A] hover:text-[#1A1816]">Clear</button>
+          <button type="button" disabled={pending || !from || !to} onClick={() => { onApply(`from=${from}&to=${to}`); setOpen(false); }} className="rounded-[9px] bg-[#1A1816] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-40">Apply</button>
         </div>
       </PopoverContent>
     </Popover>

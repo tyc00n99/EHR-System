@@ -8,7 +8,7 @@ export function ForgotForm() {
   const [state, action, pending] = useActionState(forgotAction, {});
   if (state.ok) {
     return (
-      <p className="rounded-lg bg-[#e3efe6] px-3 py-2.5 text-[13.5px] font-medium text-[#1f7a55]">
+      <p className="rounded-lg bg-[#e3efe6] px-3 py-2.5 text-[13.5px] font-medium text-[#2F6B4F]">
         If that email is on a staff record, a reset link is on its way. The link works for 30 minutes — check spam if it doesn&rsquo;t arrive.
       </p>
     );
@@ -22,7 +22,7 @@ export function ForgotForm() {
       <button
         type="submit"
         disabled={pending}
-        className="h-12 w-full rounded-full bg-[#0098c0] text-[15px] font-semibold text-white shadow-sm transition-colors hover:bg-[#0081a5] disabled:opacity-60"
+        className="h-12 w-full rounded-full bg-primary text-[15px] font-semibold text-white shadow-sm transition-colors hover:bg-primary-hover disabled:opacity-60"
       >
         {pending ? "Sending…" : "Email me a reset link"}
       </button>

@@ -67,7 +67,7 @@ function Ring({ used, total, size = 40 }: { used: number; total: number; size?: 
 export async function generateMetadata({ params }: PageProps<"/clients/[id]">) {
   const { id } = await params;
   const person = await getPerson(id);
-  return { title: person ? `${fullName(person)} · Clients` : "Client" };
+  return { title: person ? `${fullName(person)}, Clients` : "Client" };
 }
 
 export default async function ClientPage({ params, searchParams }: PageProps<"/clients/[id]">) {
@@ -174,7 +174,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       {newCode && (newCode === "texted" ? (
         <Notice tone="ok">Signing code texted to {person.firstName}. Staff never see it.</Notice>
       ) : (
-        <Notice tone="warn"><span className="font-medium text-text-strong">Signing code {newCode}</span><span className="text-muted-foreground"> · read it to {person.firstName} now, it is not shown again. {person.phone ? "Texting is off, so codes cannot be sent yet." : "Add a mobile number and future codes can be texted instead."}</span></Notice>
+        <Notice tone="warn"><span className="font-medium text-text-strong">Signing code {newCode}</span><span className="text-muted-foreground">, read it to {person.firstName} now, it is not shown again. {person.phone ? "Texting is off, so codes cannot be sent yet." : "Add a mobile number and future codes can be texted instead."}</span></Notice>
       ))}
       <StickyDetailHeader
         crumbs={<><Crumb href="/clients">Clients</Crumb><CrumbSep /><Crumb>{fullName(person)}</Crumb></>}
@@ -186,12 +186,12 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           {missingAuth && <StatusPill tone="danger" dot>No active auth</StatusPill>}
         </>}
         facts={<>
-          <span>PMI <span className="font-mono font-medium text-[#0f172a] tabular-nums">{person.pmi}</span></span>
-          <span aria-hidden="true">·</span>
+          <span>PMI <span className="font-mono font-medium text-[#1A1816] tabular-nums">{person.pmi}</span></span>
+          <span aria-hidden="true">|</span>
           <span>{person.waiverProgram}</span>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">|</span>
           <span>{person.county} County</span>
-          {person.serviceStartDate && <><span aria-hidden="true">·</span><span>Client since {fmtDate(person.serviceStartDate)}</span></>}
+          {person.serviceStartDate && <><span aria-hidden="true">|</span><span>Client since {fmtDate(person.serviceStartDate)}</span></>}
         </>}
         actions={<>
           {manage && (
@@ -234,7 +234,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             )}
           </Card>
           {archived.length > 0 && (
-            <Card title={`Archived · ${archived.length}`} description="Closed agreements kept for the record. They stay on the notes they were billed against and can be restored." className="mt-4">
+            <Card title={`Archived, ${archived.length}`} description="Closed agreements kept for the record. They stay on the notes they were billed against and can be restored." className="mt-4">
               <Table>
                 <Thead><Th>Agreement</Th><Th>Service</Th><Th>Units</Th><Th align="right">Rate</Th><Th>Dates</Th><Th>County</Th><Th>Status</Th><Th /></Thead>
                 <tbody>{archived.map(({ agreement: a, unitsUsed }) => <Tr key={a.id} muted={a.status !== "active"}><Td strong><Link href={`/clients/${id}/agreements/${a.id}`} className="text-primary hover:underline">{a.agreementNumber}</Link>{a.documentPath && <a href={`/agreements/${a.id}/document`} target="_blank" rel="noreferrer" className="ml-2 text-[13px] font-normal text-muted-foreground hover:underline">PDF</a>}</Td><Td>{labelForCode(a.serviceCode, a.modifiers)}<div className="text-[13px] text-muted-foreground tabular-nums">{a.serviceCode} {a.modifiers.join(" ")}</div></Td><Td><span className="flex items-center gap-2"><Ring used={unitsUsed} total={a.authorizedUnits} size={26} /><span className="tabular-nums">{unitsUsed.toLocaleString()} / {a.authorizedUnits.toLocaleString()}</span></span></Td><Td align="right">{fmtMoney(a.unitRate)}</Td><Td className="text-muted-foreground">{fmtDate(a.startDate)} – {fmtDate(a.endDate)}</Td><Td>{a.authorizingCounty}</Td><Td><Badge tone={a.status === "active" ? "ok" : a.status === "cancelled" ? "danger" : "neutral"}>{a.status}</Badge></Td><Td align="right"><span className="flex justify-end gap-3">{manage && <AgreementArchiveButton id={a.id} personId={id} archived />}</span></Td></Tr>)}</tbody>
@@ -320,7 +320,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             {manage && (
               <AuthorizationOpener personId={id} defaultCounty={person.county} aiReady={aiReady} className={QUICK}>
                 <span className="flex min-w-0 items-center gap-2">
-                  <Plus className="size-4 shrink-0 text-[#64748b]" aria-hidden="true" />
+                  <Plus className="size-4 shrink-0 text-[#68625A]" aria-hidden="true" />
                   <span className="truncate">Add authorization</span>
                 </span>
               </AuthorizationOpener>
@@ -352,7 +352,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
                   {primaryContact.name}
                   {primaryContact.phone && (
                     <>
-                      {" · "}
+                      {", "}
                       <a href={`tel:${primaryContact.phone}`} className="text-primary hover:underline">{primaryContact.phone}</a>
                     </>
                   )}
@@ -377,7 +377,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               )}
             </InspectorRow>
             <InspectorRow label="Funding">
-              {primaryFunding ? `${primaryFunding.payer}${primaryFunding.waiver ? ` · ${primaryFunding.waiver}` : ""}` : person.waiverProgram}
+              {primaryFunding ? `${primaryFunding.payer}${primaryFunding.waiver ? `, ${primaryFunding.waiver}` : ""}` : person.waiverProgram}
             </InspectorRow>
             {manage && (
               <InspectorRow label="Code">
@@ -395,4 +395,4 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   );
 }
 
-const QUICK = "-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#0f172a] no-underline transition-colors hover:bg-[#f1f5f9] hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+const QUICK = "-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#1A1816] no-underline transition-colors hover:bg-[#F2F1F0] hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";

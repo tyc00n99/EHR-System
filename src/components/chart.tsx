@@ -11,7 +11,7 @@ import { cx } from "@/components/kit";
 // Service hues carry meaning per code, so they must not look like the interface: no blue (the
 // user asked for none) and no purple (the accent and its lavender tint are purple now). Green,
 // amber, pink, rust, brown, olive.
-const TRACK_COLORS = ["#15803d", "#b45309", "#be185d", "#c2410c", "#854d0e", "#4d7c0f"];
+const TRACK_COLORS = ["#2F6B4F", "#9A5B13", "#be185d", "#c2410c", "#854d0e", "#4d7c0f"];
 
 export function serviceColor(code: string): string {
   let n = 0;
@@ -57,7 +57,7 @@ export function ChartCol({ children, className }: { children: ReactNode; classNa
 
 export function ChartSection({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mb-4 rounded-xl border border-line bg-card px-5 py-4 last:mb-0">
+    <section className="mb-4 rounded-xl bg-card px-5 py-4 shadow-card last:mb-0">
       <div className="mb-2 flex items-baseline gap-3">
         <div className="text-[13px] font-medium uppercase tracking-[0.11em] text-hint">{label}</div>
         {action && <div className="ml-auto text-[13px]">{action}</div>}
@@ -76,7 +76,7 @@ export function MarginSection({ label, labelAfter, action, note, children }: { l
   // A soft rounded card with its title on top (Dec 6, 2026, the user asked for the record to feel
   // like Aside's start page). The name stays for the call sites; there is no margin any more.
   return (
-    <section className="mb-3 rounded-2xl border border-line bg-card px-5 pb-4 pt-4 shadow-[0_1px_2px_rgba(0,0,0,.03)] last:mb-0">
+    <section className="mb-3 rounded-2xl bg-card px-5 pb-4 pt-4 shadow-card last:mb-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="flex items-center gap-2 text-[15.5px] font-semibold text-text-strong">{label}{labelAfter}</div>
         {action && <div className="ml-auto text-[13.5px] font-medium text-muted-foreground [&_a:hover]:text-text-strong [&_button:hover]:text-text-strong">{action}</div>}
@@ -95,7 +95,7 @@ export function UnitsLeft({ used, total, code }: { used: number; total: number; 
   const r = 9, c = 2 * Math.PI * r;
   return (
     <span className="inline-flex items-center gap-2.5">
-      <svg width="24" height="24" viewBox="0 0 24 24" className="shrink-0" aria-hidden><circle cx="12" cy="12" r={r} fill="none" stroke="var(--color-panel, #eef2f6)" strokeWidth="3" /><circle cx="12" cy="12" r={r} fill="none" stroke={color} strokeWidth="3" strokeDasharray={`${(c * pct) / 100} ${c}`} strokeLinecap="round" transform="rotate(-90 12 12)" /></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" className="shrink-0" aria-hidden><circle cx="12" cy="12" r={r} fill="none" stroke="var(--color-panel, #F2F1F0)" strokeWidth="3" /><circle cx="12" cy="12" r={r} fill="none" stroke={color} strokeWidth="3" strokeDasharray={`${(c * pct) / 100} ${c}`} strokeLinecap="round" transform="rotate(-90 12 12)" /></svg>
       <span className="ident inline-flex h-5 items-center rounded-full px-2 text-[12px] font-semibold" style={{ background: `${color}1f`, color }}>{pct}%</span>
       <span className="ident text-[14px]"><span className="font-medium text-text-strong">{left.toLocaleString()}</span> <span className="text-muted-foreground">of {total.toLocaleString()}</span></span>
     </span>

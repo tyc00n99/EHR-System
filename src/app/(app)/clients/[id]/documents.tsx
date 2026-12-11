@@ -18,7 +18,7 @@ export function DocumentUpload({ personId, types, defaultTypeId, onDone }: { per
       <div className="grid gap-3 md:grid-cols-6">
         <Field label="Type" error={e.documentTypeId} className="md:col-span-2"><Select name="documentTypeId" defaultValue={defaultTypeId ?? choices[0]?.id}>{choices.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</Select></Field>
         <Field label="Title" error={e.title} className="md:col-span-4"><Input name="title" placeholder="CSSP 2026–2027, IAPP signed 7/1/26, Q3 goals…" required /></Field>
-        <Field label="File" error={e.file} hint="PDF, image, Word, or text · up to 25 MB" className="col-span-2 md:col-span-4">
+        <Field label="File" error={e.file} hint="PDF, image, Word, or text, up to 25 MB" className="col-span-2 md:col-span-4">
           <input type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.heic,.doc,.docx,.txt,application/pdf,image/*" className="block h-9 w-full text-[13px] file:mr-3 file:h-9 file:rounded-md file:border file:border-line file:bg-page file:px-3 file:text-[13px] file:font-medium hover:file:bg-hover" />
         </Field>
         <Field label="Effective date" error={e.effectiveOn} className="md:col-span-2"><DateInput name="effectiveOn" /></Field>

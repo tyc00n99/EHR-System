@@ -31,7 +31,10 @@ export function PreviewButton({ href, title, mime, variant = "pill" }: { href: s
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex h-[85vh] w-[min(96vw,1000px)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
           <DialogTitle className="flex h-12 shrink-0 items-center truncate border-b border-line-soft bg-page pl-4 pr-12 text-[13.5px] font-medium">{title}</DialogTitle>
-          {mime.startsWith("image/") ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={href} alt={title} className="min-h-0 flex-1 object-contain" /> : <div className="min-h-0 flex-1"><PdfPages src={href} fit="width" /></div>}
+          {mime.startsWith("image/") ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a private, signed-in file route; next/image cannot proxy it
+            <img src={href} alt={title} className="min-h-0 flex-1 object-contain" />
+          ) : <div className="min-h-0 flex-1"><PdfPages src={href} fit="width" /></div>}
         </DialogContent>
       </Dialog>
     </>

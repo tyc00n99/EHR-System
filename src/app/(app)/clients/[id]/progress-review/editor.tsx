@@ -17,14 +17,14 @@ import { finalizeProgressReview, saveProgressReview } from "./actions";
 
 /**
  * The progress review workspace (Dec 9, 2026, Tycoon's "final-3" mockup). One white page: the
- * period's four figures on a #f7f6f2 strip, outcome cards with their tallies and an editable
+ * period's four figures on a #F6F6F7 strip, outcome cards with their tallies and an editable
  * summary, one Clinical & Coordination Notes card (never split into DC and DM: one person often
  * holds both roles), and the period's shift excerpts on the right, each insertable as a quote into
  * whichever editor was last in focus.
  */
 
-const SOFT = "bg-[#f7f6f2]";
-const INK = "#111827";
+const SOFT = "bg-[#F6F6F7]";
+const INK = "#1A1816";
 const LABEL = "text-[12px] font-medium uppercase tracking-[0.08em] text-muted-foreground";
 
 interface Props {
@@ -290,14 +290,14 @@ export function ProgressReviewEditor({ personId, clientName, kind, start, end, d
               ) : null}
             </div>
             <label className="sr-only" htmlFor="clinical-note">Clinical and coordination notes</label>
-            <textarea id="clinical-note" {...bind("clinical")} value={draft.clinicalNote} onChange={(e) => edit((d) => ({ ...d, clinicalNote: e.target.value }))} rows={5} placeholder="Clinical thoughts, coordination with the team, family and county, and what you recommend for the next period." className="mt-3 block w-full resize-y rounded-lg border border-line bg-white px-4 py-3 text-[15px] leading-6 text-text placeholder:text-hint focus:border-[#111827] focus:outline-none own-focus" />
+            <textarea id="clinical-note" {...bind("clinical")} value={draft.clinicalNote} onChange={(e) => edit((d) => ({ ...d, clinicalNote: e.target.value }))} rows={5} placeholder="Clinical thoughts, coordination with the team, family and county, and what you recommend for the next period." className="mt-3 block w-full resize-y rounded-lg border border-line bg-white px-4 py-3 text-[15px] leading-6 text-text placeholder:text-hint focus:border-[#1A1816] focus:outline-none own-focus" />
 
             {draft.externalNotes.map((n, idx) => (
               <div key={n.id} className={cx("mt-3 rounded-lg px-4 py-3", SOFT)}>
                 <div className="flex flex-wrap items-center gap-2">
                   <div role="radiogroup" aria-label="Who wrote this note" className="inline-flex rounded-md bg-white p-0.5">
                     {(["case_manager", "guardian"] as const).map((r) => (
-                      <button key={r} type="button" role="radio" aria-checked={n.role === r} onClick={() => edit((d) => ({ ...d, externalNotes: d.externalNotes.map((x, j) => (j === idx ? { ...x, role: r } : x)) }))} className={cx("rounded px-2 py-0.5 text-[13px] font-medium", n.role === r ? "bg-[#111827] text-white" : "text-muted-foreground hover:text-text-strong")}>{r === "guardian" ? "Guardian" : "Case Manager"}</button>
+                      <button key={r} type="button" role="radio" aria-checked={n.role === r} onClick={() => edit((d) => ({ ...d, externalNotes: d.externalNotes.map((x, j) => (j === idx ? { ...x, role: r } : x)) }))} className={cx("rounded px-2 py-0.5 text-[13px] font-medium", n.role === r ? "bg-[#1A1816] text-white" : "text-muted-foreground hover:text-text-strong")}>{r === "guardian" ? "Guardian" : "Case Manager"}</button>
                     ))}
                   </div>
                   <input value={n.name} onChange={(e) => edit((d) => ({ ...d, externalNotes: d.externalNotes.map((x, j) => (j === idx ? { ...x, name: e.target.value } : x)) }))} placeholder="Name" aria-label="Name" className="h-8 min-w-0 flex-1 rounded-md border border-line bg-white px-2.5 text-[14px] focus:outline-none" />
@@ -311,11 +311,11 @@ export function ProgressReviewEditor({ personId, clientName, kind, start, end, d
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[14px]">
               <div className="flex flex-wrap items-center gap-5">
                 <label className="inline-flex cursor-pointer items-center gap-2">
-                  <input type="checkbox" checked={draft.includeClinicalInPdf} onChange={(e) => edit((d) => ({ ...d, includeClinicalInPdf: e.target.checked, internalOnly: e.target.checked ? false : d.internalOnly }))} className="size-4 accent-[#111827]" />
+                  <input type="checkbox" checked={draft.includeClinicalInPdf} onChange={(e) => edit((d) => ({ ...d, includeClinicalInPdf: e.target.checked, internalOnly: e.target.checked ? false : d.internalOnly }))} className="size-4 accent-[#1A1816]" />
                   <span className="text-text">Include in printed Progress Review PDF</span>
                 </label>
                 <label className="inline-flex cursor-pointer items-center gap-2">
-                  <input type="checkbox" checked={draft.internalOnly} onChange={(e) => edit((d) => ({ ...d, internalOnly: e.target.checked, includeClinicalInPdf: e.target.checked ? false : d.includeClinicalInPdf }))} className="size-4 accent-[#111827]" />
+                  <input type="checkbox" checked={draft.internalOnly} onChange={(e) => edit((d) => ({ ...d, internalOnly: e.target.checked, includeClinicalInPdf: e.target.checked ? false : d.includeClinicalInPdf }))} className="size-4 accent-[#1A1816]" />
                   <span className="text-muted-foreground">Internal note only</span>
                 </label>
               </div>

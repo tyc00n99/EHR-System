@@ -14,7 +14,7 @@ export default async function NewAgreementPage({ params }: PageProps<"/clients/[
   if (!person) notFound();
   return (
     <div>
-      <PageHeader eyebrow={<><Crumb href="/clients">Clients</Crumb><CrumbSep /><Crumb href={`/clients/${id}`}>{fullName(person)}</Crumb><CrumbSep /><Crumb>New service agreement</Crumb></>} title="New service agreement" meta={<span>{fullName(person)} · PMI {person.pmi}</span>} />
+      <PageHeader eyebrow={<><Crumb href="/clients">Clients</Crumb><CrumbSep /><Crumb href={`/clients/${id}`}>{fullName(person)}</Crumb><CrumbSep /><Crumb>New service agreement</Crumb></>} title="New service agreement" meta={<span>{fullName(person)}, PMI {person.pmi}</span>} />
       <AgreementForm action={createAgreement.bind(null, id)} extract={extractAgreement.bind(null, id)} cancelHref={`/clients/${id}`} defaultCounty={person.county} aiReady={aiConfigured()} />
     </div>
   );

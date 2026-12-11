@@ -32,9 +32,9 @@ export async function GET(req: Request) {
   ];
   registerPdfFonts();
   const buffer = await renderToBuffer(ReportPdf({
-    title: `Payroll hours · ${period.label}`,
+    title: `Payroll hours, ${period.label}`,
     org: org.name,
-    subtitle: `Completed visits ${period.label} · ${by.length} caregivers`,
+    subtitle: `Completed visits ${period.label}, ${by.length} caregivers`,
     summary: [
       { label: "Caregivers", value: String(by.length) },
       { label: "Hours", value: hours(totalMinutes) },

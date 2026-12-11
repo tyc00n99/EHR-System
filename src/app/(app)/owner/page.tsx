@@ -99,9 +99,9 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
         </Card>
       ) : (
         <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Kpi label="Billable this period" value={fmtMoney(now.revenue)} note={noWork ? "No notes in this period yet" : isCurrent ? `Day ${daysElapsed} of 14 · last period ${fmtMoney(before.revenue)}` : <Delta now={now.revenue} prev={before.revenue} />} spark={sparkRev} href="/billing" />
-          <Kpi label="Profit expectations" value={noWork ? "—" : fmtMoney(now.margin)} note={noWork ? "Nothing billed yet" : `${pct(now.margin, now.revenue)}% of billable · gross pay ${fmtMoney(now.labor)}`} tone={!noWork && now.margin < 0 ? "danger" : undefined} spark={sparkMargin} />
-          <Kpi label="Caregiver hours" value={now.hours.toFixed(1)} note={noWork ? "No completed notes yet" : `${now.visits} completed note${now.visits === 1 ? "" : "s"} · ${now.units} units`} spark={sparkHours} href="/visits" />
+          <Kpi label="Billable this period" value={fmtMoney(now.revenue)} note={noWork ? "No notes in this period yet" : isCurrent ? `Day ${daysElapsed} of 14, last period ${fmtMoney(before.revenue)}` : <Delta now={now.revenue} prev={before.revenue} />} spark={sparkRev} href="/billing" />
+          <Kpi label="Profit expectations" value={noWork ? "—" : fmtMoney(now.margin)} note={noWork ? "Nothing billed yet" : `${pct(now.margin, now.revenue)}% of billable, gross pay ${fmtMoney(now.labor)}`} tone={!noWork && now.margin < 0 ? "danger" : undefined} spark={sparkMargin} />
+          <Kpi label="Caregiver hours" value={now.hours.toFixed(1)} note={noWork ? "No completed notes yet" : `${now.visits} completed note${now.visits === 1 ? "" : "s"}, ${now.units} units`} spark={sparkHours} href="/visits" />
           <Kpi label="Revenue at risk" value={noWork ? "—" : fmtMoney(now.atRiskRevenue)} note={noWork ? "Nothing to check yet" : now.atRisk.length ? `${now.atRisk.length} note${now.atRisk.length === 1 ? "" : "s"} unsigned or manual` : "Every note signed and captured live"} tone={now.atRisk.length ? "warn" : undefined} href="/billing" />
         </div>
       )}
@@ -118,7 +118,7 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
             ))}
           </div>
           <div className="px-5 py-3 text-[13px]">
-            <div className="mb-1.5 flex flex-wrap gap-1.5">{byWaiver.map(([w, n]) => <Badge key={w}>{w} · {n}</Badge>)}</div>
+            <div className="mb-1.5 flex flex-wrap gap-1.5">{byWaiver.map(([w, n]) => <Badge key={w}>{w}, {n}</Badge>)}</div>
             <div className="text-muted-foreground">Unbilled authorized value across active agreements: <span className="font-medium tabular-nums text-text-strong">{fmtMoney(bookValue)}</span></div>
             {noCode.length > 0 && <div className="mt-1 text-danger">{noCode.length} active client{noCode.length === 1 ? " has" : "s have"} no signing code, so their visits cannot be signed.</div>}
           </div>

@@ -83,7 +83,7 @@ export function Dictation({ onText, clean, disabled, variant = "button", classNa
   if (!supported) return null;
   if (variant === "icon") return (
     <button type="button" disabled={disabled || cleaning} onClick={listening ? stop : start} aria-pressed={listening} aria-label={listening ? "Stop dictation" : "Dictate"} title={listening ? "Stop" : "Dictate"}
-      className={cx("flex size-[30px] items-center justify-center rounded-[8px] bg-[#f3f2ee] text-[#4b5563] transition-colors hover:bg-[#e9e7e1] hover:text-[#111827] disabled:opacity-40", listening && "bg-[#e0f2fe] text-[#0284c7]", className)}>
+      className={cx("flex size-[30px] items-center justify-center rounded-[8px] bg-[#F6F6F7] text-[#4b5563] transition-colors hover:bg-[#e9e7e1] hover:text-[#1A1816] disabled:opacity-40", listening && "bg-[#FDF2EE] text-[#8F3F29]", className)}>
       {cleaning ? <Loader2 className="size-3.5 animate-spin" /> : listening ? <Square className="size-3 fill-current" /> : <Mic className="size-3.5" />}
       {listening && <span role="status" className="sr-only">Listening</span>}
     </button>

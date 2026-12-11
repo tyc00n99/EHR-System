@@ -29,15 +29,15 @@ const MEANING: Record<Status, { title: string; body: string }> = {
 };
 /** Tile tints (user's spec, Dec 9, 2026). */
 const TILE: Record<Status, string> = {
-  given: "bg-[#ecfdf5] text-[#047857]",
-  refused: "bg-[#fef3c7] text-[#b45309]",
+  given: "bg-[#EBF4EF] text-[#2F6B4F]",
+  refused: "bg-[#fef3c7] text-[#9A5B13]",
   held: "bg-[#fef9c3] text-[#a16207]",
   missed: "bg-[#ffe4e6] text-[#be123c]",
 };
-const INK: Record<Status, string> = { given: "text-[#047857]", refused: "text-[#b45309]", held: "text-[#a16207]", missed: "text-[#be123c]" };
-const DOT: Record<Status, string> = { given: "bg-[#047857]", refused: "bg-[#b45309]", held: "bg-[#a16207]", missed: "bg-[#be123c]" };
+const INK: Record<Status, string> = { given: "text-[#2F6B4F]", refused: "text-[#9A5B13]", held: "text-[#a16207]", missed: "text-[#be123c]" };
+const DOT: Record<Status, string> = { given: "bg-[#2F6B4F]", refused: "bg-[#9A5B13]", held: "bg-[#a16207]", missed: "bg-[#be123c]" };
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const MONO = "tabular-nums";
 
 const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const daysInMonth = (month: string) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
@@ -107,12 +107,12 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
         {/* One toolbar row: week, legend, then the quiet menu and Add. */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex items-center gap-1">
-            <a href={prevHref} aria-label="Previous week" className="grid size-7 place-items-center rounded-md text-[#475569] hover:bg-[#f8fafc] hover:text-text-strong"><ChevronLeft className="size-4" /></a>
+            <a href={prevHref} aria-label="Previous week" className="grid size-7 place-items-center rounded-md text-[#46413C] hover:bg-[#F6F6F7] hover:text-text-strong"><ChevronLeft className="size-4" /></a>
             <span className="px-1 text-[14px] font-semibold text-text-strong [font-variant-numeric:tabular-nums]">{weekLabel}</span>
-            <a href={nextHref} aria-label="Next week" className="grid size-7 place-items-center rounded-md text-[#475569] hover:bg-[#f8fafc] hover:text-text-strong"><ChevronRight className="size-4" /></a>
-            {thisWeekHref && <a href={thisWeekHref} className="ml-2 text-[13px] text-[#64748b] hover:text-text-strong hover:underline">This week</a>}
+            <a href={nextHref} aria-label="Next week" className="grid size-7 place-items-center rounded-md text-[#46413C] hover:bg-[#F6F6F7] hover:text-text-strong"><ChevronRight className="size-4" /></a>
+            {thisWeekHref && <a href={thisWeekHref} className="ml-2 text-[13px] text-[#68625A] hover:text-text-strong hover:underline">This week</a>}
           </div>
-          <div className="mx-auto flex flex-wrap items-center gap-4 text-[13px] text-[#64748b]">
+          <div className="mx-auto flex flex-wrap items-center gap-4 text-[13px] text-[#68625A]">
             {STATUSES.map((s) => (
               <Popover key={s}>
                 <PopoverTrigger openOnHover delay={120} render={<button type="button" aria-label={`What ${s} means`} className="flex cursor-help items-center gap-1.5 rounded-md hover:text-text-strong" />}>
@@ -128,26 +128,26 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
           {manage && (
             <div className="flex items-center gap-2">
               <DropdownMenu>
-                <DropdownMenuTrigger render={<button type="button" aria-label="More medication options" className="grid size-8 place-items-center rounded-md text-[#64748b] hover:bg-[#f8fafc] hover:text-text-strong" />}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+                <DropdownMenuTrigger render={<button type="button" aria-label="More medication options" className="grid size-8 place-items-center rounded-md text-[#68625A] hover:bg-[#F6F6F7] hover:text-text-strong" />}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-auto min-w-56">
                   <DropdownMenuItem disabled={pending} onClick={supportOff}>Turn off medication support</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              <button type="button" onClick={() => setAdding(true)} className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-[#0098c0] px-3 text-[13px] font-medium text-white hover:bg-[#0081a5]"><Plus className="size-3.5" />Add med</button>
+              <button type="button" onClick={() => setAdding(true)} className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary-hover"><Plus className="size-3.5" />Add med</button>
             </div>
           )}
         </div>
 
-        {active.length === 0 ? <p className="py-12 text-center text-[13.5px] text-[#64748b]">No active medications. {manage ? "Add one to start the MAR." : ""}</p> : (
+        {active.length === 0 ? <p className="py-12 text-center text-[13.5px] text-[#68625A]">No active medications. {manage ? "Add one to start the MAR." : ""}</p> : (
           <div className="mt-5 overflow-x-auto">
             <table className="w-full border-collapse bg-white text-[13.5px]">
               <thead>
-                <tr className="text-[12.5px] font-medium text-[#64748b]">
+                <tr className="text-[12.5px] font-medium text-[#68625A]">
                   <th className="py-2 pr-4 text-left font-medium">Medication</th>
                   <th className="px-2 py-2 text-left font-medium">Time</th>
                   {days.map((d, i) => (
-                    <th key={d} className={cx("w-12 rounded-t-lg px-1 py-2 text-center font-medium leading-tight", d === today && "bg-[#eff9fc] text-[#007ea0]")}>
-                      {DOW[i]}<br /><span className={cx("text-[13.5px] font-semibold [font-variant-numeric:tabular-nums]", d === today ? "text-[#007ea0]" : "text-text-strong")}>{Number(d.slice(8))}</span>
+                    <th key={d} className={cx("w-12 rounded-t-lg px-1 py-2 text-center font-medium leading-tight", d === today && "bg-row-selected text-clay-text")}>
+                      {DOW[i]}<br /><span className={cx("text-[13.5px] font-semibold [font-variant-numeric:tabular-nums]", d === today ? "text-clay-text" : "text-text-strong")}>{Number(d.slice(8))}</span>
                     </th>
                   ))}
                   <th className="whitespace-nowrap py-2 pl-4 text-right font-medium">{scopeLabel}</th>
@@ -164,35 +164,35 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
                       {ti === 0 && (
                         <td rowSpan={m.times.length} className="min-w-[190px] max-w-[320px] py-3 pr-4 align-top">
                           <button type="button" onClick={() => setPick({ med: m })} className="text-left">
-                            <span className="font-semibold text-text-strong hover:underline">{m.name}</span> <span className="text-[#64748b]">{m.dose}</span>
+                            <span className="font-semibold text-text-strong hover:underline">{m.name}</span> <span className="text-[#68625A]">{m.dose}</span>
                           </button>
-                          <div className="mt-0.5 text-[13px] text-[#64748b]">{regimen(m)}</div>
+                          <div className="mt-0.5 text-[13px] text-[#68625A]">{regimen(m)}</div>
                         </td>
                       )}
-                      <td className={cx("whitespace-nowrap px-2 py-3 align-top text-[13px] text-text group-hover:bg-[#f8fafc]", MONO)}>{shortTime(t)}</td>
+                      <td className={cx("whitespace-nowrap px-2 py-3 align-top text-[13px] text-text group-hover:bg-[#F6F6F7]", MONO)}>{shortTime(t)}</td>
                       {days.map((d) => {
                         const a = admins.find((x) => x.medicationId === m.id && x.date === d && x.time === t);
                         const future = d > today, off = !scheduled(m, d);
                         const picked = livePick?.date === d && livePick.time === t && livePick.med.id === m.id;
                         return (
-                          <td key={d} className={cx("px-1 py-2 text-center align-top", d === today ? "bg-[#eff9fc]" : "group-hover:bg-[#f8fafc]", d === today && lastRow && m === active[active.length - 1] && "rounded-b-lg")}>
+                          <td key={d} className={cx("px-1 py-2 text-center align-top", d === today ? "bg-row-selected" : "group-hover:bg-[#F6F6F7]", d === today && lastRow && m === active[active.length - 1] && "rounded-b-lg")}>
                             {a ? (
                               <button type="button" onClick={() => setPick({ med: m, date: d, time: t, current: a })} title={`${LABEL[a.status]}, ${a.byName}${a.note ? `: ${a.note}` : ""}`} className="mx-auto block rounded-[8px] focus-visible:outline-none">
                                 <Tile status={a.status} picked={picked} />
-                                <span className={cx("mt-1 block text-[10.5px] leading-none", MONO, picked ? "text-[#007ea0]" : "text-[#94a3b8]")}>{a.status === "missed" ? "—" : a.by}</span>
+                                <span className={cx("mt-1 block text-[10.5px] leading-none", MONO, picked ? "text-clay-text" : "text-[#8C857D]")}>{a.status === "missed" ? "—" : a.by}</span>
                               </button>
                             ) : off ? <span className="inline-block h-6" /> : future ? (
-                              <span className="inline-block h-6 w-7 leading-6 text-[#cbd5e1]">·</span>
+                              <span className="inline-block h-6 w-7 leading-6 text-[#D9D6D2]">|</span>
                             ) : (
                               <button type="button" disabled={!canRecord} onClick={() => setPick({ med: m, date: d, time: t })} aria-label={`Record ${m.name} ${d} at ${shortTime(t)}`} title="Not recorded. Click to record."
-                                className={cx("mx-auto grid h-6 w-7 place-items-center rounded-[7px] border border-dashed text-[#94a3b8] hover:border-[#0098c0] hover:text-[#0098c0] disabled:cursor-default disabled:hover:border-[#cbd5e1] disabled:hover:text-[#94a3b8]", picked ? "border-[#0098c0] text-[#0098c0]" : "border-[#cbd5e1]")}>
+                                className={cx("mx-auto grid h-6 w-7 place-items-center rounded-[7px] border border-dashed text-[#8C857D] hover:border-ring hover:text-clay-text disabled:cursor-default disabled:hover:border-[#D9D6D2] disabled:hover:text-[#8C857D]", picked ? "border-ring text-clay-text" : "border-[#D9D6D2]")}>
                                 <Plus className="size-3" />
                               </button>
                             )}
                           </td>
                         );
                       })}
-                      <td className={cx("whitespace-nowrap py-3 pl-4 text-right align-top text-[13px] group-hover:bg-[#f8fafc]", MONO, ratio < 0.5 ? "text-[#be123c]" : ratio < 0.75 ? "text-[#b45309]" : "text-text")}>{given}/{due}</td>
+                      <td className={cx("whitespace-nowrap py-3 pl-4 text-right align-top text-[13px] group-hover:bg-[#F6F6F7]", MONO, ratio < 0.5 ? "text-[#be123c]" : ratio < 0.75 ? "text-[#9A5B13]" : "text-text")}>{given}/{due}</td>
                     </tr>
                   );
                 }))}
@@ -201,10 +201,10 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
           </div>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px] text-[#64748b]">
+        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px] text-[#68625A]">
           <span className="font-medium text-text-strong">{scopeLabel}</span>
           <span><b className="font-semibold text-text-strong [font-variant-numeric:tabular-nums]">{stats.given ?? 0}</b> given</span>
-          <span className={(stats.refused ?? 0) > 0 ? "text-[#b45309]" : undefined}><b className="font-semibold [font-variant-numeric:tabular-nums]">{stats.refused ?? 0}</b> refused</span>
+          <span className={(stats.refused ?? 0) > 0 ? "text-[#9A5B13]" : undefined}><b className="font-semibold [font-variant-numeric:tabular-nums]">{stats.refused ?? 0}</b> refused</span>
           <span><b className="font-semibold text-text-strong [font-variant-numeric:tabular-nums]">{stats.held ?? 0}</b> held</span>
           <span className={(stats.missed ?? 0) > 0 ? "text-[#be123c]" : undefined}><b className="font-semibold [font-variant-numeric:tabular-nums]">{stats.missed ?? 0}</b> missed</span>
           {retired.length > 0 && <button type="button" onClick={() => setShowRetired((v) => !v)} aria-expanded={showRetired} className="ml-auto hover:text-text-strong hover:underline">Discontinued ({retired.length})</button>}
@@ -213,10 +213,10 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
         {showRetired && retired.length > 0 && (
           <ul className="mt-3 space-y-1">
             {retired.map((m) => (
-              <li key={m.id} className="flex items-center justify-between gap-4 rounded-[8px] px-2 py-2 text-[13.5px] hover:bg-[#f8fafc]">
-                <span><span className="font-medium text-text-strong">{m.name}</span> <span className="text-[#64748b]">{m.dose}</span><span className="ml-3 text-[13px] text-[#64748b]">{regimen(m)}{m.endDate ? `, ended ${fmtUtc(m.endDate, { month: "short", day: "numeric", year: "numeric" })}` : ""}</span></span>
+              <li key={m.id} className="flex items-center justify-between gap-4 rounded-[8px] px-2 py-2 text-[13.5px] hover:bg-[#F6F6F7]">
+                <span><span className="font-medium text-text-strong">{m.name}</span> <span className="text-[#68625A]">{m.dose}</span><span className="ml-3 text-[13px] text-[#68625A]">{regimen(m)}{m.endDate ? `, ended ${fmtUtc(m.endDate, { month: "short", day: "numeric", year: "numeric" })}` : ""}</span></span>
                 {manage && <span className="flex gap-4 text-[13px]">
-                  <button disabled={pending} onClick={() => start(() => setMedicationActive(m.id, personId, true))} className="text-[#007ea0] hover:underline">Reactivate</button>
+                  <button disabled={pending} onClick={() => start(() => setMedicationActive(m.id, personId, true))} className="text-clay-text hover:underline">Reactivate</button>
                   <button
                     disabled={pending}
                     onClick={() => {
@@ -255,7 +255,7 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
 
 /** One MAR mark: the letter a paper MAR uses, on its status tint. */
 function Tile({ status, small, picked }: { status: Status; small?: boolean; picked?: boolean }) {
-  return <span className={cx("inline-grid place-items-center rounded-[7px] font-semibold", MONO, small ? "h-[18px] w-[20px] text-[11px]" : "h-6 w-7 text-[12px]", TILE[status], picked && "ring-2 ring-[#0098c0] ring-offset-1")}>{LETTER[status]}</span>;
+  return <span className={cx("inline-grid place-items-center rounded-[7px] font-semibold", MONO, small ? "h-[18px] w-[20px] text-[11px]" : "h-6 w-7 text-[12px]", TILE[status], picked && "ring-2 ring-ring ring-offset-1")}>{LETTER[status]}</span>;
 }
 
 /**
@@ -274,18 +274,18 @@ function DoseSheet({ pick, pending, canRecord, manage, onRecord, onClose, onEdit
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <aside aria-label={`${med.name} dose and order`} className="w-full shrink-0 rounded-2xl border border-[#e2e8f0] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)] lg:sticky lg:top-4 lg:w-[390px] lg:min-w-[390px]">
+    <aside aria-label={`${med.name} dose and order`} className="w-full shrink-0 rounded-2xl border border-[#ECEBE9] bg-white p-5 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.18)] lg:sticky lg:top-4 lg:w-[390px] lg:min-w-[390px]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-[17px] font-semibold text-text-strong">{med.name} {med.dose}</span>
             {current && <span className={cx("inline-flex items-center gap-1.5 text-[13px] font-medium", INK[current.status])}><span className={cx("size-1.5 rounded-full", DOT[current.status])} />{LABEL[current.status]}</span>}
           </div>
-          <div className="mt-0.5 text-[13px] text-[#64748b]">
+          <div className="mt-0.5 text-[13px] text-[#68625A]">
             {date && time ? `${fmtUtc(date, { weekday: "short", month: "short", day: "numeric" })} at ${longTime(time)}, ${med.route.toLowerCase()}` : regimen(med)}
           </div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="grid size-7 shrink-0 place-items-center rounded-md text-[#64748b] hover:bg-[#f8fafc] hover:text-text-strong"><X className="size-4" /></button>
+        <button type="button" onClick={onClose} aria-label="Close" className="grid size-7 shrink-0 place-items-center rounded-md text-[#68625A] hover:bg-[#F6F6F7] hover:text-text-strong"><X className="size-4" /></button>
       </div>
 
       {date && time && (
@@ -293,36 +293,36 @@ function DoseSheet({ pick, pending, canRecord, manage, onRecord, onClose, onEdit
           <div role="radiogroup" aria-label="Dose status" className="grid grid-cols-4 gap-2">
             {STATUSES.map((s) => (
               <button key={s} type="button" role="radio" aria-checked={status === s} disabled={!canRecord || pending} onClick={() => setStatus(s)}
-                className={cx("h-9 rounded-[8px] border text-[13.5px] font-medium transition-colors disabled:cursor-default", status === s ? cx(TILE[s], "border-current") : "border-[#e2e8f0] text-text hover:bg-[#f8fafc]")}>
+                className={cx("h-9 rounded-[8px] border text-[13.5px] font-medium transition-colors disabled:cursor-default", status === s ? cx(TILE[s], "border-current") : "border-[#ECEBE9] text-text hover:bg-[#F6F6F7]")}>
                 {LABEL[s]}
               </button>
             ))}
           </div>
           <label className="mt-4 block">
-            <span className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#64748b]">Administration note</span>
+            <span className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#68625A]">Administration note</span>
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} disabled={!canRecord || pending} placeholder="Why refused, held or late" className="mt-1.5 min-h-20 text-[13.5px]" />
           </label>
           <div className="mt-3 flex items-center justify-between gap-3">
-            <span className="text-[13px] text-[#64748b]">{current ? <>Recorded by {current.byName}{recordedAt ? ` at ${recordedAt}` : ""}</> : canRecord ? "Not recorded yet" : "Not yet due"}</span>
+            <span className="text-[13px] text-[#68625A]">{current ? <>Recorded by {current.byName}{recordedAt ? ` at ${recordedAt}` : ""}</> : canRecord ? "Not recorded yet" : "Not yet due"}</span>
             {canRecord && <button type="button" disabled={!changed || pending} onClick={() => status && onRecord(status, note.trim())}
-              className="inline-flex h-8 shrink-0 items-center rounded-[8px] bg-[#0098c0] px-3 text-[13px] font-medium text-white hover:bg-[#0081a5] disabled:opacity-50">{pending ? "Saving…" : current ? "Update entry" : "Record dose"}</button>}
+              className="inline-flex h-8 shrink-0 items-center rounded-[8px] bg-primary px-3 text-[13px] font-medium text-white hover:bg-primary-hover disabled:opacity-50">{pending ? "Saving…" : current ? "Update entry" : "Record dose"}</button>}
           </div>
         </div>
       )}
 
-      <div className="mt-5 rounded-xl border border-[#e2e8f0] p-4">
-        <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#64748b]">Order instructions</div>
-        <p className="mt-1.5 text-[13.5px] leading-5 text-text">{med.instructions ? shorthand(med.instructions) : <span className="text-[#94a3b8]">No instructions on the order.</span>}</p>
+      <div className="mt-5 rounded-xl border border-[#ECEBE9] p-4">
+        <div className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#68625A]">Order instructions</div>
+        <p className="mt-1.5 text-[13.5px] leading-5 text-text">{med.instructions ? shorthand(med.instructions) : <span className="text-[#8C857D]">No instructions on the order.</span>}</p>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
-          <div><dt className="text-[#64748b]">Prescriber</dt><dd className="mt-0.5 font-medium text-text-strong">{med.prescriber || "Not recorded"}</dd></div>
-          <div><dt className="text-[#64748b]">Schedule</dt><dd className={cx("mt-0.5 font-medium text-text-strong", MONO)}>{med.times.map(shortTime).join("  ")}</dd></div>
+          <div><dt className="text-[#68625A]">Prescriber</dt><dd className="mt-0.5 font-medium text-text-strong">{med.prescriber || "Not recorded"}</dd></div>
+          <div><dt className="text-[#68625A]">Schedule</dt><dd className={cx("mt-0.5 font-medium text-text-strong", MONO)}>{med.times.map(shortTime).join("  ")}</dd></div>
         </dl>
       </div>
 
       {manage && (
         <div className="mt-4 flex items-center justify-between text-[13.5px]">
           <button type="button" onClick={onEdit} className="font-medium text-text-strong hover:underline">Edit order</button>
-          <button type="button" disabled={pending} onClick={onDiscontinue} className="text-[#64748b] hover:text-[#be123c] hover:underline">Discontinue</button>
+          <button type="button" disabled={pending} onClick={onDiscontinue} className="text-[#68625A] hover:text-[#be123c] hover:underline">Discontinue</button>
         </div>
       )}
     </aside>

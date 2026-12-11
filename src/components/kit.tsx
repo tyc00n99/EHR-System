@@ -127,7 +127,7 @@ export function PageIcon({ text, tone = "neutral" }: { text: string; tone?: "neu
 
 export function Card({ title, titleAfter, description, actions, children, className, padded = false }: { title?: string; titleAfter?: ReactNode; description?: string; actions?: ReactNode; children: ReactNode; className?: string; padded?: boolean }) {
   return (
-    <section className={cx("overflow-hidden rounded-[var(--radius-app)] border border-line bg-card shadow-[var(--shadow-sm)]", className)}>
+    <section className={cx("overflow-hidden rounded-[var(--radius-app)] bg-card shadow-card", className)}>
       {(title || actions || titleAfter) && (
         <div className="flex items-center justify-between gap-4 border-b border-line-soft px-5 py-3">
           <div>
@@ -150,7 +150,7 @@ export function StatTile({ label, value, note, tone, href }: { label: string; va
       {note && <div className={cx("mt-2 text-[13px]", tone === "warn" ? "text-warn" : tone === "danger" ? "text-danger" : tone === "ok" ? "text-ok" : "text-muted-foreground")}>{note}</div>}
     </>
   );
-  const cls = "block rounded-lg border border-line bg-card px-5 py-4";
+  const cls = "block rounded-lg bg-card px-5 py-4 shadow-card";
   return href ? <Link href={href} className={cx(cls, "transition-colors hover:bg-hover")}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
@@ -184,18 +184,20 @@ export function Properties({ items, labelWidth = 136 }: { items: Property[]; lab
 
 /* ---------- badges ---------- */
 
+// Healthy states stay quiet (Option 1W, exception-first): muted text with a 6px green dot, never a
+// green pill. Colour fills are for warn and danger only.
 const badges = {
-  ok: "bg-ok-soft text-ok",
+  ok: "bg-transparent !px-0 text-muted-foreground before:mr-1.5 before:size-1.5 before:shrink-0 before:rounded-full before:bg-ok before:content-['']",
   warn: "bg-warn-soft text-warn",
   danger: "bg-danger-soft text-danger",
-  accent: "bg-primary-soft text-primary",
+  accent: "bg-primary-soft text-clay-text",
   neutral: "bg-panel text-gray-700",
 } as const;
 
 export type Tone = keyof typeof badges;
 
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={cx("inline-flex h-5 items-center rounded px-1.5 text-[13px] font-medium leading-none whitespace-nowrap", badges[tone])}>{children}</span>;
+  return <span data-slot="badge" className={cx("inline-flex h-5 items-center rounded px-1.5 text-[13px] font-medium leading-none whitespace-nowrap tabular-nums", badges[tone])}>{children}</span>;
 }
 
 /* ---------- tables ---------- */
@@ -380,6 +382,6 @@ export function Kpi({ label, value, note, tone, spark, href }: { label: string; 
       {spark && <Sparkline values={spark} />}
     </div>
   );
-  const cls = "block rounded-xl border border-line bg-card px-4 py-3.5 shadow-[var(--shadow-sm)]";
+  const cls = "block rounded-xl bg-card px-4 py-3.5 shadow-card tabular-nums";
   return href ? <Link href={href} className={cx(cls, "transition-colors hover:bg-hover")}>{body}</Link> : <div className={cls}>{body}</div>;
 }

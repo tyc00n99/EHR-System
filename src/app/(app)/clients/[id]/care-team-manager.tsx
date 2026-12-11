@@ -49,7 +49,7 @@ export function CareTeamManager({ personId, personName, team, candidates, trigge
                   <li key={m.assignmentId} className="flex flex-wrap items-center gap-3 px-6 py-3.5">
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-text-strong">{m.name}</div>
-                      <div className="text-[13px] text-muted-foreground">{m.orientedOn ? `Oriented ${fmtDate(m.orientedOn)}` : `Not yet oriented to ${first}'s plan and needs`}{m.title ? ` · ${m.title}` : ""}</div>
+                      <div className="text-[13px] text-muted-foreground">{m.orientedOn ? `Oriented ${fmtDate(m.orientedOn)}` : `Not yet oriented to ${first}'s plan and needs`}{m.title ? `, ${m.title}` : ""}</div>
                     </div>
                     {m.orientedOn ? <Badge tone="ok">Cleared to work</Badge> : (
                       <button type="button" disabled={pending} onClick={() => run(() => markOriented(m.assignmentId, m.staffId), `${m.name} oriented today`)} className="inline-flex h-8 items-center rounded-md bg-primary-soft px-3 text-[13px] font-medium text-primary hover:bg-primary-soft/70 disabled:opacity-50">Mark oriented today</button>

@@ -28,10 +28,12 @@ export interface NotesFilters { service: string; staff: string; state: string; r
 export interface NotesPreset { key: string; label: string; short?: string; hint: string; param: string }
 
 const TZ = "America/Chicago";
-const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const MONO = "tabular-nums";
+// Identifiers (PMI, Auth ID, HCPCS code, CARC/RARC) keep IBM Plex Mono; figures and dates read in Geist tabular.
+const IDENT = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
 const LINE = "border-[#e7e5df]";
-const WARM = "bg-[#f7f6f2]";
-const QUIET = "text-[#9ca3af]";
+const WARM = "bg-[#F6F6F7]";
+const QUIET = "text-[#8C857D]";
 const part = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(new Date(iso));
 const clock = (iso: string) => part(iso, { hour: "numeric", minute: "2-digit" });
 const day = (iso: string) => part(iso, { weekday: "short", month: "short", day: "numeric" });
@@ -67,7 +69,7 @@ function FlagCell({ flag, kind }: { flag: Flag; kind: "sig" | "evv" }) {
   const glyph = flag.tone === "err" ? "✕" : kind === "sig" ? "●" : "!";
   return (
     <span title={flag.title} className={cx("badge inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[12.5px] font-medium",
-      flag.tone === "warn" ? "warn border-[#f5c46b] bg-[#fff7e6] text-[#b45309]" : "err border-[#f4a7a7] bg-[#fef2f2] text-[#b91c1c]")}>
+      flag.tone === "warn" ? "warn border-[#f5c46b] bg-[#fff7e6] text-[#9A5B13]" : "err border-[#f4a7a7] bg-[#FBF1F1] text-[#A62B2B]")}>
       <span aria-hidden className={kind === "sig" && flag.tone === "warn" ? "text-[9px]" : "text-[11px] font-bold"}>{glyph}</span>{flag.label}
     </span>
   );
@@ -160,7 +162,7 @@ export function NotesTable({ rows, filters, counts, services, staff, presets, ca
   const attentionOn = filters.state === "attention", unsignedOn = filters.state === "unsigned";
 
   const chip = (on: boolean, tone: "warn" | "err") => cx("inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-[13.5px] font-medium transition-colors",
-    on ? (tone === "err" ? "border-[#f4a7a7] bg-[#fef2f2] text-[#b91c1c]" : "border-[#f5c46b] bg-[#fff7e6] text-[#b45309]") : cx(LINE, "bg-white text-[#1f2937] hover:bg-[#f7f6f2]"));
+    on ? (tone === "err" ? "border-[#f4a7a7] bg-[#FBF1F1] text-[#A62B2B]" : "border-[#f5c46b] bg-[#fff7e6] text-[#9A5B13]") : cx(LINE, "bg-white text-[#1A1816] hover:bg-[#F6F6F7]"));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -168,29 +170,29 @@ export function NotesTable({ rows, filters, counts, services, staff, presets, ca
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <DateRangePill label={filters.rangeLabel} presets={presets} current={{ param: filters.rangeParam, from: filters.from, to: filters.to }} onApply={(rangeParam) => navigate({ rangeParam })} />
         <button type="button" aria-pressed={attentionOn} onClick={() => navigate({ state: attentionOn ? "" : "attention" })} className={chip(attentionOn, "err")} title={attentionOn ? "Show all notes" : "Only notes with an orange or red flag"}>
-          <span aria-hidden className={cx("size-1.5 rounded-full", counts.attention ? "bg-[#dc2626]" : "bg-[#d1d5db]")} />Needs attention <span className={MONO}>({counts.attention})</span>
+          <span aria-hidden className={cx("size-1.5 rounded-full", counts.attention ? "bg-[#A62B2B]" : "bg-[#D9D6D2]")} />Needs attention <span className={MONO}>({counts.attention})</span>
         </button>
         <button type="button" aria-pressed={unsignedOn} onClick={() => navigate({ state: unsignedOn ? "" : "unsigned" })} className={chip(unsignedOn, "warn")}>
-          <span aria-hidden className={cx("size-1.5 rounded-full", counts.unsigned ? "bg-[#d97706]" : "bg-[#d1d5db]")} />Unsigned <span className={MONO}>({counts.unsigned})</span>
+          <span aria-hidden className={cx("size-1.5 rounded-full", counts.unsigned ? "bg-[#9A5B13]" : "bg-[#D9D6D2]")} />Unsigned <span className={MONO}>({counts.unsigned})</span>
         </button>
         <Facet label="Service" value={filters.service} options={services} onChange={(service) => navigate({ service })} />
         <Facet label="Caregiver" value={filters.staff} options={staff} onChange={(s) => navigate({ staff: s })} />
         <Facet label="Status" value={filters.state} options={[{ value: "attention", label: "Needs attention" }, { value: "unsigned", label: "Unsigned" }, { value: "returned", label: "Returned" }, { value: "manual", label: "Manual entries" }, { value: "open", label: "In progress" }]} onChange={(state) => navigate({ state })} />
-        <label className={cx("relative ml-auto flex h-9 w-full items-center rounded-lg border bg-white sm:w-[210px]", LINE, "focus-within:border-[#0098c0] focus-within:ring-2 focus-within:ring-[#0098c0]/15")}>
-          <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter notes, client, PMI..." aria-label="Filter notes, client, PMI" className="own-focus h-full min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-[#111827] outline-none placeholder:text-[#9ca3af]" />
-          {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear filter" className="mr-1.5 rounded p-0.5 text-[#9ca3af] hover:text-[#374151]"><X className="size-3.5" /></button>
-            : <kbd className={cx("mr-2 rounded border px-1.5 text-[11.5px] leading-[18px] text-[#6b7280]", LINE, MONO)}>/</kbd>}
+        <label className={cx("relative ml-auto flex h-9 w-full items-center rounded-lg border bg-white sm:w-[210px]", LINE, "focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15")}>
+          <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter notes, client, PMI..." aria-label="Filter notes, client, PMI" className="own-focus h-full min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-[#1A1816] outline-none placeholder:text-[#8C857D]" />
+          {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear filter" className="mr-1.5 rounded p-0.5 text-[#8C857D] hover:text-[#46413C]"><X className="size-3.5" /></button>
+            : <kbd className={cx("mr-2 rounded border px-1.5 text-[11.5px] leading-[18px] text-[#68625A]", LINE, MONO)}>/</kbd>}
         </label>
       </div>
 
       {/* Batch bar: hidden until at least one row is ticked. */}
       {sel.length > 0 && (
         <div className={cx("mb-3 flex h-10 items-center gap-2 rounded-lg border bg-white pl-3 pr-1.5", LINE)}>
-          <span className="min-w-0 flex-1 truncate text-[13.5px] text-[#374151]"><span className="font-medium text-[#0098c0]">{sel.length} selected</span>  <span className={MONO}>{hrs(sel.reduce((n, r) => n + (r.minutes ?? 0), 0))}</span></span>
-          {canExport && <a href={`/reports/visits.pdf?${filters.rangeParam}&ids=${ids}`} className={cx("inline-flex h-8 items-center rounded-md border bg-white px-3 text-[13.5px] text-[#1f2937] hover:bg-[#f7f6f2]", LINE)}>Export PDF</a>}
-          {canExport && <a href={`/reports/visits.csv?${filters.rangeParam}&ids=${ids}`} className={cx("inline-flex h-8 items-center rounded-md border bg-white px-3 text-[13.5px] text-[#1f2937] hover:bg-[#f7f6f2]", LINE)}>Export CSV</a>}
+          <span className="min-w-0 flex-1 truncate text-[13.5px] text-[#46413C]"><span className="font-medium text-clay-text">{sel.length} selected</span>  <span className={MONO}>{hrs(sel.reduce((n, r) => n + (r.minutes ?? 0), 0))}</span></span>
+          {canExport && <a href={`/reports/visits.pdf?${filters.rangeParam}&ids=${ids}`} className={cx("inline-flex h-8 items-center rounded-md border bg-white px-3 text-[13.5px] text-[#1A1816] hover:bg-[#F6F6F7]", LINE)}>Export PDF</a>}
+          {canExport && <a href={`/reports/visits.csv?${filters.rangeParam}&ids=${ids}`} className={cx("inline-flex h-8 items-center rounded-md border bg-white px-3 text-[13.5px] text-[#1A1816] hover:bg-[#F6F6F7]", LINE)}>Export CSV</a>}
           {canReturn && <ReturnMany ids={sel.filter((r) => r.status === "completed" && !r.returned).map((r) => r.id)} onDone={() => { setPicked(new Set()); router.refresh(); }} />}
-          <button type="button" onClick={() => setPicked(new Set())} className="inline-flex h-8 items-center rounded-md px-3 text-[13.5px] text-[#6b7280] hover:bg-[#f7f6f2] hover:text-[#111827]">Clear</button>
+          <button type="button" onClick={() => setPicked(new Set())} className="inline-flex h-8 items-center rounded-md px-3 text-[13.5px] text-[#68625A] hover:bg-[#F6F6F7] hover:text-[#1A1816]">Clear</button>
         </div>
       )}
 
@@ -199,8 +201,8 @@ export function NotesTable({ rows, filters, counts, services, staff, presets, ca
           <div className="min-h-0 flex-1 overflow-auto">
             <table className={cx("w-full border-collapse text-left", split && "[&_td]:px-2 [&_th]:px-2 [&_td:first-child]:pl-3 [&_th:first-child]:pl-3")}>
               <thead className={cx("sticky top-0 z-[1]", WARM)}>
-                <tr className={cx("border-b text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#6b7280]", LINE)}>
-                  <th className="w-10 py-3 pl-4 pr-0 [overflow:visible] [text-overflow:clip]"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(shown.map((r) => r.id)))} className="size-3.5 accent-[#0098c0]" /></th>
+                <tr className={cx("border-b text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#68625A]", LINE)}>
+                  <th className="w-10 py-3 pl-4 pr-0 [overflow:visible] [text-overflow:clip]"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(shown.map((r) => r.id)))} className="size-3.5 accent-primary" /></th>
                   <th className="px-3 py-3">Date &amp; time</th>
                   <th className="px-3 py-3">Client</th>
                   <th className="px-3 py-3">Caregiver</th>
@@ -218,15 +220,15 @@ export function NotesTable({ rows, filters, counts, services, staff, presets, ca
                 )) : shown.length === 0 ? (
                   <tr><td colSpan={cols} className="px-4 py-24 text-center">
                     {attentionOn && !q.trim() && !filters.service && !filters.staff ? (<>
-                      <div className="text-[15px] font-medium text-[#111827]">All sessions signed with valid GPS</div>
-                      <div className="mt-1 text-[13.5px] text-[#6b7280]">Nothing in {preset ? preset.label.toLowerCase() : filters.rangeLabel} needs attention.</div>
-                      <button type="button" onClick={() => navigate({ state: "" })} className="mt-3 text-[13.5px] font-medium text-[#0098c0] hover:underline">Show all notes</button>
+                      <div className="text-[15px] font-medium text-[#1A1816]">All sessions signed with valid GPS</div>
+                      <div className="mt-1 text-[13.5px] text-[#68625A]">Nothing in {preset ? preset.label.toLowerCase() : filters.rangeLabel} needs attention.</div>
+                      <button type="button" onClick={() => navigate({ state: "" })} className="mt-3 text-[13.5px] font-medium text-clay-text hover:underline">Show all notes</button>
                     </>) : filtered ? (<>
-                      <div className="text-[15px] font-medium text-[#111827]">No notes match these filters</div>
-                      <button type="button" onClick={() => { setQ(""); if (filters.service || filters.staff || filters.state) navigate({ service: "", staff: "", state: "" }); }} className="mt-3 text-[13.5px] font-medium text-[#0098c0] hover:underline">Clear filters</button>
+                      <div className="text-[15px] font-medium text-[#1A1816]">No notes match these filters</div>
+                      <button type="button" onClick={() => { setQ(""); if (filters.service || filters.staff || filters.state) navigate({ service: "", staff: "", state: "" }); }} className="mt-3 text-[13.5px] font-medium text-clay-text hover:underline">Clear filters</button>
                     </>) : (<>
-                      <div className="text-[15px] font-medium text-[#111827]">No sessions in {preset ? preset.label.toLowerCase() : filters.rangeLabel}</div>
-                      {preset?.key === "current" && <button type="button" onClick={() => navigate({ rangeParam: presets.find((p) => p.key === "last")!.param })} className="mt-3 text-[13.5px] font-medium text-[#0098c0] hover:underline">Show last pay period</button>}
+                      <div className="text-[15px] font-medium text-[#1A1816]">No sessions in {preset ? preset.label.toLowerCase() : filters.rangeLabel}</div>
+                      {preset?.key === "current" && <button type="button" onClick={() => navigate({ rangeParam: presets.find((p) => p.key === "last")!.param })} className="mt-3 text-[13.5px] font-medium text-clay-text hover:underline">Show last pay period</button>}
                     </>)}
                   </td></tr>
                 ) : shown.map((r) => {
@@ -234,35 +236,35 @@ export function NotesTable({ rows, filters, counts, services, staff, presets, ca
                   const end = r.clockOutIso ? clock(r.clockOutIso) : null;
                   return (
                     <tr key={r.id} id={`note-row-${r.id}`} aria-selected={on} onClick={() => setOpen(on ? null : r.id)} onMouseEnter={() => { if (r.status === "completed") prefetchNoteBytes(r.id); }}
-                      className={cx("group cursor-pointer border-b align-middle transition-colors last:border-0", LINE, on ? "bg-[#eef7fb]" : picked.has(r.id) ? "bg-[#f7f6f2]" : "hover:bg-[#fafaf8]")}>
+                      className={cx("group cursor-pointer border-b align-middle transition-colors last:border-0", LINE, on ? "bg-[#eef7fb]" : picked.has(r.id) ? "bg-[#F6F6F7]" : "hover:bg-[#fafaf8]")}>
                       <td className="w-10 py-3 pl-4 pr-0 [overflow:visible] [text-overflow:clip]" onClick={(e) => e.stopPropagation()}>
-                        <input type="checkbox" aria-label={`Select ${r.client}, ${day(r.clockInIso)}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="size-3.5 accent-[#0098c0]" />
+                        <input type="checkbox" aria-label={`Select ${r.client}, ${day(r.clockInIso)}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="size-3.5 accent-primary" />
                       </td>
                       <td className="whitespace-nowrap px-3 py-3">
-                        <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(on ? null : r.id); }} className="text-left text-[14px] font-semibold text-[#111827] focus-visible:underline focus-visible:outline-none">{day(r.clockInIso)}</button>
-                        <div className={cx("text-[12.5px] text-[#6b7280]", MONO)}>{clock(r.clockInIso)}{end ? ` – ${end}` : " – open"}</div>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(on ? null : r.id); }} className="text-left text-[14px] font-semibold text-[#1A1816] focus-visible:underline focus-visible:outline-none">{day(r.clockInIso)}</button>
+                        <div className={cx("text-[12.5px] text-[#68625A]", MONO)}>{clock(r.clockInIso)}{end ? ` – ${end}` : " – open"}</div>
                       </td>
                       <td className={cx("whitespace-nowrap px-3 py-3", split && "max-w-[130px] truncate")}>
-                        <div className="truncate text-[14px] font-semibold text-[#111827]">{r.client}</div>
-                        {!split && r.pmi && <div className={cx("text-[12.5px] text-[#6b7280]", MONO)}>PMI {r.pmi}</div>}
+                        <div className="truncate text-[14px] font-semibold text-[#1A1816]">{r.client}</div>
+                        {!split && r.pmi && <div className={cx("text-[12.5px] text-[#68625A]", IDENT)}>PMI {r.pmi}</div>}
                       </td>
-                      <td className={cx("whitespace-nowrap px-3 py-3 text-[14px] text-[#1f2937]", split && "max-w-[110px] truncate")}>{r.staff}</td>
-                      <td className={cx("whitespace-nowrap px-3 py-3 text-[14px] text-[#1f2937]", split && "max-w-[130px] truncate")} title={`${r.serviceLabel} (${r.serviceKey})`}>{shortService(r.serviceLabel)}</td>
+                      <td className={cx("whitespace-nowrap px-3 py-3 text-[14px] text-[#1A1816]", split && "max-w-[110px] truncate")}>{r.staff}</td>
+                      <td className={cx("whitespace-nowrap px-3 py-3 text-[14px] text-[#1A1816]", split && "max-w-[130px] truncate")} title={`${r.serviceLabel} (${r.serviceKey})`}>{shortService(r.serviceLabel)}</td>
                       {!split && <td className="w-[30%] max-w-0 px-3 py-3"><div className="truncate text-[13.5px] text-[#4b5563]" title={r.preview || undefined}>{r.preview || <span className={QUIET}>No note yet</span>}</div></td>}
-                      <td className={cx("whitespace-nowrap px-3 py-3 text-right text-[13.5px] text-[#111827]", MONO)}>{r.minutes == null ? <span className="text-[#0098c0]">open</span> : hrs(r.minutes)}</td>
+                      <td className={cx("whitespace-nowrap px-3 py-3 text-right text-[13.5px] text-[#1A1816]", MONO)}>{r.minutes == null ? <span className="text-clay-text">open</span> : hrs(r.minutes)}</td>
                       <td className="whitespace-nowrap px-3 py-3"><FlagCell kind="sig" flag={signatureFlag(r)} /></td>
                       <td className="whitespace-nowrap px-3 py-3"><FlagCell kind="evv" flag={evvFlag(r)} /></td>
-                      {!split && <td className="whitespace-nowrap px-3 py-3 text-right"><span className="text-[13px] font-medium text-[#0098c0] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">Inspect PDF →</span></td>}
+                      {!split && <td className="whitespace-nowrap px-3 py-3 text-right"><span className="text-[13px] font-medium text-clay-text opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">Inspect PDF →</span></td>}
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <div className={cx("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t py-2.5 pl-4 pr-4 text-[13px] text-[#6b7280]", !split && "md:pr-24", LINE, WARM)}>
+          <div className={cx("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t py-2.5 pl-4 pr-4 text-[13px] text-[#68625A]", !split && "md:pr-24", LINE, WARM)}>
             <span>
-              {split ? <><span className={MONO}>{shown.length}</span> notes  |  <span className={cx("font-semibold text-[#111827]", MONO)}>{hrs(totalMin)}</span></>
-                : <>Showing <span className="font-semibold text-[#111827]">{shown.length}</span> notes ({filters.rangeLabel})  |  <span className={cx("font-semibold text-[#111827]", MONO)}>{hrs(totalMin)}</span> <span className={MONO}>({totalUnits} units)</span></>}
+              {split ? <><span className={MONO}>{shown.length}</span> notes  |  <span className={cx("font-semibold text-[#1A1816]", MONO)}>{hrs(totalMin)}</span></>
+                : <>Showing <span className="font-semibold text-[#1A1816]">{shown.length}</span> notes ({filters.rangeLabel})  |  <span className={cx("font-semibold text-[#1A1816]", MONO)}>{hrs(totalMin)}</span> <span className={MONO}>({totalUnits} units)</span></>}
             </span>
             <span className="hidden md:inline">{split ? "↑ ↓ step rows  |  Esc close" : "Click any row to open the Medicaid PDF  |  Check rows to batch export or return"}</span>
           </div>
@@ -280,7 +282,7 @@ function PdfSheet({ row, index, total, canReturn, onStep, onClose, onReturned }:
   const [loaded, setLoaded] = useState(false);
   const zoomStep = (dir: 1 | -1) => setZoom((z) => { const i = ZOOMS.findIndex((x) => x >= z - 1e-6); return ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? ZOOMS.length - 1 : i) + dir))]; });
   const ready = row.status === "completed";
-  const btn = cx("inline-flex h-8 shrink-0 items-center rounded-md border bg-white px-2.5 text-[13.5px] text-[#1f2937] hover:bg-[#f7f6f2] disabled:opacity-40", LINE);
+  const btn = cx("inline-flex h-8 shrink-0 items-center rounded-md border bg-white px-2.5 text-[13.5px] text-[#1A1816] hover:bg-[#F6F6F7] disabled:opacity-40", LINE);
   return (
     <>
       <div aria-hidden onClick={onClose} className="notes-sheet-veil fixed inset-0 z-40 bg-black/20 lg:hidden" />
@@ -290,11 +292,11 @@ function PdfSheet({ row, index, total, canReturn, onStep, onClose, onReturned }:
         <div className={cx("flex flex-wrap items-center gap-2 border-b px-3 py-2.5", LINE)}>
           <button type="button" onClick={() => onStep(-1)} disabled={index <= 0} aria-label="Previous note (↑)" className={cx(btn, "w-8 justify-center px-0")}><ChevronUp className="size-4" /></button>
           <button type="button" onClick={() => onStep(1)} disabled={index < 0 || index >= total - 1} aria-label="Next note (↓)" className={cx(btn, "w-8 justify-center px-0")}><ChevronDown className="size-4" /></button>
-          <span className="order-first w-full min-w-0 text-[14px] font-semibold leading-tight text-[#111827] sm:order-none sm:w-auto sm:flex-1">{row.client} — {day(row.clockInIso).replace(",", "")}</span>
+          <span className="order-first w-full min-w-0 text-[14px] font-semibold leading-tight text-[#1A1816] sm:order-none sm:w-auto sm:flex-1">{row.client} — {day(row.clockInIso).replace(",", "")}</span>
           <span className={cx("inline-flex h-8 items-center overflow-hidden rounded-md border text-[13px]", LINE)} role="group" aria-label="Zoom">
-            <button type="button" onClick={() => zoomStep(-1)} disabled={zoom <= 0.5} aria-label="Zoom out" className="flex h-full w-7 items-center justify-center hover:bg-[#f7f6f2] disabled:opacity-40"><Minus className="size-3.5" /></button>
-            <button type="button" onClick={() => setZoom(1)} title="Reset zoom" className={cx("h-full min-w-[44px] border-x hover:bg-[#f7f6f2]", LINE, MONO)}>{Math.round(zoom * 100)}%</button>
-            <button type="button" onClick={() => zoomStep(1)} disabled={zoom >= 3} aria-label="Zoom in" className="flex h-full w-7 items-center justify-center hover:bg-[#f7f6f2] disabled:opacity-40"><Plus className="size-3.5" /></button>
+            <button type="button" onClick={() => zoomStep(-1)} disabled={zoom <= 0.5} aria-label="Zoom out" className="flex h-full w-7 items-center justify-center hover:bg-[#F6F6F7] disabled:opacity-40"><Minus className="size-3.5" /></button>
+            <button type="button" onClick={() => setZoom(1)} title="Reset zoom" className={cx("h-full min-w-[44px] border-x hover:bg-[#F6F6F7]", LINE, MONO)}>{Math.round(zoom * 100)}%</button>
+            <button type="button" onClick={() => zoomStep(1)} disabled={zoom >= 3} aria-label="Zoom in" className="flex h-full w-7 items-center justify-center hover:bg-[#F6F6F7] disabled:opacity-40"><Plus className="size-3.5" /></button>
           </span>
           {canReturn && ready && !row.returned && <ReturnOne visitId={row.id} onDone={onReturned} className={btn} />}
           {ready && <DownloadButton href={`/visits/${row.id}/note.pdf`} className="h-8 px-3 text-[13.5px]" >Download PDF</DownloadButton>}
@@ -302,10 +304,10 @@ function PdfSheet({ row, index, total, canReturn, onStep, onClose, onReturned }:
         </div>
         <div className={cx("relative min-h-0 flex-1", WARM)} onWheel={(e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomStep(e.deltaY < 0 ? 1 : -1); } }}>
           {ready ? (<>
-            {!loaded && <div className="absolute inset-0 z-[1] flex items-center justify-center gap-2 text-[13.5px] text-[#6b7280]"><Loader2 className="size-4 animate-spin" aria-hidden />Preparing the note</div>}
+            {!loaded && <div className="absolute inset-0 z-[1] flex items-center justify-center gap-2 text-[13.5px] text-[#68625A]"><Loader2 className="size-4 animate-spin" aria-hidden />Preparing the note</div>}
             <PdfPages src={`/visits/${row.id}/note.pdf`} bytes={() => getNoteBytes(row.id)} fit="width" zoom={zoom} onFirstPage={() => setLoaded(true)} />
           </>) : (
-            <div className="flex h-full items-center justify-center p-10 text-center text-[14px] text-[#6b7280]">{row.status === "void" ? "This visit was voided. There is no note to print." : "The visit is still in progress. The note prints once the caregiver clocks out."}</div>
+            <div className="flex h-full items-center justify-center p-10 text-center text-[14px] text-[#68625A]">{row.status === "void" ? "This visit was voided. There is no note to print." : "The visit is still in progress. The note prints once the caregiver clocks out."}</div>
           )}
         </div>
       </aside>
@@ -319,17 +321,17 @@ function Facet({ label, value, options, onChange }: { label: string; value: stri
   const chosen = options.find((o) => o.value === value)?.label;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button type="button" aria-label={`${label}: ${chosen ?? "All"}`} className={cx("inline-flex h-9 max-w-[260px] shrink-0 items-center gap-1 rounded-lg border bg-white px-3 text-[13.5px] hover:bg-[#f7f6f2]", LINE, chosen && "border-[#cfcbc2]")} />}>
-        <span className="text-[#6b7280]">{label}:</span>
-        <span className="truncate font-medium text-[#111827]">{chosen ?? "All"}</span>
-        <ChevronDown aria-hidden className="size-3.5 shrink-0 text-[#9ca3af]" />
+      <PopoverTrigger render={<button type="button" aria-label={`${label}: ${chosen ?? "All"}`} className={cx("inline-flex h-9 max-w-[260px] shrink-0 items-center gap-1 rounded-lg border bg-white px-3 text-[13.5px] hover:bg-[#F6F6F7]", LINE, chosen && "border-[#cfcbc2]")} />}>
+        <span className="text-[#68625A]">{label}:</span>
+        <span className="truncate font-medium text-[#1A1816]">{chosen ?? "All"}</span>
+        <ChevronDown aria-hidden className="size-3.5 shrink-0 text-[#8C857D]" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto min-w-56 max-w-80 gap-0 p-1">
         <div className="max-h-72 overflow-y-auto">
           {[{ value: "", label: "All" }, ...options].map((o) => (
             <button key={o.value || "all"} type="button" onClick={() => { setOpen(false); if (o.value !== value) onChange(o.value); }}
-              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-[13.5px] text-[#1f2937] hover:bg-[#f7f6f2]">
-              <Check aria-hidden className={cx("size-3.5 shrink-0", o.value === value ? "text-[#0098c0]" : "invisible")} />
+              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-[13.5px] text-[#1A1816] hover:bg-[#F6F6F7]">
+              <Check aria-hidden className={cx("size-3.5 shrink-0", o.value === value ? "text-clay-text" : "invisible")} />
               <span className="min-w-0 flex-1 truncate">{o.label}</span>
             </button>
           ))}
@@ -354,11 +356,11 @@ function ReturnForm({ label, ids, onDone, className }: { label: string; ids: str
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<button type="button" disabled={!ids.length} className={className} />}>{label}</PopoverTrigger>
       <PopoverContent align="end" className="w-[320px] p-3">
-        <label className="grid gap-1.5 text-[13.5px] font-medium text-[#111827]">
+        <label className="grid gap-1.5 text-[13.5px] font-medium text-[#1A1816]">
           What needs fixing?
-          <textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className={cx("own-focus rounded-lg border bg-white px-3 py-2 text-[13.5px] font-normal outline-none focus:border-[#0098c0]", LINE)} placeholder="The caregiver sees this when they reopen the note" />
+          <textarea autoFocus value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className={cx("own-focus rounded-lg border bg-white px-3 py-2 text-[13.5px] font-normal outline-none focus:border-ring", LINE)} placeholder="The caregiver sees this when they reopen the note" />
         </label>
-        <button type="button" disabled={busy || reason.trim().length < 3} onClick={send} className="mt-2.5 h-9 w-full rounded-lg bg-[#111827] text-[13.5px] font-medium text-white disabled:opacity-40">
+        <button type="button" disabled={busy || reason.trim().length < 3} onClick={send} className="mt-2.5 h-9 w-full rounded-lg bg-[#1A1816] text-[13.5px] font-medium text-white disabled:opacity-40">
           {busy ? "Returning" : ids.length > 1 ? `Return ${ids.length} notes` : "Return to caregiver"}
         </button>
       </PopoverContent>
@@ -371,5 +373,5 @@ function ReturnOne({ visitId, onDone, className }: { visitId: string; onDone: ()
 }
 
 function ReturnMany({ ids, onDone }: { ids: string[]; onDone: () => void }) {
-  return <ReturnForm label="Return" ids={ids} onDone={onDone} className={cx("inline-flex h-8 items-center rounded-md border bg-white px-3 text-[13.5px] text-[#1f2937] hover:bg-[#f7f6f2] disabled:opacity-40", LINE)} />;
+  return <ReturnForm label="Return" ids={ids} onDone={onDone} className={cx("inline-flex h-8 items-center rounded-md border bg-white px-3 text-[13.5px] text-[#1A1816] hover:bg-[#F6F6F7] disabled:opacity-40", LINE)} />;
 }

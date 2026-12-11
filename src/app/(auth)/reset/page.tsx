@@ -14,7 +14,7 @@ export default async function ResetPage({ searchParams }: { searchParams: Promis
           <ResetForm token={token} />
         ) : (
           <p className="text-[14px] text-[#4b4b4b]">
-            This page needs the link from your reset email. <a className="font-semibold text-[#0098c0] hover:underline" href="/forgot">Request a new one.</a>
+            This page needs the link from your reset email. <a className="font-semibold text-clay-text hover:underline" href="/forgot">Request a new one.</a>
           </p>
         )}
       </div>

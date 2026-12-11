@@ -6,8 +6,8 @@ import { currentPayPeriod } from "@/lib/pay-period";
 import { ratioFor, serviceShort } from "@/lib/note-fields";
 import { VisitSheet } from "./record/visit-sheet";
 
-const SOFT = "bg-[#f8fafc]";
-const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const SOFT = "bg-[#F6F6F7]";
+const MONO = "tabular-nums";
 const time = (d: Date) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(d);
 const short = (d: Date) => time(d).replace(" AM", "a").replace(" PM", "p");
 const dayLabel = (d: Date) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" }).format(d).replace(",", "");
@@ -52,7 +52,7 @@ export async function MySessions({ staffId, openVisit }: { staffId: string; open
         ))}
       </div>
 
-      <h2 className="mb-3 text-[16px] font-medium text-text-strong">Needs something from you</h2>
+      <h3 className="mb-3 text-[16px] font-medium text-text-strong">Needs something from you</h3>
       {needsAction.length === 0 ? (
         <p className={cx("rounded-xl px-5 py-6 text-center text-[14.5px] text-muted-foreground", SOFT)}>Nothing waiting. Finished notes live with the office.</p>
       ) : (

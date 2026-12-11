@@ -14,6 +14,16 @@ const geist = localFont({
   ],
 });
 
+// Headings are Newsreader (Type B, Dec 11, 2026), a variable serif with an optical-size axis, so a
+// 32px title and a 24px drawer name each get the cut drawn for their size. Served from src/fonts
+// like Geist and Plex Mono: the build never reaches a font CDN.
+const newsreader = localFont({
+  variable: "--font-newsreader",
+  display: "swap",
+  adjustFontFallback: "Times New Roman",
+  src: [{ path: "../fonts/Newsreader-variable.woff2", weight: "200 800", style: "normal" }],
+});
+
 const ibmPlexMono = localFont({
   variable: "--font-plex-mono",
   src: [
@@ -23,14 +33,14 @@ const ibmPlexMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: "EVVora", template: "%s · EVVora" },
+  title: { default: "EVVora", template: "%s | EVVora" },
   description: "Electronic health record for Minnesota 245D-licensed providers",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "EVVora" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f0efeb",
+  themeColor: "#ffffff",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -38,7 +48,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning data-theme={DEFAULT_THEME} className={cn("h-full", geist.variable, ibmPlexMono.variable)}>
+    <html lang="en" suppressHydrationWarning data-theme={DEFAULT_THEME} className={cn("h-full", geist.variable, newsreader.variable, ibmPlexMono.variable)}>
       <body className="min-h-full">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
         {children}

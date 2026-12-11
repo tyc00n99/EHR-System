@@ -127,7 +127,7 @@ test("a summary refuses a figure no lookup returned, and its links resolve to id
   const ref = (JSON.parse(notes.content) as { notes: { ref: string }[] }).notes[0].ref;
   const ok = await call(s, "present_summary", {
     figures: [{ label: "Notes", value: "1", tone: "quiet" }],
-    groups: [{ kicker: "Needs attention today", items: [{ tone: "warn", lead: "Client", text: "Unsigned · needs the client's code", action_ref: ref, action_label: "Open note →" }] }],
+    groups: [{ kicker: "Needs attention today", items: [{ tone: "warn", lead: "Client", text: "Unsigned, needs the client's code", action_ref: ref, action_label: "Open note →" }] }],
   });
   assert.ok(ok.ok, ok.content);
   const [sum] = s.summaries;

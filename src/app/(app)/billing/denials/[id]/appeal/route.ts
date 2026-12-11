@@ -51,7 +51,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const codes = reading.codes.map((x) => `${esc(x.code)} (${esc(x.meaning)})`).join("; ") || "none on the remittance";
 
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Appeal draft</title><meta name="robots" content="noindex">
-<style>body{font:15px/1.6 Georgia,serif;max-width:720px;margin:40px auto;padding:0 24px;color:#111}h1{font-size:20px}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border-bottom:1px solid #e5e7eb;padding:6px 4px;text-align:left}.r{text-align:right;font-variant-numeric:tabular-nums}.note{font:13px system-ui,sans-serif;background:#fffbeb;border:1px solid #fde68a;padding:8px 12px;border-radius:8px}@media print{.note{display:none}}</style></head><body>
+<style>body{font:15px/1.6 Georgia,serif;max-width:720px;margin:40px auto;padding:0 24px;color:#111}h1{font-size:20px}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border-bottom:1px solid #ECEBE9;padding:6px 4px;text-align:left}.r{text-align:right;font-variant-numeric:tabular-nums}.note{font:13px system-ui,sans-serif;background:#FCF6EC;border:1px solid #fde68a;padding:8px 12px;border-radius:8px}@media print{.note{display:none}}</style></head><body>
 <p class="note">Draft. Read it against the note, edit what is needed, then sign and send it to the payer. Nothing was sent.</p>
 <p>${esc(org?.name ?? "")}<br>${esc(addr)}</p>
 <p>${esc(new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric", year: "numeric" }).format(new Date()))}</p>

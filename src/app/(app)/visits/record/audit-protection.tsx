@@ -69,7 +69,7 @@ export function AuditAlert({ pct, match, note, personFirst, visitDay }: { pct: n
   const ranges = useMemo(() => (match ? overlapRanges(match.text, fingerprint(note)) : []), [match, note]);
   const shortDate = match ? match.date.replace(/, \d{4}$/, "") : "an earlier";
   return (
-    <div role="alert" className="mt-3 rounded-xl border border-warn/50 border-l-[3px] border-l-warn bg-[#f7f6f2] px-4 py-3.5">
+    <div role="alert" className="mt-3 rounded-xl border border-warn/50 border-l-[3px] border-l-warn bg-[#F6F6F7] px-4 py-3.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="min-w-0 flex-1 text-[15px] font-semibold text-text-strong">Matches {shortDate} note closely ({pct}% text overlap) — add one specific detail from today</span>
         <span className="text-[13px] font-semibold text-warn">Audit protection triggered</span>

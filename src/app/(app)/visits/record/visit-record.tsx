@@ -17,7 +17,9 @@ import { baselinesFor, fingerprints } from "@/lib/audit-protection";
 const time = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: "America/Chicago" });
 const day = new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", year: "numeric", timeZone: "America/Chicago" });
 const chicagoDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
-const MONO = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const MONO = "tabular-nums";
+// Identifiers (PMI, Auth ID, HCPCS code, CARC/RARC) keep IBM Plex Mono; figures and dates read in Geist tabular.
+const IDENT = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
 
 /** The six EVV elements as the rail names them. */
 const evvLabel = (k: string, idType: string) => (k === "Client" ? "Client PMI" : k === "Staff" ? `Staff ${idType.toUpperCase()}` : k);
@@ -84,19 +86,19 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
 
       <div className="grid gap-6 px-5 py-5">
         {/* Locked MMIS and EVV summary: everything a claim is built from, read-only here. */}
-        <section className="overflow-hidden rounded-xl bg-[#f8fafc]">
+        <section className="overflow-hidden rounded-xl bg-[#F6F6F7]">
           <div className="flex items-center gap-2 px-4 pt-3 text-[12.5px] font-semibold uppercase tracking-[0.1em] text-text-strong"><Lock className="size-3.5" /> MMIS and EVV summary</div>
           <div className="grid divide-line-soft sm:grid-cols-2 sm:divide-x xl:grid-cols-4">
             <Cell label="Recipient">
               <div className="font-semibold text-text-strong">{fullName(person)}</div>
-              <div>PMI <span className={MONO}>{v.pmi}</span></div>
+              <div>PMI <span className={IDENT}>{v.pmi}</span></div>
               <div>DOB <span className={MONO}>{fmtDate(person.dob)}</span></div>
               <div>Waiver {person.waiverProgram}</div>
             </Cell>
             <Cell label="Authorized service">
               <div className="font-semibold text-text-strong">{serviceShort(v.serviceCode, v.modifiers)}</div>
-              <div><span className={MONO}>{codeWithModifiers(v.serviceCode, v.modifiers)}</span>, {ratioFor(v.modifiers)}</div>
-              <div>SA <span className={MONO}>{agreement.agreementNumber}</span></div>
+              <div><span className={IDENT}>{codeWithModifiers(v.serviceCode, v.modifiers)}</span>, {ratioFor(v.modifiers)}</div>
+              <div>SA <span className={IDENT}>{agreement.agreementNumber}</span></div>
               <div><span className={MONO}>{fmtDate(agreement.startDate)}</span> to <span className={MONO}>{fmtDate(agreement.endDate)}</span></div>
             </Cell>
             <Cell label="Date, time and units">

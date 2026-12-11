@@ -25,7 +25,7 @@ export default async function ClockPage() {
           id: a.agreement.id,
           personId: a.person.id,
           personName: `${a.person.firstName} ${a.person.lastName}`,
-          label: `${labelForCode(a.agreement.serviceCode, a.agreement.modifiers)} · ${a.agreement.serviceCode}${a.agreement.modifiers.length ? " " + a.agreement.modifiers.join(" ") : ""}`,
+          label: `${labelForCode(a.agreement.serviceCode, a.agreement.modifiers)}, ${a.agreement.serviceCode}${a.agreement.modifiers.length ? " " + a.agreement.modifiers.join(" ") : ""}`,
           unitsLeft: null,
           oriented: user.abilities.includes("edit_visits") || Boolean(a.orientedOn),
         }))}

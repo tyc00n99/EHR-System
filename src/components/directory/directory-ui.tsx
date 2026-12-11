@@ -38,19 +38,20 @@ import { cn } from "@/lib/utils";
 export type PillTone = "ok" | "warn" | "danger" | "accent" | "neutral";
 
 const PILL_TONES: Record<PillTone, string> = {
-  ok: "bg-[#ecfdf3] text-[#166534]",
-  warn: "bg-[#fffbeb] text-[#92400e]",
-  danger: "bg-[#fef2f2] text-[#b42318]",
-  accent: "bg-[#f0f9ff] text-[#0369a1]",
-  neutral: "border border-[#e5e7eb] bg-white text-[#475569]",
+  // Healthy rows stay quiet: muted text and (with `dot`) a 6px green dot, never a green pill.
+  ok: "bg-transparent !px-0 text-[#68625A]",
+  warn: "bg-[#FCF6EC] text-[#9A5B13]",
+  danger: "bg-[#FBF1F1] text-[#A62B2B]",
+  accent: "bg-[#FDF2EE] text-[#8F3F29]",
+  neutral: "border border-[#ECEBE9] bg-white text-[#46413C]",
 };
 
 const DOT_TONES: Record<PillTone, string> = {
-  ok: "bg-[#16a34a]",
-  warn: "bg-[#d97706]",
-  danger: "bg-[#dc2626]",
-  accent: "bg-[#0284c7]",
-  neutral: "bg-[#94a3b8]",
+  ok: "bg-[#2F6B4F]",
+  warn: "bg-[#9A5B13]",
+  danger: "bg-[#A62B2B]",
+  accent: "bg-[#B85A3F]",
+  neutral: "bg-[#8C857D]",
 };
 
 /** Optically centered status pill with optional leading dot. */
@@ -76,12 +77,10 @@ export function StatusPill({
 /* ---------- deterministic named avatar & facepile ---------- */
 
 const AVATAR_TONES = [
-  "bg-[#e0f2fe] text-[#0369a1]",
-  "bg-[#dcfce7] text-[#15803d]",
-  "bg-[#e0e7ff] text-[#3730a3]",
-  "bg-[#fef3c7] text-[#92400e]",
-  "bg-[#ccfbf1] text-[#0f766e]",
-  "bg-[#e2e8f0] text-[#334155]",
+  "bg-[#F6F6F7] text-[#46413C]",
+  "bg-[#FDF2EE] text-[#8F3F29]",
+  "bg-[#EEEEEF] text-[#1A1816]",
+  "bg-[#F4EEE9] text-[#68625A]",
 ] as const;
 
 function avatarToneFor(name: string): string {
@@ -161,7 +160,7 @@ export function Facepile({
         </span>
       ))}
       {extra > 0 && (
-        <span className="inline-flex size-[28px] items-center justify-center rounded-full bg-[#f1f5f9] text-[11px] font-semibold text-[#475569] ring-2 ring-white tabular-nums">
+        <span className="inline-flex size-[28px] items-center justify-center rounded-full bg-[#F2F1F0] text-[11px] font-semibold text-[#46413C] ring-2 ring-white tabular-nums">
           +{extra}
         </span>
       )}
@@ -181,14 +180,14 @@ export function MiniProgressBar({
   const clamped = Math.max(0, Math.min(100, pct));
   const fill =
     tone === "ok"
-      ? "bg-[#16a34a]"
+      ? "bg-[#2F6B4F]"
       : tone === "warn"
-        ? "bg-[#d97706]"
+        ? "bg-[#9A5B13]"
         : tone === "danger"
-          ? "bg-[#dc2626]"
-          : "bg-[#0098c0]";
+          ? "bg-[#A62B2B]"
+          : "bg-primary";
   return (
-    <div className="h-[4px] w-full overflow-hidden rounded-full bg-[#eef2f6]">
+    <div className="h-[4px] w-full overflow-hidden rounded-full bg-[#F2F1F0]">
       <div className={cn("h-full rounded-full transition-[width] duration-300", fill)} style={{ width: `${clamped}%` }} />
     </div>
   );
@@ -257,19 +256,19 @@ export function InlineFilters<K extends string>({
             className={cn(
               "-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-2.5 text-[13.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
               active
-                ? "border-[#0f172a] font-medium text-[#0f172a]"
-                : "ux-muted border-transparent hover:border-[#cbd5e1] hover:text-[#0f172a]",
+                ? "border-[#1A1816] font-medium text-[#1A1816]"
+                : "ux-muted border-transparent hover:border-[#D9D6D2] hover:text-[#1A1816]",
             )}
           >
             {hot && (
               <span
                 aria-hidden="true"
-                className={cn("size-1.5 rounded-full", o.tone === "danger" ? "bg-[#dc2626]" : "bg-[#d97706]")}
+                className={cn("size-1.5 rounded-full", o.tone === "danger" ? "bg-[#A62B2B]" : "bg-[#9A5B13]")}
               />
             )}
             <span>{o.label}</span>
             {o.count > 0 && (
-              <span className={cn("text-[12px] tabular-nums", active ? "text-[#0f172a]" : "ux-subtle")}>
+              <span className={cn("text-[12px] tabular-nums", active ? "text-[#1A1816]" : "ux-subtle")}>
                 {o.count}
               </span>
             )}
@@ -346,6 +345,8 @@ export function SortableTable<T>({
     return data.filter((r) => searchFilterFn(r, q));
   }, [data, query, searchFilterFn]);
 
+  // TanStack Table returns fresh functions each render; the compiler skips this component on purpose.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: filteredBySearch,
     columns,
@@ -382,10 +383,10 @@ export function SortableTable<T>({
       {/* Clean hairline toolbar: underline filter tabs left, flush inline search right */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[#eaecf0]">
         <div className="min-w-0 overflow-x-auto">{filters}</div>
-        <div className="group -mb-px flex h-10 w-full items-center gap-2 border-b-2 border-transparent transition-colors focus-within:border-[#0f172a] sm:w-64">
+        <div className="group -mb-px flex h-10 w-full items-center gap-2 border-b-2 border-transparent transition-colors focus-within:border-[#1A1816] sm:w-64">
           <Search
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-[#94a3b8] transition-colors group-focus-within:text-[#0f172a]"
+            className="size-3.5 shrink-0 text-[#8C857D] transition-colors group-focus-within:text-[#1A1816]"
           />
           <input
             ref={inputRef}
@@ -403,7 +404,7 @@ export function SortableTable<T>({
             }}
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
-            className="w-full min-w-0 bg-transparent text-[13.5px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+            className="w-full min-w-0 bg-transparent text-[13.5px] text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none"
           />
           {query ? (
             <div className="flex shrink-0 items-center gap-1.5">
@@ -417,13 +418,13 @@ export function SortableTable<T>({
                   inputRef.current?.focus();
                 }}
                 aria-label="Clear search"
-                className="flex size-5 items-center justify-center rounded text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="flex size-5 items-center justify-center rounded text-[#68625A] hover:bg-[#F2F1F0] hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <X className="size-3" />
               </button>
             </div>
           ) : (
-            <kbd className="hidden shrink-0 rounded-[4px] border border-[#e5e7eb] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[#94a3b8] group-focus-within:hidden sm:inline-block">
+            <kbd className="hidden shrink-0 rounded-[4px] border border-[#ECEBE9] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[#8C857D] group-focus-within:hidden sm:inline-block">
               /
             </kbd>
           )}
@@ -453,7 +454,7 @@ export function SortableTable<T>({
                       aria-sort={ariaSort}
                       style={{ width: meta?.width }}
                       className={cn(
-                        "h-10 whitespace-nowrap px-3 text-[12px] font-medium text-[#64748b] first:pl-1 last:pr-1",
+                        "h-10 whitespace-nowrap px-3 text-[12px] font-medium text-[#68625A] first:pl-1 last:pr-1",
                         meta?.align === "right" && "text-right",
                         responsiveHide(meta?.hideBelow),
                       )}
@@ -463,18 +464,18 @@ export function SortableTable<T>({
                           type="button"
                           onClick={h.column.getToggleSortingHandler()}
                           className={cn(
-                            "inline-flex items-center gap-1 rounded py-1 text-left transition-colors hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                            sorted && "font-semibold text-[#0f172a]",
+                            "inline-flex items-center gap-1 rounded py-1 text-left transition-colors hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                            sorted && "font-semibold text-[#1A1816]",
                             meta?.align === "right" && "ml-auto",
                           )}
                         >
                           <span>{flexRender(h.column.columnDef.header, h.getContext())}</span>
                           {sorted === "asc" ? (
-                            <ArrowUp className="size-3 text-[#0f172a]" aria-hidden="true" />
+                            <ArrowUp className="size-3 text-[#1A1816]" aria-hidden="true" />
                           ) : sorted === "desc" ? (
-                            <ArrowDown className="size-3 text-[#0f172a]" aria-hidden="true" />
+                            <ArrowDown className="size-3 text-[#1A1816]" aria-hidden="true" />
                           ) : (
-                            <ArrowUpDown className="size-3 text-[#cbd5e1]" aria-hidden="true" />
+                            <ArrowUpDown className="size-3 text-[#D9D6D2]" aria-hidden="true" />
                           )}
                         </button>
                       ) : (
@@ -491,7 +492,7 @@ export function SortableTable<T>({
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={columns.length} className="px-4 py-14 text-center">
                   <div className="mx-auto max-w-sm space-y-2">
-                    <div className="text-[14.5px] font-medium text-[#0f172a]">{emptyTitle}</div>
+                    <div className="text-[14.5px] font-medium text-[#1A1816]">{emptyTitle}</div>
                     {emptyHint && <p className="ux-muted text-[13px]">{emptyHint}</p>}
                     {emptyAction && <div className="pt-2">{emptyAction}</div>}
                   </div>
@@ -504,7 +505,7 @@ export function SortableTable<T>({
                   <TableRow
                     key={row.id}
                     className={cn(
-                      "group border-b border-[#f1f5f9]",
+                      "group border-b border-[#F2F1F0]",
                       tone === "danger"
                         ? "ux-row-flagged"
                         : tone === "warn"
@@ -518,7 +519,7 @@ export function SortableTable<T>({
                         <TableCell
                           key={cell.id}
                           className={cn(
-                            "px-3 py-3.5 align-middle text-[13.5px] text-[#0f172a] first:pl-1 last:pr-1",
+                            "px-3 py-3.5 align-middle text-[13.5px] text-[#1A1816] first:pl-1 last:pr-1",
                             meta?.align === "right" && "text-right tabular-nums",
                             responsiveHide(meta?.hideBelow),
                           )}
@@ -544,12 +545,12 @@ export function SortableTable<T>({
                 <button
                   type="button"
                   aria-label="Rows per page"
-                  className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12.5px] text-[#526071] hover:bg-[#f1f5f9] hover:text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12.5px] text-[#526071] hover:bg-[#F2F1F0] hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               }
             >
               <span>{size} / page</span>
-              <ChevronDown className="size-3 text-[#64748b]" aria-hidden="true" />
+              <ChevronDown className="size-3 text-[#68625A]" aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-auto min-w-28">
               <DropdownMenuRadioGroup value={String(size)} onValueChange={(v) => table.setPageSize(Number(v))}>
@@ -571,7 +572,7 @@ export function SortableTable<T>({
               aria-label="Previous page"
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
-              className="flex size-7 items-center justify-center rounded-[6px] text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="flex size-7 items-center justify-center rounded-[6px] text-[#46413C] hover:bg-[#F2F1F0] hover:text-[#1A1816] disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <ChevronLeft className="size-4" />
             </button>
@@ -580,7 +581,7 @@ export function SortableTable<T>({
               aria-label="Next page"
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
-              className="flex size-7 items-center justify-center rounded-[6px] text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="flex size-7 items-center justify-center rounded-[6px] text-[#46413C] hover:bg-[#F2F1F0] hover:text-[#1A1816] disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <ChevronRight className="size-4" />
             </button>
@@ -655,14 +656,14 @@ export function StickyDetailHeader({
                 className={cn(
                   "-mb-px inline-flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
                   active
-                    ? "border-[#0f172a] font-medium text-[#0f172a]"
-                    : "ux-muted border-transparent hover:border-[#cbd5e1] hover:text-[#0f172a]",
+                    ? "border-[#1A1816] font-medium text-[#1A1816]"
+                    : "ux-muted border-transparent hover:border-[#D9D6D2] hover:text-[#1A1816]",
                 )}
               >
                 {t.icon}
                 <span>{t.label}</span>
                 {t.count != null && (
-                  <span className={cn("text-[12px] tabular-nums", active ? "text-[#0f172a]" : "ux-subtle")}>
+                  <span className={cn("text-[12px] tabular-nums", active ? "text-[#1A1816]" : "ux-subtle")}>
                     {t.count}
                   </span>
                 )}
@@ -722,10 +723,10 @@ export function InspectorAction({
   return (
     <Link
       href={href}
-      className="-mx-2 flex h-8 items-center justify-between gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#0f172a] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="-mx-2 flex h-8 items-center justify-between gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#1A1816] transition-colors hover:bg-[#F2F1F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <span className="flex min-w-0 items-center gap-2">
-        <span className="shrink-0 text-[#64748b]">{icon}</span>
+        <span className="shrink-0 text-[#68625A]">{icon}</span>
         <span className="truncate">{label}</span>
       </span>
       {meta && <span className="ux-subtle shrink-0 text-[12.5px] font-normal tabular-nums">{meta}</span>}
@@ -737,7 +738,7 @@ export function InspectorRow({ label, children }: { label: string; children: Rea
   return (
     <div className="grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 py-1 text-[13px]">
       <dt className="ux-subtle truncate">{label}</dt>
-      <dd className="min-w-0 break-words text-[#0f172a]">{children}</dd>
+      <dd className="min-w-0 break-words text-[#1A1816]">{children}</dd>
     </div>
   );
 }
