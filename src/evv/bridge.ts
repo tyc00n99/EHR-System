@@ -26,11 +26,11 @@ const safely = async (what: string, fn: () => Promise<unknown>) => {
 
 const locationTypeFor = (placeOfService: string): ClockEventInput["locationType"] => (placeOfService === "12" ? "home" : "community");
 
-function event(visitId: string, kind: "clock_in" | "clock_out", at: Date, fix: { lat?: number | null; lng?: number | null; accuracy?: number | null }, placeOfService: string, method: ClockEventInput["verificationMethod"], manualReason?: string): ClockEventInput {
+function event(visitId: string, kind: "clock_in" | "clock_out", at: Date, fix: { lat?: number | null; lng?: number | null; accuracy?: number | null }, placeOfService: string, method: ClockEventInput["verificationMethod"], manualReason?: string, offline = false): ClockEventInput {
   return {
     eventId: derivedEventId(visitId, kind), idempotencyKey: `web:${visitId}:${kind}`, deviceCapturedAt: at.toISOString(), deviceUtcOffsetMinutes: utcOffsetMinutes(at),
     latitude: fix.lat ?? undefined, longitude: fix.lng ?? undefined, accuracyMeters: fix.accuracy ?? undefined, locationSource: fix.lat != null ? "gps" : "none",
-    locationType: locationTypeFor(placeOfService), verificationMethod: method, offline: false, metadata: { channel: "web" }, manualReason,
+    locationType: locationTypeFor(placeOfService), verificationMethod: method, offline, metadata: { channel: offline ? "web_offline" : "web" }, manualReason,
   };
 }
 
@@ -38,7 +38,7 @@ function event(visitId: string, kind: "clock_in" | "clock_out", at: Date, fix: {
 export function mirrorClockIn(row: Visit, user: CurrentUser) {
   return safely("clock-in", async () => {
     const ctx = await ctxFor(user);
-    await clockIn(ctx, row.id, event(row.id, "clock_in", row.clockInAt, { lat: row.clockInLat, lng: row.clockInLng, accuracy: row.clockInAccuracyM }, row.placeOfService, "mobile"), { userId: user.id, staffId: row.staffId, role: user.role },
+    await clockIn(ctx, row.id, event(row.id, "clock_in", row.clockInAt, { lat: row.clockInLat, lng: row.clockInLng, accuracy: row.clockInAccuracyM }, row.placeOfService, "mobile", undefined, row.recordedOffline), { userId: user.id, staffId: row.staffId, role: user.role },
       { personId: row.personId, serviceAgreementId: row.serviceAgreementId, shiftId: row.shiftId, visitId: row.id, staffId: row.staffId });
   });
 }
@@ -49,7 +49,7 @@ export function mirrorClockOut(row: Visit, user: CurrentUser) {
     if (!row.clockOutAt) return;
     const ctx = await ctxFor(user);
     if (!(await loadVisit(ctx, row.id))) await mirrorClockIn(row, user);
-    await clockOut(ctx, row.id, event(row.id, "clock_out", row.clockOutAt, { lat: row.clockOutLat, lng: row.clockOutLng, accuracy: row.clockOutAccuracyM }, row.placeOfService, "mobile"), { userId: user.id, staffId: row.staffId, role: user.role });
+    await clockOut(ctx, row.id, event(row.id, "clock_out", row.clockOutAt, { lat: row.clockOutLat, lng: row.clockOutLng, accuracy: row.clockOutAccuracyM }, row.placeOfService, "mobile", undefined, row.recordedOffline), { userId: user.id, staffId: row.staffId, role: user.role });
     sendSoon(ctx, row.id);
   });
 }

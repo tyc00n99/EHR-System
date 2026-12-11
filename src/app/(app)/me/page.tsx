@@ -1,86 +1,220 @@
 import Link from "next/link";
-import { Badge, Card, Empty, PageHeader, PageIcon, Properties, type Tone } from "@/components/kit";
-import { getStaff, listAssignmentsForStaff, listCredentials } from "@/db/queries";
+import { ChevronDown } from "lucide-react";
+import { cx } from "@/components/kit";
+import { getOvertimeRules, getPayRules, listPayNotes, listPayRates } from "@/db/pay-queries";
+import { getStaff, listAssignmentsForStaff, listCredentials, listShifts } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
-import { credentialLabel, evaluateCompliance, type ComplianceStatus } from "@/lib/credentials";
-import { fmtDate, fullName } from "@/lib/format";
+import { evaluateCompliance, type ComplianceItem } from "@/lib/credentials";
+import { labelForCode } from "@/lib/hcpcs";
+import { computePay, workweekStart } from "@/lib/pay";
+import { chicagoDate, currentPayPeriod } from "@/lib/pay-period";
+import { fmtDate, fmtMoney, fromLocalInput } from "@/lib/format";
+import { shortService } from "@/lib/short-service";
 import { PasswordForm } from "./password-form";
 
-export const metadata = { title: "My profile" };
+export const metadata = { title: "My Hub" };
 
-const TONE: Record<ComplianceStatus, Tone> = { ok: "ok", due_soon: "warn", overdue: "danger", missing: "danger" };
-const LABEL: Record<ComplianceStatus, string> = { ok: "current", due_soon: "due soon", overdue: "overdue", missing: "missing" };
-const ROLE = { admin: "Administrator", supervisor: "Supervisor", dsp: "Direct support professional" } as const;
+/**
+ * My Hub (Dec 11, 2026): the caregiver's own page on the phone, Option 1W. Who you are, this pay
+ * period's hours against the 80-hour line, the next shifts with a one-tap Start, and only the
+ * compliance items that need you at the top. Healthy items stay quiet muted text, never green.
+ * Desktop splits into two columns; the phone flows down above the tab bar.
+ */
+
+const ROLE = { admin: "Administrator", supervisor: "Supervisor", dsp: "DSP" } as const;
+const IDENT = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
+const CARD = "rounded-[16px] bg-white shadow-[var(--shadow-card)]";
+const INSET = "rounded-[16px] bg-[#F6F6F7]";
+const LABEL = "text-[12px] font-semibold uppercase tracking-[0.08em] text-[#68625A]";
+const CAP_HOURS = 80;
+const DAY_MS = 86_400_000;
+
+const hm = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Chicago" });
+const dayLabel = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" });
+const short = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const sd = (iso: string) => short.format(new Date(`${iso}T12:00:00Z`));
+const hrs = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+
+const RANK: Record<ComplianceItem["status"], number> = { overdue: 0, missing: 1, due_soon: 2, ok: 3 };
+
+function dueText(i: ComplianceItem, today: string): string {
+  if (i.status === "missing") return "Missing";
+  if (!i.due) return i.status === "ok" ? "Current" : "Due";
+  const days = Math.round((Date.parse(`${i.due}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / DAY_MS);
+  if (i.status === "overdue") return days === 0 ? "Due today" : `Overdue ${Math.abs(days)}d`;
+  if (i.status === "due_soon") return days === 0 ? "Due today" : `Due in ${days}d`;
+  return "Current";
+}
+
+function Pill({ tone, children }: { tone: "warn" | "danger" | "quiet"; children: React.ReactNode }) {
+  if (tone === "quiet") return <span className="shrink-0 text-[14px] text-[#68625A] tabular-nums">{children}</span>;
+  return <span className={cx("inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[13px] font-medium tabular-nums", tone === "warn" ? "bg-[#FCF6EC] text-[#9A5B13]" : "bg-[#FBF1F1] text-[#A62B2B]")}>{children}</span>;
+}
 
 export default async function MePage() {
   const user = await requireUser();
   const s = user.staffId ? await getStaff(user.staffId) : null;
-  const [credentials, assignments] = s ? await Promise.all([listCredentials(s.id), listAssignmentsForStaff(s.id)]) : [[], []];
-  const items = s ? evaluateCompliance(s.hireDate, credentials) : [];
   const name = user.staffName ?? user.email;
+  const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const today = chicagoDate(new Date());
 
-  return (
-    <div>
-      <PageHeader icon={<PageIcon text={name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")} tone="accent" />} title={name} meta={<><span>{ROLE[user.role]}</span><span className="text-hint">|</span><span>{user.email}</span></>} />
-      <div className="grid gap-6 lg:grid-cols-[300px_1fr] lg:gap-8">
-        <aside className="space-y-3">
-          {s && (
-            <Card title="Profile" padded>
-              <Properties labelWidth={96} items={[
-                { icon: "id", label: s.npi ? "NPI" : "UMPI", value: <span className="tabular-nums">{s.npi ?? s.umpi}</span> },
-                { icon: "calendar", label: "Born", value: fmtDate(s.dob) },
-                { icon: "id", label: "SSN", value: <span className="tabular-nums">•••-••-{s.ssnLast4}</span> },
-                { icon: "pin", label: "Address", value: [s.address1, s.address2, `${s.city}, ${s.state} ${s.zip}`].filter(Boolean).join(", ") },
-                { icon: "phone", label: "Phone", value: s.phone },
-                { icon: "mail", label: "Email", value: s.email },
-                { icon: "calendar", label: "Hired", value: fmtDate(s.hireDate) },
-              ]} />
-              <p className="mt-3 text-[13px] text-muted-foreground">Ask an administrator to change these.</p>
-            </Card>
-          )}
-          <Card title="Change password" padded><PasswordForm /></Card>
-        </aside>
-        <div className="min-w-0 space-y-6">
-          {s ? (
-            <>
-              <Card title="My compliance" description="Training and clearances required for your role">
-                <ul className="divide-y divide-line-soft">
-                  {items.map((i) => (
-                    <li key={i.type} className="flex items-start gap-3 px-5 py-3">
-                      <Badge tone={TONE[i.status]}>{LABEL[i.status]}</Badge>
-                      <div className="min-w-0 flex-1"><div className="font-medium text-text-strong">{i.label}</div><div className="text-[13px] text-muted-foreground">{i.detail}</div></div>
-                      {i.due && <span className={`shrink-0 text-[13px] tabular-nums ${i.status === "overdue" ? "text-danger" : "text-muted-foreground"}`}>{fmtDate(i.due)}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-              <Card title="My clients" description="People assigned to you">
-                {assignments.filter((a) => a.assignment.active).length === 0 ? <Empty icon="clients" title="No clients assigned yet">A supervisor assigns clients to you.</Empty> : (
-                  <ul className="divide-y divide-line-soft">
-                    {assignments.filter((a) => a.assignment.active).map((a) => (
-                      <li key={a.assignment.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                        <div><Link href={`/clients/${a.person.id}`} className="font-medium text-text-strong hover:underline">{fullName(a.person)}</Link><div className="text-[13px] text-muted-foreground">{a.person.waiverProgram}, {a.person.county} County</div></div>
-                        {a.assignment.orientedOn ? <Badge tone="ok">oriented {fmtDate(a.assignment.orientedOn)}</Badge> : <Badge tone="warn">orientation pending</Badge>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-              <Card title="My training record">
-                {credentials.length === 0 ? <Empty icon="doc" title="Nothing recorded yet" /> : (
-                  <ul className="divide-y divide-line-soft">
-                    {credentials.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-3"><div><div className="font-medium text-text-strong">{c.title}</div><div className="text-[13px] text-muted-foreground">{credentialLabel(c.type)}, {fmtDate(c.completedOn)}{c.hours ? `, ${c.hours} h` : ""}</div></div>{c.expiresOn && <span className="text-[13px] text-muted-foreground tabular-nums">expires {fmtDate(c.expiresOn)}</span>}</li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-            </>
-          ) : (
-            <Card padded><p className="text-muted-foreground">This login is not linked to a staff record.</p></Card>
-          )}
+  if (!s) {
+    return (
+      <div className="mx-auto w-full max-w-[460px] space-y-5">
+        <h1 className="font-display text-[28px] font-medium text-[#1A1816]">{name}</h1>
+        <p className="text-[15px] text-[#68625A]">This login is not linked to a staff record, so there are no shifts or pay to show.</p>
+        <details className={cx(CARD, "group p-4")}><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-[15px] font-semibold">Change password<ChevronDown className="size-4 transition-transform group-open:rotate-180" /></summary><div className="mt-3"><PasswordForm /></div></details>
+      </div>
+    );
+  }
+
+  const [credentials, assignments, rules, ot, rateRows] = await Promise.all([listCredentials(s.id), listAssignmentsForStaff(s.id), getPayRules(), getOvertimeRules(), listPayRates(s.id)]);
+  const period = currentPayPeriod(rules);
+  const notes = await listPayNotes(s.id, fromLocalInput(`${workweekStart(period.startDate, ot.workweekStartDay)}T00:00`), period.end);
+  const rates = rateRows.length ? rateRows.map((r) => ({ rate: Number(r.rate), effectiveFrom: r.effectiveFrom })) : [{ rate: Number(s.payRate ?? 0), effectiveFrom: s.hireDate }];
+  const pay = computePay({ notes, period, rates, rules: ot, exempt: s.overtimeExempt });
+  const worked = pay.total.hours;
+  const showPay = rates.some((r) => r.rate > 0) && pay.total.pay > 0;
+  const remaining = Math.max(0, CAP_HOURS - worked);
+
+  const now = new Date();
+  const shifts = (await listShifts(new Date(now.getTime() - 12 * 3_600_000), new Date(now.getTime() + 14 * DAY_MS), { staffId: s.id }))
+    .filter((r) => (r.shift.status === "scheduled" || r.shift.status === "in_progress") && r.shift.endAt.getTime() > now.getTime())
+    .slice(0, 6);
+
+  const active = assignments.filter((a) => a.assignment.active);
+  const items = evaluateCompliance(s.hireDate, credentials).sort((a, b) => RANK[a.status] - RANK[b.status]);
+  const orientations = active.map((a) => ({ id: a.assignment.id, label: `${a.person.preferredName || a.person.firstName} ${a.person.lastName} Orientation`, done: Boolean(a.assignment.orientedOn), on: a.assignment.orientedOn }));
+  const exceptions = items.filter((i) => i.status !== "ok").length + orientations.filter((o) => !o.done).length;
+  const idLabel = s.npi ? "NPI" : "UMPI";
+  const idValue = s.npi ?? s.umpi;
+
+  const header = (
+    <header className="flex items-center gap-3.5">
+      <span aria-hidden className="flex size-14 shrink-0 items-center justify-center rounded-full bg-[#231F1D] text-[18px] font-semibold text-white">{initials}</span>
+      <div className="min-w-0">
+        <h1 className="truncate font-display text-[28px] font-medium leading-[1.1] tracking-[-0.01em] text-[#1A1816]">{name}</h1>
+        <div className="mt-1 flex items-center gap-2 text-[14px] text-[#68625A]">
+          <span>{ROLE[user.role]}</span>
+          {idValue && <span className={cx(IDENT, "rounded-[6px] bg-[#F6F6F7] px-2 py-0.5 text-[13px] font-medium text-[#1A1816]")}>{idLabel} {idValue}</span>}
         </div>
       </div>
+    </header>
+  );
+
+  const payCard = (
+    <section className={cx(INSET, "px-5 py-4")} aria-label="Pay period">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className={LABEL}>Pay period</span>
+        <span className="text-[14px] text-[#68625A] tabular-nums">{sd(period.startDate)} – {sd(period.endDate)}</span>
+      </div>
+      <div className="mt-2 flex items-baseline justify-between gap-3">
+        <span className="text-[34px] font-semibold leading-none tracking-[-0.02em] text-[#1A1816] tabular-nums">{hrs(worked)} hrs</span>
+        {showPay && <span className="text-[15px] font-semibold text-[#1A1816] tabular-nums">{fmtMoney(pay.total.pay)} est.</span>}
+      </div>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={CAP_HOURS} aria-valuenow={Math.round(worked * 10) / 10} aria-label="Hours toward the 80-hour line">
+        <div className="h-full origin-left rounded-full bg-[#231F1D]" style={{ transform: `scaleX(${Math.min(1, worked / CAP_HOURS)})` }} />
+      </div>
+      <p className="mt-2 text-[13px] text-[#68625A] tabular-nums">{remaining > 0 ? `${hrs(remaining)} hrs remaining before ${CAP_HOURS.toFixed(1)} hr cap` : `At or past the ${CAP_HOURS.toFixed(1)} hr cap`}{pay.held.count > 0 ? `. ${pay.held.count} ${pay.held.count === 1 ? "note is" : "notes are"} on hold until signed.` : ""}</p>
+    </section>
+  );
+
+  const shiftsCard = (
+    <section className={cx(CARD, "px-4 py-4")} aria-label="Upcoming shifts">
+      <div className={LABEL}>Upcoming shifts</div>
+      {shifts.length === 0 ? (
+        <p className="mt-2 text-[15px] text-[#68625A]">Nothing scheduled in the next two weeks.</p>
+      ) : (
+        <ul className="mt-1">
+          {shifts.map((r) => {
+            const isToday = chicagoDate(r.shift.startAt) === today;
+            const svc = shortService(labelForCode(r.serviceCode, r.modifiers));
+            return (
+              <li key={r.shift.id} className="flex items-center gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-2 text-[13px] tabular-nums">
+                    <span className={cx("font-semibold uppercase tracking-[0.06em]", isToday ? "text-[#8F3F29]" : "text-[#68625A]")}>{isToday ? "Today" : dayLabel.format(r.shift.startAt)}</span>
+                    <span className="text-[#1A1816]">{hm.format(r.shift.startAt)} – {hm.format(r.shift.endAt)}</span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[16px] font-semibold text-[#1A1816]">{r.personFirst} {r.personLast}</div>
+                  <div className="truncate text-[14px] text-[#68625A]">{svc}</div>
+                </div>
+                {isToday && (
+                  <Link href={`/clock?personId=${r.shift.personId}`} className="press dsp-cta inline-flex h-11 shrink-0 items-center rounded-[12px] px-4 text-[15px] font-semibold">
+                    {r.shift.status === "in_progress" ? "Open shift" : "Start shift"}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+
+  const complianceCard = (
+    <section className={cx(CARD, "px-4 py-4")} aria-label="My compliance">
+      <div className={LABEL}>My compliance</div>
+      <ul className="mt-1">
+        {items.map((i) => (
+          <li key={i.type} className="flex min-h-11 items-center justify-between gap-3 py-1.5">
+            <span className="min-w-0 text-[15px] text-[#1A1816]">{i.label}</span>
+            <Pill tone={i.status === "ok" ? "quiet" : i.status === "due_soon" ? "warn" : "danger"}>{dueText(i, today)}</Pill>
+          </li>
+        ))}
+        {orientations.map((o) => (
+          <li key={o.id} className="flex min-h-11 items-center justify-between gap-3 py-1.5">
+            <span className="min-w-0 text-[15px] text-[#1A1816]">{o.label}</span>
+            <Pill tone={o.done ? "quiet" : "warn"}>{o.done ? "Signed" : "Pending"}</Pill>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 flex items-center gap-2 text-[13px] text-[#68625A]">
+        {exceptions === 0 && <span aria-hidden className="size-1.5 rounded-full bg-[#2F6B4F]" />}
+        {exceptions === 0
+          ? active.length ? `All ${active.length} assigned ${active.length === 1 ? "client" : "clients"} up to date` : "Everything is up to date"
+          : `${exceptions} ${exceptions === 1 ? "item needs" : "items need"} your attention. Your supervisor records these.`}
+      </p>
+    </section>
+  );
+
+  const fields: [string, React.ReactNode][] = [
+    [idLabel, idValue ? <span className={IDENT}>{idValue}</span> : "Not on file"],
+    ["Phone", s.phone || "Not on file"],
+    ["Email", s.email || user.email],
+    ["Address", [s.address1, s.address2, `${s.city}, ${s.state} ${s.zip}`].filter(Boolean).join(", ")],
+    ["Hired", <span key="h" className="tabular-nums">{fmtDate(s.hireDate)}</span>],
+    ["Born", <span key="b" className="tabular-nums">{fmtDate(s.dob)}</span>],
+  ];
+  const profileCard = (
+    <details className={cx(CARD, "group px-4 py-1")}>
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between text-[15px] font-semibold text-[#1A1816] [&::-webkit-details-marker]:hidden">
+        Profile and security
+        <ChevronDown aria-hidden className="size-4 text-[#68625A] transition-transform duration-200 group-open:rotate-180" />
+      </summary>
+      <dl className="pb-2">
+        {fields.map(([k, v]) => (
+          <div key={k} className="grid grid-cols-[96px_1fr] gap-3 py-2 text-[15px]">
+            <dt className="text-[#68625A]">{k}</dt><dd className="min-w-0 break-words text-[#1A1816]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="pb-3 text-[13px] text-[#68625A]">Ask an administrator to change these.</p>
+      <div className="mb-4 rounded-[14px] bg-[#F6F6F7] p-4">
+        <div className="mb-3 text-[15px] font-semibold text-[#1A1816]">Change password</div>
+        <PasswordForm />
+      </div>
+    </details>
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-[460px] lg:max-w-[980px]">
+      {header}
+      <div className="mt-6 grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
+        <div className="grid gap-4">{payCard}{shiftsCard}</div>
+        <div className="grid gap-4">{complianceCard}{profileCard}</div>
+      </div>
+      <p className="mt-6 text-center text-[13px] text-[#8C857D]">Pay is an estimate before taxes and deductions.</p>
     </div>
   );
 }

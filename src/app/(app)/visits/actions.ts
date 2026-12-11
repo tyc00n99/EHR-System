@@ -1,37 +1,29 @@
 "use server";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
-import { findShiftForClockIn, getAgreement, getOrganization, getPerson, getStaff, listAssignmentsForStaff } from "@/db/queries";
+import { getAgreement, getOrganization, getPerson, getStaff } from "@/db/queries";
 import { requireAbility, requireUser, type CurrentUser } from "@/lib/auth";
 import { lockedMessage } from "@/billing/notes";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 import { computeUnits } from "@/lib/units";
-import { mirrorClockIn, mirrorClockOut, mirrorEdit, mirrorManualVisit, mirrorVoid } from "@/evv/bridge";
-import { verifyPassword } from "@/lib/password";
+import { mirrorEdit, mirrorManualVisit, mirrorVoid } from "@/evv/bridge";
+import { performClockIn, performClockOut, type ClockInInput, type ClockOutInput, type ClockResult } from "./clock-core";
 import { geocodeAddress } from "@/lib/geocode";
 import { activitiesFor, skillsFor } from "@/lib/templates";
 import { MANUAL_REASONS, shiftTimes, type ManualContext, type ManualReason } from "@/lib/manual-note";
 import { NO_INCIDENT, OUTCOME_STATUSES, formatIncident, formatOutcomeEntry, type OutcomeStatus } from "@/lib/note-fields";
 import {
-  DEFAULT_TASKS,
-  clockInSchema,
-  clockOutSchema,
   fieldErrors,
   formToObject,
   visitEditSchema,
   type ActionState,
 } from "@/lib/validation";
-import type { VisitTask } from "@/db/schema";
 
 const { visits, visitEdits } = schema;
-
-function taskList(codes: string[], completed: string[] = []): VisitTask[] {
-  return DEFAULT_TASKS.filter((t) => codes.includes(t.code)).map((t) => ({ code: t.code, label: t.label, completed: completed.includes(t.code) }));
-}
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -64,99 +56,24 @@ function withinSpan(agreement: { startDate: string; endDate: string }, isoDate: 
   return isoDate >= agreement.startDate && isoDate <= agreement.endDate;
 }
 
-export async function clockIn(_prev: ActionState, fd: FormData): Promise<ActionState> {
+/**
+ * The /clock page's punches (Dec 11, 2026). They take the device's idempotency key and recorded
+ * time and share one implementation with `POST /api/visits/sync`, so a punch sent live and the same
+ * punch replayed from the offline queue can never make two visits. They return instead of
+ * redirecting: the page updates in place, and a punch that never reached us is queued on the phone.
+ */
+export async function clockIn(input: ClockInInput): Promise<ClockResult> {
   const user = await requireUser();
-  if (!user.staffId) return { message: "Your login is not linked to a staff record, so you cannot clock in." };
-  const parsed = clockInSchema.safeParse({ ...formToObject(fd), tasks: fd.getAll("tasks[]").map(String) });
-  if (!parsed.success) return { errors: fieldErrors(parsed.error), message: "Check the highlighted fields." };
-  const d = parsed.data;
-  const db = await getDb();
-
-  const [open] = await db.select({ id: visits.id }).from(visits).where(and(eq(visits.staffId, user.staffId), eq(visits.status, "in_progress"), isNull(visits.clockOutAt))).limit(1);
-  if (open) return { message: "You are already clocked in. Clock out first." };
-
-  if (!user.abilities.includes("edit_visits")) {
-    const mine = (await listAssignmentsForStaff(user.staffId)).find((a) => a.assignment.active && a.person.id === d.personId);
-    if (!mine) return { message: "This client is not assigned to you." };
-    if (!mine.assignment.orientedOn) return { message: "Your orientation to this person has not been recorded. Ask your supervisor." };
-  }
-  try {
-    const { person, agreement, snapshot } = await resolveSnapshot(d.personId, user.staffId, d.serviceAgreementId);
-    if (person.status !== "active") return { message: "This client is not active." };
-    if (!withinSpan(agreement, today())) return { message: "Today is outside the service agreement dates." };
-    const shift = await findShiftForClockIn(user.staffId, d.personId, new Date());
-    const row = await audited(db, { userId: user.id }).insert(visits, {
-      shiftId: shift?.id ?? null,
-      personId: d.personId,
-      staffId: user.staffId,
-      serviceAgreementId: d.serviceAgreementId,
-      programId: agreement.programId,
-      ...snapshot,
-      placeOfService: d.placeOfService,
-      clockInAt: new Date(),
-      clockInLat: d.lat,
-      clockInLng: d.lng,
-      clockInAccuracyM: d.accuracy ?? null,
-      manualEntry: false,
-      tasks: taskList(d.tasks),
-      status: "in_progress",
-      createdBy: user.id,
-      updatedBy: user.id,
-    });
-    if (shift) await audited(db, { userId: user.id }).update(schema.shifts, shift.id, { status: "in_progress" });
-    await mirrorClockIn(row, user);
-  } catch (e) {
-    return { message: e instanceof Error ? e.message : "Could not clock in." };
-  }
-  revalidatePath("/clock");
-  revalidatePath("/scheduling");
-  revalidatePath("/");
-  redirect("/clock");
+  const r = await performClockIn(user, input);
+  if (r.ok) { revalidatePath("/clock"); revalidatePath("/scheduling"); revalidatePath("/"); revalidatePath("/me"); }
+  return r;
 }
 
-export async function clockOut(_prev: ActionState, fd: FormData): Promise<ActionState> {
+export async function clockOut(input: ClockOutInput): Promise<ClockResult> {
   const user = await requireUser();
-  const parsed = clockOutSchema.safeParse({ ...formToObject(fd), completedTasks: fd.getAll("completedTasks[]").map(String), unableToSign: fd.get("unableToSign") === "true" });
-  if (!parsed.success) return { errors: fieldErrors(parsed.error), message: "Check the highlighted fields." };
-  const d = parsed.data;
-  const db = await getDb();
-  const [v] = await db.select().from(visits).where(eq(visits.id, d.visitId)).limit(1);
-  if (!v) return { message: "Note not found." };
-  if (v.status !== "in_progress") return { message: "This note is already closed." };
-  if (v.staffId !== user.staffId && !user.abilities.includes("edit_visits")) return { message: "This is not your visit." };
-  const [agreement, person] = await Promise.all([getAgreement(v.serviceAgreementId), getPerson(v.personId)]);
-  let clientSignedAt: Date | null = null;
-  let clientUnsignedReason: string | null = null;
-  if (d.unableToSign) {
-    clientUnsignedReason = d.unableReason!.trim();
-  } else {
-    if (!person?.signatureCodeHash) return { errors: { clientCode: "This client has no signing code yet. A supervisor must generate one, or mark the person unable to sign." } };
-    if (!(await verifyPassword(d.clientCode!, person.signatureCodeHash))) return { errors: { clientCode: "That code is not correct." } };
-    clientSignedAt = new Date();
-  }
-  const clockOutAt = new Date();
-  const units = computeUnits(v.clockInAt, clockOutAt, agreement?.unitMinutes ?? 15);
-  const closed = await audited(db, { userId: user.id }).update(visits, v.id, {
-    clockOutAt,
-    clientSignedAt,
-    clientUnsignedReason,
-    clientSignMethod: d.unableToSign ? "unable" : "pin",
-    clockOutLat: d.lat,
-    clockOutLng: d.lng,
-    clockOutAccuracyM: d.accuracy ?? null,
-    tasks: v.tasks.map((t) => ({ ...t, completed: d.completedTasks.includes(t.code) })),
-    shiftNote: d.shiftNote,
-    units,
-    status: "completed",
-    updatedBy: user.id,
-  });
-  if (v.shiftId) await audited(db, { userId: user.id }).update(schema.shifts, v.shiftId, { status: "completed" });
-  await mirrorClockOut(closed, user);
-  revalidatePath("/clock");
-  revalidatePath("/");
-  revalidatePath("/visits");
-  revalidatePath("/scheduling");
-  redirect(`/visits/${v.id}?done=1`);
+  const r = await performClockOut(user, input);
+  if (r.ok) { revalidatePath("/clock"); revalidatePath("/"); revalidatePath("/visits"); revalidatePath("/scheduling"); revalidatePath("/me"); revalidatePath("/tasks"); }
+  return r;
 }
 
 /* ---------- manual note (Sept 29, 2026) ---------- */
