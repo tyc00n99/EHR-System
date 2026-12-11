@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { LogOut, Settings, User, FileText } from "lucide-react";
+import { Compass, LogOut, Settings, User, FileText } from "lucide-react";
 import { CommandPalette, type PaletteEntry } from "@/components/command-palette";
 import { CornerHub, HereChip, HomeLink, HubProvider } from "@/components/corner-hub";
 import { Icon } from "@/components/icons";
@@ -90,6 +90,7 @@ export function AppShell({ user, orgName, counts, unread, palette, children }: {
             <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link href="/me" />}><User className="size-4" /> My profile</DropdownMenuItem>
             <DropdownMenuItem render={<Link href="/services" />}><FileText className="size-4" /> 245D service types</DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/?tour=1" />}><Compass className="size-4" /> Take the tour</DropdownMenuItem>
             <DropdownMenuSeparator />
             {loginRequired()
               ? <form action={logout}><DropdownMenuItem render={<button type="submit" className="w-full" />}><LogOut className="size-4" /> Log out</DropdownMenuItem></form>

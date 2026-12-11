@@ -244,6 +244,8 @@ export const users = pgTable(
     /** Consecutive failed sign-ins; reset on success. Five in a row locks the account for a while. */
     failedLogins: integer("failed_logins").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    /** When this login finished (or skipped) the first-run onboarding. Null shows it on next page load. */
+    onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_idx").on(sql`lower(${t.email})`)],
