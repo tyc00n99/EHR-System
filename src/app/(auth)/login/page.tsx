@@ -1,5 +1,7 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import { isNativeApp, NATIVE_HOME, safeNext } from "@/lib/native-app";
 import { oauthProviders } from "@/lib/oauth";
 import { LoginForm } from "./login-form";
 
@@ -33,15 +35,17 @@ function MicrosoftMark() {
 
 const MARKS = { google: <GoogleMark />, microsoft: <MicrosoftMark /> };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string; next?: string }> }) {
+  const sp = await searchParams;
+  const native = isNativeApp(await headers());
+  const next = safeNext(sp.next);
   // Only a real session skips the form. With the login turned off you can still come here on
   // purpose and sign in as a supervisor or a caregiver to see the app the way they do.
-  if (await getSessionUser()) redirect("/");
-  const sp = await searchParams;
+  if (await getSessionUser()) redirect(next ?? (native ? NATIVE_HOME : "/"));
   const providers = oauthProviders();
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10" style={{ background: PAPER }}>
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]" style={{ background: PAPER }}>
       {/* The product, out of focus behind the door: your agency is one password away. Sample data only. */}
       <div aria-hidden className="absolute -inset-10 opacity-55 blur-[3px]">
         <div className="absolute inset-x-[4%] top-[6%] -bottom-[8%] rounded-3xl border border-[#e6e6e6] bg-[#fcfcfc] px-8 py-7 shadow-2xl">
@@ -69,7 +73,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {sp.reset === "1" && <p className="mb-4 rounded-lg bg-[#e3efe6] px-3 py-2 text-[13.5px] font-medium text-[#2F6B4F]">Your password is updated. Log in with it here.</p>}
         {sp.error && <p className="mb-4 rounded-lg bg-[#f6e3dc] px-3 py-2 text-[13.5px] font-medium text-[#b8412f]">{sp.error}</p>}
 
-        <LoginForm />
+        <LoginForm next={next} />
 
         {providers.length > 0 && (
           <>

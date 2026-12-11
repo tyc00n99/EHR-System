@@ -4,10 +4,11 @@ import { useActionState } from "react";
 import { Field, FormError, Input } from "@/components/kit";
 import { loginAction } from "./actions";
 
-export function LoginForm() {
+export function LoginForm({ next }: { next?: string | null }) {
   const [state, action, pending] = useActionState(loginAction, {});
   return (
     <form action={action} className="space-y-4">
+      {next && <input type="hidden" name="next" value={next} />}
       <FormError message={state.message} />
       <Field label="Email">
         <Input name="email" type="email" autoComplete="username" required autoFocus />

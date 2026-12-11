@@ -617,7 +617,7 @@ a.press:active { transform: scale(0.97); transition: transform 100ms ease-out; }
 /* Reveal a reserved block (Audit protection, unable-to-sign) by fading, never by growing. */
 .dsp-fade { transition: opacity 200ms var(--ease-out); }
 /* The caregiver tab bar sits on the home indicator's safe area. */
-.dsp-tabbar { padding-bottom: env(safe-area-inset-bottom); }
+.dsp-tabbar { padding-bottom: max(env(safe-area-inset-bottom), var(--safe-area-inset-bottom, 0px)); }
 @media (prefers-reduced-motion: reduce) {
   .dsp-rec-dot { animation: none; }
   .dsp-step-in, .dsp-step-back { animation: dsp-fade-only 160ms linear both; }
@@ -629,3 +629,9 @@ a.press:active { transform: scale(0.97); transition: transform 100ms ease-out; }
 .onb-step { animation: onb-in 320ms var(--ease-out, cubic-bezier(.2,.8,.2,1)) both; }
 .onb-rise { animation: onb-in 380ms var(--ease-out, cubic-bezier(.2,.8,.2,1)) both; }
 @media (prefers-reduced-motion: reduce) { .onb-step, .onb-rise { animation: none; } }
+
+/* Phone app safe areas (Dec 11, 2026). The page is edge-to-edge (viewport-fit=cover), so the top
+   strip clears the Dynamic Island and the Android status bar itself. Capacitor's SystemBars plugin
+   also writes --safe-area-inset-* on Android, which covers WebViews whose env() still reads 0. */
+.safe-top { padding-top: max(env(safe-area-inset-top), var(--safe-area-inset-top, 0px)); }
+html, body { overscroll-behavior-x: none; }
