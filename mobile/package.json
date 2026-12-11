@@ -14,5 +14,8 @@
     "@capacitor/core": "^8.5.3",
     "@capacitor/geolocation": "^8.2.3",
     "@capacitor/ios": "^8.5.3"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
   }
 }
