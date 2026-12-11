@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
   appName: "EVVora",
   webDir: "www",
   server: {
-    url: "https://evvorahealth.com",
+    url: "https://evvorahealth.com/login",
     cleartext: false,
   },
   ios: {
