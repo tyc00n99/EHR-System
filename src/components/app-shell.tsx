@@ -22,7 +22,7 @@ import { loginRequired, signOut, type CurrentUser } from "@/lib/auth";
 async function logout() {
   "use server";
   await signOut();
-  redirect("/login");
+  redirect("/"); // signed out, "/" serves the public site (next.config.ts rewrite); the phone app is sent on to sign-in
 }
 
 const ROLE_LABEL = { admin: "Admin", supervisor: "Supervisor", dsp: "Caregiver" } as const;
