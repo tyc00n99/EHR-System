@@ -556,11 +556,15 @@ const proposeDraft = tool({
 const ALL = [findClients, clientOverview, listNotes, getNote, outcomeProgress, medicationRecord, documentationGaps, reviewQueue, staffOverview, schedule, billingReadiness, evvCompliance, progressNumbers, presentSummary, proposeDraft];
 type AnyTool = ToolDef<z.ZodType>;
 
-/** The tools this person may use, as the API expects them. Tools they lack are not offered at all. */
+/**
+ * The tools this person may use, as the API expects them. Tools they lack are not offered at all.
+ * Not `strict`: the API caps strict tools at 24 optional parameters across the whole request (ours
+ * have more and it answered 400), and `runTool` validates every input against its Zod schema anyway.
+ */
 export function toolsFor(user: CurrentUser): { defs: Anthropic.Tool[]; byName: Map<string, AnyTool> } {
   const mine = (ALL as unknown as AnyTool[]).filter((t) => !t.allowed || t.allowed(user));
   return {
-    defs: mine.map((t) => ({ name: t.name, description: t.description, input_schema: t.json, strict: true })),
+    defs: mine.map((t) => ({ name: t.name, description: t.description, input_schema: t.json })),
     byName: new Map(mine.map((t) => [t.name, t])),
   };
 }
