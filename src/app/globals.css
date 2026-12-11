@@ -623,3 +623,9 @@ a.press:active { transform: scale(0.97); transition: transform 100ms ease-out; }
   .dsp-step-in, .dsp-step-back { animation: dsp-fade-only 160ms linear both; }
   @keyframes dsp-fade-only { from { opacity: 0; } to { opacity: 1; } }
 }
+
+/* First-run onboarding (Dec 11, 2026): each screen fades up, list rows rise in turn. */
+@keyframes onb-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.onb-step { animation: onb-in 320ms var(--ease-out, cubic-bezier(.2,.8,.2,1)) both; }
+.onb-rise { animation: onb-in 380ms var(--ease-out, cubic-bezier(.2,.8,.2,1)) both; }
+@media (prefers-reduced-motion: reduce) { .onb-step, .onb-rise { animation: none; } }

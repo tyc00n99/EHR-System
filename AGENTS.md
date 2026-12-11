@@ -576,17 +576,11 @@ Tycoon's design system; supersedes every earlier palette and typeface note (Tide
 
 <!-- BEGIN:nextjs-agent-rules -->
 
-## Mobile DSP shift companion (December 11, 2026)
-Built to Tycoon's three-phone mockup. Caregivers (no `edit_visits`, with a staff record) get `DspTabBar` (Shift /clock, My Hub /me, Messages) below `md`; the hub and Messages pill stay for desktop.
-- **Clock logic lives in `visits/clock-core.ts`** (`performClockIn`/`performClockOut`, zod inputs). `clockIn`/`clockOut` in `visits/actions.ts` and `POST /api/visits/sync` both call it, so the offline queue and the live button follow one rule set. Each punch carries an `idempotencyKey` (unique `visits.clock_in_key`/`clock_out_key`, migration `0051_dsp_companion`) and a `clientRecordedAt` within 72 h and not in the future; a replay returns `duplicate`.
-- **Clock-in never blocks on GPS**: no fix stores null coordinates and `gps_pending = true` (the Notes table shows "Missing GPS"). `recorded_offline` marks punches that came through the queue; the EVV bridge sends them as `offline` events.
-- **Offline queue** (`src/lib/offline-shift-queue.ts`, IndexedDB `evvora_offline_shifts_v1`, never localStorage): ops, drafts (3 s autosave) and similarity fingerprints. `OfflineSyncProvider` flushes FIFO on online/visibility/mount with backoff, and deletes each record on HTTP 200. A wrong PIN discovered at sync closes the visit unsigned with a warning (the caregiver is gone by then).
-- **POS toggle is Home (12) / Community (99)**, not 15: POS 15 is a mobile unit and the billing scrub accepts 12/99.
-- Outcome rows are the client's active goals (`goal:<id>` tasks, else `DEFAULT_TASKS`) with `status` planned/met/partial/not_met in `visits.tasks`.
-- **Dictation**: `VoiceDictationBar` → `POST /api/visits/dictate` (Deepgram via `src/lib/transcribe.ts`, then the Anthropic SDK rewrites into third-person note prose with nothing added). 501 or offline falls back to the browser's own recognition. Nothing logged.
-- **Audit protection nudge** at 78% (`NUDGE_PCT`) from `/api/visits/similarity` (fingerprints only, same client, last 7). On clock-out the score is stored and `applyRollingRule(db, actor, staffId, personId)` counts that client's last 7.
-- **Face ID path**: clock out first, then `/api/client-sign/visit/[id]/start` and the passkey page on the same phone; `/sign/[token]?next=` offers "Hand the phone back". Clients without a passkey default to the 6-digit PIN.
-- /me: pay period (`computePay`, est. pay only when a rate exists, bar toward 80 h), upcoming shifts (Start shift today only), exception-first compliance and orientations, profile and password.
+## First-run onboarding (December 11, 2026)
+Modelled on the Claude app's onboarding (Tycoon's screen recording), dark like Claude's at Tycoon's pick: progress dashes, a Newsreader headline, one moving picture, a single white Next button, Skip and Back. `src/components/onboarding/onboarding.tsx`, mounted in `(app)/layout.tsx`.
+- Shown once per login: `users.onboarded_at` (migration `0052_onboarding`); null shows it on the next page. Get started, Skip and Esc all call `finishOnboarding`. "Take the tour" in the account menu replays it via `/?tour=1`.
+- Office logins get four screens (a clock whose hand lights each check as it passes; Clients / Team members / Notes / Claims tiles that go Searching to Found with the agency's real counts from `onboardingCounts`, each read only when the login may open that area; how data is handled; where to start, filtered by abilities). Caregivers (staff record, no `edit_visits`) get three (shift clock; what EVVora records; Start a shift / My Hub).
+- It is the app's only dark surface, so its colours are hex values in the component, not theme tokens. The headline needs an inline `color`: the unlayered `h1` rule in globals.css beats Tailwind's text colour. Keep every data claim on the privacy screens true to the product.
 
 # This is NOT the Next.js you know
 
