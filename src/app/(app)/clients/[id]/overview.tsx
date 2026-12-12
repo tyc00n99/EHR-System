@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ChevronDown, MessageSquare } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { MarginSection } from "@/components/chart";
 import { cx } from "@/components/kit";
-import { listShifts, listVisits, userIdsForStaff } from "@/db/queries";
+import { listShifts, listVisits } from "@/db/queries";
 import { authorizationPace } from "@/lib/auth-pace";
 import type { ChecklistItem } from "@/lib/client-documents";
 import { labelForCode } from "@/lib/hcpcs";
@@ -42,20 +42,17 @@ function ago(d: Date, now: number) {
 interface Attention { rank: number; title: string; count?: number; detail?: string; due?: string; action: string; href: string; list?: { when: string; who: string; what: string; href: string }[]; orient?: { assignmentId: string; name: string } }
 
 export async function ClientOverview({
-  personId, name, callName, status, hasCode, manage, defaultCounty, aiReady, today, agreements, team, checklist, teamManager,
+  personId, name, callName, status, hasCode, manage, defaultCounty, aiReady, today, agreements, team, checklist,
 }: {
   personId: string; name: string; callName: string; status: string; hasCode: boolean; manage: boolean; defaultCounty: string; aiReady: boolean; today: string;
   agreements: AuthorizationItem[];
   team: { assignmentId: string; staffId: string; name: string; title: string | null; orientedOn: string | null }[];
   checklist: ChecklistItem[];
-  /** The care-team window's trigger, when this person may change assignments. */
-  teamManager?: React.ReactNode;
 }) {
   const now = nowMs();
-  const [recent, shifts, userIds] = await Promise.all([
+  const [recent, shifts] = await Promise.all([
     listVisits({ personId, from: new Date(now - 120 * 86_400_000), limit: 500 }),
     listShifts(new Date(now - 14 * 86_400_000), new Date(now + 30 * 86_400_000), { personId }),
-    userIdsForStaff(team.map((t) => t.staffId)),
   ]);
 
   const onShift = recent.find((v) => v.visit.status === "in_progress");
@@ -64,10 +61,6 @@ export async function ClientOverview({
   const missed = shifts.filter((s) => s.shift.status === "missed" || (s.shift.status === "scheduled" && s.shift.endAt.getTime() < now && !s.visitId));
 
   // Last visit and last missed shift per caregiver, for the care team rows.
-  const lastVisit = new Map<string, Date>();
-  for (const v of recent) if (v.visit.status !== "void" && !lastVisit.has(v.visit.staffId)) lastVisit.set(v.visit.staffId, v.visit.clockInAt);
-  const lastMissed = new Map<string, Date>();
-  for (const s of missed) if (!lastMissed.has(s.shift.staffId) || lastMissed.get(s.shift.staffId)! < s.shift.startAt) lastMissed.set(s.shift.staffId, s.shift.startAt);
 
   /* ---------- Needs attention: everything wrong with this record, most urgent first ---------- */
   const items: Attention[] = [];
@@ -215,36 +208,6 @@ export async function ClientOverview({
       </MarginSection>
 
       <AuthorizationsPanel personId={personId} manage={manage} defaultCounty={defaultCounty} aiReady={aiReady} items={agreements} today={today} />
-
-      <MarginSection label="Care team" action={teamManager ?? <Link href={`/clients/${personId}?tab=profile&section=careteam`} className="hover:underline">All →</Link>}>
-        {team.length === 0 ? <p className="py-2 text-[14px] text-muted-foreground">No caregivers assigned yet.</p> : (
-          <div className="-mx-5 grid border-t border-line-soft md:grid-cols-3">
-            {team.map((t, i) => {
-              const last = lastVisit.get(t.staffId);
-              const miss = lastMissed.get(t.staffId);
-              const live = onShift?.visit.staffId === t.staffId;
-              const dm = userIds.get(t.staffId);
-              const initials = t.name.split(" ").map((w) => w[0]).slice(0, 2).join("");
-              return (
-                <div key={t.assignmentId} className={cx("flex items-start gap-3 px-5 py-3.5", i > 0 && "border-t border-line-soft md:border-t-0", i % 3 !== 0 && "md:border-l")}>
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[12.5px] font-semibold text-primary">{initials}</span>
-                  <div className="min-w-0 flex-1">
-                    <Link href={`/staff/${t.staffId}`} className="block truncate text-[14px] font-medium text-text-strong hover:underline">{t.name}</Link>
-                    <div className="truncate text-[13px] text-muted-foreground">{t.title}</div>
-                    <div className="mt-1 text-[13px] text-text">
-                      {live ? <><span className="mr-1 inline-block size-1.5 -translate-y-px rounded-full bg-ok" />On shift now</>
-                        : last ? `Last visit ${shortDate(last)}` : "No visits yet"}
-                      {miss && (!last || miss > last) && <span className="text-muted-foreground">, missed {shortDate(miss)}</span>}
-                      {t.orientedOn ? <span className="ml-1.5 inline-flex translate-y-[2px]" title="Oriented"><CheckCircle /></span> : <span className="text-[#9A5B13]">, orientation pending</span>}
-                    </div>
-                  </div>
-                  {dm && <Link href={`/messages?dm=${dm}`} aria-label={`Message ${t.name}`} title={`Message ${t.name}`} className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong"><MessageSquare className="size-4" /></Link>}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </MarginSection>
     </div>
   );
 }

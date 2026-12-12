@@ -3,16 +3,17 @@ import { notFound } from "next/navigation";
 
 import { FileText, LayoutGrid, ListChecks, NotebookPen, Pill, UserRound } from "lucide-react";
 import { Mail, Phone, SquarePen } from "@keyline-icons/react";
-import { CalendarDays, MessageSquare, Plus, Upload } from "lucide-react";
+import { MessageSquare, Plus } from "lucide-react";
 import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, Notice } from "@/components/kit";
-import { InspectorAction, InspectorRail, InspectorRow, InspectorSection, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
+import { StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
 import { ClientProfile } from "./client-profile";
 import { ClientPhoto } from "./client-photo";
 import { getClientProfile, listProfileHistory } from "@/db/profile-queries";
 import { ActivityLibrary } from "./activity-library";
 import { DEFAULT_ACTIVITIES } from "@/lib/templates";
 import { getOrganization } from "@/db/queries";
-import { canViewPerson, getPerson, listAgreementsForPerson, listAssignmentsForPerson, listClientDocuments, listDocumentTypes, listGoalsWithStats, listMedAdmins, listMedications, listStaff, countNotes, chartTabCounts } from "@/db/queries";
+import { canViewPerson, getPerson, listAgreementsForPerson, listAssignmentsForPerson, listClientDocuments, listDocumentTypes, listGoalsWithStats, listMedAdmins, listMedications, listStaff, countNotes, chartTabCounts, userIdsForStaff } from "@/db/queries";
+import { CheckCircle } from "@/components/check-circle";
 import { LifePlan } from "./life-plan";
 import { buildSessionTable } from "@/lib/session-table";
 import { SessionsTab } from "./sessions-tab";
@@ -32,7 +33,7 @@ import { smsConfigured } from "@/lib/sms";
 import { ClientOverview } from "./overview";
 import { DocumentsTab } from "./documents-tab";
 import { CareTeamManager } from "./care-team-manager";
-import { AuthorizationOpener, type AuthorizationItem } from "./authorizations-panel";
+import { type AuthorizationItem } from "./authorizations-panel";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { VisitSheet } from "../../visits/record/visit-sheet";
 
@@ -131,7 +132,6 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(my, mm - 1, 1)));
   const fmtShort = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
   const weekLabel = `${fmtShort(week)} – ${fmtShort(weekEnd)}, ${weekEnd.slice(0, 4)}`;
-  const address = [person.address1, person.address2, person.city && `${person.city}, ${person.state} ${person.zip ?? ""}`.trim()].filter(Boolean).join(", ");
   const liveAgreements = agreements.filter((a) => !a.agreement.archivedAt);
   const archived = agreements.filter((a) => a.agreement.archivedAt);
   const active = liveAgreements.filter((a) => a.agreement.status === "active");
@@ -167,8 +167,9 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     title: t.staff.title,
     orientedOn: t.assignment.orientedOn,
   }));
-  const primaryContact = profile.contacts.find((c) => c.isPrimary) ?? profile.contacts[0] ?? null;
-  const primaryFunding = profile.funding.find((f) => f.priority === "primary") ?? profile.funding[0] ?? null;
+  const home = profile.locations.find((l) => l.isDefault) ?? profile.locations[0] ?? null;
+  const homeLine = home ? [home.city, [home.state, home.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ") : [person.city, [person.state, person.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const dmIds = navTab === "overview" ? await userIdsForStaff(activeTeam.map((t) => t.staff.id)) : new Map<string, string>();
   const missingCode = person.status === "active" && !person.signatureCodeHash;
   const missingAuth = person.status === "active" && active.length === 0;
   // When the weekly job will really replace the code, or why it will not (Dec 9, 2026: the record used to print set date + 7 days even when nothing would ever rotate it).
@@ -227,9 +228,6 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             defaultCounty={person.county} aiReady={aiReady} today={todayIso}
             agreements={active.map(({ agreement: a, unitsUsed }) => authItem(a, unitsUsed))}
             team={teamMembers} checklist={checklist}
-            teamManager={manage && user.abilities.includes("view_team") ? (
-              <CareTeamManager personId={id} personName={fullName(person)} team={teamMembers} candidates={candidates} triggerClassName="hover:underline">Manage →</CareTeamManager>
-            ) : undefined}
           />
           {manage && !person.medicationSupport && counts.meds === 0 && <div className="mt-4"><MedicationSupportToggle personId={id} on={false} manage /></div>}
         </div>
@@ -323,88 +321,70 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       </div>
 
       {/* Programming and Profile draw their own rail; Sessions, Documents and Medication give the width to their table and sheet. */}
-      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && tab !== "medical" && tab !== "profile" && <InspectorRail>
-        <InspectorSection title="Quick actions">
-          <div className="space-y-0.5">
-            {user.abilities.includes("schedule") && (
-              <InspectorAction href={`/scheduling/new?personId=${id}`} icon={<CalendarDays className="size-4" aria-hidden="true" />} label="Schedule a visit" />
+      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && tab !== "medical" && tab !== "profile" && (
+        // The Overview rail is three cards (Dec 12, 2026, mockup 02): care team, the visit signing code, and where
+        // visits happen with the county case manager. It replaced the Quick actions / Details list.
+        <aside aria-label="Care team, signing code and location" className="w-full shrink-0 space-y-3 pb-16 lg:sticky lg:top-[140px] lg:w-[300px] lg:self-start">
+          <RailCard>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[14px] font-semibold text-text-strong">Care team <span className="font-normal text-muted-foreground">({teamMembers.length})</span></div>
+              {manage && user.abilities.includes("view_team") && (
+                <CareTeamManager personId={id} personName={fullName(person)} team={teamMembers} candidates={candidates} triggerClassName={RAIL_BUTTON}>+ Assign</CareTeamManager>
+              )}
+            </div>
+            {teamMembers.length === 0 ? <p className="mt-2.5 text-[13px] text-muted-foreground">No caregivers assigned yet.</p> : (
+              <ul className="mt-2.5 space-y-1">
+                {teamMembers.map((t) => {
+                  const dm = dmIds.get(t.staffId);
+                  return (
+                    <li key={t.assignmentId} className="group flex items-center gap-2.5 py-1">
+                      <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-[#F2F1EE] text-[10.5px] font-semibold text-[#46413C]">{t.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>
+                      <Link href={`/staff/${t.staffId}`} className="min-w-0 flex-1 truncate text-[13.5px] text-text-strong hover:underline">{t.name}</Link>
+                      {dm && <Link href={`/messages?dm=${dm}`} aria-label={`Message ${t.name}`} className="hidden text-muted-foreground hover:text-text-strong group-hover:block group-focus-within:block"><MessageSquare className="size-3.5" /></Link>}
+                      {t.orientedOn
+                        ? <span title={`Oriented ${fmtDate(t.orientedOn)}`}><CheckCircle /></span>
+                        : <span className="rounded-[6px] bg-warn-soft px-1.5 py-px text-[12px] font-medium text-warn">Pending</span>}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-            {manage && (
-              <AuthorizationOpener personId={id} defaultCounty={person.county} aiReady={aiReady} className={QUICK}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <Plus className="size-4 shrink-0 text-[#68625A]" aria-hidden="true" />
-                  <span className="truncate">Add authorization</span>
-                </span>
-              </AuthorizationOpener>
-            )}
-            <InspectorAction href={`/clients/${id}?tab=files`} icon={<Upload className="size-4" aria-hidden="true" />} label="Upload a document" />
-            {(
-              <InspectorAction href={`/messages?person=${id}`} icon={<MessageSquare className="size-4" aria-hidden="true" />} label="Message care team" />
-            )}
-          </div>
-        </InspectorSection>
+          </RailCard>
 
-        <InspectorSection title="Details" action={<Link href={`/clients/${id}?tab=profile`} className="text-primary hover:underline">Profile</Link>}>
-          <dl>
-            <InspectorRow label="DOB"><span className="tabular-nums">{fmtDate(person.dob)}</span></InspectorRow>
-            <InspectorRow label="Phone">
-              {person.phone ? (
-                <a href={`tel:${person.phone}`} className="inline-flex items-center gap-1 text-primary hover:underline">
-                  <Phone className="size-3" aria-hidden="true" />
-                  <span>{person.phone}</span>
-                </a>
-              ) : (
-                <span className="ux-muted">—</span>
-              )}
-            </InspectorRow>
-            <InspectorRow label="Address">{address || <span className="ux-muted">—</span>}</InspectorRow>
-            <InspectorRow label="Emergency">
-              {primaryContact ? (
-                <span>
-                  {primaryContact.name}
-                  {primaryContact.phone && (
-                    <>
-                      {", "}
-                      <a href={`tel:${primaryContact.phone}`} className="text-primary hover:underline">{primaryContact.phone}</a>
-                    </>
-                  )}
-                </span>
-              ) : (
-                <span className="ux-muted">—</span>
-              )}
-            </InspectorRow>
-            <InspectorRow label="Case mgr">
-              {person.caseManagerName ? (
-                <span>
-                  {person.caseManagerName}
-                  {person.caseManagerEmail && (
-                    <a href={`mailto:${person.caseManagerEmail}`} className="mt-0.5 flex items-center gap-1 truncate text-[12.5px] text-primary hover:underline">
-                      <Mail className="size-3 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{person.caseManagerEmail}</span>
-                    </a>
-                  )}
-                </span>
-              ) : (
-                <span className="ux-muted">—</span>
-              )}
-            </InspectorRow>
-            <InspectorRow label="Funding">
-              {primaryFunding ? `${primaryFunding.payer}${primaryFunding.waiver ? `, ${primaryFunding.waiver}` : ""}` : person.waiverProgram}
-            </InspectorRow>
-            {manage && (
-              <InspectorRow label="Code">
-                <ClientCodePanel layout="row" personId={id} manage={manage} hasCode={Boolean(person.signatureCodeHash)} setAt={person.signatureCodeSetAt ? fmtDate(person.signatureCodeSetAt) : null} rotatesOn={rotation.on ? fmtDate(rotation.on) : null} notRotating={rotation.on ? null : rotation.reason} sentAt={person.signatureCodeSentAt ? fmtDate(person.signatureCodeSentAt) : null} sentTo={person.signatureCodeSentTo} phone={person.phone} consent={person.smsConsent} />
-              </InspectorRow>
-            )}
-            <InspectorRow label="Face ID">
+          <RailCard>
+            <ClientCodePanel layout="card" personId={id} manage={manage} hasCode={Boolean(person.signatureCodeHash)} setAt={person.signatureCodeSetAt ? fmtDate(person.signatureCodeSetAt) : null} rotatesOn={rotation.on ? fmtDate(rotation.on) : null} notRotating={rotation.on ? null : rotation.reason} sentAt={person.signatureCodeSentAt ? fmtDate(person.signatureCodeSentAt) : null} sentTo={person.signatureCodeSentTo} phone={person.phone} consent={person.smsConsent} />
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#F0EEEA] pt-2.5 text-[13px]">
+              <span className="text-muted-foreground">Face ID</span>
               <ClientPasskeys personId={id} firstName={person.preferredName || person.firstName} manage={manage} passkeys={passkeys.map((p) => ({ id: p.id, deviceLabel: p.deviceLabel, createdAt: fmtDate(p.createdAt), lastUsedAt: p.lastUsedAt ? fmtDate(p.lastUsedAt) : null }))} />
-            </InspectorRow>
-          </dl>
-        </InspectorSection>
-      </InspectorRail>}
+            </div>
+          </RailCard>
+
+          <RailCard>
+            <div className="text-[14px] font-semibold text-text-strong">Location &amp; case manager</div>
+            <div className="mt-2.5 text-[13.5px] font-medium text-text-strong">{homeLine || <span className="font-normal text-muted-foreground">No address on file</span>}</div>
+            {home && home.lat != null && home.lng != null
+              ? <div className="mt-1 flex items-center gap-1.5 text-[13px] text-ok"><CheckCircle size={13} />GPS home pin ready for travel checks</div>
+              : <Link href={`/clients/${id}?tab=profile&section=locations`} className="mt-1 block text-[13px] text-warn hover:underline">No GPS pin yet. Add the care location</Link>}
+            <div className="mt-2 text-[13px] text-muted-foreground">
+              Case manager: {person.caseManagerName ? <span className="font-medium text-text-strong">{person.caseManagerName}</span> : "not recorded"}{person.county ? `, ${person.county}` : ""}
+            </div>
+            {(person.caseManagerPhone || person.caseManagerEmail) && (
+              <div className="mt-1 flex flex-wrap gap-x-3 text-[13px]">
+                {person.caseManagerPhone && <a href={`tel:${person.caseManagerPhone}`} className="inline-flex items-center gap-1 text-primary hover:underline"><Phone className="size-3" aria-hidden="true" />{person.caseManagerPhone}</a>}
+                {person.caseManagerEmail && <a href={`mailto:${person.caseManagerEmail}`} className="inline-flex min-w-0 items-center gap-1 truncate text-primary hover:underline"><Mail className="size-3 shrink-0" aria-hidden="true" /><span className="truncate">{person.caseManagerEmail}</span></a>}
+              </div>
+            )}
+          </RailCard>
+        </aside>
+      )}
       </div>
     </div>
   );
 }
 
-const QUICK = "-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2 rounded-[6px] px-2 text-[13.5px] font-medium text-[#1A1816] no-underline transition-colors hover:bg-[#F2F1F0] hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+function RailCard({ children }: { children: React.ReactNode }) {
+  return <section className="rounded-2xl bg-card p-4 shadow-card">{children}</section>;
+}
+
+const RAIL_BUTTON = "inline-flex h-7 items-center rounded-[7px] bg-white px-2.5 text-[12.5px] font-semibold text-[#1A1816] no-underline ring-1 ring-[#181615]/12 transition-[background-color,transform] duration-150 hover:bg-[#F6F6F7] hover:no-underline active:scale-[0.97]";
+

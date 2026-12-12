@@ -42,3 +42,8 @@ test("orientation is Pending or a blocker by agency setting", () => {
   assert.equal(evaluateGuardrail({ ...ok, orientationBlocks: true }).blocked, true);
   assert.equal(evaluateGuardrail({ ...ok, assigned: false }).checks[2].key, "care_team");
 });
+
+test("a medication saved from a referral with no times yet asks for no doses", () => {
+  const meds = [{ name: "Levetiracetam", times: [] as string[], startDate: "2026-01-01", endDate: null }];
+  assert.deepEqual(medsInWindow({ meds, startMin: 0, endMin: 24 * 60, shiftDate: "2026-06-01" }), []);
+});
