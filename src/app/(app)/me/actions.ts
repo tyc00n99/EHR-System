@@ -1,10 +1,12 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
 import { requireUser } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { isSignatureStyle } from "@/lib/signature-styles";
 import { fieldErrors, formToObject, passwordChangeSchema, type ActionState } from "@/lib/validation";
 
 export async function changePassword(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -16,4 +18,18 @@ export async function changePassword(_prev: ActionState, fd: FormData): Promise<
   if (!row || !(await verifyPassword(parsed.data.current, row.passwordHash))) return { errors: { current: "Current password is not correct" } };
   await audited(db, { userId: user.id }).update(schema.users, user.id, { passwordHash: await hashPassword(parsed.data.next) });
   return { message: "Password changed." };
+}
+
+/**
+ * The caregiver's own handwritten signature style. Changes only future signatures: every signed note
+ * keeps the style frozen onto it at signing (visits.staff_signature_style).
+ */
+export async function setMySignatureStyle(style: string): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  if (!user.staffId) return { ok: false, message: "This login has no staff record." };
+  if (!isSignatureStyle(style)) return { ok: false, message: "Choose one of the three styles." };
+  const db = await getDb();
+  await audited(db, { userId: user.id }).update(schema.staff, user.staffId, { signatureStyle: style });
+  revalidatePath("/me");
+  return { ok: true, message: "Signature style saved. It applies to notes you sign from now on." };
 }

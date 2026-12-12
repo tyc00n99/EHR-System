@@ -14,6 +14,7 @@ import { verifyPassword } from "@/lib/password";
 import { formatIncident, formatOutcomeEntry, NO_INCIDENT, OUTCOME_STATUSES, parseIncident, parseOutcomeEntry, type OutcomeStatus } from "@/lib/note-fields";
 import { applyRollingRule, baselinesFor, scoreNarrative } from "@/lib/audit-protection";
 import { WARN_PCT } from "@/lib/note-similarity";
+import { signatureStyleOf } from "@/lib/signature-styles";
 import { documentationSchema, fieldErrors, formToObject, medAdminSchema, type ActionState } from "@/lib/validation";
 
 const { visits, goalResponses, goalEntries, medicationAdministrations, people } = schema;
@@ -88,6 +89,8 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
     return { message: `Audit protection: this narrative matches the ${shortDay.format(scored.match!.clockInAt)} note closely (${scored.pct}% text overlap). Add one specific detail from today, or confirm it reflects today's visit.` };
   }
 
+  // The caregiver's handwritten style is frozen onto the note the moment they sign it.
+  const [signer] = d.staffSign ? await db.select({ style: schema.staff.signatureStyle }).from(schema.staff).where(eq(schema.staff.id, v.staffId)).limit(1) : [];
   await db.transaction(async (tx) => {
     const w = audited(tx, { userId: user.id });
     const lat = Number(fd.get("lat")), lng = Number(fd.get("lng"));
@@ -98,6 +101,7 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
       shiftNote: d.shiftNote || null,
       incidentNote,
       staffSignedAt: d.staffSign ? new Date() : v.staffSignedAt,
+      staffSignatureStyle: d.staffSign ? signatureStyleOf(signer?.style) : v.staffSignatureStyle,
       // Submitting accepts the note. Supervisors review in batches and return the ones they reject.
       approvedAt: d.staffSign ? new Date() : v.approvedAt,
       approvedBy: d.staffSign ? null : v.approvedBy,
@@ -160,7 +164,7 @@ export async function signVisitWithCode(visitId: string, code: string): Promise<
   const [person] = await db.select().from(people).where(eq(people.id, v.personId)).limit(1);
   if (!person?.signatureCodeHash) return { message: "This client has no signing code yet." };
   if (!/^\d{6}$/.test(code) || !(await verifyPassword(code, person.signatureCodeHash))) return { message: "That code is not correct." };
-  await audited(db, { userId: user.id }).update(visits, v.id, { clientSignedAt: new Date(), clientUnsignedReason: null, clientSignMethod: "pin", clientSignCredentialId: null, clientSignedNoteHash: noteHash(v), updatedBy: user.id });
+  await audited(db, { userId: user.id }).update(visits, v.id, { clientSignedAt: new Date(), clientSignatureStyle: signatureStyleOf(person.signatureStyle), clientUnsignedReason: null, clientSignMethod: "pin", clientSignCredentialId: null, clientSignedNoteHash: noteHash(v), updatedBy: user.id });
   revalidateVisit(v.id, v.personId);
   return { message: "Client signature recorded." };
 }

@@ -400,6 +400,13 @@
       "when": 1797107093276,
       "tag": "0056_agency_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1797114560319,
+      "tag": "0057_signature_style",
+      "breakpoints": true
     }
   ]
 }

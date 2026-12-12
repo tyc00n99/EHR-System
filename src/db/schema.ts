@@ -195,6 +195,8 @@ export const staff = pgTable(
     payRate: numeric("pay_rate", { precision: 8, scale: 2 }).notNull(),
     /** Exempt from overtime: every hour pays at the regular rate (Sept 29, 2026). */
     overtimeExempt: boolean("overtime_exempt").notNull().default(false),
+    /** Handwritten style the PDF stamps this person's signature in: classic | bold | natural. */
+    signatureStyle: text("signature_style").notNull().default("classic"),
     address1: text("address1").notNull(),
     address2: text("address2"),
     city: text("city").notNull(),
@@ -376,6 +378,8 @@ export const people = pgTable(
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     preferredName: text("preferred_name"),
+    /** Handwritten style the PDF stamps this client's signature in: classic | bold | natural. */
+    signatureStyle: text("signature_style").notNull().default("classic"),
     dob: date("dob").notNull(),
     /** Sex recorded at birth. Nullable: rows created before this existed have none. */
     sexAtBirth: gender("sex_at_birth"),
@@ -604,6 +608,9 @@ export const visits = pgTable(
     activities: text("activities").array().notNull().default(sql`'{}'::text[]`),
     /** Staff attestation and supervisor approval of the documentation. */
     staffSignedAt: timestamp("staff_signed_at", { withTimezone: true }),
+    /** The signer's signature style at the moment they signed, so a later preference change never alters a signed note. */
+    staffSignatureStyle: text("staff_signature_style"),
+    clientSignatureStyle: text("client_signature_style"),
     /** Set automatically when the caregiver submits. A supervisor can return the note instead. */
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     approvedBy: uuid("approved_by").references(() => users.id),

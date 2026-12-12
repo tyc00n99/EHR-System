@@ -679,6 +679,14 @@ Built to Tycoon's Loona v2 bundle (`docs/design-refs/loona/`). `src/components/a
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Daily Service Note, forest revision, and signature styles (December 12, 2026)
+Built to Tycoon's two reference PNGs (`/mnt/project-files/service-note-forest/` holds the result).
+- `notes-pdf.tsx`: Charter for prose and names, Public Sans for chrome/labels/headings, Inconsolata (`M`) for every identifier, date, time and coordinate. Monochrome except Forest `#2F6B4F`, used only for the Date of service / Service times callout and the signature stamps. Sections are 1 outcomes, 2 narrative + supports (+ level of assistance and incidents on one line; a reported incident prints its full lines), 3 MAR (Status right-aligned; a non-given dose's log prints under its row). The EVV detail is a two-line colophon under Supervisor review & approval; a third amber line appears only for manual entries or audit edits. Separators are commas or a pale bar, never a middot. Waiver & auth shows only the waiver and SA number.
+- Supervisor block: manual entry prints the countersignature (or "pending"); otherwise an approval prints only when `approvedByName` exists. A note auto-accepted on caregiver submit has no approver, so it reads "countersignature not required (real-time EVV)" rather than claiming a review.
+- The footer is a bare hairline; `renderNumbered` stamps "Page X of Y" in Helvetica #444 in the header and just under that hairline. The footer retention sentence is gone (also from the manual-note live preview).
+- **Signature styles**: `src/lib/signature-styles.ts` (classic Great Vibes 19pt, bold Dancing Script 17.5pt, natural Caveat 16.5pt). `staff.signature_style` and `people.signature_style` (default classic) are the preference; `visits.staff_signature_style` / `client_signature_style` (migration `0057`) freeze it at signing (record-actions staff sign and PIN co-sign, clock-core PIN at clock-out, `verifySignature` for Face ID). The PDF reads snapshot, then current preference, then classic. Picker: `components/signature/signature-style-picker.tsx` (fonts via `next/font/local` in `components/signature/fonts.ts`), on My Hub (`setMySignatureStyle`) and on the client's Face ID signing page (sent as `signatureStyle` to the verify route, saved to the person).
+- Rendering a sample note outside Next: tsx cannot load @react-pdf here (exports error). Bundle with `npx esbuild <script> --bundle --platform=node --format=esm --alias:@=./src --alias:server-only=<empty stub> --packages=external` and run the output from inside the repo.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

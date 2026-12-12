@@ -7,9 +7,11 @@
  */
 import { useEffect, useState } from "react";
 import { Check, Loader2, ScanFace, ShieldCheck } from "lucide-react";
+import { SignatureStylePicker } from "@/components/signature/signature-style-picker";
+import { signatureStyleOf, type SignatureStyle } from "@/lib/signature-styles";
 import { platformAuthenticatorIsAvailable, startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 
-type Summary = { firstName: string; agencyName: string; date: string; start: string; stop: string; hours: string; service: string; caregiver: string; narrative: string };
+type Summary = { firstName: string; agencyName: string; date: string; start: string; stop: string; hours: string; service: string; caregiver: string; narrative: string; fullName: string; signatureStyle: SignatureStyle; record: string };
 
 const BTN = "flex h-[52px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#111] text-[16px] font-medium text-white transition active:scale-[0.99] disabled:opacity-50";
 
@@ -184,6 +186,8 @@ export function SignFlow({ token, next }: { token: string; next?: string | null 
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [regOptions, setRegOptions] = useState<PublicKeyCredentialCreationOptionsJSON | null>(null);
+  // null until the client picks: their saved style shows until then.
+  const [style, setStyle] = useState<SignatureStyle | null>(null);
 
   async function load() {
     const r = await call<Omit<SignStart, "ok">>(`/api/client-sign/visit/${token}/options`);
@@ -212,7 +216,7 @@ export function SignFlow({ token, next }: { token: string; next?: string | null 
     setState("working");
     try {
       const response = await startAuthentication({ optionsJSON: data.options });
-      const v = await call(`/api/client-sign/visit/${token}/verify`, { method: "POST", body: JSON.stringify({ response }) });
+      const v = await call(`/api/client-sign/visit/${token}/verify`, { method: "POST", body: JSON.stringify({ response, signatureStyle: style ?? data.summary.signatureStyle }) });
       if (!v.ok) { setError(v.message); await load(); return; }
       setState("done");
     } catch (e) {
@@ -289,9 +293,16 @@ export function SignFlow({ token, next }: { token: string; next?: string | null 
             <p className="text-[15px] leading-snug text-[#4b5563]">Face ID isn&apos;t set up for you yet. Sign on your caregiver&apos;s phone with your code instead, or ask your agency to set up Face ID.</p>
           )
         ) : (
+          <>
+          <div className="mb-6">
+            <div className="text-[15px] font-medium text-[#111]">Your signature style</div>
+            <p className="mt-1 mb-3 text-[14px] leading-snug text-[#4b5563]">This is how your name is stamped on the note. We&apos;ll remember it for next time.</p>
+            <SignatureStylePicker name={s.fullName} value={style ?? signatureStyleOf(s.signatureStyle)} onChange={setStyle} disabled={state === "working"} method="Face ID" record={s.record} />
+          </div>
           <button type="button" onClick={signNow} disabled={state === "working"} className={BTN}>
             {state === "working" ? <Loader2 className="size-5 animate-spin" /> : <ScanFace className="size-5" />} Sign with Face ID
           </button>
+          </>
         )}
         {error && <Problem message={error} />}
         <Privacy />

@@ -235,6 +235,7 @@ export async function listVisits(f: VisitFilter = {}) {
       staffFirst: staff.firstName,
       staffLast: staff.lastName,
       staffTitle: staff.title,
+      staffSignatureStyle: staff.signatureStyle,
       agreementNumber: serviceAgreements.agreementNumber,
       agreementStart: serviceAgreements.startDate,
       agreementEnd: serviceAgreements.endDate,

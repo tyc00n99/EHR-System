@@ -15,6 +15,7 @@
  * Every function takes the database and the time, so the tests drive it directly. The WebAuthn
  * verifiers are injectable for the same reason; the routes use the real ones.
  */
+import { signatureStyleOf, type SignatureStyle } from "@/lib/signature-styles";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import {
@@ -120,7 +121,7 @@ export async function hasActivePasskey(db: Db, orgId: string, personId: string):
 
 async function personAndOrg(db: Db, orgId: string, personId: string) {
   const [[person], [org]] = await Promise.all([
-    db.select({ firstName: people.firstName, preferredName: people.preferredName, lastName: people.lastName, signatureCodeHash: people.signatureCodeHash }).from(people).where(eq(people.id, personId)).limit(1),
+    db.select({ firstName: people.firstName, preferredName: people.preferredName, lastName: people.lastName, signatureCodeHash: people.signatureCodeHash, signatureStyle: people.signatureStyle }).from(people).where(eq(people.id, personId)).limit(1),
     db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId)).limit(1),
   ]);
   return { person, agencyName: org?.name ?? "your agency" };
@@ -280,13 +281,18 @@ export interface NoteSummary {
   service: string;
   caregiver: string;
   narrative: string;
+  /** The client's legal name as it is stamped on the signed note, and their current handwritten style. */
+  fullName: string;
+  signatureStyle: SignatureStyle;
+  /** The record number the printed note carries (VST- and the first eight of the visit id). */
+  record: string;
 }
 
 const TZ = "America/Chicago";
 const fmtDay = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(d);
 const fmtTime = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true }).format(d);
 
-async function summarise(db: Db, v: Visit, firstName: string, agencyName: string): Promise<NoteSummary> {
+async function summarise(db: Db, v: Visit, firstName: string, agencyName: string, who: { fullName: string; signatureStyle: string | null }): Promise<NoteSummary> {
   const [cg] = await db.select({ firstName: staff.firstName, lastName: staff.lastName }).from(staff).where(eq(staff.id, v.staffId)).limit(1);
   const ms = v.clockOutAt!.getTime() - v.clockInAt.getTime();
   return {
@@ -299,6 +305,9 @@ async function summarise(db: Db, v: Visit, firstName: string, agencyName: string
     service: labelForCode(v.serviceCode, v.modifiers),
     caregiver: cg ? `${cg.firstName} ${cg.lastName}` : "Your caregiver",
     narrative: v.shiftNote ?? "",
+    fullName: who.fullName,
+    signatureStyle: signatureStyleOf(who.signatureStyle),
+    record: `VST-${v.id.replace(/-/g, "").slice(0, 8).toUpperCase()}`,
   };
 }
 
@@ -323,7 +332,7 @@ export async function authenticationOptions(db: Db, token: string, rp: RelyingPa
   if (!ctx.ok) return ctx;
   const { person, agencyName } = await personAndOrg(db, ctx.link.orgId, ctx.link.personId);
   if (!person) return fail(404, "This link is not valid.");
-  const summary = await summarise(db, ctx.visit, person.preferredName || person.firstName, agencyName);
+  const summary = await summarise(db, ctx.visit, person.preferredName || person.firstName, agencyName, { fullName: `${person.firstName} ${person.lastName}`, signatureStyle: person.signatureStyle });
   const keys = await activePasskeys(db, ctx.link.orgId, ctx.link.personId);
   if (keys.length === 0) {
     // Marks the link as opened for the caregiver's screen. "seen:" matches no ceremony prefix, so it
@@ -348,6 +357,8 @@ export async function verifySignature(
   rp: RelyingParty,
   now: Date,
   deps: Deps = realDeps,
+  /** The handwritten style the client picked on the signing page; saved as their preference and frozen onto the note. */
+  style?: SignatureStyle | null,
 ): Promise<{ ok: true; visitId: string } | Fail> {
   const ctx = await signContext(db, token, now);
   if (!ctx.ok) return ctx;
@@ -389,8 +400,12 @@ export async function verifySignature(
       .where(and(eq(clientPasskeys.id, key.id), eq(clientPasskeys.counter, key.counter), isNull(clientPasskeys.revokedAt)))
       .returning({ id: clientPasskeys.id });
     if (moved.length !== 1) throw new Abort(fail(409, "Try again."));
+    const [who] = await tx.select({ style: people.signatureStyle }).from(people).where(eq(people.id, current.personId)).limit(1);
+    const chosen = signatureStyleOf(style, who?.style);
+    if (style && who && who.style !== style) await audited(tx, { userId: null }).update(people, current.personId, { signatureStyle: style });
     await audited(tx, { userId: null }).update(visits, current.id, {
       clientSignedAt: now,
+      clientSignatureStyle: chosen,
       clientUnsignedReason: null,
       clientSignMethod: "passkey_biometric",
       clientSignCredentialId: key.credentialId,

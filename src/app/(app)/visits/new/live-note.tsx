@@ -113,7 +113,7 @@ export function LiveNote({ d }: { d: LiveNoteData }) {
       <div className="mt-2 text-[7px] font-bold uppercase tracking-[0.08em]">Supervisor countersignature</div>
       <div className="text-[8.5px]">Required for a manual entry. Not yet countersigned.</div>
 
-      <div className="mt-4 flex justify-between border-t border-[#bdbdbd] pt-1 text-[8px]"><span>Retain minimum 5 years — Confidential health service record</span><span>Page 1 of 1</span></div>
+      <div className="mt-4 flex justify-end border-t border-[#bdbdbd] pt-1 text-[8px]"><span>Page 1 of 1</span></div>
     </div>
   );
 }
