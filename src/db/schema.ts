@@ -237,6 +237,8 @@ export const users = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
+    /** Optional sign-in name (e.g. mustafa.ali), lowercase, never contains "@". Email always works too. */
+    username: text("username"),
     passwordHash: text("password_hash").notNull(),
     role: userRole("role").notNull(),
     staffId: uuid("staff_id").references(() => staff.id),
@@ -248,7 +250,7 @@ export const users = pgTable(
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [uniqueIndex("users_email_idx").on(sql`lower(${t.email})`)],
+  (t) => [uniqueIndex("users_email_idx").on(sql`lower(${t.email})`), uniqueIndex("users_username_idx").on(sql`lower(${t.username})`)],
 );
 
 export const sessions = pgTable(
