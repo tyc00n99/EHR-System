@@ -602,6 +602,9 @@ Tycoon's spec. `mobile/capacitor.config.ts` appends `EVVoraApp/1.0 Capacitor` to
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## EVVora AI composer border beam (December 12, 2026)
+- Tycoon asked for the Border beam from libraries.dev. `border-beam` (npm, zero runtime deps) wraps the EVVora AI composer box in `src/components/assistant/composer.tsx`: `size="md" colorVariant="colorful" theme="light" strength={0.7}`, the settings Tycoon gave. It shows on the home workspace and the docked chat composer. The library injects its own styles (allowed by the CSP's `style-src 'unsafe-inline'`) and stops on reduced motion.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
