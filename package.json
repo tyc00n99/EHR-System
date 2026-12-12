@@ -30,6 +30,7 @@
     "@simplewebauthn/browser": "^14.2.0",
     "@simplewebauthn/server": "^14.2.0",
     "@tanstack/react-table": "^8.21.3",
+    "border-beam": "^1.4.1",
     "charter-webfont": "^4.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
