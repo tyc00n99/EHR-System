@@ -8,6 +8,12 @@ import { Onboarding } from "@/components/onboarding/onboarding";
 import { attentionItems } from "@/lib/attention";
 import { requireUser } from "@/lib/auth";
 import { NO_COUNTS, type NavCounts } from "@/lib/nav";
+import { pipelineCounts } from "@/db/pipeline-queries";
+import { getPayRules } from "@/db/pay-queries";
+import { billingSnapshot, evvSnapshot } from "@/lib/ai/assistant/briefing";
+import { chicagoDate, currentPayPeriod } from "@/lib/pay-period";
+import { fmtMoney, fromLocalInput } from "@/lib/format";
+import type { PayPeriodCard, PipelineCounts } from "@/components/pipeline-sidebar";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const [user, org] = await Promise.all([requireUser(), getOrganization()]);
@@ -29,6 +35,36 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       }
     : NO_COUNTS;
 
+  // The office spine (Dec 12, 2026): every figure on it read here, so it draws complete.
+  let pipeline: { counts: PipelineCounts; pay: PayPeriodCard } | null = null;
+  if (user.abilities.includes("all_clients")) {
+    const today = chicagoDate(new Date());
+    const dayStart = fromLocalInput(`${today}T00:00`);
+    const [base, rules, billing, evv] = await Promise.all([
+      pipelineCounts(dayStart, new Date(dayStart.getTime() + 86_400_000)),
+      getPayRules(),
+      user.abilities.includes("billing") ? billingSnapshot().catch(() => null) : null,
+      office ? evvSnapshot().catch(() => null) : null,
+    ]);
+    const period = currentPayPeriod(rules);
+    const DAY = 86_400_000;
+    const days = Math.round((Date.parse(`${period.endDate}T12:00:00Z`) - Date.parse(`${period.startDate}T12:00:00Z`)) / DAY) + 1;
+    const day = Math.min(days, Math.max(1, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${period.startDate}T12:00:00Z`)) / DAY) + 1));
+    pipeline = {
+      counts: {
+        clients: base.clients,
+        team: user.abilities.includes("view_team") ? base.team : null,
+        live: base.live,
+        scheduledToday: base.scheduledToday,
+        noteHolds: office ? counts.unsigned + counts.returned : null,
+        evvPercent: evv?.summary.estimatedCompliancePercent ?? null,
+        readyToBill: billing ? fmtMoney(billing.ws.pipeline.readyCents / 100) : null,
+        denials: billing ? billing.ws.pipeline.deniedCount : null,
+      },
+      pay: { day, days, label: period.label },
+    };
+  }
+
   const palette: PaletteEntry[] = [
     ...people.map((p) => ({ id: p.id, label: `${p.firstName} ${p.lastName}`, hint: `PMI ${p.pmi}, ${p.waiverProgram}`, href: `/clients/${p.id}`, group: "Clients" as const })),
     ...staff.map((s) => ({ id: s.id, label: `${s.firstName} ${s.lastName}`, hint: s.title, href: `/staff/${s.id}`, group: "Staff" as const })),
@@ -36,7 +72,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const caregiver = !!user.staffId && !user.abilities.includes("edit_visits");
   const firstName = user.staffName?.split(" ")[0] ?? null;
   return (
-    <AppShell user={user} orgName={org.name} counts={counts} unread={unread} palette={palette}>
+    <AppShell user={user} orgName={org.name} counts={counts} unread={unread} palette={palette} pipeline={pipeline}>
       {children}
       <Suspense fallback={null}>
         <Onboarding firstRun={firstRun} kind={caregiver ? "caregiver" : "office"} firstName={firstName} abilities={user.abilities} />

@@ -1,115 +1,74 @@
 import { listActiveAssignmentsSummary, listAgreementsWithUsage, listAssignmentsForStaff, listPeople } from "@/db/queries";
+import { clientNoteFacts } from "@/db/pipeline-queries";
+import { billingSnapshot } from "@/lib/ai/assistant/briefing";
 import { can, requireUser } from "@/lib/auth";
-import { fmtDate, fullName } from "@/lib/format";
+import { fullName } from "@/lib/format";
+import { labelForCode } from "@/lib/hcpcs";
+import { shortService } from "@/lib/short-service";
+import { AskAiPill, Crumbs, PageTopBar } from "@/components/page-top-bar";
 import { ClientsTable, type ClientRow } from "./clients-table";
 
 export const metadata = { title: "Clients" };
 
+/** Below this share of units left, an authorization reads as low. */
+const LOW_AUTH = 0.2;
+
 export default async function ClientsPage() {
   const user = await requireUser();
-  const [people, agreements, assignments] = await Promise.all([
-    !user.abilities.includes("all_clients")
+  const office = can(user, "all_clients");
+  const [people, agreements, assignments, facts, billing] = await Promise.all([
+    !office
       ? (user.staffId ? (await listAssignmentsForStaff(user.staffId)).filter((a) => a.assignment.active).map((a) => a.person) : [])
       : listPeople(),
     listAgreementsWithUsage(),
     listActiveAssignmentsSummary(),
+    clientNoteFacts(),
+    can(user, "billing") ? billingSnapshot().catch(() => null) : null,
   ]);
 
-  interface ActiveAuthSummary {
-    id: string;
-    code: string;
-    serviceCode: string;
-    remainingUnits: number;
-    authorizedUnits: number;
-    remainingPct: number;
-    endDate: string;
+  // The authorization that matters most per person: the active one with the least left.
+  const auth = new Map<string, { code: string; modifiers: string[]; left: number; authorized: number }>();
+  for (const { agreement: a, unitsUsed } of agreements) {
+    if (a.status !== "active") continue;
+    const left = Math.max(0, a.authorizedUnits - unitsUsed);
+    const cur = auth.get(a.personId);
+    if (!cur || left / Math.max(1, a.authorizedUnits) < cur.left / Math.max(1, cur.authorized)) auth.set(a.personId, { code: a.serviceCode, modifiers: a.modifiers, left, authorized: a.authorizedUnits });
   }
-
-  const authByPerson = new Map<
-    string,
-    { earliestEnd: string | null; items: ActiveAuthSummary[] }
-  >();
-  for (const { agreement, unitsUsed } of agreements) {
-    if (agreement.status !== "active") continue;
-    const cur = authByPerson.get(agreement.personId) ?? {
-      earliestEnd: null,
-      items: [],
-    };
-    const remainingUnits = Math.max(0, agreement.authorizedUnits - unitsUsed);
-    const remainingPct =
-      agreement.authorizedUnits > 0
-        ? Math.min(100, Math.max(0, Math.round((remainingUnits / agreement.authorizedUnits) * 100)))
-        : 0;
-    cur.items.push({
-      id: agreement.id,
-      code: [agreement.serviceCode, ...agreement.modifiers].filter(Boolean).join(" "),
-      serviceCode: agreement.serviceCode,
-      remainingUnits,
-      authorizedUnits: agreement.authorizedUnits,
-      remainingPct,
-      endDate: agreement.endDate,
-    });
-    if (!cur.earliestEnd || agreement.endDate < cur.earliestEnd) {
-      cur.earliestEnd = agreement.endDate;
-    }
-    authByPerson.set(agreement.personId, cur);
-  }
-
-  const teamByPerson = new Map<
-    string,
-    { caregivers: { id: string; name: string; oriented: boolean }[]; unoriented: number }
-  >();
-  for (const a of assignments) {
-    const cur = teamByPerson.get(a.personId) ?? { caregivers: [], unoriented: 0 };
-    cur.caregivers.push({
-      id: a.staffId,
-      name: `${a.staffFirst} ${a.staffLast}`,
-      oriented: Boolean(a.orientedOn),
-    });
-    if (!a.orientedOn) cur.unoriented += 1;
-    teamByPerson.set(a.personId, cur);
+  const team = new Map<string, string[]>();
+  for (const a of assignments) team.set(a.personId, [...(team.get(a.personId) ?? []), `${a.staffFirst} ${a.staffLast}`]);
+  const holds = new Map<string, { n: number; cents: number }>();
+  for (const q of billing?.ws.queue ?? []) {
+    if (!q.attention || q.claimId) continue;
+    const h = holds.get(q.personId) ?? { n: 0, cents: 0 };
+    holds.set(q.personId, { n: h.n + 1, cents: h.cents + q.amountCents });
   }
 
   const rows: ClientRow[] = people.map((p) => {
-    const auth = authByPerson.get(p.id) ?? { earliestEnd: null, items: [] };
-    const sortedAuths = [...auth.items].sort(
-      (a, b) => a.remainingPct - b.remainingPct || a.endDate.localeCompare(b.endDate),
-    );
-    const lowest = sortedAuths[0] ?? null;
-    const team = teamByPerson.get(p.id) ?? { caregivers: [], unoriented: 0 };
-    const hasSigningCode = Boolean(p.signatureCodeHash);
-
+    const a = auth.get(p.id) ?? null;
+    const low = a ? a.left / Math.max(1, a.authorized) <= LOW_AUTH : false;
     return {
       id: p.id,
       name: fullName(p),
       pmi: p.pmi,
       status: p.status,
-      photo: p.photoPath ? `/clients/${p.id}/photo?v=${p.photoUpdatedAt?.getTime() ?? 0}` : null,
-      county: p.county,
-      waiverProgram: p.waiverProgram,
-      hasSigningCode,
-      activeAuthCount: sortedAuths.length,
-      earliestAuthEnd: auth.earliestEnd ? fmtDate(auth.earliestEnd) : null,
-      lowestAuth: lowest
-        ? {
-            code: lowest.code,
-            remainingUnits: lowest.remainingUnits,
-            authorizedUnits: lowest.authorizedUnits,
-            remainingPct: lowest.remainingPct,
-          }
-        : null,
-      caregivers: team.caregivers,
-      unorientedCount: team.unoriented,
+      waiver: p.waiverProgram,
+      service: a ? { label: shortService(labelForCode(a.code, a.modifiers)), code: [a.code, ...a.modifiers].join(" ") } : null,
+      auth: a ? { left: a.left, authorized: a.authorized, low } : null,
+      dsps: team.get(p.id) ?? [],
+      holds: holds.get(p.id) ?? null,
+      live: (facts.live.get(p.id) ?? 0) > 0,
+      unsigned: facts.unsigned.get(p.id) ?? 0,
+      noCode: p.status === "active" && !p.signatureCodeHash,
     };
   });
 
-  const title = user.abilities.includes("all_clients") ? "Clients" : "My clients";
+  const title = office ? "Clients" : "My clients";
   return (
-    <ClientsTable
-      title={title}
-      rows={rows}
-      canAdd={can(user, "manage_people")}
-      canEditVisits={can(user, "edit_visits")}
-    />
+    <>
+      <PageTopBar right={office ? <AskAiPill label="Ask AI about clients" question="Which clients need attention today, and why?" /> : null}>
+        <Crumbs items={[{ label: "Care Delivery" }, { label: title }]} />
+      </PageTopBar>
+      <ClientsTable title={title} rows={rows} canAdd={can(user, "manage_people")} />
+    </>
   );
 }
