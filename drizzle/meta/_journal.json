@@ -379,6 +379,13 @@
       "when": 1797090070504,
       "tag": "0053_user_username",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797103344402,
+      "tag": "0054_travel_and_offers",
+      "breakpoints": true
     }
   ]
 }

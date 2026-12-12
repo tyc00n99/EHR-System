@@ -228,3 +228,40 @@
   .chrome { background: #fff; box-shadow: 0 1px 0 #1a1816; }
   .glass { box-shadow: 0 0 0 2px #1a1816; }
 }
+
+/* Corner pills on a card (Dec 12, 2026): "3u left" on a burning authorization, "Offered (3)" while a broadcast is open. */
+.cornerPill {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.unitsPill { background: #fff7ed; color: #b45309; border: 1px solid #f5d6ad; }
+.offerPill { background: #f4f1ff; color: #5a4f96; border: 1px solid #ded6fb; }
+.card[data-pill="true"] .cardTitle { padding-right: 58px; }
+
+/* "~35m drive" between two visits whose gap is shorter than the estimated drive. */
+.drivePill {
+  position: absolute;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #f5d6ad;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(24, 22, 21, 0.08);
+  pointer-events: none;
+}

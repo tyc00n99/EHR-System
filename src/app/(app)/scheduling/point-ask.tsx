@@ -10,10 +10,10 @@ import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
 import { prefetchNoteBytes } from "@/components/note-bytes";
 import {
-  assignDspCover, findDspCover, precheckClientSwap, rescheduleShift, restoreShift, swapShiftClient,
-  type CoverCandidate, type LiveInfo, type PrecheckItem, type ShiftSnapshot,
+  assignDspCover, broadcastOpenShift, findDspCover, precheckClientSwap, precheckReschedule, rescheduleShift, restoreShift, swapShiftClient, withdrawBroadcastOffer,
+  type CoverCandidate, type LiveInfo, type MoveCheck, type OpenOffer, type PrecheckItem, type Scope, type Undo,
 } from "./actions";
-import { fmtRange, initials, type SchedShift, type Suggestion } from "./schedule-types";
+import { fmtRange, initials, weekdayPlural, type SchedShift, type Suggestion } from "./schedule-types";
 import s from "./schedule.module.css";
 
 /**
@@ -27,50 +27,95 @@ import s from "./schedule.module.css";
 type Precheck = { from: string; to: string; checks: PrecheckItem[]; blocked: boolean; switchTo: string | null; canFindCover: boolean; personId: string };
 type Result =
   | { kind: "precheck"; data: Precheck }
-  | { kind: "cover"; client: string; range: string; candidates: CoverCandidate[]; excluded: number }
+  | { kind: "cover"; client: string; range: string; candidates: CoverCandidate[]; eligible: number; excluded: number; offer: OpenOffer | null }
+  | { kind: "offered"; offer: OpenOffer; texted: number }
+  | { kind: "series"; startMin: number; endMin: number; series: boolean; followingCount: number; from: string; to: string; client: string; caregiver: string; checks: MoveCheck[] }
   | { kind: "lock"; live: LiveInfo; targetId?: string }
-  | { kind: "move"; startMin: number; endMin: number }
   | { kind: "info"; text: string };
 
 export interface Anchor { top: number; bottom: number; left: number; right: number }
 
 const W = 404;
 
-export function PointAsk({ shift, anchor, suggestions, clients, startLocked, onClose }: {
+export function PointAsk({ shift, anchor, suggestions, clients, startLocked, startMove, onRevert, onClose }: {
   shift: SchedShift;
   anchor: Anchor;
   suggestions: Suggestion[];
   clients: Suggestion[];
   /** Opened by a drag on a live card: show the lock straight away. */
   startLocked?: LiveInfo | null;
+  /** Opened by a drag on a recurring shift: ask "this visit only" or "all following" before saving. */
+  startMove?: { startMin: number } | null;
+  /** Puts a dragged card back where it was when the move is reverted or the bar closes unsaved. */
+  onRevert?: () => void;
   onClose: () => void;
 }) {
   const router = useRouter();
   const [state, setState] = useState<"closed" | "open">("closed");
-  const [ask, setAsk] = useState<string | null>(startLocked ? "Move this visit" : null);
+  const [ask, setAsk] = useState<string | null>(startLocked ? "Move this visit" : startMove ? `Move to ${fmtRange(startMove.startMin, startMove.startMin + shift.endMin - shift.startMin)}` : null);
   const [result, setResult] = useState<Result | null>(startLocked ? { kind: "lock", live: startLocked } : null);
   const [text, setText] = useState("");
   const [busy, start] = useTransition();
   const closing = useRef<number | undefined>(undefined);
+  // A dragged recurring card waits here until a scope is chosen; closing without one puts it back.
+  const pendingMove = useRef(Boolean(startMove));
+  const revert = useRef(onRevert);
+
+  const checkMove = (startMin: number) => start(async () => {
+    const len = shift.endMin - shift.startMin, delta = (startMin - shift.startMin) * 60000;
+    const r = await precheckReschedule(shift.id, new Date(Date.parse(shift.startIso) + delta).toISOString(), new Date(Date.parse(shift.endIso) + delta).toISOString());
+    if ("error" in r) setResult({ kind: "info", text: r.error });
+    else if ("live" in r) setResult({ kind: "lock", live: r.live });
+    else setResult({ kind: "series", startMin, endMin: startMin + len, ...r });
+  });
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setState("open"));
+    if (startMove) checkMove(startMove.startMin);
     return () => { cancelAnimationFrame(raf); window.clearTimeout(closing.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const close = () => { setState("closed"); closing.current = window.setTimeout(onClose, 130); };
+  const finish = () => { if (pendingMove.current) { pendingMove.current = false; revert.current?.(); } onClose(); };
+  const close = () => { setState("closed"); closing.current = window.setTimeout(finish, 130); };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setState("closed"); closing.current = window.setTimeout(onClose, 130); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setState("closed"); closing.current = window.setTimeout(() => { if (pendingMove.current) { pendingMove.current = false; revert.current?.(); } onClose(); }, 130); } };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const withUndo = (r: { ok?: boolean; message: string; undo?: ShiftSnapshot }) => {
+  const withUndo = (r: { ok?: boolean; message: string; undo?: Undo; warning?: string }) => {
     if (!r.ok) { toast.error(r.message); return; }
+    pendingMove.current = false;
     const undo = r.undo;
-    toast.success(r.message, undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); router.refresh(); }); } } } : undefined);
+    toast.success(r.message, {
+      ...(r.warning ? { description: `Tight drive: ${r.warning}` } : {}),
+      ...(undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); router.refresh(); }); } } } : {}),
+    });
     router.refresh();
     close();
   };
+  const moveTo = (startMin: number, scope: Scope) => start(async () => {
+    const delta = (startMin - shift.startMin) * 60000;
+    withUndo(await rescheduleShift(shift.id, new Date(Date.parse(shift.startIso) + delta).toISOString(), new Date(Date.parse(shift.endIso) + delta).toISOString(), scope));
+  });
+  const offerAll = () => {
+    setAsk("Offer to all eligible DSPs");
+    setResult(null);
+    start(async () => {
+      const r = await broadcastOpenShift(shift.id);
+      if (!r.ok || !r.offer) { setResult({ kind: "info", text: r.message }); return; }
+      toast.success(r.message);
+      router.refresh();
+      setResult({ kind: "offered", offer: r.offer, texted: r.texted ?? 0 });
+    });
+  };
+  const withdraw = (id: string) => start(async () => {
+    const r = await withdrawBroadcastOffer(id);
+    (r.ok ? toast.success : toast.error)(r.message);
+    router.refresh();
+    if (r.ok) { setAsk(null); setResult(null); }
+  });
+  const plural = weekdayPlural(shift.date);
 
   const runSwap = (target: Suggestion) => {
     setAsk(`Switch client to ${target.name}`);
@@ -93,8 +138,8 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, onC
   const runMove = (startMin: number) => {
     const len = shift.endMin - shift.startMin;
     setAsk(`Move to ${fmtRange(startMin, startMin + len).split("–")[0]}`);
-    setResult(shift.live ? null : { kind: "move", startMin, endMin: startMin + len });
-    if (shift.live) start(async () => { const r = await precheckClientSwap(shift.id, shift.personId); setResult("live" in r ? { kind: "lock", live: r.live } : { kind: "info", text: "This shift can't be moved." }); });
+    setResult(null);
+    checkMove(startMin);
   };
 
   const submit = () => {
@@ -154,6 +199,11 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, onC
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" aria-live="polite">
+        {shift.unitsLeft != null && (
+          <div className="rounded-lg bg-[#fff7ed] px-3 py-2 text-[12.5px] leading-snug text-[#7c3d0a] ring-1 ring-[#f5d6ad]">
+            <b className="text-[#B45309]">Authorization renewal:</b> only {shift.unitsLeft} unit{shift.unitsLeft === 1 ? "" : "s"} left on {shift.personName.split(" ")[0]}&apos;s {shift.service} authorization. Ask the case manager for the renewal before this runs out.
+          </div>
+        )}
         {!ask && <Starters shift={shift} others={others} onSwap={runSwap} onCover={runCover} />}
         {ask && <div className="flex justify-end"><span className={cx(s.ask, "max-w-[85%] rounded-2xl rounded-br-md px-3.5 py-2 text-[13.5px] font-medium")}>{ask}</span></div>}
         {ask && busy && <div className="rounded-xl bg-[#f4f3f1] px-3 py-3 text-[13px] text-[#68625a]">Checking…</div>}
@@ -167,11 +217,15 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, onC
                 <Row key={i} icon={c.state}><span className="font-semibold">{c.label}{c.detail && !c.detail.startsWith("during") ? ":" : ""}</span> {c.detail}</Row>
               ))}
               <div className="flex flex-wrap gap-2 pt-1">
-                {!result.data.blocked && (
+                {!result.data.blocked && !shift.seriesId && (
                   <button type="button" disabled={busy} onClick={() => start(async () => withUndo(await swapShiftClient(shift.id, result.data.personId)))} className={cx(s.btnInk, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>
                     Confirm swap{result.data.switchTo ? ` & switch to ${result.data.switchTo}` : ""}
                   </button>
                 )}
+                {!result.data.blocked && shift.seriesId && (<>
+                  <button type="button" disabled={busy} onClick={() => start(async () => withUndo(await swapShiftClient(shift.id, result.data.personId, "one")))} className={cx(s.btnInk, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>This visit only</button>
+                  <button type="button" disabled={busy} onClick={() => start(async () => withUndo(await swapShiftClient(shift.id, result.data.personId, "following")))} className={cx(s.btn, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>All following {plural}</button>
+                </>)}
                 {result.data.canFindCover && <button type="button" onClick={runCover} className={cx(s.btnInk, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Find DSP cover</button>}
                 <button type="button" onClick={() => { setAsk(null); setResult(null); }} className={cx(s.btn, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Cancel</button>
               </div>
@@ -179,8 +233,19 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, onC
 
             {result.kind === "cover" && (<>
               <Row icon="pass"><span className="font-semibold">DSP Cover, {result.client} ({result.range})</span></Row>
-              <p className="px-1 text-[12.5px] text-[#68625a]">Ranked by client orientation & training, open window, and lowest weekly hours{result.excluded ? ` (${result.excluded} unoriented or busy excluded)` : ""}.</p>
+              <p className="px-1 text-[12.5px] text-[#68625a]">Ranked by orientation & training, drive-time buffer, and lowest weekly hours{result.excluded ? ` (${result.excluded} unoriented or busy excluded)` : ""}.</p>
               {result.candidates.length === 0 && <Row icon="block">Nobody on {result.client}&apos;s care team is oriented and free for this window.</Row>}
+              {result.offer ? (
+                <OfferCard offer={result.offer} busy={busy} onWithdraw={() => withdraw(result.offer!.id)} />
+              ) : result.eligible >= 2 && (
+                <div className="flex items-center gap-3 rounded-lg bg-[#f4f1ff] px-3 py-2.5 ring-1 ring-[#ded6fb]">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-semibold text-[#1a1816]">First-to-claim shift offer</div>
+                    <div className="text-[12px] leading-snug text-[#5a4f96]">In-app message, plus a text when texting is on. The first DSP to accept gets it.</div>
+                  </div>
+                  <button type="button" disabled={busy} onClick={offerAll} className={cx(s.ask, "shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold")}>Offer to all {result.eligible} eligible DSPs</button>
+                </div>
+              )}
               {result.candidates.map((c) => (
                 <div key={c.staffId} className="flex items-center gap-2.5 rounded-lg bg-white px-2.5 py-2 ring-1 ring-[#181615]/[0.06]">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#f1f0ee] text-[11.5px] font-semibold text-[#46413c]">{initials(c.name)}</span>
@@ -188,7 +253,9 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, onC
                     <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-[#1a1816]">{c.name}{c.nearOt && <span className="rounded bg-[#FCF6EC] px-1.5 py-px text-[11px] font-semibold text-[#9A5B13]">Near 40h OT</span>}</div>
                     <div className="flex items-center gap-1.5 text-[12.5px] text-[#68625a] [font-variant-numeric:tabular-nums]">
                       <span className="inline-flex items-center gap-1 font-semibold text-[#156B45]"><Check small />Oriented</span>
-                      <span>Free {result.range}</span><span>{c.weekHours.toFixed(1)}h/wk</span>
+                      {c.tight ? <span className="rounded-full bg-[#fff7ed] px-1.5 py-px text-[11.5px] font-semibold text-[#B45309] ring-1 ring-[#f5d6ad]">{c.tight}</span>
+                        : c.away != null ? <span className="font-semibold text-[#156B45]">~{c.away} min away</span> : <span>Free {result.range}</span>}
+                      <span>{c.weekHours.toFixed(1)}h/wk</span>
                     </div>
                   </div>
                   <button type="button" disabled={busy} onClick={() => start(async () => withUndo(await assignDspCover(shift.id, c.staffId)))} className={cx(s.btnInk, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Assign</button>
@@ -197,15 +264,21 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, onC
               <button type="button" onClick={() => { setAsk(null); setResult(null); }} className={cx(s.btn, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Close</button>
             </>)}
 
-            {result.kind === "move" && (<>
-              <Row icon="pass"><span className="font-semibold">Move to {fmtRange(result.startMin, result.endMin)}</span>, same length, checked for overlaps on save</Row>
-              <div className="flex gap-2 pt-1">
-                <button type="button" disabled={busy} onClick={() => start(async () => {
-                  const delta = (result.startMin - shift.startMin) * 60000;
-                  withUndo(await rescheduleShift(shift.id, new Date(Date.parse(shift.startIso) + delta).toISOString(), new Date(Date.parse(shift.endIso) + delta).toISOString()));
-                })} className={cx(s.btnInk, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Confirm move</button>
-                <button type="button" onClick={() => { setAsk(null); setResult(null); }} className={cx(s.btn, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Cancel</button>
+            {result.kind === "series" && (<>
+              {result.series && <Row><span className="font-semibold">Recurring series, every {plural.replace(/s$/, "")}</span></Row>}
+              <p className="px-1 text-[13px] leading-snug text-[#1a1816]">Move <b>{result.client}</b> ({result.caregiver}) from {result.from} to <b>{result.to}</b>?</p>
+              {result.checks.map((c, i) => <Row key={i} icon={c.state}><span className="font-semibold">{c.label}</span> {c.detail}</Row>)}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {!result.checks.some((c) => c.state === "block") && (<>
+                  <button type="button" disabled={busy} onClick={() => moveTo(result.startMin, "one")} className={cx(s.btnInk, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>{result.series ? "This visit only" : "Confirm move"}</button>
+                  {result.series && <button type="button" disabled={busy} onClick={() => moveTo(result.startMin, "following")} className={cx(s.btn, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>All following {plural}</button>}
+                </>)}
+                <button type="button" onClick={close} className={cx(s.btn, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>{startMove ? "Revert" : "Cancel"}</button>
               </div>
+            </>)}
+
+            {result.kind === "offered" && (<>
+              <OfferCard offer={result.offer} busy={busy} onWithdraw={() => withdraw(result.offer.id)} justSent texted={result.texted} />
             </>)}
 
             {result.kind === "lock" && (<>
@@ -274,6 +347,21 @@ function Starters({ shift, others, onSwap, onCover }: { shift: SchedShift; other
       {others.map((o) => (
         <button key={o.personId} type="button" onClick={() => onSwap(o)} className={chip}><SwapIcon decorative />Switch client to {o.name}</button>
       ))}
+    </div>
+  );
+}
+
+function OfferCard({ offer, busy, onWithdraw, justSent, texted }: { offer: OpenOffer; busy: boolean; onWithdraw: () => void; justSent?: boolean; texted?: number }) {
+  return (
+    <div className="space-y-2">
+      <Row icon="pass"><span className="font-semibold">{justSent ? `Offer sent to ${offer.names.length} eligible DSP${offer.names.length === 1 ? "" : "s"}` : `On offer to ${offer.names.length} DSP${offer.names.length === 1 ? "" : "s"}`}</span></Row>
+      <p className="px-1 text-[12.5px] leading-snug text-[#68625a]">
+        {justSent ? `In-app message sent${texted ? `, and ${texted} text${texted === 1 ? "" : "s"}` : ""}. ` : ""}The first DSP to accept claims the shift automatically. Open until the shift starts.
+      </p>
+      <div className="flex flex-wrap gap-1.5 px-1">
+        {offer.names.map((n) => <span key={n} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-[#1a1816] ring-1 ring-[#181615]/[0.08]"><Check small />{n}</span>)}
+      </div>
+      <button type="button" disabled={busy} onClick={onWithdraw} className={cx(s.btn, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Withdraw offer</button>
     </div>
   );
 }
