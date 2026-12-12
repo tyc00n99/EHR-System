@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EVVora AI — Iconic Loona Mark &amp; Motion Lab (v2)</title>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.has("view")) {
+    document.documentElement.dataset.instantPreview = "1";
+  }
+})();
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; border: 0 solid transparent; }
+
+  :root {
+    --surface: #FFFFFF;
+    --sidebar: #FAF9F7;
+    --ink: #231F1D;
+    --muted: #68625A;
+    --subtle: #8C8680;
+    --line: rgba(35, 31, 29, 0.085);
+    --line-strong: rgba(35, 31, 29, 0.14);
+    --terracotta: #B85A3F;
+    --gold: #E2A246;
+    --ok: #156B45;
+    --ok-bg: #EAF8F1;
+    --warn: #B45309;
+    --warn-bg: #FEF6E7;
+    --danger: #B91C1C;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+    --sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  html {
+    margin: 0; padding: 0; height: 100%; font-size: 16px;
+    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #FFFFFF; color: var(--ink); font-family: var(--sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-size: 0.875rem; line-height: 1.5; text-align: start;
+  }
+
+  button, input { font-family: inherit; color: inherit; -webkit-appearance: none; appearance: none; }
+  button { transition: transform 100ms var(--ease-out), background-color 140ms ease; }
+  button:active { transform: scale(0.95); }
+
+  /* =========================================================
+     LOONA COMPOSITOR LAYER GROUPS (transform & opacity ONLY)
+     ========================================================= */
+  .loona-svg { display: block; overflow: visible; }
+  .loona-hull-x, .loona-hull-y {
+    transform-box: fill-box; transform-origin: center;
+  }
+  .loona-head {
+    transform-box: fill-box; transform-origin: 45% 82%;
+    transition: transform 180ms var(--ease-out);
+  }
+  .loona-star {
+    transform-box: fill-box; transform-origin: center;
+    transition: transform 180ms var(--ease-out), opacity 180ms ease;
+    opacity: 0.88;
+  }
+  .loona-ripple {
+    transform-box: fill-box; transform-origin: center;
+    opacity: 0.9;
+  }
+
+  /* State 2: Listening (steady 180ms head tilt on focus/typing — zero keystroke jitter) */
+  .loona-svg.state-listening .loona-head {
+    transform: rotate(-5deg) translateY(0.8px);
+  }
+  .loona-svg.state-listening .loona-star {
+    transform: scale(1.14); opacity: 1;
+  }
+
+  /* Static pose cues inside Slide 2 documentation cards so all 4 states are distinct in stills */
+  .state-card .loona-svg.state-thinking .loona-hull-x { transform: translateX(3px); }
+  .state-card .loona-svg.state-thinking .loona-hull-y { transform: translateY(-3px) rotate(1.5deg); }
+  .state-card .loona-svg.state-thinking .loona-star { transform: rotate(45deg) scale(1.16); opacity: 1; }
+  .state-card .loona-svg.state-thinking .loona-ripple { transform: scaleX(1.06); }
+  .state-card .loona-svg.state-approved .loona-head { transform: rotate(8deg) translateY(1.8px); }
+  .state-card .loona-svg.state-approved .loona-star { transform: scale(1.3) rotate(45deg); opacity: 1; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ghost-btn:hover { background: #F1EFEA; }
+    .primary-btn:hover { background: #36302D; }
+    .pill-preview:hover { transform: translateY(-1px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .loona-hull-x, .loona-hull-y, .loona-head, .loona-star, .loona-ripple, button {
+      transition: opacity 160ms ease !important;
+      transform: none !important;
+    }
+  }
+
+  /* =========================================================
+     CANVAS CHROME
+     ========================================================= */
+  .desk-stage {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 0%, #FAF8F5 0%, #ECEFF4 100%);
+    padding: 1.5rem 2.25rem; display: flex; align-items: center; justify-content: center;
+  }
+
+  .sheet {
+    width: 100%; max-width: 1320px; border-radius: 22px;
+    background: #FFFFFF; border: 1px solid rgba(35, 31, 29, 0.09);
+    box-shadow: inset 0 1px 0 #FFFFFF, 0 32px 76px -24px rgba(35, 31, 29, 0.14);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+
+  .sheet-head {
+    height: 58px; padding: 0 2rem; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .evvora-wordmark { display: block; height: 17px; width: auto; }
+  .head-left { display: flex; align-items: center; gap: 0.75rem; }
+  .head-sep { width: 1px; height: 18px; background: var(--line-strong); }
+  .head-crumb { font-size: 0.8125rem; color: var(--muted); }
+  .head-crumb b { color: var(--ink); font-weight: 600; }
+
+  .seg-wrap {
+    padding: 3px; border-radius: 9px; background: rgba(35, 31, 29, 0.05);
+    border: 1px solid rgba(35, 31, 29, 0.055); display: inline-flex; align-items: center; gap: 2px;
+  }
+  .seg-btn {
+    height: 26px; padding: 0 0.75rem; border-radius: 6.5px; background: transparent;
+    color: var(--muted); font-size: 0.75rem; font-weight: 500; cursor: pointer;
+    text-box: trim-both cap alphabetic;
+  }
+  .seg-btn[aria-selected="true"] {
+    background: #FFFFFF; color: var(--ink); font-weight: 600;
+    box-shadow: 0 1px 3px rgba(35, 31, 29, 0.10);
+  }
+
+  .sheet-body {
+    padding: 1.75rem 2.25rem 2rem; display: flex; flex-direction: column; gap: 1.4rem;
+  }
+  .hero-kicker {
+    font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--terracotta);
+  }
+  .hero-title {
+    margin: 0.3rem 0 0; font-family: var(--serif); font-size: 1.95rem; font-weight: 500;
+    letter-spacing: -0.024em; line-height: 1.12; color: var(--ink);
+  }
+  .hero-sub {
+    margin: 0.4rem 0 0; font-size: 0.875rem; color: var(--muted); max-width: 68ch; line-height: 1.5;
+  }
+
+  /* SLIDE 1: ICON SYSTEM + OPTICAL SIZING */
+  .sys-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 1.5rem; align-items: stretch; }
+  .hero-mark-card {
+    border: 1px solid var(--line); border-radius: 18px; background: #FAF9F7;
+    padding: 1.75rem; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    background-image: radial-gradient(rgba(35, 31, 29, 0.06) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .anatomy-row { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 1.25rem; }
+  .anat-chip {
+    padding: 0.5rem 0.7rem; border-radius: 10px; background: #FFFFFF;
+    border: 1px solid var(--line); font-size: 0.75rem; display: flex; align-items: center; gap: 0.45rem;
+  }
+  .anat-dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; }
+
+  .scale-col { display: flex; flex-direction: column; gap: 1rem; }
+  .panel-box { border: 1px solid var(--line); border-radius: 16px; padding: 1.15rem 1.35rem; background: #FFFFFF; }
+  .panel-kicker {
+    font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--subtle); margin-bottom: 0.85rem;
+  }
+
+  .app-tiles-row { display: flex; align-items: center; gap: 1.5rem; }
+  .tile-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; font-size: 0.71875rem; color: var(--muted); }
+  .ios-tile {
+    width: 78px; height: 78px; border-radius: 19px; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 10px 24px -8px rgba(35, 31, 29, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+  .ios-tile.light { background: #FAF7F2; border: 1px solid rgba(35, 31, 29, 0.10); }
+  .ios-tile.dark { background: #231F1D; border: 1px solid rgba(255, 255, 255, 0.08); }
+
+  .opt-split { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .opt-box {
+    padding: 0.75rem 0.9rem; border-radius: 12px; background: #FAF9F7; border: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 0.5rem;
+  }
+  .opt-lbl { font-size: 0.6875rem; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .opt-sub { font-size: 0.6875rem; color: var(--muted); line-height: 1.35; }
+  .sizes-inline { display: flex; align-items: center; gap: 0.85rem; }
+
+  .pill-preview {
+    height: 32px; padding: 0 0.7rem 0 0.45rem; border-radius: 9px; background: #FFFFFF;
+    border: 1px solid rgba(35, 31, 29, 0.12); box-shadow: 0 1px 2px rgba(35, 31, 29, 0.05);
+    display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78125rem; font-weight: 600;
+    transition: transform 160ms var(--ease-out);
+  }
+
+  /* SLIDE 2: 4-STATE MOTION SYSTEM */
+  .states-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+  .state-card {
+    border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #FFFFFF;
+    display: flex; flex-direction: column;
+  }
+  .state-stage {
+    padding: 1.375rem 1rem; background: #FAF9F7; border-bottom: 1px solid var(--line);
+    display: flex; flex-direction: column; align-items: center; gap: 0.75rem;
+  }
+  .state-badge {
+    height: 21px; padding: 0 0.55rem; border-radius: 999px; background: #FFFFFF;
+    border: 1px solid var(--line-strong); font-size: 0.6875rem; font-weight: 600; color: var(--ink);
+    display: inline-flex; align-items: center; gap: 0.3rem;
+  }
+  .state-body { padding: 1rem 1.1rem 1.15rem; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 0.75rem; }
+  .state-title { font-family: var(--serif); font-size: 1.1875rem; font-weight: 500; color: var(--ink); line-height: 1.2; }
+  .state-desc { margin: 0.3rem 0 0; font-size: 0.78125rem; color: var(--muted); line-height: 1.48; }
+  .spec-pill {
+    padding: 0.35rem 0.55rem; border-radius: 8px; background: #FAF9F7; border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 0.6875rem; color: var(--muted);
+  }
+
+  .sim-bar {
+    padding: 0.875rem 1.25rem; border-radius: 14px; background: #FAF9F7;
+    border: 1px solid var(--line-strong);
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+  .sim-input {
+    width: 340px; height: 34px; padding: 0 0.85rem; border-radius: 999px; background: #FFFFFF;
+    border: 1px solid var(--line-strong); font-size: 0.8125rem; outline: none;
+  }
+  .ghost-btn {
+    height: 30px; padding: 0 0.7rem; border-radius: 8px; background: #FFFFFF;
+    border: 1px solid var(--line-strong); font-size: 0.75rem; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 0.35rem;
+  }
+  .primary-btn {
+    height: 30px; padding: 0 0.85rem; border-radius: 8px; background: var(--ink); color: #FFFFFF;
+    font-size: 0.75rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center;
+  }
+
+  /* SLIDE 3: LIVE WORKSPACE SHOWCASE (?view=live) */
+  .app-shell {
+    width: 100vw; height: 100vh; display: grid; grid-template-columns: 248px 1fr;
+    overflow: hidden; background: #FFFFFF;
+  }
+  .sidebar {
+    background: var(--sidebar); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 0.875rem 0.75rem; min-height: 0; overflow: hidden;
+  }
+  .sb-org { font-family: var(--serif); font-size: 1.0625rem; font-weight: 500; line-height: 1.2; }
+  .ai-nav-pill {
+    width: 100%; height: 40px; padding: 0 0.625rem; border-radius: 10px; background: #FFFFFF;
+    border: 1px solid rgba(35, 31, 29, 0.12); box-shadow: 0 1px 2px rgba(35, 31, 29, 0.04);
+    display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; font-weight: 600;
+  }
+  .nav-group { margin-top: 1.125rem; }
+  .nav-kicker {
+    display: flex; align-items: center; gap: 0.45rem; padding: 0 0.375rem 0.4rem;
+    font-size: 0.625rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle);
+  }
+  .nav-rail-list {
+    margin-left: 0.55rem; padding-left: 0.65rem; border-left: 1.5px solid rgba(184, 90, 63, 0.28);
+    display: flex; flex-direction: column; gap: 0.15rem;
+  }
+  .nav-item { display: flex; align-items: center; justify-content: space-between; padding: 0.375rem 0.45rem; font-size: 0.8125rem; }
+
+  .chat-stage {
+    position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;
+  }
+  .chat-body {
+    flex: 1; min-height: 0; padding: 1.25rem 2rem; display: flex; flex-direction: column; justify-content: center;
+  }
+  .thread-col { width: 100%; max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.15rem; }
+  .user-bubble { padding: 0.55rem 0.95rem; border-radius: 18px; background: #F4F2EE; font-size: 0.875rem; }
+  .thinking-bar {
+    display: inline-flex; align-items: center; gap: 0.65rem;
+    padding: 0.45rem 0.85rem 0.45rem 0.55rem; border-radius: 999px;
+    background: #FAF9F7; border: 1px solid var(--line-strong); align-self: flex-start;
+  }
+  .action-card {
+    border: 1px solid rgba(35, 31, 29, 0.12); border-radius: 14px; background: #FFFFFF; overflow: hidden;
+    box-shadow: 0 8px 26px -14px rgba(35, 31, 29, 0.12);
+  }
+  .cand-row {
+    display: grid; grid-template-columns: 1.3fr 0.7fr 0.8fr auto; gap: 0.75rem; align-items: center;
+    padding: 0.48rem 0.65rem; border-radius: 10px; border: 1px solid var(--line); font-size: 0.8125rem;
+  }
+  .chk-circle {
+    width: 17px; height: 17px; border-radius: 999px; background: var(--ok-bg); color: var(--ok);
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .composer-pill {
+    max-width: 680px; margin: 0 auto; height: 50px; padding: 0 0.5rem 0 0.75rem;
+    border-radius: 999px; background: #FFFFFF; border: 1px solid rgba(35, 31, 29, 0.11);
+    box-shadow: 0 8px 24px -8px rgba(184, 90, 63, 0.16), 0 6px 20px -6px rgba(139, 92, 246, 0.12);
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .messages-fab {
+    position: absolute; right: 20px; bottom: 20px; height: 40px; padding: 0 0.95rem; border-radius: 999px;
+    background: #FFFFFF; border: 1px solid rgba(35, 31, 29, 0.12); box-shadow: 0 4px 16px rgba(35, 31, 29, 0.08);
+    display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+(() => {
+  const CHK = `<span class="chk-circle"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>`;
+  const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+  const EASE_IO = "cubic-bezier(0.77, 0, 0.175, 1)";
+
+  /**
+   * Iconic Loona SVG Mark (viewBox 0 0 120 120)
+   * Fix #5: Explicit optical sizing ("sm" for <=24px, "lg" for >=28px).
+   * Fix #4: Decoupled .loona-hull-x and .loona-hull-y wrappers for coprime WAAPI Lake Glide.
+   */
+  function iconicLoonaSvg(size, stateClass = "state-idle", darkBg = false, forceOptical = null, domId = "") {
+    const optical = forceOptical || (size <= 24 ? "sm" : "lg");
+    const hull = darkBg ? "#FAF6F0" : "#231F1D";
+    const collarBg = darkBg ? "#231F1D" : "#FAF6F0";
+    const collarTick = darkBg ? "#FAF6F0" : "#231F1D";
+    const wingDots = darkBg ? "#231F1D" : "#FAF6F0";
+    const beak = darkBg ? "#D9CEC2" : "#443D39";
+    const ripple = darkBg ? "#7BA89C" : "#6E998D";
+
+    const wingHtml = optical === "sm"
+      ? `<circle cx="43.5" cy="74" r="5" fill="${wingDots}"/>`
+      : `<circle cx="38" cy="70" r="3.4" fill="${wingDots}"/>
+         <circle cx="49" cy="70" r="3.4" fill="${wingDots}"/>
+         <circle cx="43.5" cy="79" r="3.4" fill="${wingDots}"/>`;
+
+    const collarHtml = optical === "sm"
+      ? `<path d="M49 51 Q66 57.5 83 51 L84 58.5 Q66 65 48 58.5 Z" fill="${collarBg}"/>`
+      : `<path d="M50 51 Q66 57 82 51 L83 58 Q66 64 49 58 Z" fill="${collarBg}"/>
+         <path d="M57 52.5 V59 M66 54 V60.5 M75 52.5 V59" stroke="${collarTick}" stroke-width="2.6" stroke-linecap="round"/>`;
+
+    const beakHtml = optical === "sm"
+      ? `<path d="M81 31 Q98 33 107 39 Q97 44 81 43 Z" fill="${beak}"/>`
+      : `<path d="M82 32 Q96 34 104 39 Q95 43 82 42 Z" fill="${beak}"/>`;
+
+    const starHtml = optical === "sm"
+      ? `<path class="loona-star" d="M100 7 L103.6 17 L113.5 20.5 L103.6 24 L100 34 L96.4 24 L86.5 20.5 L96.4 17 Z" fill="#E2A246"/>`
+      : `<path class="loona-star" d="M100 9 L103 17.5 L111.5 20.5 L103 23.5 L100 32 L97 23.5 L88.5 20.5 L97 17.5 Z" fill="#E2A246"/>`;
+
+    const eyeHtml = optical === "sm"
+      ? (darkBg ? `<circle cx="72" cy="33" r="3.8" fill="#231F1D"/>` : `<circle cx="72" cy="33" r="4.5" fill="#FFFFFF"/><circle cx="72.8" cy="33" r="2.7" fill="#231F1D"/>`)
+      : (darkBg ? `<circle cx="72" cy="33" r="3.6" fill="#231F1D"/><circle cx="73.2" cy="31.8" r="1.2" fill="#FFFFFF"/><circle cx="67.5" cy="41.5" r="3.5" fill="#E08269" opacity="0.82"/>` : `<circle cx="72" cy="33" r="4" fill="#FFFFFF"/><circle cx="72.8" cy="33" r="2.5" fill="#231F1D"/><circle cx="73.8" cy="31.8" r="1" fill="#FFFFFF"/><circle cx="67.5" cy="41.5" r="3.5" fill="#E08269" opacity="0.78"/>`);
+
+    const idAttr = domId ? `id="${domId}"` : "";
+    return `<svg ${idAttr} class="loona-svg ${stateClass}" data-optical="${optical}" width="${size}" height="${size}" viewBox="0 0 120 120" role="img" aria-label="Loona EVVora AI icon">
+      <path class="loona-ripple" d="M18 99 Q56 106 94 99" fill="none" stroke="${ripple}" stroke-width="${optical === "sm" ? "5.2" : "4.5"}" stroke-linecap="round"/>
+      ${starHtml}
+      <g class="loona-hull-x">
+        <g class="loona-hull-y">
+          <path d="M14 68 L28 63 C36 52, 54 48, 72 52 C86 55, 92 68, 88 85 C86 90, 80 93, 70 93 L28 93 C18 93, 12 81, 14 68 Z" fill="${hull}"/>
+          <path d="M72 53 C84 57, 91 71, 88 85 C86 90, 80 93, 71 93 C76 80, 77 67, 72 53 Z" fill="#B85A3F"/>
+          ${wingHtml}
+          <g class="loona-head">
+            <path d="M51 39 L48 61 L83 61 L80 39 Z" fill="${hull}"/>
+            <circle cx="66" cy="37" r="19" fill="${hull}"/>
+            ${collarHtml}
+            ${beakHtml}
+            ${eyeHtml}
+          </g>
+        </g>
+      </g>
+    </svg>`;
+  }
+
+  /**
+   * Fix #2 & #4: Interruptible WAAPI Lake Glide + Seamless Presentation Settle.
+   * Captures current live transform matrix before settling to avoid mid-flight snaps.
+   */
+  const activeAnims = new WeakMap();
+
+  function cancelElementAnims(el, settleDuration = 240) {
+    if (!el || typeof el.animate !== "function") return;
+    const prev = activeAnims.get(el);
+    if (!prev) return;
+    const liveTransform = getComputedStyle(el).transform;
+    const liveOpacity = getComputedStyle(el).opacity;
+    prev.forEach((a) => a.cancel());
+    activeAnims.delete(el);
+    if (liveTransform && liveTransform !== "none") {
+      const s = el.animate(
+        [{ transform: liveTransform, opacity: Number(liveOpacity) || 1 }, { transform: "none", opacity: 1 }],
+        { duration: settleDuration, easing: EASE_OUT, fill: "none" }
+      );
+      s.onfinish = () => s.cancel();
+    }
+  }
+
+  function setLoonaState(svg, nextState) {
+    if (!svg) return;
+    svg.classList.remove("state-idle", "state-listening", "state-thinking", "state-approved");
+    svg.classList.add(nextState);
+
+    const hullX = svg.querySelector(".loona-hull-x");
+    const hullY = svg.querySelector(".loona-hull-y");
+    const head = svg.querySelector(".loona-head");
+    const star = svg.querySelector(".loona-star");
+    const ripple = svg.querySelector(".loona-ripple");
+
+    [hullX, hullY, head, star, ripple].forEach((el) => cancelElementAnims(el, 240));
+
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof svg.animate !== "function") return;
+
+    if (nextState === "state-thinking") {
+      if (reduced) {
+        if (star) {
+          const a = star.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 1300, iterations: Infinity, direction: "alternate", easing: "ease-in-out" });
+          activeAnims.set(star, [a]);
+        }
+        return;
+      }
+      if (hullX) {
+        activeAnims.set(hullX, [
+          hullX.animate([{ transform: "translateX(-3px)" }, { transform: "translateX(3px)" }], { duration: 2400, iterations: Infinity, direction: "alternate", easing: EASE_IO })
+        ]);
+      }
+      if (hullY) {
+        activeAnims.set(hullY, [
+          hullY.animate([{ transform: "translateY(0px) rotate(-1.4deg)" }, { transform: "translateY(-3px) rotate(1.4deg)" }], { duration: 1600, iterations: Infinity, direction: "alternate", easing: EASE_IO })
+        ]);
+      }
+      if (star) {
+        activeAnims.set(star, [
+          star.animate([{ transform: "rotate(0deg) scale(0.94)", opacity: 0.9 }, { transform: "rotate(180deg) scale(1.14)", opacity: 1 }, { transform: "rotate(360deg) scale(0.94)", opacity: 0.9 }], { duration: 2600, iterations: Infinity, easing: "linear" })
+        ]);
+      }
+      if (ripple) {
+        activeAnims.set(ripple, [
+          ripple.animate([{ transform: "scaleX(0.92)", opacity: 0.6 }, { transform: "scaleX(1.06)", opacity: 1 }], { duration: 1600, iterations: Infinity, direction: "alternate", easing: EASE_IO })
+        ]);
+      }
+    } else if (nextState === "state-approved" && !reduced) {
+      if (head) {
+        const a = head.animate(
+          [{ transform: "rotate(0deg)" }, { transform: "rotate(9deg) translateY(1.8px)" }, { transform: "rotate(0deg)" }],
+          { duration: 360, easing: EASE_OUT }
+        );
+        activeAnims.set(head, [a]);
+      }
+      if (star) {
+        const b = star.animate(
+          [{ transform: "scale(1) rotate(0deg)", opacity: 1 }, { transform: "scale(1.36) rotate(45deg)", opacity: 1 }, { transform: "scale(1) rotate(90deg)", opacity: 0.9 }],
+          { duration: 420, easing: EASE_OUT }
+        );
+        activeAnims.set(star, [b]);
+      }
+    }
+  }
+
+  const WORDMARK = `<svg class="evvora-wordmark" viewBox="0 0 1360 360" role="img" aria-label="EVVora">
+    <g fill="#231F1D">
+      <path d="M88 70H228V116H112V145H214V189H112V234H228V280H88C58 280 42 263 42 234V116C42 87 58 70 88 70Z"/>
+      <path d="M220 70H278L346 219L414 70H470L538 219L606 70H664L570 269C564 282 553 290 539 290C526 290 515 282 509 269L442 125L375 269C369 282 358 290 345 290C331 290 320 282 314 269L220 70Z"/>
+      <path fill-rule="evenodd" d="M772 64C705 64 658 111 658 175C658 239 705 286 772 286C839 286 886 239 886 175C886 111 839 64 772 64ZM772 112C809 112 834 138 834 175C834 212 809 238 772 238C735 238 710 212 710 175C710 138 735 112 772 112Z"/>
+      <path fill-rule="evenodd" d="M910 70H1000C1064 70 1097 99 1097 149C1097 183 1080 208 1048 220L1092 280H1028L988 227H963V280H910V70ZM963 114V184H997C1028 184 1044 172 1044 149C1044 126 1028 114 997 114H963Z"/>
+      <path fill-rule="evenodd" d="M1206 70H1248L1335 280H1276L1259 235H1193L1176 280H1117L1206 70ZM1226 130L1208 191H1244L1226 130Z"/>
+    </g>
+    <path d="M92 256C270 268 486 276 635 226" fill="none" stroke="#B85A3F" stroke-width="18" stroke-linecap="round"/>
+    <path d="M1199 199H1253L1263 221H1191L1199 199Z" fill="#B85A3F"/>
+  </svg>`;
+
+  const q = new URLSearchParams(location.search);
+  let view = ["system", "motion", "live"].includes(q.get("view")) ? q.get("view") : "system";
+  let liveStreamThinking = true;
+
+  function navHeader() {
+    return `
+      <header class="sheet-head">
+        <div class="head-left">
+          ${WORDMARK}
+          <span class="head-sep" aria-hidden="true"></span>
+          <span class="head-crumb">EVVora AI / <b>Iconic Loona Brand &amp; Motion System (v2)</b></span>
+        </div>
+        <div class="seg-wrap" role="tablist">
+          <button type="button" class="seg-btn" data-view="system" aria-selected="${view === "system"}">01 Iconic Mark</button>
+          <button type="button" class="seg-btn" data-view="motion" aria-selected="${view === "motion"}">02 How It Moves</button>
+          <button type="button" class="seg-btn" data-view="live" aria-selected="${view === "live"}">03 Live in UI</button>
+        </div>
+      </header>`;
+  }
+
+  function render() {
+    const root = document.getElementById("app");
+    if (view === "system") {
+      root.innerHTML = `
+        <div class="desk-stage">
+          <div class="sheet">
+            ${navHeader()}
+            <div class="sheet-body">
+              <div>
+                <div class="hero-kicker">ICONIC BRAND EMBLEM &ndash; OPTICAL SIZED</div>
+                <h1 class="hero-title">Loona distilled into a two-weight optical icon system</h1>
+                <p class="hero-sub">Built with Apple SF Symbol-style optical sizing: <b>Optical Regular (&ge;28px)</b> preserves the 3-stripe MN Loon collar and 3 speckles, while <b>Optical Small (&le;24px)</b> automatically simplifies to 1 bold collar band and 1 wing highlight dot for razor-sharp sidebar and favicon legibility.</p>
+              </div>
+
+              <div class="sys-grid">
+                <div class="hero-mark-card">
+                  ${iconicLoonaSvg(204, "state-idle", false, "lg")}
+                  <div class="anatomy-row">
+                    <div class="anat-chip"><span class="anat-dot" style="background:#231F1D;"></span><span>Sculpted Espresso Hull</span></div>
+                    <div class="anat-chip"><span class="anat-dot" style="background:#B85A3F;"></span><span>EVVora Terracotta Swoosh</span></div>
+                    <div class="anat-chip"><span class="anat-dot" style="background:#E2A246;"></span><span>North Star State Beacon</span></div>
+                    <div class="anat-chip"><span class="anat-dot" style="background:#6E998D;"></span><span>Optical Collar &amp; Ripple</span></div>
+                  </div>
+                </div>
+
+                <div class="scale-col">
+                  <div class="panel-box">
+                    <div class="panel-kicker">LIGHT &amp; DARK APP TILES (CAPACITOR / IOS / FAVICON)</div>
+                    <div class="app-tiles-row">
+                      <div class="tile-wrap">
+                        <div class="ios-tile light">${iconicLoonaSvg(58, "state-idle", false, "lg")}</div>
+                        <span>Light Tile</span>
+                      </div>
+                      <div class="tile-wrap">
+                        <div class="ios-tile dark">${iconicLoonaSvg(58, "state-idle", true, "lg")}</div>
+                        <span>Espresso Tile</span>
+                      </div>
+                      <div class="tile-wrap">
+                        <div style="width:44px;height:44px;border-radius:999px;background:#FAF9F7;border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;">
+                          ${iconicLoonaSvg(32, "state-idle", false, "lg")}
+                        </div>
+                        <span>Chat Byline (32px)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="panel-box">
+                    <div class="panel-kicker">AUTOMATIC OPTICAL SCALING (SF SYMBOL DISCIPLINE)</div>
+                    <div class="opt-split">
+                      <div class="opt-box">
+                        <span class="opt-lbl">Optical Regular (&ge;28px)</span>
+                        <div class="sizes-inline">
+                          ${iconicLoonaSvg(42, "state-idle", false, "lg")}
+                          ${iconicLoonaSvg(30, "state-idle", false, "lg")}
+                        </div>
+                        <span class="opt-sub">3-stripe collar, 3 wing dots, blush &amp; catchlight</span>
+                      </div>
+                      <div class="opt-box">
+                        <span class="opt-lbl">Optical Small (&le;24px)</span>
+                        <div class="sizes-inline">
+                          <span class="pill-preview">${iconicLoonaSvg(20, "state-idle", false, "sm")}<span>EVVora AI</span></span>
+                          ${iconicLoonaSvg(16, "state-idle", false, "sm")}
+                        </div>
+                        <span class="opt-sub">Single bold collar, 1 wing dot, 1.15x star &amp; beak</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    } else if (view === "motion") {
+      root.innerHTML = `
+        <div class="desk-stage">
+          <div class="sheet">
+            ${navHeader()}
+            <div class="sheet-body" style="gap:1.25rem;">
+              <div>
+                <div class="hero-kicker">INTERRUPTIBLE WAAPI MOTION (/ANIMATE + /APPLE-DESIGN)</div>
+                <h1 class="hero-title">Still at rest, steady tilt on input, organic glide while thinking</h1>
+                <p class="hero-sub">Zero per-keystroke hopping while composing clinical prompts, decoupled coprime X/Y rhythms (<span style="font-family:var(--mono);font-size:0.8125rem;">2.4s / 1.6s</span>) so water motion feels organic, and instant WAAPI presentation-matrix settle so ending mid-glide never snaps.</p>
+              </div>
+
+              <div class="states-grid">
+                <article class="state-card">
+                  <div class="state-stage">
+                    <span class="state-badge">01 At Rest</span>
+                    ${iconicLoonaSvg(104, "state-idle", false, "lg")}
+                  </div>
+                  <div class="state-body">
+                    <div>
+                      <div class="state-title">Idle</div>
+                      <p class="state-desc">100% still while admins read schedules, notes, or claims. Zero idle loop fatigue.</p>
+                    </div>
+                    <div class="spec-pill">0ms static &ndash; single focal point</div>
+                  </div>
+                </article>
+
+                <article class="state-card">
+                  <div class="state-stage">
+                    <span class="state-badge" style="border-color:rgba(184,90,63,0.35);color:#A64B31;">02 User Typing</span>
+                    ${iconicLoonaSvg(104, "state-listening", false, "lg")}
+                  </div>
+                  <div class="state-body">
+                    <div>
+                      <div class="state-title">Listening</div>
+                      <p class="state-desc">Holds one calm -5deg attentive tilt while typing. Per-keystroke bouncing rejected per Gate 1.</p>
+                    </div>
+                    <div class="spec-pill">180ms cubic-bezier(0.23,1,0.32,1)</div>
+                  </div>
+                </article>
+
+                <article class="state-card">
+                  <div class="state-stage">
+                    <span class="state-badge" style="border-color:rgba(226,162,70,0.5);color:#9A6315;">03 Looking Up Tools</span>
+                    ${iconicLoonaSvg(104, "state-thinking", false, "lg")}
+                  </div>
+                  <div class="state-body">
+                    <div>
+                      <div class="state-title">Lake Glide (WAAPI)</div>
+                      <p class="state-desc">Decoupled X glide (2.4s) + Y buoyancy &amp; tilt (1.6s) + North Star. Settles seamlessly mid-flight.</p>
+                    </div>
+                    <div class="spec-pill">240ms matrix settle on exit</div>
+                  </div>
+                </article>
+
+                <article class="state-card">
+                  <div class="state-stage">
+                    <span class="state-badge" style="border-color:rgba(21,107,69,0.35);color:#156B45;">04 Action Approved</span>
+                    ${iconicLoonaSvg(104, "state-approved", false, "lg")}
+                  </div>
+                  <div class="state-body">
+                    <div>
+                      <div class="state-title">Approved</div>
+                      <p class="state-desc">Rare delight: one cheerful +9deg head nod + golden North Star pop when approving a card.</p>
+                    </div>
+                    <div class="spec-pill">360ms ease-out single pop</div>
+                  </div>
+                </article>
+              </div>
+
+              <div class="sim-bar">
+                <div style="display:flex;align-items:center;gap:0.875rem;">
+                  <span id="sim-wrap">${iconicLoonaSvg(48, "state-idle", false, "lg", "sim-loona")}</span>
+                  <input id="sim-input" class="sim-input" type="text" placeholder="Type (steady tilt), press Enter for WAAPI Lake Glide..." />
+                </div>
+                <div style="display:flex;align-items:center;gap:0.45rem;">
+                  <button type="button" class="ghost-btn" data-sim="state-idle">Settle Idle</button>
+                  <button type="button" class="ghost-btn" data-sim="state-listening">Listening</button>
+                  <button type="button" class="ghost-btn" data-sim="state-thinking">Start Lake Glide</button>
+                  <button type="button" class="primary-btn" data-sim="state-approved">Approve Delight</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+
+      const simSvg = document.getElementById("sim-loona");
+      const simInp = document.getElementById("sim-input");
+      simInp?.addEventListener("focus", () => setLoonaState(simSvg, "state-listening"));
+      simInp?.addEventListener("blur", () => { if (!simInp.value.trim()) setLoonaState(simSvg, "state-idle"); });
+      simInp?.addEventListener("input", () => setLoonaState(simSvg, simInp.value.trim() ? "state-listening" : "state-idle"));
+      simInp?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          setLoonaState(simSvg, "state-thinking");
+          setTimeout(() => setLoonaState(simSvg, "state-approved"), 2800);
+        }
+      });
+      document.querySelectorAll("[data-sim]").forEach((b) => {
+        b.addEventListener("click", () => setLoonaState(simSvg, b.getAttribute("data-sim")));
+      });
+    } else {
+      // Slide 3: Single Focal Point Rule Live in EVVora Workspace
+      root.innerHTML = `
+        <div class="app-shell">
+          <aside class="sidebar">
+            <div>
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;padding:0.125rem 0.375rem 0.75rem;">
+                <div>
+                  <div class="sb-org">Sonder Homecare</div>
+                  <div style="font-size:0.6875rem;color:var(--subtle);margin-top:0.1rem;">EVVora</div>
+                </div>
+              </div>
+
+              <!-- Sidebar uses Optical Small (22px), 100% calm so only active reply thread animates -->
+              <div class="ai-nav-pill">
+                ${iconicLoonaSvg(22, "state-idle", false, "sm")}
+                <span>EVVora AI</span>
+              </div>
+
+              <div class="nav-group">
+                <div class="nav-kicker"><span style="color:var(--terracotta);">01</span><span>CARE DELIVERY</span></div>
+                <div class="nav-rail-list">
+                  <div class="nav-item"><span>Clients</span><span style="font-size:0.75rem;color:var(--muted);">3</span></div>
+                  <div class="nav-item"><span>Team</span><span style="font-size:0.75rem;color:var(--muted);">4</span></div>
+                  <div class="nav-item"><span>Schedule</span><span style="font-size:0.75rem;color:var(--terracotta);font-weight:600;">1 live</span></div>
+                </div>
+              </div>
+
+              <div class="nav-group">
+                <div class="nav-kicker"><span style="color:#2563EB;">02</span><span>DOCUMENTATION</span></div>
+                <div class="nav-rail-list" style="border-left-color:rgba(37,99,235,0.25);">
+                  <div class="nav-item"><span>Notes</span><span style="font-size:0.75rem;color:var(--warn);font-weight:600;">2 hold</span></div>
+                  <div class="nav-item"><span style="line-height:1.25;">Electronic Visit<br/>Verification</span><span style="font-size:0.75rem;color:var(--muted);">91.7%</span></div>
+                </div>
+              </div>
+
+              <div class="nav-group">
+                <div class="nav-kicker"><span style="color:var(--ok);">03</span><span>REVENUE CYCLE</span></div>
+                <div class="nav-rail-list" style="border-left-color:rgba(21,107,69,0.28);">
+                  <div class="nav-item"><span>Waystar Queue</span><span style="font-size:0.75rem;color:var(--ok);font-weight:600;">$724.62</span></div>
+                  <div class="nav-item"><span>Denials</span><span style="font-size:0.75rem;color:var(--danger);font-weight:600;">1</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div style="padding:0.7rem 0.75rem;border-radius:11px;background:rgba(35,31,29,0.04);border:1px solid rgba(35,31,29,0.06);">
+                <div style="display:flex;justify-content:space-between;font-size:0.75rem;"><span style="font-weight:600;">Pay period</span><span style="color:var(--muted);">Day 14 of 14</span></div>
+                <div style="height:3.5px;border-radius:999px;background:var(--ink);margin:0.45rem 0 0.35rem;"></div>
+                <div style="font-size:0.6875rem;color:var(--subtle);">Nov 29 &ndash; Dec 12, 2026</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.55rem;padding:0.75rem 0.25rem 0;">
+                <span style="width:30px;height:30px;border-radius:999px;background:var(--ink);color:#FFFFFF;font-size:0.6875rem;font-weight:600;display:inline-flex;align-items:center;justify-content:center;">MA</span>
+                <div><div style="font-size:0.8125rem;font-weight:600;line-height:1.2;">Mustafa</div><div style="font-size:0.6875rem;color:var(--subtle);">Admin</div></div>
+              </div>
+            </div>
+          </aside>
+
+          <main class="chat-stage">
+            <header class="sheet-head" style="height:52px;padding:0 1.375rem;">
+              <span style="font-size:0.78125rem;color:var(--muted);">Saturday, Dec 12 &ndash; 3:50 PM CST</span>
+              <div class="seg-wrap" role="tablist">
+                <button type="button" class="seg-btn" data-view="system">01 Iconic Mark</button>
+                <button type="button" class="seg-btn" data-view="motion">02 How It Moves</button>
+                <button type="button" class="seg-btn" data-view="live" aria-selected="true">03 Live in UI</button>
+              </div>
+              <button type="button" class="ghost-btn" id="btn-toggle-stream">${liveStreamThinking ? "Test WAAPI Settle" : "Resume Thinking"}</button>
+            </header>
+
+            <div class="chat-body">
+              <div class="thread-col">
+                <div style="display:flex;justify-content:flex-end;">
+                  <div class="user-bubble">Who can cover Clara Jensen's 10 AM Homemaker shift today?</div>
+                </div>
+
+                <div>
+                  <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.4rem;">
+                    ${iconicLoonaSvg(28, "state-idle", false, "lg")}
+                    <span style="font-size:0.8125rem;font-weight:600;">EVVora AI</span>
+                  </div>
+                  <div style="font-family:var(--serif);font-size:1.03125rem;line-height:1.55;">
+                    Three oriented caregivers are free at 10 AM under 40h this week. Assign one below or broadcast the open shift:
+                  </div>
+                </div>
+
+                <div class="action-card">
+                  <div style="padding:0.75rem 1rem;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                      <div style="font-size:0.65625rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--terracotta);">Open Shift Cover</div>
+                      <div style="font-size:0.9375rem;font-weight:600;">Clara Jensen (Homemaker, S5130 TG)</div>
+                    </div>
+                    <span style="height:22px;padding:0 0.55rem;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-size:0.6875rem;font-weight:600;display:inline-flex;align-items:center;">Awaiting approval</span>
+                  </div>
+                  <div style="padding:0.7rem 1rem;display:flex;flex-direction:column;gap:0.45rem;">
+                    <div class="cand-row">
+                      <div style="display:flex;align-items:center;gap:0.5rem;font-weight:600;">${CHK}<span>Amina Hassan</span></div>
+                      <span>33h / 40h</span>
+                      <span style="color:var(--ok);font-weight:600;">11 min away</span>
+                      <span class="ghost-btn" style="height:26px;display:inline-flex;align-items:center;">Assign</span>
+                    </div>
+                    <div class="cand-row">
+                      <div style="display:flex;align-items:center;gap:0.5rem;font-weight:600;">${CHK}<span>David Chen</span></div>
+                      <span>31h / 40h</span>
+                      <span style="color:var(--ok);font-weight:600;">14 min away</span>
+                      <span class="ghost-btn" style="height:26px;display:inline-flex;align-items:center;">Assign</span>
+                    </div>
+                  </div>
+                  <div style="padding:0.55rem 1rem;border-top:1px solid var(--line);background:var(--sidebar);display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-size:0.71875rem;color:var(--muted);">Requires admin approval, logged to Audit</span>
+                    <span class="primary-btn" id="btn-approve-demo">Offer to all 3 DSPs</span>
+                  </div>
+                </div>
+
+                <div style="display:flex;justify-content:flex-end;">
+                  <div class="user-bubble">Also check if Grace Kowalski has enough Respite units left for Dec 20</div>
+                </div>
+
+                <!-- ONLY this active focal pill runs WAAPI Lake Glide (Single Focal Point Rule) -->
+                <div class="thinking-bar">
+                  ${iconicLoonaSvg(30, liveStreamThinking ? "state-thinking" : "state-idle", false, "lg", "live-trace-loona")}
+                  <span id="trace-lbl" style="font-size:0.78125rem;font-weight:500;color:var(--ink);">${liveStreamThinking ? "Checking Service Agreement #902184 & Scheduled Units..." : "Checked Service Agreement #902184 (64 units left)"}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Composer uses calm Optical Small (20px) icon -->
+            <div style="flex-shrink:0;padding:0.25rem 2rem 1.25rem;">
+              <div class="composer-pill">
+                <span style="width:28px;text-align:center;color:var(--muted);font-size:1.1rem;">+</span>
+                <span style="flex:1;color:var(--subtle);font-size:0.875rem;">Reply to EVVora AI...</span>
+                <span style="display:inline-flex;align-items:center;gap:0.4rem;font-size:0.78125rem;font-weight:500;">
+                  ${iconicLoonaSvg(20, "state-idle", false, "sm")}
+                  <span>EVVora AI</span>
+                </span>
+                <span style="width:34px;height:34px;border-radius:999px;background:#DFC3BA;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="messages-fab">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B85A3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>Messages</span>
+            </div>
+          </main>
+        </div>`;
+
+      const traceSvg = document.getElementById("live-trace-loona");
+      if (liveStreamThinking) setLoonaState(traceSvg, "state-thinking");
+      document.getElementById("btn-toggle-stream")?.addEventListener("click", () => {
+        liveStreamThinking = !liveStreamThinking;
+        setLoonaState(traceSvg, liveStreamThinking ? "state-thinking" : "state-idle");
+        document.getElementById("btn-toggle-stream").textContent = liveStreamThinking ? "Test WAAPI Settle" : "Resume Thinking";
+        document.getElementById("trace-lbl").textContent = liveStreamThinking ? "Checking Service Agreement #902184 & Scheduled Units..." : "Checked Service Agreement #902184 (64 units left)";
+      });
+      document.getElementById("btn-approve-demo")?.addEventListener("click", () => {
+        setLoonaState(traceSvg, "state-approved");
+      });
+    }
+
+    document.querySelectorAll("[data-view]").forEach((b) => {
+      b.addEventListener("click", () => {
+        view = b.getAttribute("data-view");
+        render();
+      });
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDown, Bookmark, Check, ChevronRight, Copy, Loader2, RotateCcw, TriangleAlert } from "lucide-react";
+import { ArrowDown, Bookmark, Check, ChevronRight, Copy, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,7 +10,7 @@ import { saveDraftToDocuments, saveSummaryToHistory } from "@/app/(app)/assistan
 import { REF_PATTERN, type AssistantContext, type AssistantDraft, type AssistantSource, type AssistantSummary, type SummaryTone } from "@/lib/ai/assistant/types";
 import { RichText } from "./assistant-chat";
 import { Composer, type DirectoryEntry, type Workflow } from "./composer";
-import { EvvoraAiMark } from "./evvora-ai-mark";
+import { LoonaMark } from "./loona-mark";
 import { useAssistant, type Turn } from "./use-assistant";
 
 /**
@@ -150,29 +150,34 @@ function Exchange({ q, turn, sources, canSave, busy, onRetry }: { q: Asked; turn
   );
 }
 
-/** "Checked the Waystar queue, EVV compliance and the review queue ›": the lookups behind an answer. */
+/**
+ * The byline of an answer. While it runs it is a pill whose Loona glides ("thinking"); this is the
+ * only moving mark on screen. Once done it is "EVVora AI" or "Checked the Waystar queue, EVV
+ * compliance and the review queue ›". The mark stays mounted across that change, so it settles from
+ * wherever it is mid-glide instead of jumping back.
+ */
 function Trace({ turn }: { turn: Turn }) {
   const [open, setOpen] = useState(false);
   const steps = (turn.trace ?? []).map(plainStep);
-  if (turn.pending && !steps.length) {
-    return (
-      <div className="mt-4 flex items-center gap-2 text-[13.5px] text-[#68625A]">
-        <EvvoraAiMark size={18} />
-        <span className="relative flex size-1.5"><span className="absolute inline-flex size-full animate-ping rounded-full bg-[#E8B9A9] opacity-70" /><span className="relative inline-flex size-1.5 rounded-full bg-[#B85A3F]" /></span>
-        {turn.status ?? "Reading the record"}…
-      </div>
-    );
-  }
-  if (!steps.length) return <div className="mt-4 flex items-center gap-2 text-[13.5px] text-[#68625A]"><EvvoraAiMark size={18} />EVVora AI</div>;
+  const running = !!turn.pending;
   const line = steps.length === 1 ? steps[0] : `${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]}`;
+  const label = running
+    ? (steps.length ? `Checking ${line}` : `${turn.status ?? "Reading the record"}…`)
+    : (steps.length ? `Checked ${line}` : "EVVora AI");
   return (
     <div className="mt-4">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex max-w-full items-center gap-2 text-left text-[13.5px] text-[#68625A] hover:text-[#1A1816]">
-        <EvvoraAiMark size={18} />
-        <span className="truncate">{turn.pending ? "Checking" : "Checked"} {line}</span>
-        <ChevronRight className={cx("size-3.5 shrink-0 transition-transform duration-150", open && "rotate-90")} />
-        {turn.pending && <Loader2 className="size-3.5 shrink-0 animate-spin text-[#8C857D]" />}
-      </button>
+      <div className={cx("flex max-w-full items-center gap-2 text-[13.5px] text-[#68625A] transition-[padding,background-color,box-shadow] duration-200 ease-[var(--ease-out)]",
+        running ? "w-fit rounded-full bg-white py-1 pl-1.5 pr-3.5 shadow-[0_0_0_1px_rgba(24,22,21,0.08),0_1px_2px_rgba(24,22,21,0.04)]" : "py-0 pl-0 pr-0")}>
+        <LoonaMark size={running ? 30 : 28} state={running ? "thinking" : "idle"} />
+        {steps.length ? (
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 items-center gap-2 text-left hover:text-[#1A1816]">
+            <span className={cx("truncate", running && "font-medium text-[#1A1816]")}>{label}</span>
+            <ChevronRight className={cx("size-3.5 shrink-0 transition-transform duration-150", open && "rotate-90")} />
+          </button>
+        ) : (
+          <span className={cx("truncate", running ? "font-medium text-[#1A1816]" : "font-medium text-[#46413C]")} aria-live="polite">{label}</span>
+        )}
+      </div>
       {open && <ul className="mt-2 space-y-1 border-l-2 border-[#F0EEEA] pl-4 text-[13px] text-[#68625A]">{(turn.trace ?? []).map((t) => <li key={t}>{t}</li>)}</ul>}
     </div>
   );

@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { cx } from "@/components/kit";
 import { Dictation } from "./dictation";
 import { VoiceGlowArea } from "@/components/voice-glow";
-import { EvvoraAiMark } from "./evvora-ai-mark";
+import { LoonaMark } from "./loona-mark";
 
 /**
  * The EVVora AI composer (Dec 10, 2026, Tycoon's approved design): a borderless white card with a
@@ -60,6 +60,10 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
   /** A workflow waiting for its client to be picked. */
   const [pendingFlow, setPendingFlow] = useState<Workflow | null>(null);
   const box = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  // The mark listens (a steady tilt) while the box has focus or text, and stays calm while an answer
+  // runs: only the status pill in the conversation moves then.
+  const markState = !busy && (focused || text.trim()) ? "listening" : "idle";
   // A trigger outside the box set new text: take it once, the render it arrives in.
   const [seen, setSeen] = useState<string | null>(null);
   if (seed && seed.id !== seen) { setSeen(seed.id); setText(seed.text); }
@@ -196,7 +200,8 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
             value={text}
             onChange={(e) => read(e.target.value)}
             onKeyDown={onKey}
-            onBlur={() => setTimeout(() => { if (document.activeElement !== box.current) { setMode(null); setPendingFlow(null); } }, 150)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => { setFocused(false); setTimeout(() => { if (document.activeElement !== box.current) { setMode(null); setPendingFlow(null); } }, 150); }}
             autoFocus={autoFocus}
             role="combobox"
             aria-expanded={open}
@@ -206,7 +211,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
             placeholder={placeholder}
             className="h-full min-w-0 flex-1 bg-transparent px-1 text-[15px] text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none max-sm:text-[16px]"
           />
-          <span className="hidden shrink-0 items-center gap-1.5 pr-1 text-[13px] font-medium text-[#46413C] sm:inline-flex"><EvvoraAiMark size={18} />EVVora AI</span>
+          <span className="hidden shrink-0 items-center gap-1.5 pr-1 text-[13px] font-medium text-[#46413C] sm:inline-flex"><LoonaMark size={20} state={markState} />EVVora AI</span>
           <Dictation variant="icon" disabled={busy} className="!size-9 !rounded-full !bg-transparent hover:!bg-[#F6F6F7]" onText={(t) => { const v = text ? `${text.replace(/\s+$/, "")} ${t}` : t; setText(v); focus(); }} />
           {busy
             ? <button type="button" onClick={onStop} aria-label="Stop" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#B85A3F] text-white transition-transform hover:bg-[#A44F37] active:scale-[0.97]"><Square className="size-3 fill-current" /></button>
@@ -242,7 +247,8 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
           value={text}
           onChange={(e) => { read(e.target.value); grow(e.target); }}
           onKeyDown={onKey}
-          onBlur={() => setTimeout(() => { if (document.activeElement !== box.current) { setMode(null); setPendingFlow(null); } }, 150)}
+          onFocus={() => setFocused(true)}
+            onBlur={() => { setFocused(false); setTimeout(() => { if (document.activeElement !== box.current) { setMode(null); setPendingFlow(null); } }, 150); }}
           autoFocus={autoFocus}
           rows={1}
           role="combobox"
@@ -258,7 +264,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
           <button type="button" aria-label="Workflows" title="Workflows" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("slash")} disabled={!workflows.length} className={cx(tool, mode === "slash" && "bg-[#FDF2EE] text-[#8F3F29]")}>/</button>
           <Dictation variant="icon" disabled={busy} onText={(t) => { const v = text ? `${text.replace(/\s+$/, "")} ${t}` : t; setText(v); focus(); }} />
           <span className="flex-1" />
-          <span className="mr-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46413C]"><EvvoraAiMark />EVVora AI</span>
+          <span className="mr-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46413C]"><LoonaMark size={20} state={markState} />EVVora AI</span>
           {busy
             ? <button type="button" onClick={onStop} aria-label="Stop" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#1A1816] text-white hover:bg-black"><Square className="size-3 fill-current" /></button>
             : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#1A1816] text-white hover:bg-black disabled:opacity-25"><ArrowUp className="size-4" /></button>}
