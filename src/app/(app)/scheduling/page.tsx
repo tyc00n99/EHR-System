@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getOrganization, listActiveAssignmentPairs, listAgreementsWithUsage, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
+import { agreementUnitsLeft, getOrganization, listActiveAssignmentPairs, openShiftOffers, listAgreementsWithUsage, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/format";
 import { serviceCategory, serviceTypeLabel } from "@/lib/hcpcs";
@@ -9,7 +9,9 @@ import { ScheduleBoard } from "./schedule-board";
 import { ScheduleHeader, type HeaderState } from "./schedule-toolbar";
 import { ShiftSheet } from "./shift-sheet";
 import { ShiftComposer } from "./shift-composer";
-import { initials, type SchedRow, type SchedShift, type Suggestion } from "./schedule-types";
+import { travelPoints } from "@/lib/travel-points";
+import { driveBetween } from "@/lib/travel";
+import { initials, LOW_UNITS, type SchedRow, type SchedShift, type Suggestion } from "./schedule-types";
 
 export const metadata = { title: "Schedule" };
 
@@ -64,6 +66,10 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     one("shift") ? getShift(one("shift")) : null,
   ]);
 
+  const [unitsLeft, offers] = await Promise.all([
+    agreementUnitsLeft(rows.map((r) => r.shift.serviceAgreementId)),
+    manage ? openShiftOffers(rows.filter((r) => r.shift.status === "scheduled").map((r) => r.shift.id)) : Promise.resolve(new Map<string, number>()),
+  ]);
   const activeStaff = new Set(allStaff.filter((s) => s.active).map((s) => s.id));
   const pairKey = new Set(pairs.map((p) => `${p.staffId}|${p.personId}`));
 
@@ -80,8 +86,31 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
       code: codeWithModifiers(r.serviceCode, r.modifiers), agreementId: r.shift.serviceAgreementId,
       status: r.shift.status, visitId: r.visitId, live,
       open: r.shift.status === "scheduled" && (!activeStaff.has(r.shift.staffId) || !pairKey.has(`${r.shift.staffId}|${r.shift.personId}`)),
+      seriesId: r.shift.seriesId,
+      unitsLeft: (() => { const n = unitsLeft.get(r.shift.serviceAgreementId); return n != null && n < LOW_UNITS && r.shift.status === "scheduled" ? Math.max(0, n) : null; })(),
+      offered: offers.get(r.shift.id) ?? null,
+      driveIn: null,
     };
   });
+
+  // Drive-time gaps (Dec 12, 2026): on the day shown, any caregiver whose gap between two visits is
+  // shorter than the estimated drive gets a "~N min drive" pill in the gap. Points are local estimates.
+  if (manage && view === "daily") {
+    const todays = shifts.filter((s) => s.date === date && s.status !== "cancelled").sort((a, b) => a.startMin - b.startMin);
+    const pts = await travelPoints({ personIds: todays.map((s) => s.personId), staffIds: [] }, user.id);
+    const byStaff = new Map<string, SchedShift[]>();
+    for (const s of todays) (byStaff.get(s.staffId) ?? byStaff.set(s.staffId, []).get(s.staffId)!).push(s);
+    for (const list of byStaff.values()) {
+      for (let i = 1; i < list.length; i++) {
+        const prev = list[i - 1], cur = list[i];
+        if (prev.personId === cur.personId) continue;
+        const gapMins = cur.startMin - prev.endMin;
+        if (gapMins < 0) continue;
+        const mins = driveBetween(pts.people.get(prev.personId), pts.people.get(cur.personId));
+        if (mins != null && mins > gapMins) cur.driveIn = { mins, gapMins };
+      }
+    }
+  }
 
   // The range on screen, counted before the search so the pills say what the filters would show.
   const inRange = (s: SchedShift) => (view === "daily" ? s.date === date : weekDays.includes(s.date));

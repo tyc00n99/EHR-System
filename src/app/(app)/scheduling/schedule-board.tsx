@@ -29,7 +29,7 @@ export function ScheduleBoard(props: {
   canManage: boolean;
 }) {
   const router = useRouter();
-  const [picked, setPicked] = useState<{ shift: SchedShift; anchor: Anchor; locked: LiveInfo | null } | null>(null);
+  const [picked, setPicked] = useState<{ shift: SchedShift; anchor: Anchor; locked: LiveInfo | null; move?: { startMin: number } } | null>(null);
   // Moves in flight, keyed by shift and by the start the server still reports, so a fresh render drops them.
   const [moved, setMoved] = useState<Record<string, { from: string; startMin: number }>>({});
   const [, start] = useTransition();
@@ -61,19 +61,28 @@ export function ScheduleBoard(props: {
       setPicked({ shift, anchor, locked: live ?? { staffName: shift.staffName, clientName: shift.personName, clockIn: "", gps: false, visitId: shift.visitId ?? "" } });
     });
   };
-  const onMove = (shift: SchedShift, startMin: number) => {
+  const unmove = (id: string) => setMoved((m) => { const n = { ...m }; delete n[id]; return n; });
+  const onMove = (shift: SchedShift, startMin: number, el?: HTMLElement) => {
     const delta = (startMin - shift.startMin) * 60000;
     setPicked(null);
     setMoved((m) => ({ ...m, [shift.id]: { from: shift.startIso, startMin } }));
+    // A recurring shift asks first: this visit only, or every following one. The card waits where it was dropped.
+    if (shift.seriesId && el) {
+      setPicked({ shift, anchor: anchorOf(el), locked: null, move: { startMin } });
+      return;
+    }
     start(async () => {
       const r = await rescheduleShift(shift.id, new Date(Date.parse(shift.startIso) + delta).toISOString(), new Date(Date.parse(shift.endIso) + delta).toISOString());
       if (!r.ok) {
-        setMoved((m) => { const n = { ...m }; delete n[shift.id]; return n; });
+        unmove(shift.id);
         toast.error(r.message);
         return;
       }
       const undo = r.undo;
-      toast.success(r.message, undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); router.refresh(); }); } } } : undefined);
+      toast.success(r.message, {
+        ...(r.warning ? { description: `Tight drive: ${r.warning}` } : {}),
+        ...(undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); router.refresh(); }); } } } : {}),
+      });
       router.refresh();
     });
   };
@@ -110,12 +119,14 @@ export function ScheduleBoard(props: {
       )}
       {picked && (
         <PointAsk
-          key={picked.shift.id + (picked.locked ? ":lock" : "")}
+          key={picked.shift.id + (picked.locked ? ":lock" : "") + (picked.move ? `:move${picked.move.startMin}` : "")}
           shift={picked.shift}
           anchor={picked.anchor}
           suggestions={props.suggestions[picked.shift.staffId] ?? []}
           clients={props.clients}
           startLocked={picked.locked}
+          startMove={picked.move ?? null}
+          onRevert={() => unmove(picked.shift.id)}
           onClose={() => setPicked(null)}
         />
       )}

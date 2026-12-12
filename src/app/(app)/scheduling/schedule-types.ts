@@ -32,6 +32,14 @@ export interface SchedShift {
   live: boolean;
   /** Needs a DSP: the booked caregiver is inactive or no longer on this client's care team. */
   open: boolean;
+  /** Part of a weekly series: a move or client swap asks "this visit only" or "all following". */
+  seriesId: string | null;
+  /** Units left on the authorization, set only when fewer than 4 remain (the burn pill). */
+  unitsLeft: number | null;
+  /** An open first-to-claim offer: how many caregivers it went to. */
+  offered: number | null;
+  /** Estimated drive from this caregiver's previous visit that day, set only when it is longer than the gap. */
+  driveIn: { mins: number; gapMins: number } | null;
 }
 
 export interface SchedRow {
@@ -75,3 +83,9 @@ export const hours1 = (h: number) => (Math.round(h * 10) / 10).toFixed(1);
 /** The weekly line the hour meter and DSP cover measure against. */
 export const WEEK_CAP = 40;
 export const NEAR_CAP = 38;
+
+/** Under this many units left on an authorization, cards and Point & Ask show a renewal notice. */
+export const LOW_UNITS = 4;
+
+/** "Saturdays" for a yyyy-mm-dd date: the recurring-series prompt's "All following Saturdays". */
+export const weekdayPlural = (date: string) => new Date(date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) + "s";

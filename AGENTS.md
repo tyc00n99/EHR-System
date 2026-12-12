@@ -626,6 +626,14 @@ Built to Tycoon's three screenshots and spec. Caregivers (no `all_clients`) keep
 - Clicking a row outside its links opens a 340px quick view (open compliance items, unoriented clients, login, Compliance / Open record). `SortableTable` gained `onRowClick` for this. Row actions stay visible on touch screens (`[@media(hover:hover)]:opacity-0`).
 - The staff Overview reads every assigned client's active agreements in one query (`listActiveAgreementServicesForPeople`).
 
+## Schedule: Point & Ask, drive time, shift offers (December 12, 2026)
+PR 97 rebuilt `/scheduling` (Day | Week, Point & Ask, DSP cover, live EVV lock; the office cannot clock a caregiver out of a live visit). The follow-up added:
+- Weekly hour bars are espresso `#231F1D`, amber `#B45309` at 38h or more. Card colours are untouched.
+- A card shows an amber "Nu left" pill and Point & Ask an amber renewal notice when its authorization has fewer than 4 units left (`LOW_UNITS`, `agreementUnitsLeft`).
+- Drive time is local and free: `people.lat/lng` and `staff.lat/lng` (migration `0055`) are filled lazily by `travelPoints` in `src/lib/travel-points.ts` (client = median of verified EVV clock-in GPS, else ZIP centroid; caregiver = home ZIP centroid) from the bundled `src/lib/mn-zip-centroids.ts`. `src/lib/travel.ts` is Haversine x 1.3, 30 mph up to 8 road miles, 40 beyond, at least 5 min (tested). Nothing about a client leaves the server. Day view draws "~Nm drive" between adjacent visits whose gap is shorter than the drive; DSP cover shows "~N min away" or an amber "Finishes 10 AM / Next at Noon, ~N min away" and ranks comfortable travel first. Travel only ever warns, never blocks.
+- `shift_offers` + `broadcastOpenShift` / `claimBroadcastOffer` / `withdrawBroadcastOffer`: "Offer to all N eligible DSPs" (shown at 2+) sends an in-app message and, when Twilio is on, a text naming no client; the caregiver claims at `/offers/[id]`. Claim runs eligibility and the guardrail first, then one transaction locks offer and shift. **Never call `getDb()` reads inside a `db.transaction` here**: on PGlite that deadlocks the single connection. Assigning, swapping or moving a shift expires its open offer.
+- A shift with `seriesId` asks "This visit only" / "All following <Day>s" on drag and client swap (`Scope`); "following" moves or swaps every later scheduled shift in the series, and if any one fails its overlap or guardrail check nothing changes. Undo payloads are arrays (`Undo`).
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
