@@ -1,0 +1,124 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { rescheduleShift, restoreShift, shiftLiveStatus, type LiveInfo } from "./actions";
+import { PointAsk, type Anchor } from "./point-ask";
+import { DayTimeline, WeekStack, type Pick, type WeekDay } from "./schedule-grid";
+import type { SchedRow, SchedShift, Suggestion } from "./schedule-types";
+
+/**
+ * Holds what the schedule's two views share: the shift Point & Ask is open on, moves that have been
+ * sent but not yet come back from the server (drawn where they were dropped), and the clock.
+ */
+export function ScheduleBoard(props: {
+  view: "daily" | "weekly";
+  group: "staff" | "client";
+  filter: "all" | "open" | "live";
+  date: string;
+  today: string;
+  nowMin: number;
+  startHour: number;
+  endHour: number;
+  rows: SchedRow[];
+  weekDays: WeekDay[];
+  shifts: SchedShift[];
+  suggestions: Record<string, Suggestion[]>;
+  clients: Suggestion[];
+  canManage: boolean;
+}) {
+  const router = useRouter();
+  const [picked, setPicked] = useState<{ shift: SchedShift; anchor: Anchor; locked: LiveInfo | null } | null>(null);
+  // Moves in flight, keyed by shift and by the start the server still reports, so a fresh render drops them.
+  const [moved, setMoved] = useState<Record<string, { from: string; startMin: number }>>({});
+  const [, start] = useTransition();
+  const [now, setNow] = useState(props.nowMin);
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+      setNow(Number(p.find((x) => x.type === "hour")?.value ?? 0) * 60 + Number(p.find((x) => x.type === "minute")?.value ?? 0));
+    }, 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const shifts = props.shifts.map((sh) => {
+    const m = moved[sh.id];
+    if (!m || m.from !== sh.startIso) return sh;
+    const d = m.startMin - sh.startMin;
+    return { ...sh, startMin: sh.startMin + d, endMin: sh.endMin + d };
+  });
+
+  const anchorOf = (el: HTMLElement): Anchor => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+  const onPick = ({ shift, el }: Pick) => {
+    if (!props.canManage) { router.push(`/scheduling?shift=${shift.id}`, { scroll: false }); return; }
+    setPicked({ shift, anchor: anchorOf(el), locked: null });
+  };
+  const onLiveDrag = ({ shift, el }: Pick) => {
+    const anchor = anchorOf(el);
+    start(async () => {
+      const live = await shiftLiveStatus(shift.id);
+      setPicked({ shift, anchor, locked: live ?? { staffName: shift.staffName, clientName: shift.personName, clockIn: "", gps: false, visitId: shift.visitId ?? "" } });
+    });
+  };
+  const onMove = (shift: SchedShift, startMin: number) => {
+    const delta = (startMin - shift.startMin) * 60000;
+    setPicked(null);
+    setMoved((m) => ({ ...m, [shift.id]: { from: shift.startIso, startMin } }));
+    start(async () => {
+      const r = await rescheduleShift(shift.id, new Date(Date.parse(shift.startIso) + delta).toISOString(), new Date(Date.parse(shift.endIso) + delta).toISOString());
+      if (!r.ok) {
+        setMoved((m) => { const n = { ...m }; delete n[shift.id]; return n; });
+        toast.error(r.message);
+        return;
+      }
+      const undo = r.undo;
+      toast.success(r.message, undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); router.refresh(); }); } } } : undefined);
+      router.refresh();
+    });
+  };
+
+  // Closing on scroll keeps the bar from floating away from its card.
+  useEffect(() => {
+    if (!picked) return;
+    const close = (e: Event) => { const t = e.target as HTMLElement | null; if (t?.closest?.("[role=dialog]")) return; setPicked(null); };
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [picked]);
+
+  return (
+    <>
+      {props.view === "daily" ? (
+        <DayTimeline
+          rows={props.rows}
+          shifts={shifts}
+          group={props.group}
+          filter={props.filter}
+          startHour={props.startHour}
+          endHour={props.endHour}
+          isToday={props.date === props.today}
+          nowMin={now}
+          selectedId={picked?.shift.id ?? null}
+          canManage={props.canManage}
+          onPick={onPick}
+          onMove={onMove}
+          onLiveDrag={onLiveDrag}
+        />
+      ) : (
+        <WeekStack days={props.weekDays} shifts={shifts} startHour={props.startHour} endHour={props.endHour} nowMin={now} selectedId={picked?.shift.id ?? null} onPick={onPick} />
+      )}
+      {picked && (
+        <PointAsk
+          key={picked.shift.id + (picked.locked ? ":lock" : "")}
+          shift={picked.shift}
+          anchor={picked.anchor}
+          suggestions={props.suggestions[picked.shift.staffId] ?? []}
+          clients={props.clients}
+          startLocked={picked.locked}
+          onClose={() => setPicked(null)}
+        />
+      )}
+    </>
+  );
+}

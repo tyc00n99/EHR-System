@@ -26,21 +26,21 @@ const LABEL = "mb-1.5 block text-[14px] font-medium text-muted-foreground";
 const shortTime = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); const s = `${h % 12 === 0 ? 12 : h % 12}${m ? `:${String(m).padStart(2, "0")}` : ""}`; return { s, ap: h < 12 ? "a" : "p" }; };
 const range = (a: string, b: string) => { const x = shortTime(a), y = shortTime(b); return x.ap === y.ap ? `${x.s}–${y.s}${y.ap}` : `${x.s}${x.ap}–${y.s}${y.ap}`; };
 
-export function ShiftComposer({ clients, staff, agreements, defaultDate, defaultPerson, defaultStaff, today }: {
+export function ShiftComposer({ clients, staff, agreements, defaultDate, defaultPerson, defaultStaff, defaultStart = "08:00", defaultEnd = "12:00", today }: {
   clients: { id: string; name: string; meta: string }[];
   staff: { id: string; name: string; title: string }[];
   agreements: { id: string; personId: string; label: string; short: string }[];
-  defaultDate: string; defaultPerson: string; defaultStaff: string; today: string;
+  defaultDate: string; defaultPerson: string; defaultStaff: string; defaultStart?: string; defaultEnd?: string; today: string;
 }) {
   const router = useRouter(); const pathname = usePathname(); const sp = useSearchParams();
-  const close = () => { setDraftShift(null); const n = new URLSearchParams(sp.toString()); ["compose", "row"].forEach((k) => n.delete(k)); router.replace(n.size ? `${pathname}?${n}` : pathname, { scroll: false }); };
+  const close = () => { setDraftShift(null); const n = new URLSearchParams(sp.toString()); ["compose", "row", "with", "start", "end"].forEach((k) => n.delete(k)); router.replace(n.size ? `${pathname}?${n}` : pathname, { scroll: false }); };
   const [personId, setPersonId] = useState(defaultPerson || clients[0]?.id || "");
   const forClient = useMemo(() => agreements.filter((a) => a.personId === personId), [agreements, personId]);
   const [agreementId, setAgreementId] = useState("");
   const agreement = forClient.find((a) => a.id === agreementId) ?? forClient[0];
   const [date, setDate] = useState(defaultDate);
-  const [start, setStart] = useState("08:00");
-  const [end, setEnd] = useState("12:00");
+  const [start, setStart] = useState(defaultStart);
+  const [end, setEnd] = useState(defaultEnd);
   const [staffId, setStaffId] = useState(defaultStaff);
   const [result, setResult] = useState<{ key: string; r: Result } | null>(null);
   const [checking, startCheck] = useTransition();

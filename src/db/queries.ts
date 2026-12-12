@@ -764,3 +764,12 @@ export async function clientChannelId(personId: string): Promise<string | null> 
   const [row] = await db.select({ id: schema.chatChannels.id }).from(schema.chatChannels).where(eq(schema.chatChannels.personId, personId)).limit(1);
   return row?.id ?? null;
 }
+
+/** Every active caregiver-client pairing with its orientation date, for the schedule's Point & Ask suggestions. */
+export async function listActiveAssignmentPairs() {
+  const db = await getDb();
+  return db
+    .select({ staffId: assignments.staffId, personId: assignments.personId, orientedOn: assignments.orientedOn })
+    .from(assignments)
+    .where(eq(assignments.active, true));
+}

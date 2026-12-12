@@ -48,7 +48,7 @@ export default async function ScheduleSettingsPage() {
           startHour={org?.scheduleStartHour ?? 6}
           endHour={org?.scheduleEndHour ?? 21}
           days={org?.scheduleDays ?? [0, 1, 2, 3, 4, 5, 6]}
-          defaultView={view === "daily" || view === "monthly" ? view : "weekly"}
+          defaultView={view === "weekly" ? "weekly" : "daily"}
         />
       </SettingsRow>
 
