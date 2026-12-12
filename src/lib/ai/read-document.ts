@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { CREDENTIAL_TYPE_VALUES, WAIVERS } from "@/lib/validation";
+import { FieldHighlight, HIGHLIGHT_RULES, LowConfidenceField } from "./extract-agreement";
 
 /**
  * Document reading (OCR) for the paper that enters the agency: training certificates, DHS
@@ -137,12 +138,16 @@ const IntakeRaw = z.object({
   diagnoses: z.array(z.object({ code: blank("ICD-10 code"), description: z.string() })).describe("Diagnoses listed, for the Medical information section"),
   medications: z.array(z.string()).describe("Medications listed by name and dose, if any"),
   notes: blank("Anything a reviewer should double-check or that has no field: allergies, behaviours, a second address"),
+  fieldHighlights: z.array(FieldHighlight).describe("For each value you returned, where it is printed"),
+  lowConfidenceFields: z.array(LowConfidenceField).describe("Only the values you were genuinely unsure of; empty when everything printed clearly"),
 });
 
 type Raw = z.infer<typeof IntakeRaw>;
 type Nulled<T> = { [K in keyof T]: T[K] extends string ? string | null : T[K] };
-export type IntakeRead = Omit<Nulled<Raw>, "text" | "summary" | "diagnoses" | "sexAtBirth" | "waiverProgram"> & {
+export type IntakeRead = Omit<Nulled<Raw>, "text" | "summary" | "diagnoses" | "sexAtBirth" | "waiverProgram" | "fieldHighlights" | "lowConfidenceFields"> & {
   text: string; summary: string;
+  /** Optional so reads stored or built before Dec 12, 2026 still type-check. */
+  fieldHighlights?: FieldHighlight[]; lowConfidenceFields?: LowConfidenceField[];
   sexAtBirth: Exclude<Raw["sexAtBirth"], ""> | null;
   waiverProgram: Exclude<Raw["waiverProgram"], ""> | null;
   diagnoses: { code: string | null; description: string }[];
@@ -157,7 +162,10 @@ function nulled(raw: Raw): IntakeRead {
 
 const INTAKE_SYSTEM = `${TRANSCRIPTION}
 
-You also extract the facts a Minnesota 245D provider records at intake from a referral packet, a coordinated services and support plan (CSSP), a county referral form, or a prior provider's record. The PMI (also printed as Recipient ID or MA number) is 8 digits. The case manager is the county or lead-agency worker. The guardian is the legal representative, if the person has one. Dates must be YYYY-MM-DD. Phone numbers as printed. Use null for anything that is not printed; never invent a value to fill a field.`;
+You also extract the facts a Minnesota 245D provider records at intake from a referral packet, a coordinated services and support plan (CSSP), a county referral form, or a prior provider's record. The PMI (also printed as Recipient ID or MA number) is 8 digits. The case manager is the county or lead-agency worker. The guardian is the legal representative, if the person has one. Dates must be YYYY-MM-DD. Phone numbers as printed. Use null for anything that is not printed; never invent a value to fill a field.
+
+${HIGHLIGHT_RULES}
+Field keys for this packet: name (the person's name), pmi, dob, waiver, county, address, phone, caseManager, guardian, emergencyContact, diagnoses (the diagnosis list), medications (the medication list).`;
 
 export async function readIntakeDocument(bytes: Uint8Array, mimeType: string, fileName: string): Promise<IntakeRead> {
   const response = await client().messages.parse({
@@ -172,9 +180,5 @@ export async function readIntakeDocument(bytes: Uint8Array, mimeType: string, fi
   return { ...read, text: read.text.slice(0, TEXT_CAP) };
 }
 
-/** Does the name on a document plausibly belong to this person? Loose on purpose: "NGUYEN, SAM" vs "Sam Nguyen". */
-export function nameMatches(onDocument: string | null | undefined, first: string, last: string): boolean | null {
-  if (!onDocument?.trim()) return null;
-  const words = onDocument.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
-  return words.includes(first.toLowerCase()) && words.includes(last.toLowerCase());
-}
+/** Does the name on a document plausibly belong to this person? Shared with the client-side review. */
+export { nameMatchesClient as nameMatches } from "@/lib/name-match";

@@ -10,15 +10,25 @@ import type { ExtractState } from "../../../actions";
 import { DateInput } from "@/components/date-input";
 import { MN_COUNTIES } from "@/lib/mn-counties";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { AgreementReview } from "./agreement-review";
 
 type Action = (p: ActionState, fd: FormData) => Promise<ActionState>;
 type Extract = (p: ExtractState, fd: FormData) => Promise<ExtractState>;
+type SaveReviewed = (payload: string) => Promise<ActionState>;
 
 const OTHER = "__other__";
 
-export function AgreementForm({ action, extract, cancelHref, defaultCounty, aiReady, onSaved, onCancel }: { action: Action; extract: Extract; cancelHref: string; defaultCounty: string; aiReady: boolean; onSaved?: () => void; onCancel?: () => void }) {
+export function AgreementForm({ action, extract, saveReviewed, cancelHref, defaultCounty, aiReady, onSaved, onCancel }: { action: Action; extract: Extract; saveReviewed: SaveReviewed; cancelHref: string; defaultCounty: string; aiReady: boolean; onSaved?: () => void; onCancel?: () => void }) {
+  const router = useRouter();
   const [state, submit, pending] = useActionState(onSaved ? async (p: ActionState, fd: FormData) => { const r = await action(p, fd); if (r.ok) onSaved(); return r; } : action, {});
-  const [ex, runExtract, extracting] = useActionState(extract, {});
+  const [exRun, runExtract, extracting] = useActionState(extract, {});
+  // The split-pane review (Dec 12, 2026): choosing the letter opens it; Skip for now comes back here
+  // with whatever it read, so the form below fills in from it.
+  const [reviewing, setReviewing] = useState<File | null>(null);
+  const [skipped, setSkipped] = useState<ExtractState | null>(null);
+  const ex = skipped ?? exRun;
   const e = state.errors ?? {};
 
   const [codeKey, setCodeKey] = useState<string>(serviceCodeKey(SERVICE_CODES[0]));
@@ -70,13 +80,35 @@ export function AgreementForm({ action, extract, cancelHref, defaultCounty, aiRe
   // the fields in the order they appear on the DHS letter, four to a row where they are short.
   return (
     <div>
+      {reviewing && (
+        <AgreementReview
+          file={reviewing}
+          extract={extract}
+          save={saveReviewed}
+          onClose={() => setReviewing(null)}
+          onSkip={(r) => { setReviewing(null); if (r.readId) setSkipped(r); }}
+          onSaved={(message) => { setReviewing(null); toast.success(message ?? "Saved."); if (onSaved) onSaved(); else router.push(cancelHref); }}
+        />
+      )}
       <form action={runExtract} className="mb-5">
         <FormError message={ex.message} />
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line bg-sidebar px-4 py-3.5">
           <Icon.doc size={20} className="text-gray-500" />
-          <input type="file" name="document" accept="application/pdf,.pdf" className="text-[13px] file:mr-3 file:rounded-md file:border file:border-line file:bg-page file:px-3 file:py-1.5 file:text-[13px] file:font-medium hover:file:bg-hover" />
-          <span className="text-[13px] text-muted-foreground">{aiReady ? "Upload the DHS letter and the fields fill in" : "Reading is not turned on for this site; type the details below"}</span>
-          <Button type="submit" variant="secondary" disabled={extracting || !aiReady} className="ml-auto">{extracting ? "Reading the PDF…" : "Extract details"}</Button>
+          {aiReady ? (
+            <>
+              <span className="text-[13px] text-muted-foreground">Upload the DHS letter and review it beside the fields it fills</span>
+              <label className="ml-auto inline-flex h-9 cursor-pointer items-center rounded-[9px] bg-[#231F1D] px-3.5 text-[13px] font-semibold text-white hover:bg-[#36302D]">
+                Upload PDF
+                <input type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(ev) => { const f = ev.currentTarget.files?.[0]; ev.currentTarget.value = ""; if (f) setReviewing(f); }} />
+              </label>
+            </>
+          ) : (
+            <>
+              <input type="file" name="document" accept="application/pdf,.pdf" className="text-[13px] file:mr-3 file:rounded-md file:border file:border-line file:bg-page file:px-3 file:py-1.5 file:text-[13px] file:font-medium hover:file:bg-hover" />
+              <span className="text-[13px] text-muted-foreground">Reading is not turned on for this site; type the details below</span>
+              <Button type="submit" variant="secondary" disabled className="ml-auto">{extracting ? "Reading the PDF…" : "Extract details"}</Button>
+            </>
+          )}
         </div>
         {!aiReady && <p className="mt-2 text-[13px] text-muted-foreground">An admin turns reading on by adding ANTHROPIC_API_KEY to the app&apos;s environment settings and redeploying.</p>}
         {ex.documentName && (

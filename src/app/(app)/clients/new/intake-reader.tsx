@@ -1,11 +1,12 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { useState } from "react";
 import { cx } from "@/components/kit";
 import { Icon } from "@/components/icons";
 import type { Person } from "@/db/schema";
 import type { ActionState } from "@/lib/validation";
-import { readIntakeFile, type IntakeReadState } from "../actions";
+import type { IntakeReadState } from "../actions";
+import { ReferralReview } from "./referral-review";
 import { PersonForm } from "../person-form";
 import { CheckCircle } from "@/components/check-circle";
 
@@ -27,7 +28,11 @@ const LABELS: Partial<Record<keyof Person, string>> = {
 };
 
 export function IntakeReader({ action, aiReady }: { action: Action; aiReady: boolean }) {
-  const [rs, runRead, reading] = useActionState(readIntakeFile, {} as IntakeReadState);
+  // Choosing a packet opens the split-pane review (Dec 12, 2026). Skip for now comes back here with
+  // what it read, and the plain form below fills in from it as before.
+  const [reviewing, setReviewing] = useState<File | null>(null);
+  const [rs, setRs] = useState<IntakeReadState>({});
+  const reading = false;
   const r = rs.read;
   const defaults: Partial<Person> = {};
   if (r) {
@@ -36,7 +41,7 @@ export function IntakeReader({ action, aiReady }: { action: Action; aiReady: boo
       if (v != null && v !== "") (defaults as Record<string, unknown>)[k] = k === "pmi" ? String(v).replace(/\D/g, "") : k === "state" ? String(v).toUpperCase().slice(0, 2) : v;
     }
   }
-  const read = (f: File) => { const fd = new FormData(); fd.append("file", f); startTransition(() => runRead(fd)); };
+  const read = (f: File) => setReviewing(f);
   const filled = (Object.keys(defaults) as (keyof typeof LABELS)[]).map((k) => LABELS[k]).filter(Boolean);
   const dx = r?.diagnoses.filter((d) => d.description?.trim()) ?? [];
   const meds = r?.medications.filter((m) => m.trim()) ?? [];
@@ -62,6 +67,7 @@ export function IntakeReader({ action, aiReady }: { action: Action; aiReady: boo
 
   return (
     <div>
+      {reviewing && <ReferralReview file={reviewing} action={action} onClose={() => setReviewing(null)} onSkip={(got) => { setReviewing(null); if (got.readId) setRs(got); }} />}
       {/* The packet is a drop zone, not the browser's bare "Choose File" control (Sept 29, 2026). */}
       <label
         onDragOver={(ev) => { if (aiReady) ev.preventDefault(); }}
@@ -78,7 +84,7 @@ export function IntakeReader({ action, aiReady }: { action: Action; aiReady: boo
         {aiReady && <span className="hidden shrink-0 rounded-lg border border-line bg-card px-3 py-1.5 text-[13.5px] font-medium text-text-strong sm:block">Choose file</span>}
         <input
           type="file" accept=".pdf,image/*" aria-label="Referral packet" disabled={!aiReady || reading} className="sr-only"
-          onChange={(ev) => { const f = ev.currentTarget.files?.[0]; if (f) read(f); }}
+          onChange={(ev) => { const f = ev.currentTarget.files?.[0]; ev.currentTarget.value = ""; if (f) read(f); }}
         />
       </label>
       <div className="mb-5">

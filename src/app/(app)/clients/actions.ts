@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
@@ -12,7 +12,7 @@ import { readIntakeDocument, readable, type IntakeRead } from "@/lib/ai/read-doc
 import { requireAbility } from "@/lib/auth";
 import { issueClientCode } from "@/lib/client-code";
 import { decryptField } from "@/lib/crypto";
-import { putFile } from "@/lib/storage";
+import { getFile, putFile } from "@/lib/storage";
 import { textLayerFrom } from "@/lib/document-text";
 import { parseMedication } from "@/lib/intake-bundle";
 import { z } from "zod";
@@ -171,6 +171,10 @@ export interface ExtractState extends ActionState {
   documentPath?: string;
   documentName?: string;
   pmiMismatch?: boolean;
+  /** The record the letter is being checked against, for the review's name and PMI cards. */
+  client?: { firstName: string; lastName: string; pmi: string; caseManagerName: string | null };
+  /** Bumps on every read, so the review knows a Re-extract landed even when the result is identical. */
+  readId?: number;
 }
 
 /** Stores the uploaded service agreement PDF and asks Claude to read the billing details out of it. */
@@ -185,6 +189,7 @@ export async function extractAgreement(personId: string, _prev: ExtractState, fd
   const person = await getPerson(personId);
   if (!person) return { message: "Client not found." };
 
+  const client = { firstName: person.firstName, lastName: person.lastName, pmi: person.pmi, caseManagerName: person.caseManagerName };
   const buffer = Buffer.from(await file.arrayBuffer());
   const relPath = `agreements/${randomUUID()}.pdf`;
   await putFile(relPath, new Uint8Array(buffer), "application/pdf");
@@ -192,10 +197,97 @@ export async function extractAgreement(personId: string, _prev: ExtractState, fd
   try {
     const extracted = await extractAgreementFromPdf(buffer);
     const pmiMismatch = Boolean(extracted.pmi && extracted.pmi.replace(/\D/g, "") !== person.pmi);
-    return { extracted, documentPath: relPath, documentName: file.name, pmiMismatch };
+    return { extracted, documentPath: relPath, documentName: file.name, pmiMismatch, client, readId: Date.now() };
   } catch (e) {
-    return { message: explainAiError(e), documentPath: relPath, documentName: file.name };
+    return { message: explainAiError(e), documentPath: relPath, documentName: file.name, client, readId: Date.now() };
   }
+}
+
+const reviewedAgreementSchema = z.object({
+  documentPath: z.string().regex(/^agreements\/[0-9a-f-]+\.pdf$/),
+  documentName: z.string().max(200),
+  agreementNumber: z.string().trim().min(1, "Enter the agreement number"),
+  county: z.string().trim().min(1, "Enter the county"),
+  startDate: z.string(),
+  endDate: z.string(),
+  caseManagerName: z.string().trim().max(200),
+  caseManagerPhone: z.string().trim().max(40),
+  lines: z.array(z.object({ serviceCode: z.string(), modifiers: z.array(z.string()), authorizedUnits: z.union([z.number(), z.string()]), unitRate: z.union([z.number(), z.string()]), startDate: z.string().nullable(), endDate: z.string().nullable() })).max(20),
+});
+
+/**
+ * Saves a reviewed DHS service agreement from the split-pane review (Dec 12, 2026): one agreement per
+ * service line the reviewer kept, the letter filed under the client's Documents, and the case manager
+ * updated when the letter names a different one. All of it in one transaction, all of it audited.
+ * Errors come back keyed by the review's field ids (`agreementNumber`, `line:1`) so the right card
+ * turns amber.
+ */
+export async function saveReviewedAgreement(personId: string, payload: string): Promise<ActionState> {
+  const user = await requireAbility("manage_people");
+  let raw: unknown;
+  try { raw = JSON.parse(payload); } catch { return { message: "The review could not be read. Try again." }; }
+  const parsed = reviewedAgreementSchema.safeParse(raw);
+  if (!parsed.success) return { errors: fieldErrors(parsed.error), message: "Check the highlighted fields." };
+  const r = parsed.data;
+  if (!r.lines.length) return { message: "Keep at least one service line to save." };
+  const person = await getPerson(personId);
+  if (!person) return { message: "Client not found." };
+
+  const errors: Record<string, string> = {};
+  const rows = r.lines.map((l, i) => {
+    const one = agreementSchema.safeParse({
+      personId, agreementNumber: r.agreementNumber, serviceCode: l.serviceCode, modifiers: l.modifiers.map((m) => m.toUpperCase()),
+      authorizedUnits: l.authorizedUnits, unitRate: l.unitRate, startDate: l.startDate || r.startDate, endDate: l.endDate || r.endDate,
+      authorizingCounty: r.county, documentPath: r.documentPath, documentName: r.documentName,
+    });
+    if (!one.success) {
+      const issue = one.error.issues[0];
+      const key = String(issue.path[0] ?? "");
+      if (key === "startDate" || key === "endDate") errors.period = issue.message;
+      else if (key === "agreementNumber" || key === "authorizingCounty") errors[key === "authorizingCounty" ? "county" : key] = issue.message;
+      else errors[`line:${i}`] = issue.message;
+      return null;
+    }
+    return one.data;
+  });
+  if (Object.keys(errors).length) return { errors, message: "Check the highlighted fields." };
+
+  const db = await getDb();
+  const existing = await db.select({ code: schema.serviceAgreements.serviceCode, mods: schema.serviceAgreements.modifiers })
+    .from(schema.serviceAgreements)
+    .where(and(eq(schema.serviceAgreements.personId, personId), eq(schema.serviceAgreements.agreementNumber, r.agreementNumber)));
+  rows.forEach((row, i) => {
+    if (row && existing.some((e) => e.code === row.serviceCode && e.mods.join(" ") === row.modifiers.join(" "))) errors[`line:${i}`] = "Already on file for this client";
+  });
+  if (Object.keys(errors).length) return { errors, message: "Part of this agreement is already on file. Untick those lines or close the review." };
+
+  const file = await getFile(r.documentPath);
+  if (!file) return { message: "The uploaded letter is no longer available. Upload it again." };
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date());
+
+  await db.transaction(async (tx) => {
+    const log = audited(tx, { userId: user.id });
+    for (const row of rows) {
+      const { unitRate, ...rest } = row!;
+      await log.insert(schema.serviceAgreements, { ...rest, unitRate: unitRate.toFixed(2), unitMinutes: 15 });
+    }
+    // The letter itself, filed on the record so nobody uploads it twice.
+    const [type] = await tx.select({ id: schema.documentTypes.id }).from(schema.documentTypes).where(eq(schema.documentTypes.key, "other")).limit(1);
+    const rel = `clients/${personId}/${randomUUID()}.pdf`;
+    await putFile(rel, file.bytes, "application/pdf", tx);
+    await log.insert(schema.clientDocuments, {
+      personId, documentTypeId: type?.id ?? null, category: "other", title: `Service agreement ${r.agreementNumber}`.slice(0, 200),
+      fileName: r.documentName || "service-agreement.pdf", filePath: rel, mimeType: "application/pdf", sizeBytes: file.sizeBytes,
+      effectiveOn: rows[0]!.startDate || today, note: "Filed from the service agreement review.", uploadedBy: user.id,
+    });
+    const cm = r.caseManagerName;
+    if (cm && cm !== person.caseManagerName) {
+      await log.update(schema.people, personId, { caseManagerName: cm, ...(r.caseManagerPhone ? { caseManagerPhone: r.caseManagerPhone } : {}) });
+    }
+  });
+  revalidatePath(`/clients/${personId}`);
+  revalidatePath("/agreements");
+  return { ok: true, message: `${rows.length} authorization${rows.length === 1 ? "" : "s"} saved and the letter filed under Documents.` };
 }
 
 /** One-click status change from the record header. Discharge records the date. */
