@@ -17,6 +17,7 @@ import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { NotePreview } from "@/components/note-preview";
 import { Toaster } from "@/components/ui/sonner";
 import { gearGroups, type NavCounts } from "@/lib/nav";
+import { PipelineDrawer, PipelineSidebar, type PayPeriodCard, type PipelineCounts } from "@/components/pipeline-sidebar";
 import { loginRequired, signOut, type CurrentUser } from "@/lib/auth";
 
 async function logout() {
@@ -33,8 +34,9 @@ const ROLE_LABEL = { admin: "Admin", supervisor: "Supervisor", dsp: "Caregiver" 
  * account; the section row sits under it; the corner hub in the bottom-right is the whole primary
  * navigation. The page gets every pixel of width.
  */
-export function AppShell({ user, orgName, counts, unread, palette, children }: { user: CurrentUser; orgName: string; counts: NavCounts; unread: number; palette: PaletteEntry[]; children: ReactNode }) {
+export function AppShell({ user, orgName, counts, unread, palette, pipeline, children }: { user: CurrentUser; orgName: string; counts: NavCounts; unread: number; palette: PaletteEntry[]; pipeline: { counts: PipelineCounts; pay: PayPeriodCard } | null; children: ReactNode }) {
   const gear = gearGroups(user.abilities);
+  if (pipeline) return <OfficeShell user={user} orgName={orgName} unread={unread} palette={palette} pipeline={pipeline} gear={gear}>{children}</OfficeShell>;
   const names = palette.map((p) => ({ href: p.href, label: p.label }));
   // Caregivers on a phone get the three-tab bar (Shift, My Hub, Messages) in place of the hub and the pill.
   const caregiver = !user.abilities.includes("edit_visits") && user.staffId !== null;
@@ -111,12 +113,47 @@ export function AppShell({ user, orgName, counts, unread, palette, children }: {
 
       <div className={caregiver ? "hidden md:contents" : "contents"}>
         <CornerHub abilities={user.abilities} counts={counts} />
-        <MessagesPill unread={unread} />
+        <MessagesPill unread={unread} side="left" />
       </div>
       {caregiver && <DspTabBar unread={unread} />}
       <Suspense fallback={null}><NotePreview /></Suspense>
       {/* Toasts sit above the Messages pill rather than under it. */}
       <Toaster position="bottom-left" offset={{ bottom: 104, left: 28 }} richColors closeButton />
+    </div>
+    </HubProvider>
+    </ModulePanelProvider>
+    </OfflineSyncProvider>
+  );
+}
+
+/**
+ * The office shell (Dec 12, 2026): the pipeline spine on the left and a pure white workspace beside
+ * it. No top strip, no corner hub. Each page draws its own 52px top bar; phones get the spine in a
+ * drawer from a slim bar. The Messages pill sits bottom-right, so toasts open top-right.
+ */
+function OfficeShell({ user, orgName, unread, palette, pipeline, gear, children }: { user: CurrentUser; orgName: string; unread: number; palette: PaletteEntry[]; pipeline: { counts: PipelineCounts; pay: PayPeriodCard }; gear: ReturnType<typeof gearGroups>; children: ReactNode }) {
+  const sidebar = {
+    orgName, userName: user.staffName ?? user.email, email: user.email, role: user.role, abilities: user.abilities,
+    counts: pipeline.counts, pay: pipeline.pay, gear, openAccess: !loginRequired(), logout: loginRequired() ? logout : null,
+  };
+  return (
+    <OfflineSyncProvider>
+    <ModulePanelProvider>
+    <HubProvider homeOpen={false}>
+    <div className="app-frame flex h-screen overflow-hidden bg-white">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-page focus:p-3 focus:text-primary">Skip to content</a>
+      <PipelineSidebar {...sidebar} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <PipelineDrawer {...sidebar} />
+        {/* ⌘K still opens the palette; nothing on screen advertises it. */}
+        <div className="sr-only"><CommandPalette entries={palette} office /></div>
+        <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white px-4 pb-24 pt-5 md:px-8 md:pt-6">
+          <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
+        </main>
+      </div>
+      <MessagesPill unread={unread} />
+      <Suspense fallback={null}><NotePreview /></Suspense>
+      <Toaster position="top-right" richColors closeButton />
     </div>
     </HubProvider>
     </ModulePanelProvider>

@@ -20,7 +20,7 @@ import { sheetContacts, sheetConversation, sheetInbox } from "./sheet-actions";
 import { targetKey, type ChatTarget } from "./target";
 import type { Inbox, OpenView } from "./view";
 
-export function ContinuitySheet({ onClose }: { onClose: () => void }) {
+export function ContinuitySheet({ onClose, side = "right" }: { onClose: () => void; side?: "left" | "right" }) {
   const router = useRouter();
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [target, setTarget] = useState<ChatTarget | null>(null);
@@ -92,7 +92,8 @@ export function ContinuitySheet({ onClose }: { onClose: () => void }) {
         className={cx(
           "imsg-sheet imsg-sheet-in fixed z-50 flex overflow-hidden bg-white",
           "inset-x-0 bottom-0 top-[56px] rounded-t-[24px]",
-          "md:inset-auto md:bottom-[84px] md:left-[26px] md:top-auto md:h-[min(676px,calc(100vh-150px))] md:w-[min(900px,calc(100vw-52px))] md:rounded-[24px]",
+          side === "right" ? "md:right-6" : "md:left-[26px]",
+          "md:inset-auto md:bottom-[84px] md:top-auto md:h-[min(676px,calc(100vh-150px))] md:w-[min(900px,calc(100vw-52px))] md:rounded-[24px]",
         )}>
         {/* the list */}
         <aside className={cx("min-h-0 w-full flex-col bg-[var(--imsg-rail)] md:flex md:w-[274px] md:shrink-0", target ? "hidden" : "flex")}>

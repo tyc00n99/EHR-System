@@ -35,7 +35,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
   const sp = await searchParams;
   const openVisit = typeof sp.visit === "string" ? sp.visit : null;
-  return (<>{openVisit && <VisitSheet id={openVisit} />}{!user.abilities.includes("all_clients") && user.staffId ? <CaregiverHome staffId={user.staffId} userId={user.id} name={user.staffName} day={typeof sp.day === "string" ? sp.day : null} /> : <OfficeHome user={user} abilities={user.abilities} />}</>);
+  return (<>{openVisit && <VisitSheet id={openVisit} />}{!user.abilities.includes("all_clients") && user.staffId ? <CaregiverHome staffId={user.staffId} userId={user.id} name={user.staffName} day={typeof sp.day === "string" ? sp.day : null} /> : <OfficeHome user={user} abilities={user.abilities} ask={typeof sp.q === "string" ? sp.q.slice(0, 500) : null} />}</>);
 }
 
 /* ---------- caregiver home ---------- */
@@ -268,7 +268,7 @@ async function CaregiverHome({ staffId, userId, name, day }: { staffId: string; 
  * (or how many shifts today), and what is ready to bill this pay period. Each is shown only to a
  * login that may open what it counts.
  */
-async function OfficeHome({ user, abilities }: { user: { staffName: string | null; email: string }; abilities: readonly Ability[] }) {
+async function OfficeHome({ user, abilities, ask }: { user: { staffName: string | null; email: string }; abilities: readonly Ability[]; ask: string | null }) {
   const firstName = user.staffName?.split(" ")[0] ?? user.email.split("@")[0];
   if (!aiConfigured()) return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
@@ -301,5 +301,5 @@ async function OfficeHome({ user, abilities }: { user: { staffName: string | nul
     shift,
     readyToBill: billing ? fmtMoney(billing.ws.pipeline.readyCents / 100) : null,
   };
-  return <HomeAssistant abilities={abilities} name={firstName} now={nowMs()} directory={directory} pulse={pulse} />;
+  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} directory={directory} pulse={pulse} ask={ask} />;
 }

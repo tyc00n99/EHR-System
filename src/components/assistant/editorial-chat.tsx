@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronDown, Copy, Loader2, TriangleAlert } from "lucide-react";
+import { Bookmark, Check, ChevronRight, Copy, Loader2, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -26,7 +26,8 @@ export const SERIF = "font-display [font-optical-sizing:auto] font-medium tracki
 
 const TONE_DOT: Record<SummaryTone, string> = { danger: "bg-[#A62B2B]", warn: "bg-[#9A5B13]", info: "bg-[#B85A3F]", quiet: "bg-[#8C857D]" };
 const TONE_FIG: Record<SummaryTone, string> = { danger: "text-[#b42318]", warn: "text-[#b54708]", info: "text-[#2F6B4F]", quiet: "text-[#1A1816]" };
-const FIGURE = "font-[family-name:var(--font-plex-mono),ui-monospace,monospace] [font-variant-numeric:tabular-nums]";
+const FIGURE = "[font-variant-numeric:tabular-nums]";
+const IDENT = "font-[family-name:var(--font-plex-mono),ui-monospace,monospace]";
 
 interface Asked { id: string; text: string; chips: DirectoryEntry[] }
 
@@ -68,13 +69,14 @@ export function EditorialChat({ first, directory, workflows, canSave }: { first:
 
   const pairs = asked.map((q, i) => ({ q, answer: turns[i * 2 + 1] })).filter((p) => p.answer);
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col">
-      <div className="flex-1 space-y-16 pb-10 pt-4 md:pt-8">
-        {pairs.map(({ q, answer }) => <Exchange key={q.id} q={q} turn={answer} sources={sources} canSave={canSave} />)}
+    <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
+      <div className="flex-1 space-y-14 pb-36 pt-4 md:pt-6">
+        {pairs.map(({ q, answer }) => <Exchange key={q.id} q={q} turn={answer} sources={sources} canSave={canSave} busy={busy} onRetry={() => submit({ ...q, id: crypto.randomUUID() })} />)}
         <div ref={end} />
       </div>
-      <div className="sticky bottom-[88px] z-20 pb-2 md:bottom-4">
-        <Composer dock placeholder="Ask a follow-up or narrow by @client…" directory={directory} workflows={workflows} busy={busy} onStop={stop}
+      {/* Docked on a white fade, so the last answer's Copy and Retry are never under it. */}
+      <div className="sticky bottom-0 z-20 -mb-24 bg-gradient-to-t from-white from-60% to-white/0 pb-6 pt-10">
+        <Composer variant="pill" dock placeholder="Reply to EVVora AI…" directory={directory} workflows={workflows} busy={busy} onStop={stop}
           onSubmit={(text, chips) => submit({ id: crypto.randomUUID(), text, chips })} />
       </div>
     </div>
@@ -89,63 +91,96 @@ function scopeOf(chips: DirectoryEntry[]): AssistantContext {
 
 /* ------------------------------------------------------------------------------------------------ */
 
-function Exchange({ q, turn, sources, canSave }: { q: Asked; turn: Turn; sources: Record<string, AssistantSource>; canSave: boolean }) {
+function Exchange({ q, turn, sources, canSave, busy, onRetry }: { q: Asked; turn: Turn; sources: Record<string, AssistantSource>; canSave: boolean; busy: boolean; onRetry: () => void }) {
   const client = q.chips.find((c) => c.kind === "client");
   const draft = turn.drafts[turn.drafts.length - 1];
   // The text each draft holds now, edits included, so Copy and Save take what is on screen.
   const [bodies, setBodies] = useState<Record<string, string>>({});
   return (
     <article>
-      <div role="heading" aria-level={2} className={cx(SERIF, "text-[24px] leading-[1.18] tracking-[-0.02em] text-[#1A1816] md:text-[26px]")}>{q.text}</div>
-      <div className="mt-3 flex items-center gap-2 text-[13.5px] font-medium text-[#1A1816]">
-        <EvvoraAiMark />EVVora AI
-        {q.chips.map((c) => <span key={c.id} className="text-[13px] font-normal text-[#68625A]">@{c.name}</span>)}
+      <div className="flex justify-end">
+        <div role="heading" aria-level={2} className="max-w-[85%] rounded-[22px] bg-[#F5F5F4] px-4 py-2 text-[14.5px] leading-6 text-[#1A1816]">
+          {q.text}
+          {q.chips.map((c) => <span key={c.id} className="ml-1.5 text-[13px] text-[#8F3F29]">@{c.name}</span>)}
+        </div>
       </div>
 
-      <div className="mt-7 space-y-8">
+      <Trace turn={turn} />
+
+      <div className="mt-4 space-y-7">
+        {turn.text && <div className="[&>div]:text-[17.5px] [&>div]:leading-[1.6] [&>div]:text-[#1A1816]" style={{ fontFamily: "var(--font-display)", fontOpticalSizing: "auto" }}><RichText text={turn.text} sources={sources} /></div>}
         {turn.summaries.map((s) => <SummaryView key={s.id} s={s} />)}
-        {turn.text && <div className="[&>div]:text-[15.5px] [&>div]:leading-7 [&>div]:text-[#1A1816]"><RichText text={turn.text} sources={sources} /></div>}
         {turn.drafts.map((d) => <DraftView key={d.id} draft={d} body={bodies[d.id] ?? d.body} onChange={(v) => setBodies((b) => ({ ...b, [d.id]: v }))} />)}
-        {turn.pending && (
-          <div className="flex items-center gap-2.5 text-[14px] text-[#68625A]">
-            <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-[#E8B9A9] opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-[#B85A3F]" /></span>
-            {turn.status ?? "Reading the record"}…
-          </div>
-        )}
         {turn.error && <div className="flex items-start gap-2 text-[14px] text-[#b54708]"><TriangleAlert className="mt-0.5 size-4 shrink-0" />{turn.error}</div>}
       </div>
 
-      {!turn.pending && !turn.error && (turn.text || turn.summaries.length > 0 || draft) && (
-        <Controls q={q} turn={turn} sources={sources} bodies={bodies} canSave={canSave} personId={draft?.personId ?? client?.id} clientFirst={client?.first} />
+      {!turn.pending && (turn.text || turn.summaries.length > 0 || draft || turn.error) && (
+        <Controls q={q} turn={turn} sources={sources} bodies={bodies} canSave={canSave} busy={busy} onRetry={onRetry} personId={draft?.personId ?? client?.id} clientFirst={client?.first} />
       )}
     </article>
   );
 }
 
+/** "Checked the Waystar queue, EVV compliance and the review queue ›": the lookups behind an answer. */
+function Trace({ turn }: { turn: Turn }) {
+  const [open, setOpen] = useState(false);
+  const steps = (turn.trace ?? []).map(plainStep);
+  if (turn.pending && !steps.length) {
+    return (
+      <div className="mt-4 flex items-center gap-2 text-[13.5px] text-[#68625A]">
+        <EvvoraAiMark size={18} />
+        <span className="relative flex size-1.5"><span className="absolute inline-flex size-full animate-ping rounded-full bg-[#E8B9A9] opacity-70" /><span className="relative inline-flex size-1.5 rounded-full bg-[#B85A3F]" /></span>
+        {turn.status ?? "Reading the record"}…
+      </div>
+    );
+  }
+  if (!steps.length) return <div className="mt-4 flex items-center gap-2 text-[13.5px] text-[#68625A]"><EvvoraAiMark size={18} />EVVora AI</div>;
+  const line = steps.length === 1 ? steps[0] : `${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]}`;
+  return (
+    <div className="mt-4">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex max-w-full items-center gap-2 text-left text-[13.5px] text-[#68625A] hover:text-[#1A1816]">
+        <EvvoraAiMark size={18} />
+        <span className="truncate">{turn.pending ? "Checking" : "Checked"} {line}</span>
+        <ChevronRight className={cx("size-3.5 shrink-0 transition-transform duration-150", open && "rotate-90")} />
+        {turn.pending && <Loader2 className="size-3.5 shrink-0 animate-spin text-[#8C857D]" />}
+      </button>
+      {open && <ul className="mt-2 space-y-1 border-l-2 border-[#F0EEEA] pl-4 text-[13px] text-[#68625A]">{(turn.trace ?? []).map((t) => <li key={t}>{t}</li>)}</ul>}
+    </div>
+  );
+}
+
+function plainStep(label: string) {
+  return label.replace(/^(Reading|Checking for|Checking)\s+/i, "").replace(/^the client's chart$/i, "the chart");
+}
+
 function SummaryView({ s }: { s: AssistantSummary }) {
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {s.figures.length > 0 && (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 sm:gap-10">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3 sm:gap-8">
           {s.figures.map((f) => (
             <div key={f.label}>
-              <div className={cx(FIGURE, "text-[30px] font-semibold leading-none tracking-[-0.02em]", TONE_FIG[f.tone])}>{f.value}</div>
-              <div className="mt-2 text-[13.5px] text-[#68625A]">{f.label}</div>
+              <div className={cx(FIGURE, "text-[26px] font-semibold leading-none tracking-[-0.02em]", TONE_FIG[f.tone])}>{f.value}</div>
+              <div className="mt-2 text-[13px] text-[#68625A]">{f.label}</div>
             </div>
           ))}
         </div>
       )}
       {s.groups.map((g) => (
         <section key={g.kicker}>
-          <div className="mb-3 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-[#68625A]">{g.kicker}</div>
-          <ul className="space-y-4">
-            {g.items.map((it, i) => (
-              <li key={i} className="flex gap-3">
-                <span className={cx("mt-[9px] size-[7px] shrink-0 rounded-full", TONE_DOT[it.tone])} />
-                <p className="min-w-0 flex-1 text-[15px] leading-7 text-[#1A1816]"><span className="font-semibold text-[#1A1816]">{it.lead}</span> — <Figures text={it.text} /></p>
-                {it.action && <Link href={it.action.href} className="mt-[3px] shrink-0 whitespace-nowrap text-[14px] font-medium text-[#8F3F29] hover:text-[#8F3F29] hover:underline">{it.action.label} →</Link>}
-              </li>
-            ))}
+          <div className="mb-1 text-[11.5px] font-semibold uppercase tracking-[0.1em] text-[#68625A]">{g.kicker}</div>
+          <ul>
+            {g.items.map((it, i) => {
+              const { amount, rest } = splitAmount(it.text);
+              return (
+                <li key={i} className="flex items-baseline gap-3 border-b border-[#F0EEEA] py-3 last:border-b-0">
+                  <span className={cx("relative top-[-1px] size-1.5 shrink-0 self-center rounded-full", TONE_DOT[it.tone])} />
+                  <p className="min-w-0 flex-1 text-[14.5px] leading-6 text-[#1A1816]"><span className="font-semibold">{it.lead}</span> <span className="text-[#46413C]"><Figures text={rest} /></span></p>
+                  {amount && <span className="shrink-0 text-[14px] font-medium text-[#1A1816] [font-variant-numeric:tabular-nums]">{amount}</span>}
+                  {it.action && <Link href={it.action.href} className="shrink-0 whitespace-nowrap text-[13.5px] font-medium text-[#8F3F29] underline decoration-[#8F3F29]/35 underline-offset-[3px] hover:decoration-[#8F3F29]">{it.action.label}</Link>}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ))}
@@ -153,10 +188,22 @@ function SummaryView({ s }: { s: AssistantSummary }) {
   );
 }
 
-/** Money and codes inline in tabular figures, the way the approved design sets them. */
+/** The row's dollar figure moves to its own right-aligned column; the sentence keeps the rest. */
+function splitAmount(text: string): { amount: string | null; rest: string } {
+  const m = /\$[\d,]+(?:\.\d{2})?/.exec(text);
+  if (!m) return { amount: null, rest: text };
+  const rest = (text.slice(0, m.index) + text.slice(m.index + m[0].length)).replace(/\s*\(\s*\)/g, "").replace(/\s+([,.;])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  return { amount: m[0], rest };
+}
+
+/** Codes (HCPCS, CARC/RARC, PMI) in IBM Plex Mono; money and percents in Geist figures, never mono. */
 function Figures({ text }: { text: string }) {
-  const parts = text.split(/(\$[\d,]+(?:\.\d{2})?|\b\d{5,}\b)/g);
-  return <>{parts.map((p, i) => (i % 2 ? <span key={i} className={cx(FIGURE, "text-[14px]")}>{p}</span> : p))}</>;
+  const parts = text.split(/(\b(?:CO|PR|OA|PI|CR)-\d{1,3}\b|\b[A-Z]\d{4}(?:\s+[A-Z][A-Z0-9])*\b|\b[MN]\d{1,3}\b|\b\d{8}\b|\$[\d,]+(?:\.\d{2})?|\b\d+(?:\.\d+)?%)/g);
+  return <>{parts.map((p, i) => {
+    if (i % 2 === 0 || !p) return p;
+    if (/^\$|%$/.test(p)) return <span key={i} className="[font-variant-numeric:tabular-nums]">{p}</span>;
+    return <span key={i} className={cx(IDENT, "text-[13px]")}>{p}</span>;
+  })}</>;
 }
 
 function DraftView({ draft, body, onChange }: { draft: AssistantDraft; body: string; onChange: (v: string) => void }) {
@@ -201,12 +248,13 @@ function kindOf(turn: Turn): "briefing" | "progress_review" | "incident_report" 
   return turn.summaries.length ? "briefing" : "answer";
 }
 
-function Controls({ q, turn, sources, bodies, canSave, personId, clientFirst }: { q: Asked; turn: Turn; sources: Record<string, AssistantSource>; bodies: Record<string, string>; canSave: boolean; personId?: string; clientFirst?: string }) {
+function Controls({ q, turn, sources, bodies, canSave, busy, onRetry, personId, clientFirst }: { q: Asked; turn: Turn; sources: Record<string, AssistantSource>; bodies: Record<string, string>; canSave: boolean; busy: boolean; onRetry: () => void; personId?: string; clientFirst?: string }) {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<null | "history" | "chart">(null);
   const primary = turn.summaries.map((s) => s.primary).find(Boolean);
   const draft = turn.drafts[0];
   const chartable = Boolean(draft && personId && canSave);
+  const answered = Boolean(turn.text || turn.summaries.length || draft);
 
   const copy = () => navigator.clipboard.writeText(summaryText(q.text, turn, sources, bodies)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }, () => toast.error("Could not copy."));
   const toHistory = async () => {
@@ -220,14 +268,15 @@ function Controls({ q, turn, sources, bodies, canSave, personId, clientFirst }: 
     if (r.ok) { setSaved("chart"); toast.success(r.message); } else toast.error(r.message);
   };
 
-  const quiet = "inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-[13.5px] font-medium text-[#1A1816] shadow-[0_1px_2px_rgba(17,24,39,0.06)] hover:bg-[#fafaf8]";
+  const icon = "flex size-8 items-center justify-center rounded-full text-[#8C857D] transition-colors hover:bg-[#F6F6F7] hover:text-[#1A1816] disabled:opacity-40";
   return (
-    <div className="mt-8 flex flex-wrap items-center gap-2">
-      <button type="button" onClick={copy} className={quiet} aria-live="polite">{copied ? <><Check className="size-3.5 text-[#8F3F29]" />Copied</> : <><Copy className="size-3.5 text-[#68625A]" />Copy summary</>}</button>
-      {chartable ? (
+    <div className="mt-5 flex flex-wrap items-center gap-1">
+      {answered && <button type="button" onClick={copy} aria-label="Copy summary" title={copied ? "Copied" : "Copy"} className={icon} aria-live="polite">{copied ? <Check className="size-4 text-[#8F3F29]" /> : <Copy className="size-4" />}</button>}
+      <button type="button" onClick={onRetry} disabled={busy} aria-label="Retry" title="Retry" className={icon}><RotateCcw className="size-4" /></button>
+      {answered && (chartable ? (
         <DropdownMenu>
-          <DropdownMenuTrigger render={<button type="button" className={quiet} />}>
-            {saved ? <><Check className="size-3.5 text-[#8F3F29]" />{saved === "chart" ? "Saved to chart" : "Saved"}</> : <>Save summary<ChevronDown className="size-3.5 text-[#68625A]" /></>}
+          <DropdownMenuTrigger render={<button type="button" aria-label="Save summary" title="Save" className={icon} />}>
+            {saved ? <Check className="size-4 text-[#8F3F29]" /> : <Bookmark className="size-4" />}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-72">
             <DropdownMenuGroup>
@@ -237,11 +286,10 @@ function Controls({ q, turn, sources, bodies, canSave, personId, clientFirst }: 
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <button type="button" onClick={toHistory} disabled={saved !== null} className={quiet}>{saved ? <><Check className="size-3.5 text-[#8F3F29]" />Saved</> : "Save summary"}</button>
-      )}
+        <button type="button" onClick={toHistory} disabled={saved !== null} aria-label="Save summary to History" title={saved ? "Saved" : "Save to History"} className={icon}>{saved ? <Check className="size-4 text-[#8F3F29]" /> : <Bookmark className="size-4" />}</button>
+      ))}
       <span className="flex-1" />
-      {primary && <Link href={primary.href} className="inline-flex h-8 items-center rounded-full bg-[#1A1816] px-4 text-[13.5px] font-medium text-white hover:bg-black">{primary.label} →</Link>}
-      {turn.pending && <Loader2 className="size-4 animate-spin text-[#8C857D]" />}
+      {primary && <Link href={primary.href} className="inline-flex h-8 items-center rounded-full bg-[#231F1D] px-4 text-[13.5px] font-medium text-white hover:bg-[#352F2C]">{primary.label}</Link>}
     </div>
   );
 }

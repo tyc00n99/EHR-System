@@ -14,6 +14,8 @@ export interface Turn {
   role: "user" | "assistant";
   text: string;
   status?: string;
+  /** Every lookup this answer ran, in order, for the "Checked …" line. */
+  trace?: string[];
   drafts: AssistantDraft[];
   summaries: AssistantSummary[];
   error?: string;
@@ -66,7 +68,7 @@ export function useAssistant(baseContext: AssistantContext, facts?: () => NoteDr
           if (!line) continue;
           const e = JSON.parse(line) as AssistantEvent;
           if (e.type === "text") patch(answer.id, (t) => ({ ...t, text: t.text + e.delta, status: undefined }));
-          else if (e.type === "status") patch(answer.id, (t) => ({ ...t, status: e.label }));
+          else if (e.type === "status") patch(answer.id, (t) => ({ ...t, status: e.label, trace: (t.trace ?? []).includes(e.label) ? t.trace : [...(t.trace ?? []), e.label] }));
           else if (e.type === "sources") setSources((cur) => ({ ...cur, ...Object.fromEntries(e.sources.map((s) => [s.ref, s])) }));
           else if (e.type === "draft") patch(answer.id, (t) => ({ ...t, drafts: [...t.drafts, e.draft] }));
           else if (e.type === "summary") patch(answer.id, (t) => ({ ...t, summaries: [...t.summaries, e.summary] }));

@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { Plus } from "lucide-react";
+import { PageTopBar } from "@/components/page-top-bar";
+import { HistoryPill } from "./history-pill";
 import { cx } from "@/components/kit";
 import type { Ability } from "@/lib/abilities";
 import { Composer, type DirectoryEntry, type Workflow } from "./composer";
-import { EditorialChat, SERIF } from "./editorial-chat";
+import { EditorialChat } from "./editorial-chat";
 
 export type { DirectoryEntry } from "./composer";
 
@@ -43,39 +46,53 @@ function workflowsFor(abilities: readonly Ability[]): Workflow[] {
   return list;
 }
 
-export function HomeAssistant({ abilities, name, now, directory = [], pulse }: { abilities: readonly Ability[]; name: string; now: number; directory?: readonly DirectoryEntry[]; pulse: Pulse }) {
-  const [first, setFirst] = useState<{ id: string; text: string; chips: DirectoryEntry[] } | null>(null);
+export function HomeAssistant({ abilities, name, now, directory = [], pulse, ask = null }: { abilities: readonly Ability[]; name: string; now: number; directory?: readonly DirectoryEntry[]; pulse: Pulse; /** A question handed over from another page (`/?q=`). */ ask?: string | null }) {
+  const [first, setFirst] = useState<{ id: string; text: string; chips: DirectoryEntry[] } | null>(() => (ask ? { id: "handoff", text: ask, chips: [] } : null));
   const workflows = workflowsFor(abilities);
   const canSave = abilities.includes("manage_people");
   const start = (text: string, chips: DirectoryEntry[] = []) => setFirst({ id: crypto.randomUUID(), text, chips });
+  const fresh = () => {
+    setFirst(null);
+    // A question that came in on the URL should not come back on a reload.
+    if (window.location.search.includes("q=")) window.history.replaceState(null, "", "/");
+  };
 
   return (
     <div data-ai-canvas className="flex min-h-0 flex-1 flex-col">
-      {first ? (
-        <EditorialChat first={first} directory={directory} workflows={workflows} canSave={canSave} />
-      ) : (
-        <div className="flex flex-1 flex-col items-center px-1 pt-[14vh] md:pt-[20vh]">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[#68625A]">{dateLabel(now)}</p>
-          <p role="heading" aria-level={1} className={cx(SERIF, "mt-3 text-center text-[30px] leading-[1.12] tracking-[-0.02em] text-[#1A1816] md:text-[32px]")}>{greeting(now)}, {name}</p>
+      <PageTopBar right={<>
+        <HistoryPill />
+        <button type="button" onClick={fresh} aria-label="New conversation" title="New conversation" className="flex size-8 items-center justify-center rounded-full text-[#68625A] transition-colors hover:bg-[#F6F6F7] hover:text-[#1A1816]"><Plus className="size-[18px]" strokeWidth={1.75} /></button>
+      </>}>
+        <span className="text-[13.5px] text-[#68625A]">{dateLabel(now)}</span>
+      </PageTopBar>
 
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {pulse.attention !== null && <PulsePill dot="bg-[#A62B2B]" onClick={() => start(PROMPTS.briefing)}><b className="font-semibold">{pulse.attention}</b> need attention</PulsePill>}
-            <PulsePill dot="bg-[#B85A3F]" onClick={() => start(PROMPTS.schedule)}>{pulse.shift}</PulsePill>
-            {pulse.readyToBill !== null && <PulsePill dot="bg-[#2F6B4F]" onClick={() => start(PROMPTS.billing)}><b className="font-[family-name:var(--font-plex-mono),ui-monospace,monospace] font-semibold [font-variant-numeric:tabular-nums]">{pulse.readyToBill}</b> ready to bill</PulsePill>}
+      {first ? (
+        <EditorialChat key={first.id} first={first} directory={directory} workflows={workflows} canSave={canSave} />
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center px-1 pb-[9vh]">
+          <p role="heading" aria-level={1} className="text-center text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-[#1A1816] md:text-[34px]" style={{ fontFamily: "var(--font-display)", fontOpticalSizing: "auto" }}>{greeting(now)}, {name}.</p>
+
+          <div className="mt-7 w-full max-w-[600px]">
+            <Composer variant="pill" autoFocus placeholder="Ask EVVora, @client, or /workflow" directory={directory} workflows={workflows} onSubmit={start} />
           </div>
 
-          <div className="mt-8 w-full max-w-[680px]">
-            <Composer autoFocus placeholder="Ask EVVora, type @ for a client or staff, or / for workflows…" directory={directory} workflows={workflows} onSubmit={start} />
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            {pulse.attention !== null && <Trigger dot="bg-[#A62B2B]" onClick={() => start(PROMPTS.briefing)}><span className="[font-variant-numeric:tabular-nums]">{pulse.attention}</span> need attention</Trigger>}
+            <Trigger dot="bg-[#B85A3F]" onClick={() => start(PROMPTS.schedule)}>{pulse.shift}</Trigger>
+            {pulse.readyToBill !== null && <Trigger dot="bg-[#2F6B4F]" onClick={() => start(PROMPTS.billing)}><span className="[font-variant-numeric:tabular-nums]">{pulse.readyToBill}</span> ready to bill</Trigger>}
           </div>
         </div>
       )}
+
+      {!first && <p className="pb-1 text-center text-[11.5px] text-[#8C857D]">EVVora AI cites live agency records. Verify before billing.</p>}
     </div>
   );
 }
 
-function PulsePill({ dot, onClick, children }: { dot: string; onClick: () => void; children: React.ReactNode }) {
+/** A status line under the composer: a dot, a live figure, and a click that runs its question. */
+function Trigger({ dot, onClick, children }: { dot: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="inline-flex h-8 items-center gap-2 rounded-full bg-white/80 px-3.5 text-[13px] text-[#46413C] shadow-[0_1px_2px_rgba(17,24,39,0.05)] transition-colors hover:bg-white hover:text-[#1A1816]">
+    <button type="button" onClick={onClick} className="inline-flex items-center gap-2 text-[13px] text-[#46413C] transition-colors hover:text-[#1A1816]">
       <span className={cx("size-1.5 rounded-full", dot)} aria-hidden />
       <span>{children}</span>
     </button>
@@ -83,7 +100,7 @@ function PulsePill({ dot, onClick, children }: { dot: string; onClick: () => voi
 }
 
 function dateLabel(now: number) {
-  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Chicago" }).format(now).toUpperCase();
+  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "America/Chicago" }).format(now);
 }
 
 function greeting(now: number) {
