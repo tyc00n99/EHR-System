@@ -773,3 +773,45 @@ export async function listActiveAssignmentPairs() {
     .from(assignments)
     .where(eq(assignments.active, true));
 }
+
+/**
+ * Login readiness for every staff record in one read (Team list, Dec 12, 2026): whether a login
+ * exists, whether it is turned on, and when it last signed in (the audit log's `login` events).
+ * A staff record with several logins reports the active one, then the most recent sign-in.
+ */
+export async function listStaffLoginSummary(): Promise<Map<string, { hasLogin: boolean; active: boolean; lastLoginAt: Date | null }>> {
+  const db = await getDb();
+  const last = db
+    .select({ userId: auditLog.actorUserId, at: sql<Date | null>`max(${auditLog.at})`.as("last_at") })
+    .from(auditLog)
+    .where(eq(auditLog.action, "login"))
+    .groupBy(auditLog.actorUserId)
+    .as("last_login");
+  const rows = await db
+    .select({ staffId: users.staffId, active: users.active, lastAt: last.at })
+    .from(users)
+    .leftJoin(last, eq(last.userId, users.id))
+    .where(isNotNull(users.staffId));
+  const out = new Map<string, { hasLogin: boolean; active: boolean; lastLoginAt: Date | null }>();
+  for (const r of rows) {
+    if (!r.staffId) continue;
+    const at = r.lastAt ? new Date(r.lastAt) : null;
+    const cur = out.get(r.staffId);
+    if (!cur) { out.set(r.staffId, { hasLogin: true, active: r.active, lastLoginAt: at }); continue; }
+    const active = cur.active || r.active;
+    const lastLoginAt = !cur.lastLoginAt ? at : at && at > cur.lastLoginAt ? at : cur.lastLoginAt;
+    out.set(r.staffId, { hasLogin: true, active, lastLoginAt });
+  }
+  return out;
+}
+
+/** Current agreements for several clients in one read (replaces a per-client `listAgreementsForPerson` loop). */
+export async function listActiveAgreementServicesForPeople(personIds: string[]) {
+  if (personIds.length === 0) return [];
+  const db = await getDb();
+  return db
+    .select({ personId: serviceAgreements.personId, serviceCode: serviceAgreements.serviceCode, modifiers: serviceAgreements.modifiers })
+    .from(serviceAgreements)
+    .where(and(inArray(serviceAgreements.personId, [...new Set(personIds)]), eq(serviceAgreements.status, "active"), isNull(serviceAgreements.archivedAt)))
+    .orderBy(desc(serviceAgreements.startDate));
+}
