@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { cx } from "@/components/kit";
-import { listAgreementsForPerson } from "@/db/queries";
+import { listActiveAgreementServicesForPeople } from "@/db/queries";
 import type { Staff, StaffAvailability } from "@/db/schema";
 import { fmtMoney } from "@/lib/format";
 import { labelForCode } from "@/lib/hcpcs";
@@ -48,12 +48,15 @@ export async function StaffOverview({ staff: s, assignments, candidates, availab
   const id = s.id;
   const active = assignments.filter((a) => a.active);
   // What each client is authorized for, from their current agreements, in the short service names.
-  const services = await Promise.all(active.map(async (a) => {
-    const ags = await listAgreementsForPerson(a.personId);
-    const names = ags.filter((g) => g.agreement.status === "active" && !g.agreement.archivedAt).map((g) => shortService(labelForCode(g.agreement.serviceCode, g.agreement.modifiers)));
-    return [a.personId, [...new Set(names)]] as const;
-  }));
-  const serviceOf = new Map(services);
+  // One read for the whole caseload, not one per client.
+  const agreements = await listActiveAgreementServicesForPeople(active.map((a) => a.personId));
+  const serviceOf = new Map<string, string[]>();
+  for (const g of agreements) {
+    const names = serviceOf.get(g.personId) ?? [];
+    const name = shortService(labelForCode(g.serviceCode, g.modifiers));
+    if (!names.includes(name)) names.push(name);
+    serviceOf.set(g.personId, names);
+  }
   const flagged = personnel
     .filter((i) => (i.required && i.status !== "ok") || i.status === "due_soon")
     .sort((a, b) => (a.status === "due_soon" ? 1 : 0) - (b.status === "due_soon" ? 1 : 0) || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
