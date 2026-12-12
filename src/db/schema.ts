@@ -41,7 +41,7 @@ export const visitStatus = pgEnum("visit_status", ["in_progress", "completed", "
 
 export const evvStatus = pgEnum("evv_status", ["pending", "exported", "accepted", "rejected"]);
 
-export const auditAction = pgEnum("audit_action", ["insert", "update", "delete", "login", "logout", "reveal"]);
+export const auditAction = pgEnum("audit_action", ["insert", "update", "delete", "login", "logout", "reveal", "approve"]);
 
 export const gender = pgEnum("gender", ["female", "male", "nonbinary", "other", "undisclosed"]);
 

@@ -1,5 +1,5 @@
 {
-  "id": "69856151-0070-4004-9fdc-9ae22b533f4b",
+  "id": "3ea0a157-64d2-4df6-baff-b2ca172444a3",
   "prevId": "cd0eca7d-6f3e-4d15-a6d4-ea838085ce0b",
   "version": "7",
   "dialect": "postgresql",
@@ -10302,13 +10302,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "signature_style": {
-          "name": "signature_style",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'classic'"
-        },
         "dob": {
           "name": "dob",
           "type": "date",
@@ -12295,13 +12288,6 @@
           "notNull": true,
           "default": false
         },
-        "signature_style": {
-          "name": "signature_style",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'classic'"
-        },
         "address1": {
           "name": "address1",
           "type": "text",
@@ -13777,18 +13763,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "staff_signature_style": {
-          "name": "staff_signature_style",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "client_signature_style": {
-          "name": "client_signature_style",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "approved_at": {
           "name": "approved_at",
           "type": "timestamp with time zone",
@@ -14258,7 +14232,8 @@
         "delete",
         "login",
         "logout",
-        "reveal"
+        "reveal",
+        "approve"
       ]
     },
     "public.claim_batch_method": {

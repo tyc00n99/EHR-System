@@ -5,7 +5,7 @@ import { audited } from "@/db/audited";
 import { getOrganization } from "@/db/queries";
 import type { CurrentUser } from "@/lib/auth";
 import { explainAiError } from "@/lib/ai/extract-agreement";
-import { describeContext, runTool, toolsFor, type ToolScope } from "./tools";
+import { describeContext, runTool, seedKnownRefs, toolsFor, type ToolScope } from "./tools";
 import { routeModel } from "./models";
 import type { AssistantContext, AssistantEvent, ChatTurn } from "./types";
 
@@ -40,6 +40,12 @@ Operational answers (a morning briefing, what needs attention, billing or EVV re
 - present_summary: up to three figures (for a briefing: Ready for Waystar, Items needing action, MN DHS real-time EVV), then the items grouped under short kickers such as HOLDING TODAY'S WAYSTAR SUBMISSION, OWED FROM 835 REMITTANCES, NEEDS ATTENTION TODAY. Each item: the client's name as the lead, one sentence with the date, the service, the amount and codes and what fixes it, and the ref of that record as action_ref with a two or three word action_label (Fix in EVV, Open Auth, Request PIN, Resend Freq 7, Open note). Use tone danger for money held or rejected, warn for at risk, quiet for routine. Healthy items need no row.
 - After present_summary, write nothing, or one short sentence. Never restate the summary as text.
 
+Action cards (one click, a person approves):
+- When the answer is something the user can do in one step, look it up, then call propose_action once per action: cover_shift for an uncovered, missed or open shift (get_schedule gives shift_id; list_staff gives hours), stage_corrected_claim for an 835 denial (get_billing_and_denials gives claim_id), return_held_note for a note held by missing documentation (write the caregiver a short, respectful message naming exactly what to fix), send_signing_codes for active clients with no visit signing code, send_message to reach a team member in EVVora Messages.
+- Before the card, write one or two sentences saying what you found, with refs. After it, nothing.
+- You never sign or approve a caregiver's note, submit a claim to Waystar, or clock anyone out. Those stay with people.
+- Who is clocked in, missed clock-outs and live geofence status come from get_evv_status. Team hours and expiring credentials come from list_staff.
+
 Structured clinical writing (245D progress review, quarterly or annual review, incident summary, 835 denial appeal):
 - Gather with the lookups first (get_progress_review_numbers for a progress review; get_billing_readiness for an appeal), then call propose_draft once with the whole text. The user edits it on screen; it is never a PDF.
 - 245D progress review body, with these headings on their own lines: Period, Service Delivery, Outcomes, Medication Adherence, Incidents, Recommendations, DC/DM Notes. Under Outcomes give Met, Partial and Not met counts from get_progress_review_numbers, then one short paragraph per outcome. Leave DC/DM Notes as a [bracketed placeholder] for the coordinator to write.
@@ -55,6 +61,11 @@ Writing standards for 245D documentation:
 
 Style: be brief and direct. Lead with the answer. Use short paragraphs or a few bullets; no tables unless asked. Use plain words a caregiver would use. Write IHS, w/ and w/o. Never use middots (·). Never write "SIRS".`;
 
+/** The live Central clock for the situation block, e.g. "Saturday, December 12, 2026 at 3:17 PM CST". */
+export function centralNow(d: Date): string {
+  return d.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+}
+
 function client() {
   const workspace = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
   return new Anthropic({ defaultHeaders: workspace ? { "anthropic-workspace-id": workspace } : undefined });
@@ -63,15 +74,18 @@ function client() {
 export async function runAssistant(user: CurrentUser, history: ChatTurn[], context: AssistantContext, emit: (e: AssistantEvent) => void, debugModel?: string | null): Promise<void> {
   const question = history[history.length - 1]?.text ?? "";
   const model = routeModel(question, { mode: process.env.EVVORA_AI_MODE, debugModel });
-  const scope: ToolScope = { user, context, sources: new Map(), drafts: [], summaries: [], people: new Set(), ids: new Map(), facts: [] };
+  const scope: ToolScope = { user, context, sources: new Map(), drafts: [], summaries: [], people: new Set(), ids: new Map(), facts: [], actions: [] };
   const { defs, byName } = toolsFor(user);
   const org = await getOrganization();
   const role = user.abilities.includes("edit_visits") ? "a supervisor or manager who reviews notes" : "a caregiver (direct support professional)";
   const where = await describeContext(scope);
+  // Cross-turn memory (Agent 2.0): records an earlier answer found, each re-checked here.
+  const known = await seedKnownRefs(scope, context.knownRefs);
   const situation = [
-    `The user is ${user.staffName ?? user.email}, ${role}, at ${org.name}. It is now ${new Date().toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })} (Central time).`,
+    `The user is ${user.staffName ?? user.email}, ${role}, at ${org.name}. It is now ${centralNow(new Date())} (Central time).`,
     user.abilities.includes("edit_visits") ? null : "Caregivers cannot open past notes through you; help them with the note they have open and with what they need to know about the people they support.",
     where,
+    known,
   ].filter(Boolean).join("\n");
 
   // Only text crosses turns: earlier answers come back as plain assistant text, so nothing the
@@ -106,8 +120,8 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
         const stream = ai.beta.messages.stream({
           model: model.id,
           max_tokens: 16000,
-          // Thinking is omitted: the fast path stays quick at low effort, and Opus decides its own
-          // depth at low effort for the clinical writing.
+          // Thinking is omitted: the fast models run at low effort, Opus and Fable at medium
+          // (`effortFor` in models.ts).
           output_config: { effort: model.effort },
           system: [
             { type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } },
@@ -156,7 +170,7 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
         const t = byName.get(call.name);
         if (!t) return { type: "tool_result" as const, tool_use_id: call.id, is_error: true, content: "Unknown tool." };
         const pendingStatus = (() => { try { return t.status(t.schema.parse(call.input ?? {})); } catch { return null; } })();
-        if (pendingStatus) emit({ type: "status", label: pendingStatus });
+        if (pendingStatus) emit({ type: "status", label: pendingStatus, chip: t.chip });
         used.add(call.name);
         const r = await runTool(scope, t, call.input);
         return { type: "tool_result" as const, tool_use_id: call.id, is_error: !r.ok, content: r.content };
@@ -164,6 +178,7 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
       flushSources();
       for (const d of scope.drafts.splice(0)) emit({ type: "draft", draft: d });
       for (const x of scope.summaries.splice(0)) emit({ type: "summary", summary: x });
+      for (const a of (scope.actions ?? []).splice(0)) emit({ type: "action", action: a });
       messages.push({ role: "user", content: results });
       if (step === MAX_STEPS - 1) emit({ type: "error", message: "That took too many lookups. Narrow the question (one client, a shorter date range) and ask again." });
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { AssistantContext, AssistantDraft, AssistantEvent, AssistantSource, AssistantSummary, NoteDraftFacts } from "@/lib/ai/assistant/types";
+import type { AssistantActionProposal, AssistantContext, AssistantDraft, AssistantEvent, AssistantSource, AssistantSummary, NoteDraftFacts } from "@/lib/ai/assistant/types";
 
 /**
  * The EVVora AI conversation state (Dec 10, 2026), shared by the home workspace and the helper in
@@ -16,7 +16,11 @@ export interface Turn {
   status?: string;
   /** Every lookup this answer ran, in order, for the "Checked …" line. */
   trace?: string[];
+  /** Short names of the record kinds read ("Schedule", "Waystar 835"), for the trace chips. */
+  chips?: string[];
   drafts: AssistantDraft[];
+  /** Action cards awaiting the person's approval (Agent 2.0). */
+  actions?: AssistantActionProposal[];
   summaries: AssistantSummary[];
   error?: string;
   pending?: boolean;
@@ -46,7 +50,7 @@ export function useAssistant(baseContext: AssistantContext, facts?: () => NoteDr
       const res = await fetch("/assistant/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ turns: history, context: { ...baseContext, ...extra, noteDraft: facts?.() } }),
+        body: JSON.stringify({ turns: history, context: { ...baseContext, ...extra, noteDraft: facts?.(), knownRefs: knownRefs(sources) } }),
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) {
@@ -68,7 +72,12 @@ export function useAssistant(baseContext: AssistantContext, facts?: () => NoteDr
           if (!line) continue;
           const e = JSON.parse(line) as AssistantEvent;
           if (e.type === "text") patch(answer.id, (t) => ({ ...t, text: t.text + e.delta, status: undefined }));
-          else if (e.type === "status") patch(answer.id, (t) => ({ ...t, status: e.label, trace: (t.trace ?? []).includes(e.label) ? t.trace : [...(t.trace ?? []), e.label] }));
+          else if (e.type === "status") patch(answer.id, (t) => ({
+            ...t, status: e.label,
+            trace: (t.trace ?? []).includes(e.label) ? t.trace : [...(t.trace ?? []), e.label],
+            chips: !e.chip || (t.chips ?? []).includes(e.chip) ? t.chips : [...(t.chips ?? []), e.chip],
+          }));
+          else if (e.type === "action") patch(answer.id, (t) => ({ ...t, actions: [...(t.actions ?? []), e.action] }));
           else if (e.type === "sources") setSources((cur) => ({ ...cur, ...Object.fromEntries(e.sources.map((s) => [s.ref, s])) }));
           else if (e.type === "draft") patch(answer.id, (t) => ({ ...t, drafts: [...t.drafts, e.draft] }));
           else if (e.type === "summary") patch(answer.id, (t) => ({ ...t, summaries: [...t.summaries, e.summary] }));
@@ -85,4 +94,15 @@ export function useAssistant(baseContext: AssistantContext, facts?: () => NoteDr
   }
 
   return { turns, sources, busy, ask, stop: () => abort.current?.abort() };
+}
+
+/**
+ * Clients and team members earlier answers found, as "client:<uuid>" refs. The server re-checks
+ * each one against the person's permissions before the model hears of it; newest last, at most 20.
+ */
+function knownRefs(sources: Record<string, AssistantSource>): string[] {
+  return Object.values(sources)
+    .filter((s): s is AssistantSource & { id: string } => (s.kind === "client" || s.kind === "staff") && Boolean(s.id))
+    .map((s) => `${s.kind}:${s.id}`)
+    .slice(-20);
 }

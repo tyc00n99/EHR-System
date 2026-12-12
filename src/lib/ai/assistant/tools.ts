@@ -1,13 +1,14 @@
 import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { getClientProfile } from "@/db/profile-queries";
 import {
   canViewPerson, getPerson, getStaff, getVisitRecord, listAgreementsForPerson, listAssignmentsForPerson, listAssignmentsForStaff, listClientDocuments,
-  listCredentials, listDocumentTypes, listGoalsWithStats, listMedAdmins, listMedications, listPeople, listShifts, listStaffDocuments, listVisits, notesDetailForVisits,
+  listCredentials, listDocumentTypes, listGoalsWithStats, listMedAdmins, listMedications, listPeople, listShifts, listStaff, listStaffDocuments, listVisits, notesDetailForVisits,
 } from "@/db/queries";
+import { evaluateCompliance } from "@/lib/credentials";
 import { attentionItems } from "@/lib/attention";
 import type { CurrentUser } from "@/lib/auth";
 import { buildDocumentChecklist } from "@/lib/client-documents";
@@ -15,7 +16,7 @@ import { buildPersonnelFile, personnelSummary } from "@/lib/personnel-file";
 import { compileProgressReview } from "@/db/progress-review-queries";
 import { fmtMoney } from "@/lib/format";
 import { billingSnapshot, evvSnapshot } from "./briefing";
-import type { AssistantContext, AssistantDraft, AssistantSource, AssistantSummary, DraftKind, SummaryLink, SummaryTone } from "./types";
+import type { AssistantActionProposal, AssistantContext, AssistantDraft, AssistantSource, AssistantSummary, DraftKind, SummaryLink, SummaryTone } from "./types";
 
 /**
  * The assistant's read-only window onto the record (Oct 18, 2026). Claude never touches the
@@ -52,6 +53,8 @@ export interface ToolScope {
   summaries: AssistantSummary[];
   /** Every lookup's output this turn, so a figure the model quotes can be checked against it. */
   facts: string[];
+  /** Action cards proposed this turn (Agent 2.0). Nothing runs until a person approves one. */
+  actions?: AssistantActionProposal[];
 }
 
 function cite(scope: ToolScope, s: AssistantSource): string {
@@ -80,8 +83,12 @@ async function personFor(scope: ToolScope, rawId: string) {
   return person;
 }
 
+function staffRef(scope: ToolScope, s: { id: string; firstName: string; lastName: string; title?: string | null }) {
+  return cite(scope, { ref: `staff:${remember(scope, s.id)}`, kind: "staff", label: `${s.firstName} ${s.lastName}`, detail: s.title ?? undefined, href: `/staff/${s.id}`, id: s.id });
+}
+
 function clientRef(scope: ToolScope, p: { id: string; firstName: string; lastName: string; pmi: string }) {
-  return cite(scope, { ref: `client:${remember(scope, p.id)}`, kind: "client", label: `${p.firstName} ${p.lastName}`, detail: `PMI ${p.pmi}`, href: `/clients/${p.id}` });
+  return cite(scope, { ref: `client:${remember(scope, p.id)}`, kind: "client", label: `${p.firstName} ${p.lastName}`, detail: `PMI ${p.pmi}`, href: `/clients/${p.id}`, id: p.id });
 }
 
 /* ------------------------------------------------------------------------------------------------ */
@@ -91,6 +98,8 @@ interface ToolDef<S extends z.ZodType> {
   description: string;
   /** Plain words for the panel while the lookup runs. */
   status: (input: z.infer<S>) => string;
+  /** The record kind it reads, as a trace chip under the question ("Schedule", "Waystar 835"). */
+  chip?: string;
   schema: S;
   json: Anthropic.Tool["input_schema"];
   allowed?: (u: CurrentUser) => boolean;
@@ -106,6 +115,7 @@ const str = (description: string) => ({ type: "string", description });
 
 const findClients = tool({
   name: "find_clients",
+  chip: "Clients",
   description: "Find clients on the asking person's caseload by name or PMI. Returns ids to pass to the other tools. Leave query empty to list everyone they can see.",
   status: (i) => (i.query ? `Looking up "${i.query}"` : "Listing the caseload"),
   schema: z.object({ query: z.string().max(80).optional() }),
@@ -122,6 +132,7 @@ const findClients = tool({
 
 const clientOverview = tool({
   name: "get_client_overview",
+  chip: "Chart",
   description: "One client's chart: status, waiver, county, case manager, authorizations with units used, care team, active outcomes, active medications and diagnoses.",
   status: () => "Reading the client's chart",
   schema: z.object({ client_id: z.string() }),
@@ -175,6 +186,7 @@ function noteRef(scope: ToolScope, v: { id: string; clockInAt: Date }, who: stri
 
 const listNotes = tool({
   name: "list_notes",
+  chip: "Notes",
   description: "Service notes (visits) in a date range, newest first, with the progress review, incident note, signatures, review state and flags. For trends, summaries and gap checks across notes.",
   status: (i) => `Reading notes${i.from ? ` from ${i.from}` : ""}${i.to ? ` to ${i.to}` : ""}`,
   schema: NoteRange,
@@ -200,6 +212,7 @@ const listNotes = tool({
 
 const getNote = tool({
   name: "get_note",
+  chip: "Note",
   description: "One service note in full: times, service, everything the caregiver marked, outcomes addressed and question answers, the day's medication record, signatures and review state.",
   status: () => "Opening the note",
   schema: z.object({ note_id: z.string() }),
@@ -227,6 +240,7 @@ const getNote = tool({
 
 const outcomeProgress = tool({
   name: "get_outcome_progress",
+  chip: "Outcomes",
   description: "Progress on a client's support-plan outcomes over a window: each outcome's statement, how it is measured, yes/no answer tallies (this month against last), the progress log, and supervisor reviews.",
   status: (i) => `Reading outcome progress (${i.days ?? 90} days)`,
   schema: z.object({ client_id: z.string(), days: z.number().int().min(7).max(365).optional() }),
@@ -254,6 +268,7 @@ const outcomeProgress = tool({
 
 const medicationRecord = tool({
   name: "get_medication_record",
+  chip: "MAR",
   description: "A client's medication administration record (MAR) between two dates: per medication how many doses were given, refused, held or missed, and every exception with its note.",
   status: () => "Reading the medication record",
   schema: z.object({ client_id: z.string(), from: isoDate.optional(), to: isoDate.optional() }),
@@ -278,6 +293,7 @@ const medicationRecord = tool({
 
 const documentationGaps = tool({
   name: "get_documentation_gaps",
+  chip: "Documentation",
   description: "Documentation problems a manager should act on, for one client or the whole agency in a date range: notes with no progress review, missing signatures, returned notes, manual entries without evidence, notes that address no outcome, visits never clocked out, required client documents missing or overdue, and authorizations running low or ending.",
   status: () => "Checking for documentation gaps",
   schema: NoteRange,
@@ -322,6 +338,7 @@ const documentationGaps = tool({
 
 const reviewQueue = tool({
   name: "get_review_queue",
+  chip: "Review queue",
   description: "The agency's review queue: everything an office user should act on now (unsigned and returned notes, manual entries, compliance items, missing or rotated signing codes, authorizations, open visits, missed shifts), most urgent first.",
   status: () => "Reading the review queue",
   schema: z.object({}),
@@ -339,6 +356,7 @@ const reviewQueue = tool({
 
 const staffOverview = tool({
   name: "get_staff_overview",
+  chip: "Staff record",
   description: "One staff member: job, hire date, personnel-file status (each licensor item and what is open), clients assigned and whether oriented, and their documentation over the last 30 days.",
   status: () => "Reading the staff record",
   schema: z.object({ staff_id: z.string() }),
@@ -353,7 +371,7 @@ const staffOverview = tool({
     const file = buildPersonnelFile(s.hireDate, creds, docs);
     const done = notes.filter((n) => n.visit.status === "completed");
     return {
-      ref: cite(scope, { ref: `staff:${remember(scope, id)}`, kind: "staff", label: `${s.firstName} ${s.lastName}`, detail: s.title, href: `/staff/${id}` }),
+      ref: staffRef(scope, s),
       name: `${s.firstName} ${s.lastName}`, title: s.title, hired: s.hireDate, active: s.active,
       personnelFile: { ...personnelSummary(file), open: file.filter((f) => f.required && f.status !== "ok" && f.status !== "due_soon").map((f) => ({ item: f.label, status: f.status, due: f.due, detail: f.detail })), dueSoon: file.filter((f) => f.status === "due_soon").map((f) => ({ item: f.label, due: f.due })) },
       clients: assigned.filter((a) => a.assignment.active).map((a) => ({ name: `${a.person.firstName} ${a.person.lastName}`, orientedOn: a.assignment.orientedOn })),
@@ -364,6 +382,7 @@ const staffOverview = tool({
 
 const schedule = tool({
   name: "get_schedule",
+  chip: "Schedule",
   description: "Scheduled shifts between two dates with client, caregiver, service and status (scheduled, in progress, completed, missed, cancelled). Caregivers see only their own.",
   status: () => "Reading the schedule",
   schema: z.object({ from: isoDate.optional(), to: isoDate.optional(), client_id: z.string().optional(), staff_id: z.string().optional() }),
@@ -375,7 +394,8 @@ const schedule = tool({
     const staffId = has(scope.user, "schedule") || has(scope.user, "all_clients") ? (i.staff_id ? resolveId(scope, i.staff_id) : undefined) : scope.user.staffId ?? "00000000-0000-0000-0000-000000000000";
     const rows = await listShifts(from, to, { personId: person?.id, staffId });
     cite(scope, { ref: "schedule:week", kind: "schedule", label: "Schedule", href: has(scope.user, "schedule") ? "/scheduling" : "/" });
-    return { ref: "schedule:week", shifts: rows.slice(0, 80).map((r) => ({ client: `${r.personFirst} ${r.personLast}`, caregiver: `${r.staffFirst} ${r.staffLast}`, start: when(r.shift.startAt), end: when(r.shift.endAt), service: r.serviceCode, status: r.shift.status })) };
+    for (const r of rows) scope.people.add(r.shift.personId);
+    return { ref: "schedule:week", shifts: rows.slice(0, 80).map((r) => ({ shift_id: remember(scope, r.shift.id), client: `${r.personFirst} ${r.personLast}`, caregiver: `${r.staffFirst} ${r.staffLast}`, start: when(r.shift.startAt), end: when(r.shift.endAt), service: `${r.serviceCode} ${r.modifiers.join(" ")}`.trim(), status: r.shift.status })) };
   },
 });
 
@@ -384,6 +404,7 @@ const money = (cents: number) => fmtMoney(cents / 100);
 
 const billingReadiness = tool({
   name: "get_billing_readiness",
+  chip: "Waystar queue",
   description: "Billing for the current pay period, from the same numbers the Billing screen shows: the total ready to send to Waystar, every line held and why (with the fix), claims in flight, and denials or rejections still owed from 835 remittances (CARC/RARC codes, the plain reason, the appeal cutoff). Money is pre-formatted; quote it exactly.",
   status: () => "Reading billing and remittances",
   schema: z.object({}),
@@ -423,6 +444,7 @@ const billingReadiness = tool({
 
 const evvCompliance = tool({
   name: "get_evv_compliance",
+  chip: "EVV compliance",
   description: "MN DHS real-time EVV compliance for the current pay period (EVVora's own estimate, not the DHS determination) against the agency's threshold, with counts of manual or corrected visits, rejections, unsubmitted visits, visits near the submission deadline, and the caregivers with the lowest rates.",
   status: () => "Checking EVV compliance",
   schema: z.object({}),
@@ -445,6 +467,7 @@ const evvCompliance = tool({
 
 const progressNumbers = tool({
   name: "get_progress_review_numbers",
+  chip: "Progress review",
   description: "The compiled numbers for a client's 245D progress review over a period, the same figures the Progress review screen prints: visits, hours, units against the prorated authorization, outcome ratings per outcome (met / partial / not met / refused / addressed, with the earlier equal-length period for comparison), medication adherence from the MAR, incidents written on notes, and short evidence quotes. Use these numbers exactly.",
   status: () => "Compiling the progress review",
   schema: z.object({ client_id: z.string(), from: isoDate, to: isoDate }),
@@ -553,7 +576,274 @@ const proposeDraft = tool({
   },
 });
 
-const ALL = [findClients, clientOverview, listNotes, getNote, outcomeProgress, medicationRecord, documentationGaps, reviewQueue, staffOverview, schedule, billingReadiness, evvCompliance, progressNumbers, presentSummary, proposeDraft];
+/* ---------------------------------------------------------------------------------------------- *
+ * Agent 2.0 (Dec 12, 2026): three reads that closed the assistant's operational blind spots, and
+ * propose_action, which lays an action card on the screen. A card is only a proposal: a person
+ * approves it, and `executeApprovedAction` re-checks everything before anything is written.
+ * ---------------------------------------------------------------------------------------------- */
+
+/** The workweek holding `at`, from the agency's workweek start day, as instants. */
+function workweek(at: Date, startDay: number) {
+  const d = new Date(`${day(at)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - startDay + 7) % 7));
+  const from = startOf(d.toISOString().slice(0, 10));
+  d.setUTCDate(d.getUTCDate() + 7);
+  return { from, to: startOf(d.toISOString().slice(0, 10)) };
+}
+
+const listStaffTool = tool({
+  name: "list_staff",
+  chip: "Staff hours",
+  description: "Active team members with this workweek's scheduled hours against the 40-hour overtime line, credentials or trainings overdue or due within 30 days, how many clients they are assigned and oriented to, and whether they are clocked in now. For coverage, overtime and compliance questions across the team.",
+  status: () => "Reading team hours and credentials",
+  schema: z.object({}),
+  json: obj({}),
+  allowed: (u) => has(u, "view_team") && (has(u, "schedule") || has(u, "review")),
+  async run(scope) {
+    const db = await getDb();
+    const [org] = await db.select({ ws: schema.organizations.workweekStartDay }).from(schema.organizations).limit(1);
+    const week = workweek(new Date(), org?.ws ?? 0);
+    const team = await listStaff(true);
+    const ids = team.map((t) => t.id);
+    const none = ["00000000-0000-0000-0000-000000000000"];
+    const [shiftRows, creds, assigned, live] = await Promise.all([
+      db.select({ staffId: schema.shifts.staffId, startAt: schema.shifts.startAt, endAt: schema.shifts.endAt }).from(schema.shifts)
+        .where(and(inArray(schema.shifts.staffId, ids.length ? ids : none), ne(schema.shifts.status, "cancelled"), gte(schema.shifts.startAt, week.from), lt(schema.shifts.startAt, week.to))),
+      db.select().from(schema.staffCredentials).where(inArray(schema.staffCredentials.staffId, ids.length ? ids : none)),
+      db.select({ staffId: schema.assignments.staffId, orientedOn: schema.assignments.orientedOn }).from(schema.assignments).where(and(inArray(schema.assignments.staffId, ids.length ? ids : none), eq(schema.assignments.active, true))),
+      db.select({ staffId: schema.visits.staffId }).from(schema.visits).where(and(inArray(schema.visits.staffId, ids.length ? ids : none), eq(schema.visits.status, "in_progress"))),
+    ]);
+    const today = day(new Date());
+    cite(scope, { ref: "staff:team", kind: "staff", label: "Team", href: "/staff" });
+    return {
+      workweek: { from: day(week.from), through: day(new Date(week.to.getTime() - 86_400_000)) },
+      overtimeLineHours: 40,
+      staff: team.map((s) => {
+        const hours = Math.round(shiftRows.filter((r) => r.staffId === s.id).reduce((n, r) => n + (r.endAt.getTime() - r.startAt.getTime()) / 3_600_000, 0) * 10) / 10;
+        const items = evaluateCompliance(s.hireDate, creds.filter((c) => c.staffId === s.id), today);
+        const mine = assigned.filter((a) => a.staffId === s.id);
+        return {
+          ref: staffRef(scope, s), staff_id: short(s.id), name: `${s.firstName} ${s.lastName}`, title: s.title,
+          scheduledHoursThisWeek: hours, hoursLeftUnder40: Math.max(0, Math.round((40 - hours) * 10) / 10), atOrOver40: hours >= 40,
+          credentials: items.filter((c) => c.status === "overdue" || c.status === "missing" || c.status === "due_soon").map((c) => ({ item: c.label, status: c.status, due: c.due })),
+          clientsAssigned: mine.length, clientsOriented: mine.filter((a) => a.orientedOn).length,
+          clockedInNow: live.some((v) => v.staffId === s.id),
+        };
+      }),
+    };
+  },
+});
+
+const billingAndDenials = tool({
+  name: "get_billing_and_denials",
+  chip: "Waystar 835",
+  description: "Claims for the current pay period at claim level: lines held from the Waystar queue and why, the batch queue (ready, in flight, awaiting 277CA), and every 835 denial or rejection with its claim_id, CARC/RARC codes (e.g. CO-16), the plain reason, the field to fix, the matching service agreement and service line, the amount and the appeal cutoff. Use claim_id with propose_action stage_corrected_claim. Money is pre-formatted; quote it exactly.",
+  status: () => "Reading Waystar claims and 835 denials",
+  schema: z.object({}),
+  json: obj({}),
+  allowed: (u) => has(u, "billing"),
+  async run(scope) {
+    const { range, ws } = await billingSnapshot();
+    const p = ws.pipeline;
+    cite(scope, { ref: "billing:queue", kind: "billing", label: "Waystar queue", href: "/billing?tab=queue" });
+    cite(scope, { ref: "billing:denials", kind: "billing", label: "Denials", href: "/billing?tab=denials" });
+    const held = ws.queue.filter((q) => q.attention && !q.excluded);
+    for (const q of held) scope.people.add(q.personId);
+    return {
+      period: range,
+      batchQueue: { readyToSend: money(p.readyCents), readyLines: p.readyCount, held: money(p.heldCents), heldLines: p.heldCount, inFlight: money(p.inflightCents), latestBatch: p.latestBatch, awaiting277CA: p.awaiting277, paidLast30Days: money(p.paid30Cents) },
+      held: held.slice(0, 20).map((q) => ({ client: q.personName, date: q.date, service: q.service, code: q.code, amount: money(q.amountCents), problem: q.alert ?? q.kicker })),
+      denials: ws.denials.slice(0, 20).map((d) => ({
+        ref: cite(scope, { ref: `billing:${remember(scope, d.id)}`, kind: "billing", label: `${d.personName}, ${d.date}`, detail: d.code, href: "/billing?tab=denials" }),
+        claim_id: short(d.id), client: d.personName, date: d.date, service: d.service, serviceLine: d.code, modifiers: d.modifiers, units: d.units,
+        billed: money(d.billedCents), denied: money(d.deniedCents), carc: d.carc, rarc: d.rarc, reason: d.headline, fieldToFix: d.field, posture: d.posture,
+        serviceAgreement: d.agreementNumber, icn: d.icn, payer: d.payerName, appealCutoff: d.appealCutoff, kind: d.kind, status: d.status.label,
+      })),
+    };
+  },
+});
+
+const evvStatus = tool({
+  name: "get_evv_status",
+  chip: "Live EVV",
+  description: "EVV right now: who is clocked in (caregiver, client, service, when they clocked in, minutes elapsed, whether the clock-in was inside the client's geofence), visits still open past 12 hours (missed clock-outs), and the agency's real-time EVV compliance rate for the pay period against its threshold. Caregivers see only their own visit.",
+  status: () => "Checking live EVV",
+  schema: z.object({}),
+  json: obj({}),
+  async run(scope) {
+    const db = await getDb();
+    const mineOnly = !(has(scope.user, "all_clients") || has(scope.user, "review"));
+    const where = mineOnly ? and(eq(schema.visits.status, "in_progress"), eq(schema.visits.staffId, scope.user.staffId ?? "00000000-0000-0000-0000-000000000000")) : eq(schema.visits.status, "in_progress");
+    const open = await db.select({ id: schema.visits.id, personId: schema.visits.personId, at: schema.visits.clockInAt, code: schema.visits.serviceCode, mods: schema.visits.modifiers, lat: schema.visits.clockInLat,
+      pf: schema.people.firstName, pl: schema.people.lastName, sf: schema.staff.firstName, sl: schema.staff.lastName })
+      .from(schema.visits).innerJoin(schema.people, eq(schema.people.id, schema.visits.personId)).innerJoin(schema.staff, eq(schema.staff.id, schema.visits.staffId)).where(where);
+    const visible = [];
+    for (const v of open) if (await canViewPerson(scope.user, v.personId)) visible.push(v);
+    const states = visible.length ? await db.select({ id: schema.evvEvents.evvVisitId, state: schema.evvEvents.locationState }).from(schema.evvEvents)
+      .where(and(inArray(schema.evvEvents.evvVisitId, visible.map((v) => v.id)), eq(schema.evvEvents.type, "clock_in"))) : [];
+    const GEO: Record<string, string> = { inside_geofence: "Inside geofence", outside_geofence: "Outside geofence", community: "Community setting", registered_location: "Registered location", protected_address: "Protected address" };
+    const now = Date.now();
+    cite(scope, { ref: "evv:queue", kind: "evv", label: "EVV review queue", href: "/evv?tab=queue" });
+    const rows = visible.map((v) => {
+      scope.people.add(v.personId);
+      const mins = Math.round((now - v.at.getTime()) / 60000);
+      const st = states.find((x) => x.id === v.id)?.state;
+      return {
+        ref: noteRef(scope, { id: v.id, clockInAt: v.at }, `${v.pf} ${v.pl}`), caregiver: `${v.sf} ${v.sl}`, client: `${v.pf} ${v.pl}`, service: `${v.code} ${v.mods.join(" ")}`.trim(),
+        clockedInAt: when(v.at), elapsed: `${Math.floor(mins / 60)}h ${mins % 60}m`, geofence: st ? GEO[st] ?? "Location captured" : v.lat == null ? "No GPS fix" : "Location captured",
+        missedClockOut: mins > 12 * 60,
+      };
+    });
+    const out: Record<string, unknown> = {
+      centralTime: new Date().toLocaleString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }),
+      clockedInNow: rows.filter((r) => !r.missedClockOut), missedClockOuts: rows.filter((r) => r.missedClockOut),
+    };
+    if (!mineOnly) {
+      const { summary, threshold } = await evvSnapshot();
+      out.complianceRate = summary.estimatedCompliancePercent == null ? "No EVV visits yet" : `${summary.estimatedCompliancePercent.toFixed(1)}%`;
+      out.thresholdPercent = `${threshold}%`;
+    }
+    return out;
+  },
+});
+
+const ACTION_KINDS = ["cover_shift", "stage_corrected_claim", "return_held_note", "send_signing_codes", "send_message"] as const;
+
+/** What each card needs before it may even be proposed. Approval re-checks the same rule. */
+export const ACTION_ABILITY = { cover_shift: "schedule", stage_corrected_claim: "billing", return_held_note: "edit_visits", send_signing_codes: "manage_people", send_message: null } as const;
+
+const proposeAction = tool({
+  name: "propose_action",
+  description: "Lay a one-click action card on the user's screen for them to approve. Nothing happens until they press its button, and the server re-checks every rule then. Kinds: cover_shift (shift_id from get_schedule: ranks oriented caregivers under 40 hours with drive time, to Assign or Offer to all), stage_corrected_claim (claim_id from get_billing_and_denials: stages a frequency 7 replacement in the Waystar queue for review, never submits), return_held_note (note_id: returns the note to its caregiver with a respectful message you write saying exactly what to fix), send_signing_codes (texts fresh visit signing codes to active clients who have none; client_ids optional), send_message (staff_id and body: an in-app EVVora message). You can never sign or approve a note, submit a claim, or clock anyone out. After proposing, add at most one sentence.",
+  status: () => "Preparing an action for your approval",
+  schema: z.object({
+    kind: z.enum(ACTION_KINDS),
+    shift_id: z.string().optional(), claim_id: z.string().optional(), note_id: z.string().optional(), staff_id: z.string().optional(),
+    client_ids: z.array(z.string()).max(40).optional(), message: z.string().max(1200).optional(),
+  }),
+  json: obj({
+    kind: { type: "string", enum: ACTION_KINDS },
+    shift_id: str("For cover_shift: shift_id from get_schedule"),
+    claim_id: str("For stage_corrected_claim: claim_id from get_billing_and_denials"),
+    note_id: str("For return_held_note: the note's id or ref"),
+    staff_id: str("For send_message: the team member's staff_id"),
+    client_ids: { type: "array", items: { type: "string" }, description: "For send_signing_codes: limit to these clients (default: every active client without a code)" },
+    message: str("For return_held_note: the message to the caregiver, plain and respectful, naming exactly what to fix. For send_message: the message body."),
+  }, ["kind"]),
+  allowed: (u) => Object.values(ACTION_ABILITY).some((a) => a && has(u, a)),
+  async run(scope, i) {
+    const need = ACTION_ABILITY[i.kind];
+    if (need && !has(scope.user, need)) throw new Denied("That action is outside what your role can do.");
+    const action = await buildProposal(scope, i);
+    (scope.actions ??= []).push(action);
+    return { shown: true, note: "The action card is on the user's screen awaiting their approval. Nothing has been done yet. Do not repeat the card; add at most one short sentence." };
+  },
+});
+
+async function buildProposal(scope: ToolScope, i: { kind: (typeof ACTION_KINDS)[number]; shift_id?: string; claim_id?: string; note_id?: string; staff_id?: string; client_ids?: string[]; message?: string }): Promise<AssistantActionProposal> {
+  const id = crypto.randomUUID();
+  const db = await getDb();
+  const uuid = (raw: string | undefined, what: string) => {
+    const v = raw ? resolveId(scope, raw) : "";
+    if (!z.uuid().safeParse(v).success) throw new Denied(`Give the ${what} from a lookup first.`);
+    return v;
+  };
+  switch (i.kind) {
+    case "cover_shift": {
+      const shiftId = uuid(i.shift_id, "shift_id (get_schedule)");
+      const [s] = await db.select({ personId: schema.shifts.personId, code: schema.serviceAgreements.serviceCode, mods: schema.serviceAgreements.modifiers, startAt: schema.shifts.startAt })
+        .from(schema.shifts).innerJoin(schema.serviceAgreements, eq(schema.serviceAgreements.id, schema.shifts.serviceAgreementId)).where(eq(schema.shifts.id, shiftId)).limit(1);
+      if (!s) throw new Denied("That shift was not found.");
+      await personFor(scope, s.personId);
+      const { findDspCover } = await import("@/app/(app)/scheduling/actions");
+      const c = await findDspCover(shiftId);
+      if ("error" in c) throw new Denied(c.error);
+      const [loc] = await db.select({ city: schema.clientLocations.city }).from(schema.clientLocations).where(and(eq(schema.clientLocations.personId, s.personId), eq(schema.clientLocations.isDefault, true))).limit(1);
+      const sameDay = day(s.startAt) === day(new Date());
+      return { kind: "cover_shift", id, shiftId, client: c.client, service: `${s.code} ${s.mods.join(" ")}`.trim(), when: `${sameDay ? "Today, " : ""}${c.range}`, place: loc?.city ? `${loc.city}, MN` : null, candidates: c.candidates.filter((x) => !x.nearOt).slice(0, 3), eligible: c.eligible };
+    }
+    case "stage_corrected_claim": {
+      const claimId = uuid(i.claim_id, "claim_id (get_billing_and_denials)");
+      const { ws } = await billingSnapshot();
+      const d = ws.denials.find((x) => x.id === claimId);
+      if (!d) throw new Denied("That claim is not among this pay period's denials.");
+      const codes = [d.carc, d.rarc].filter(Boolean) as string[];
+      return {
+        kind: "stage_corrected_claim", id, claimId, remittanceClaimId: d.remittanceClaimId, claimLabel: d.icn ? `Claim #${d.icn}` : `Claim, ${d.date}`, client: d.personName, amount: money(d.billedCents),
+        codes, reason: d.headline, matched: d.agreementNumber ? `SA #${d.agreementNumber} (${d.code})` : d.code, appealHref: d.kind === "denied" ? `/billing/denials/${claimId}/appeal` : null,
+      };
+    }
+    case "return_held_note": {
+      if (!has(scope.user, "edit_visits")) throw new Denied("Returning notes is outside what your role can do.");
+      const visitId = uuid(i.note_id, "note_id");
+      const r = await getVisitRecord(visitId);
+      if (!r || !(await canViewPerson(scope.user, r.person.id))) throw new Denied("That note is not on your caseload.");
+      scope.people.add(r.person.id);
+      const v = r.visit;
+      const [addressed] = await db.select({ id: schema.goalEntries.id }).from(schema.goalEntries).where(eq(schema.goalEntries.visitId, v.id)).limit(1);
+      const [answered] = addressed ? [addressed] : await db.select({ id: schema.goalResponses.id }).from(schema.goalResponses).where(eq(schema.goalResponses.visitId, v.id)).limit(1);
+      const problems = [
+        !v.clientSignedAt && !v.clientUnsignedReason ? "Missing client signature" : null,
+        !v.staffSignedAt ? "Caregiver has not signed" : null,
+        !v.shiftNote?.trim() ? "No progress review" : v.shiftNote.trim().length < 80 ? "Progress review is very short" : null,
+        !addressed && !answered ? "No outcome addressed" : null,
+      ].filter(Boolean) as string[];
+      const message = (i.message ?? "").trim();
+      if (message.length < 10) throw new Denied("Write the message to the caregiver: what to fix, plainly and respectfully.");
+      return { kind: "return_held_note", id, visitId: v.id, client: `${r.person.firstName} ${r.person.lastName}`, caregiver: `${r.staff.firstName} ${r.staff.lastName}`, caregiverFirst: r.staff.firstName,
+        when: `${v.clockInAt.toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" })} ${v.serviceCode}`, problems, message: message.replace(/\s*·\s*/g, ", ") };
+    }
+    case "send_signing_codes": {
+      const people = await listPeople();
+      const wanted = i.client_ids?.map((c) => resolveId(scope, c));
+      const out: { personId: string; name: string; phone: string | null; textable: boolean }[] = [];
+      for (const p of people) {
+        if (p.status !== "active" || p.signatureCodeHash) continue;
+        if (wanted && !wanted.includes(p.id)) continue;
+        if (!(await canViewPerson(scope.user, p.id))) continue;
+        scope.people.add(p.id);
+        out.push({ personId: p.id, name: `${p.firstName} ${p.lastName}`, phone: p.phone, textable: Boolean(p.phone) && p.smsConsent !== false });
+      }
+      if (!out.length) throw new Denied("Every active client you can see already has a signing code.");
+      return { kind: "send_signing_codes", id, clients: out.slice(0, 40) };
+    }
+    case "send_message": {
+      const staffId = uuid(i.staff_id, "staff_id");
+      const [u] = await db.select({ id: schema.users.id, active: schema.users.active, f: schema.staff.firstName, l: schema.staff.lastName }).from(schema.users).innerJoin(schema.staff, eq(schema.staff.id, schema.users.staffId)).where(eq(schema.users.staffId, staffId)).limit(1);
+      if (!u || !u.active) throw new Denied("That team member has no active login to message.");
+      if (u.id === scope.user.id) throw new Denied("You cannot message yourself.");
+      const body = (i.message ?? "").trim();
+      if (!body) throw new Denied("Write the message first.");
+      return { kind: "send_message", id, recipientUserId: u.id, recipient: `${u.f} ${u.l}`, body: body.replace(/\s*·\s*/g, ", ") };
+    }
+  }
+}
+
+/**
+ * Names records an earlier answer already found, after re-checking each against this person's own
+ * permissions, so a follow-up question can use them without searching again. Anything the person
+ * may not open is dropped silently.
+ */
+export async function seedKnownRefs(scope: ToolScope, refs: readonly string[] | undefined): Promise<string | null> {
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of (refs ?? []).slice(0, 20)) {
+    const m = /^(client|staff):([0-9a-f-]{36})$/.exec(raw);
+    if (!m || seen.has(m[2])) continue;
+    seen.add(m[2]);
+    if (m[1] === "client") {
+      if (!(await canViewPerson(scope.user, m[2]))) continue;
+      const p = await getPerson(m[2]);
+      if (p) lines.push(`${p.firstName} ${p.lastName}: client_id ${remember(scope, p.id)}, ref ${clientRef(scope, p)}`);
+    } else if (has(scope.user, "view_team")) {
+      const st = await getStaff(m[2]);
+      if (st) lines.push(`${st.firstName} ${st.lastName}: staff_id ${remember(scope, st.id)}, ref ${staffRef(scope, st)}`);
+    }
+  }
+  return lines.length ? `Records already found earlier in this conversation (use these ids directly; do not search for them again):\n${lines.join("\n")}` : null;
+}
+
+const ALL = [findClients, clientOverview, listNotes, getNote, outcomeProgress, medicationRecord, documentationGaps, reviewQueue, staffOverview, schedule, billingReadiness, evvCompliance, progressNumbers, listStaffTool, billingAndDenials, evvStatus, presentSummary, proposeDraft, proposeAction];
 type AnyTool = ToolDef<z.ZodType>;
 
 /**
