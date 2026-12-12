@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Select, cx } from "@/components/kit";
 import { useOfflineSync } from "@/components/offline-sync-provider";
 import { VoiceDictationBar } from "@/components/voice-dictation-bar";
+import { VoiceGlowScope, VoiceGlowTarget } from "@/components/voice-glow";
 import { haptic } from "@/lib/haptics";
 import { bestMatch, NUDGE_PCT, type Fingerprint } from "@/lib/note-similarity";
 import { clearDraft, enqueue, isNetworkError, loadDraft, loadPrints, newKey, saveDraft, savePrints, type QueuedOp } from "@/lib/offline-shift-queue";
@@ -468,13 +469,17 @@ function ActiveShift({ shift, gps }: { shift: Shift; gps: ReturnType<typeof useG
         <SyncPill label={draftState === "saved" ? (online ? "Synced draft" : "Draft on phone") : online ? "Offline ready" : "Offline, saving here"} />
       </div>
       <h1 className="font-display text-[25px] font-medium leading-[1.15] tracking-[-0.01em] text-[#1A1816]">Document &amp; Sign Off</h1>
+      <VoiceGlowScope>
       <VoiceDictationBar personId={shift.personId} disabled={busy} onInsert={(t) => { setNote((n) => (n.trim() ? `${n.trim()} ${t}` : t)); touch(); }} />
       <label className="block">
         <span className="sr-only">Shift note</span>
+        <VoiceGlowTarget type="mobile" borderRadius={16}>
         <textarea value={note} onChange={(e) => { setNote(e.target.value); touch(); }}
           placeholder={`What ${shift.first} did today, the support you gave, how ${shift.first} responded, and anything the next shift needs to know.`}
           className="h-[168px] w-full resize-none rounded-[16px] bg-[#F6F6F7] px-4 py-3.5 text-base leading-relaxed text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none focus:ring-2 focus:ring-[#B85A3F]/35 sm:text-sm sm:leading-relaxed" />
+        </VoiceGlowTarget>
       </label>
+      </VoiceGlowScope>
       {/* Reserved height: the nudge fades in and out without moving anything below it. */}
       <div className="h-[64px]" aria-live="polite">
         <div className={cx("dsp-fade flex h-full items-center rounded-[14px] px-4 text-[14px] leading-snug", flagged ? "bg-[#FCF6EC] text-[#9A5B13] opacity-100" : "opacity-0")}>

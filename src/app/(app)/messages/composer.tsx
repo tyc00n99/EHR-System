@@ -20,6 +20,7 @@ import { useChatRefresh } from "./refresh";
 import { SwapDialog } from "./swap";
 import { MAX_FILE_BYTES, MAX_FILES, PART_BYTES } from "./upload/shared";
 import { Dictation, VoiceReview, type RecordedVoice } from "./voice";
+import { VoiceGlowArea } from "@/components/voice-glow";
 
 /** What the conversation asks of the composer: mention someone, take dropped files, open the swap window. */
 export interface ComposerApi { mention: (p: MessageContact) => void; attach: (files: File[]) => void; swap: () => void }
@@ -246,6 +247,7 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => { attach(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
         <button type="button" onClick={() => fileInput.current?.click()} aria-label="Attach files" title={`Attach files (up to ${MAX_FILES}, 10 MB each). You can also drop or paste them.`}
           className="mb-[3px] grid size-[34px] shrink-0 place-items-center rounded-full bg-[var(--imsg-stone)] text-[var(--imsg-ink)] hover:bg-[var(--imsg-in)]"><Plus className="size-[18px]" strokeWidth={2} /></button>
+        <VoiceGlowArea type="pill" className="min-w-0 flex-1">
         <div className="min-w-0 flex-1 rounded-[20px] bg-[var(--imsg-stone)]">
           {files.length > 0 && (
             <div className="flex flex-wrap gap-1.5 px-2 pt-2">
@@ -301,6 +303,7 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
             </div>
           )}
         </div>
+        </VoiceGlowArea>
         <button type="button" onClick={send} disabled={!ready || pending} aria-label="Send" title={uploading ? "Waiting for the upload to finish" : "Send"}
           className="mb-[3px] grid size-[34px] shrink-0 place-items-center rounded-full bg-[var(--imsg-blue)] text-white transition-opacity disabled:opacity-35">
           <ArrowUp className="size-[18px]" strokeWidth={2.4} />

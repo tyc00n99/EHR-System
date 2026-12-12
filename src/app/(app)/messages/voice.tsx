@@ -17,6 +17,7 @@ import { Check, ChevronDown, Loader2, Mic, Pause, Play, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
+import { useVoiceGlowStream } from "@/components/voice-glow";
 
 const MAX_SECONDS = 180;
 const BARS = 28;
@@ -92,6 +93,8 @@ function useRecorder(serverVoice: boolean, onFail: () => void) {
   const [seconds, setSeconds] = useState(0);
   const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0.08));
   const [heard, setHeard] = useState("");
+  const [live, setLive] = useState<MediaStream | null>(null);
+  useVoiceGlowStream(state === "recording" ? live : null);
   const rec = useRef<MediaRecorder | null>(null);
   const recog = useRef<Recognition | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -112,6 +115,7 @@ function useRecorder(serverVoice: boolean, onFail: () => void) {
         const s = await navigator.mediaDevices.getUserMedia({ audio: true });
         if (cancelled) { s.getTracks().forEach((t) => t.stop()); return; }
         stream.current = s;
+        setLive(s);
         const mime = pickMime();
         const r = new MediaRecorder(s, mime ? { mimeType: mime } : undefined);
         r.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };

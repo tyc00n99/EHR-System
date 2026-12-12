@@ -6,6 +6,7 @@ import { ArrowUp, AtSign, CornerDownLeft, Plus, Slash, Square, X } from "lucide-
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cx } from "@/components/kit";
 import { Dictation } from "./dictation";
+import { VoiceGlowArea } from "@/components/voice-glow";
 import { EvvoraAiMark } from "./evvora-ai-mark";
 
 /**
@@ -170,6 +171,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
   if (variant === "pill") {
     return (
       <div className="relative w-full">
+        <VoiceGlowArea borderRadius={25} className="w-full">
         <BorderBeam size="md" colorVariant="colorful" theme="light" strength={0.7} borderRadius={25} className="w-full">
         <div className="own-focus flex h-[50px] items-center gap-1.5 rounded-full bg-white pl-2 pr-[7px] shadow-[0_0_0_1px_rgba(24,22,21,0.10),0_8px_24px_-12px_rgba(24,22,21,0.16)] transition-shadow focus-within:shadow-[0_0_0_1px_rgba(24,22,21,0.16),0_10px_28px_-12px_rgba(24,22,21,0.2)]">
           <DropdownMenu>
@@ -211,6 +213,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
             : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#B85A3F] text-white transition-[transform,opacity] hover:bg-[#A44F37] active:scale-[0.97] disabled:opacity-40"><ArrowUp className="size-[18px]" strokeWidth={2} /></button>}
         </div>
         </BorderBeam>
+        </VoiceGlowArea>
         {menu}
       </div>
     );
@@ -220,6 +223,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
 
   return (
     <div className="relative w-full">
+      <VoiceGlowArea borderRadius={24} className="w-full">
       <BorderBeam size="md" colorVariant="colorful" theme="light" strength={0.7} className="w-full">
       <div className="own-focus rounded-[24px] bg-white px-5 pb-3 pt-4 shadow-[0_1px_2px_rgba(17,24,39,0.04),0_12px_40px_-12px_rgba(17,24,39,0.14)] transition-shadow focus-within:shadow-[0_1px_2px_rgba(17,24,39,0.05),0_16px_48px_-12px_rgba(17,24,39,0.2)]">
         {chips.length > 0 && (
@@ -261,6 +265,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
         </div>
       </div>
       </BorderBeam>
+      </VoiceGlowArea>
 
       {menu}
     </div>
