@@ -7,6 +7,9 @@ import { labelForCode } from "@/lib/hcpcs";
 import { HOLD_DETAIL, HOLD_LABEL, computePay, workweekStart, type PayLine, type PaySummary } from "@/lib/pay";
 import { addDays, chicagoDate, currentPayPeriod, payPeriodFromParam, periodFromDates, shiftPayPeriod } from "@/lib/pay-period";
 import { shortService } from "@/lib/short-service";
+import { getPayrollSettings } from "@/db/payroll-queries";
+import { PAYROLL_ID_LABEL } from "@/lib/payroll-export";
+import { PayrollIdField } from "@/components/payroll-id-field";
 import { ExemptSwitch, NoteLink, PayNotesWarmup, PayRangePicker, RateHistory } from "./pay-controls";
 import { CHIP_ROW, EmptyLine, LINK, MONO, Rail, RailRow, RailSection, dayIso } from "./ui";
 
@@ -33,7 +36,8 @@ export async function payEstimate(staff: Staff) {
 }
 
 export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Params; canEditPay: boolean }) {
-  const [rules, ot, rateRows] = await Promise.all([getPayRules(), getOvertimeRules(), listPayRates(staff.id)]);
+  const [rules, ot, rateRows, payroll] = await Promise.all([getPayRules(), getOvertimeRules(), listPayRates(staff.id), getPayrollSettings()]);
+  const payrollIdLabel = PAYROLL_ID_LABEL[payroll.provider ?? "standard"];
   const payFrom = str(sp, "payFrom"), payTo = str(sp, "payTo");
   const custom = payFrom && payTo && ISO.test(payFrom) && ISO.test(payTo) && payFrom <= payTo ? { from: payFrom, to: payTo } : null;
   const period = custom ? periodFromDates(custom.from, custom.to) : payPeriodFromParam(str(sp, "period"), rules);
@@ -188,6 +192,7 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
           <dl>
             <RailRow label={summary.ratesUsed.length > 1 ? "Hourly rates" : "Hourly rate"} mono>{rateText}</RailRow>
             <RailRow label="Overtime rule">{otRule}</RailRow>
+            <RailRow label={payrollIdLabel}><PayrollIdField staffId={staff.id} value={staff.payrollExternalId} label={payrollIdLabel} canEdit={canEditPay} /></RailRow>
           </dl>
           <div className="mt-2 text-[14px] text-[#46413C]"><ExemptSwitch staffId={staff.id} exempt={staff.overtimeExempt} canEdit={canEditPay} /></div>
           <details className="group mt-3">

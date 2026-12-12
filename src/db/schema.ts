@@ -145,6 +145,14 @@ export const organizations = pgTable("organizations", {
    */
   migrationSource: text("migration_source"),
   migrationCutover: date("migration_cutover"),
+  /**
+   * Payroll provider (Dec 12, 2026): which system the pay-period close exports for. `adp`, `gusto`,
+   * `quickbooks`, or null for the standard EVVora CSV. ADP's EPI batch needs the 3-character company
+   * code and a batch ID (EVV unless the agency changes it).
+   */
+  payrollProvider: text("payroll_provider"),
+  adpCompanyCode: text("adp_company_code"),
+  adpBatchId: text("adp_batch_id").default("EVV"),
   ...timestamps,
 });
 
@@ -213,6 +221,8 @@ export const staff = pgTable(
     /** Job title. Access level lives on `users.role`. */
     title: text("title").notNull(),
     active: boolean("active").notNull().default(true),
+    /** The person's ID in the payroll system: ADP File #, Gusto employee ID, or QuickBooks employee ID (Dec 12, 2026). */
+    payrollExternalId: text("payroll_external_id"),
     ...timestamps,
   },
   (t) => [
@@ -240,6 +250,67 @@ export const staffPayRates = pgTable(
   },
   (t) => [index("staff_pay_rates_staff_idx").on(t.staffId, t.effectiveFrom)],
 );
+
+/**
+ * Pay-period close (Dec 12, 2026). A batch is the locked snapshot of one pay period's payroll for one
+ * provider: approving it freezes every caregiver's hours and pay into `payroll_batch_lines`, so a
+ * re-download serves exactly what was exported even after notes change. Only one non-void batch may
+ * exist per period and provider: `idempotency_key` is `start|end|provider` while active and is
+ * rewritten when the batch is voided. `external_batch_id` / `external_line_id` are reserved for the
+ * Phase 2 push to Gusto and QuickBooks over OAuth, which sets status `pushed`.
+ */
+export const payrollBatches = pgTable(
+  "payroll_batches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    periodStart: date("period_start").notNull(),
+    periodEnd: date("period_end").notNull(),
+    provider: text("provider").notNull(),
+    status: text("status").notNull().default("locked"),
+    includeHeld: boolean("include_held").notNull().default(false),
+    totalRegularHours: numeric("total_regular_hours", { precision: 8, scale: 2 }).notNull().default("0"),
+    totalOvertimeHours: numeric("total_overtime_hours", { precision: 8, scale: 2 }).notNull().default("0"),
+    totalGrossPay: numeric("total_gross_pay", { precision: 10, scale: 2 }).notNull().default("0"),
+    heldVisitCount: integer("held_visit_count").notNull().default(0),
+    /** ADP's company code and batch ID as they were at lock, so a re-download is byte for byte the same file. */
+    companyCode: text("company_code"),
+    providerBatchId: text("provider_batch_id"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    externalBatchId: text("external_batch_id"),
+    lockedAt: timestamp("locked_at", { withTimezone: true }).notNull().defaultNow(),
+    lockedBy: uuid("locked_by").references(() => users.id),
+    exportedAt: timestamp("exported_at", { withTimezone: true }),
+    exportedBy: uuid("exported_by").references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [index("payroll_batches_period_idx").on(t.periodStart, t.periodEnd)],
+);
+export type PayrollBatch = typeof payrollBatches.$inferSelect;
+
+export const payrollBatchLines = pgTable(
+  "payroll_batch_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    batchId: uuid("batch_id").notNull().references(() => payrollBatches.id, { onDelete: "cascade" }),
+    staffId: uuid("staff_id").notNull().references(() => staff.id),
+    staffName: text("staff_name").notNull(),
+    /** Kept apart as well, because Gusto's import wants first and last name in their own columns. */
+    firstName: text("first_name").notNull().default(""),
+    lastName: text("last_name").notNull().default(""),
+    title: text("title"),
+    payrollExternalId: text("payroll_external_id"),
+    regularHours: numeric("regular_hours", { precision: 8, scale: 2 }).notNull(),
+    overtimeHours: numeric("overtime_hours", { precision: 8, scale: 2 }).notNull(),
+    hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2 }).notNull(),
+    grossPay: numeric("gross_pay", { precision: 10, scale: 2 }).notNull(),
+    readyVisitCount: integer("ready_visit_count").notNull().default(0),
+    heldVisitCount: integer("held_visit_count").notNull().default(0),
+    externalLineId: text("external_line_id"),
+    ...timestamps,
+  },
+  (t) => [index("payroll_batch_lines_batch_idx").on(t.batchId)],
+);
+export type PayrollBatchLine = typeof payrollBatchLines.$inferSelect;
 
 // ---------- auth ----------
 

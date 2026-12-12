@@ -8,7 +8,8 @@ import { fmtDate } from "@/lib/format";
 import { FREQUENCY_LABEL, describePayRule, payPeriodContaining, shiftPayPeriod, type PayFrequency, type PayRule } from "@/lib/pay-period";
 import type { OvertimeRules } from "@/lib/pay";
 import type { ActionState } from "@/lib/validation";
-import { deletePaySchedule, saveOvertimeRules, savePaySchedule } from "./pay-actions";
+import { deletePaySchedule, saveOvertimeRules, savePayrollProvider, savePaySchedule } from "./pay-actions";
+import { PROVIDER_LABEL, type PayrollProvider } from "@/lib/payroll-export";
 
 export interface ScheduleRow extends PayRule { id: string }
 
@@ -111,7 +112,35 @@ export function OvertimeForm({ rules }: { rules: OvertimeRules }) {
   );
 }
 
-export function PaySettings({ schedules, overtime }: { schedules: ScheduleRow[]; overtime: OvertimeRules }) {
+export interface PayrollProviderSettings { provider: PayrollProvider | null; adpCompanyCode: string | null; adpBatchId: string }
+
+/** Which payroll system the pay-period close exports for (Dec 12, 2026). */
+export function PayrollProviderForm({ settings }: { settings: PayrollProviderSettings }) {
+  const [state, action, pending] = useActionState(savePayrollProvider, {});
+  const [provider, setProvider] = useState<PayrollProvider>(settings.provider ?? "standard");
+  useResult(state);
+  const e = state.errors ?? {};
+  return (
+    <form action={action} className="grid gap-4">
+      <FormError message={state.errors ? state.message : undefined} />
+      <Field label="Payroll system" error={e.provider}>
+        <Select name="provider" value={provider} onChange={(ev) => setProvider(ev.target.value as PayrollProvider)}>
+          {(["adp", "gusto", "quickbooks", "standard"] as PayrollProvider[]).map((p) => <option key={p} value={p}>{PROVIDER_LABEL[p]}</option>)}
+        </Select>
+      </Field>
+      {provider === "adp" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="ADP Company Code" error={e.adpCompanyCode} hint="Co Code, usually 3 characters"><Input name="adpCompanyCode" defaultValue={settings.adpCompanyCode ?? ""} maxLength={4} placeholder="ABC" className="uppercase" /></Field>
+          <Field label="Default Batch ID" error={e.adpBatchId} hint="Shown on the EPI import in ADP"><Input name="adpBatchId" defaultValue={settings.adpBatchId || "EVV"} maxLength={8} className="uppercase" /></Field>
+        </div>
+      )}
+      <p className="text-[13px] text-muted-foreground">Phase 1 exports native import files for ADP, Gusto, and QuickBooks. Direct 1-click OAuth sync for Gusto and QuickBooks will connect here next.</p>
+      <div><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save payroll provider"}</Button></div>
+    </form>
+  );
+}
+
+export function PaySettings({ schedules, overtime, payroll }: { schedules: ScheduleRow[]; overtime: OvertimeRules; payroll: PayrollProviderSettings }) {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Card padded title="Pay schedule" description="How pay periods are cut. Notes, billing, reports and the Pay tab all follow it.">
@@ -119,6 +148,9 @@ export function PaySettings({ schedules, overtime }: { schedules: ScheduleRow[];
       </Card>
       <Card padded title="Overtime" description="How each team member's Pay tab estimates overtime.">
         <OvertimeForm rules={overtime} />
+      </Card>
+      <Card padded title="Payroll provider" description="The system your payroll export is shaped for. Review and export each period under Reports, Payroll.">
+        <PayrollProviderForm settings={payroll} />
       </Card>
     </div>
   );
