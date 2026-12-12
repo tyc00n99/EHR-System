@@ -77,6 +77,8 @@ export interface PayrollConnectionCard {
   lastSyncedAt: Date | null;
   /** Sanitized: an HTTP status, an OAuth error code and Intuit's `intuit_tid`, never a token or body. */
   lastError: string | null;
+  /** QuickBooks only, once connected: active caregivers matched to an employee on the synced roster. */
+  roster: { matched: number; total: number; synced: boolean } | null;
 }
 
 /** What the Settings cards show. Tokens are never selected. */
@@ -85,8 +87,9 @@ export async function payrollConnectionCards(): Promise<PayrollConnectionCard[]>
   const db = await getDb();
   const c = schema.payrollConnections;
   const rows = await db
-    .select({ provider: c.provider, environment: c.environment, status: c.status, name: c.externalCompanyName, id: c.externalCompanyId, connectedAt: c.connectedAt, lastSyncedAt: c.lastSyncedAt, lastError: c.lastError })
+    .select({ provider: c.provider, environment: c.environment, status: c.status, name: c.externalCompanyName, id: c.externalCompanyId, connectedAt: c.connectedAt, lastSyncedAt: c.lastSyncedAt, lastError: c.lastError, roster: c.employeeRoster })
     .from(c);
+  const team = await db.select({ ext: schema.staff.payrollExternalId }).from(schema.staff).where(eq(schema.staff.active, true));
   return PAYROLL_OAUTH_PROVIDERS.map((p) => {
     const cfg = payrollProviderConfig(p);
     const row = rows.find((r) => r.provider === p);
@@ -108,6 +111,10 @@ export async function payrollConnectionCards(): Promise<PayrollConnectionCard[]>
       connectedAt: live ? row.connectedAt : null,
       lastSyncedAt: live ? row.lastSyncedAt : null,
       lastError: cfg.configured ? (row?.lastError ?? null) : null,
+      roster: p === "quickbooks" && status === "connected" ? (() => {
+        const ids = new Set((row?.roster ?? []).map((r) => r.id));
+        return { matched: team.filter((t) => t.ext && ids.has(t.ext)).length, total: team.length, synced: row?.roster != null };
+      })() : null,
     };
   });
 }

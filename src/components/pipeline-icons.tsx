@@ -98,6 +98,18 @@ export function WaystarIcon(p: P) {
   );
 }
 
+/** A clock face over a paper sheet: hours closed for payroll. */
+export function PayrollIcon(p: P) {
+  return (
+    <Svg {...p}>
+      <circle cx="12" cy="12" r="8.5" {...TINT} fillOpacity={0.14} />
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.4V12l3 2" />
+      <path d="M8.6 18.2h6.8" />
+    </Svg>
+  );
+}
+
 /** A remittance receipt with a notched foot and an alert mark at its centre. */
 export function DenialsIcon(p: P) {
   return (

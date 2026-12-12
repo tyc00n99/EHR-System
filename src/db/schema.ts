@@ -305,7 +305,12 @@ export const payrollBatchLines = pgTable(
     grossPay: numeric("gross_pay", { precision: 10, scale: 2 }).notNull(),
     readyVisitCount: integer("ready_visit_count").notNull().default(0),
     heldVisitCount: integer("held_visit_count").notNull().default(0),
+    /** QuickBooks TimeActivity id for this caregiver's regular hours (Dec 12, 2026). Set means sent: a retry skips it. */
     externalLineId: text("external_line_id"),
+    /** QuickBooks TimeActivity id for the overtime hours, which go as their own entry. */
+    externalOvertimeLineId: text("external_overtime_line_id"),
+    /** Why the last push of this line failed, sanitized: HTTP status and intuit_tid only. Cleared on success. */
+    syncError: text("sync_error"),
     ...timestamps,
   },
   (t) => [index("payroll_batch_lines_batch_idx").on(t.batchId)],
@@ -338,6 +343,11 @@ export const payrollConnections = pgTable(
     disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     lastError: text("last_error"),
+    /**
+     * The provider's active employees as last synced (Dec 12, 2026): id and display name only, for the
+     * inline matching menu on the payroll page. No email, no other personal field.
+     */
+    employeeRoster: jsonb("employee_roster").$type<{ id: string; name: string }[]>(),
     ...timestamps,
   },
   (t) => [uniqueIndex("payroll_connections_provider_idx").on(t.provider)],

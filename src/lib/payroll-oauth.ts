@@ -28,6 +28,7 @@ import type { Db } from "@/db";
 import { audited, type Executor } from "@/db/audited";
 import * as schema from "@/db/schema";
 import { decryptField, encryptField } from "./crypto";
+import { assertZeroPhiPayload } from "./payroll-phi-guard";
 
 export type PayrollOAuthProvider = "quickbooks" | "gusto";
 export type PayrollEnvironment = "sandbox" | "demo" | "production";
@@ -328,6 +329,8 @@ export interface QuickBooksApiResult { ok: boolean; status: number; intuitTid: s
  * as well. A 401 marks the connection `needs_reauth`. Bodies are never written anywhere.
  */
 export async function quickBooksApiRequest(path: string, init: { method?: string; body?: unknown } = {}, actorUserId: string | null = null, deps: PayrollDeps = {}): Promise<QuickBooksApiResult> {
+  // Every body leaves through the zero-PHI guard, before a token is even fetched.
+  if (init.body !== undefined) assertZeroPhiPayload(init.body);
   const r = await resolve(deps, "quickbooks");
   const token = await getValidPayrollToken("quickbooks", actorUserId, { ...deps, db: r.db, fetch: r.fetch, now: r.now, config: r.cfg });
   if (!token.companyId || !/^\d{1,20}$/.test(token.companyId)) throw new PayrollReconnectError("quickbooks");

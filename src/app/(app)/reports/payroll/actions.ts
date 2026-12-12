@@ -8,6 +8,9 @@ import { getPayrollSettings, payrollForPeriod } from "@/db/payroll-queries";
 import { requireAbility } from "@/lib/auth";
 import { payPeriodFromParam } from "@/lib/pay-period";
 import { asProvider, exportProblems } from "@/lib/payroll-export";
+import { PayrollReconnectError } from "@/lib/payroll-oauth";
+import { PayrollPhiError } from "@/lib/payroll-phi-guard";
+import { assignQuickBooksEmployee, canPushPayroll, pushBatchToQuickBooks, syncQuickBooksEmployees } from "@/lib/quickbooks-payroll";
 
 export type LockResult = { ok: true; batchId: string; created: boolean } | { ok: false; error: string };
 
@@ -44,4 +47,75 @@ export async function voidPayrollBatchAction(batchId: string): Promise<{ ok: boo
   await voidPayrollBatch(await getDb(), user.id, batchId);
   revalidatePath("/reports/payroll");
   return { ok: true };
+}
+
+/** Syncing a roster or pushing hours needs both Settings and View pay. */
+async function pushUser() {
+  const user = await requireAbility("view_pay");
+  return canPushPayroll(user.abilities) ? user : null;
+}
+const NEEDS_BOTH = "Pushing payroll to QuickBooks needs both the Settings and View pay abilities.";
+
+function friendly(e: unknown, fallback: string) {
+  if (e instanceof PayrollReconnectError) return "QuickBooks needs to be reconnected in Settings.";
+  if (e instanceof PayrollPhiError) return "Stopped: the request carried something that is not allowed to leave EVVora.";
+  return e instanceof Error && e.message ? e.message : fallback;
+}
+
+export type SyncRosterResult = { ok: true; message: string } | { ok: false; error: string };
+
+/** Sync employees: from Settings (Connected payroll accounts) and from the payroll page. */
+export async function syncQuickBooksEmployeesAction(): Promise<SyncRosterResult> {
+  const user = await pushUser();
+  if (!user) return { ok: false, error: NEEDS_BOTH };
+  try {
+    const r = await syncQuickBooksEmployees(user.id);
+    revalidatePath("/reports/payroll");
+    revalidatePath("/settings");
+    const fresh = r.matched.length ? `, ${r.matched.length} newly matched` : "";
+    return { ok: true, message: `Roster synced: ${r.rosterSize} QuickBooks employees${fresh}. ${r.mapped} of ${r.caregivers} caregivers matched.` };
+  } catch (e) {
+    return { ok: false, error: friendly(e, "The QuickBooks roster could not be synced.") };
+  }
+}
+
+/** Inline matching on the payroll page: pick the QuickBooks employee for one caregiver. */
+export async function setQuickBooksEmployeeAction(staffId: string, qboId: string): Promise<{ ok: boolean; error?: string }> {
+  const user = await pushUser();
+  if (!user) return { ok: false, error: NEEDS_BOTH };
+  if (!/^[0-9a-f-]{36}$/i.test(staffId) || !/^\d{1,20}$/.test(qboId)) return { ok: false, error: "Choose a QuickBooks employee." };
+  try {
+    await assignQuickBooksEmployee(user.id, staffId, qboId);
+  } catch (e) {
+    return { ok: false, error: friendly(e, "Could not save the match.") };
+  }
+  revalidatePath("/reports/payroll");
+  revalidatePath("/settings");
+  return { ok: true };
+}
+
+export type PushActionResult = { ok: true; message: string; complete: boolean; batchId: string } | { ok: false; error: string };
+
+/**
+ * Approve, Lock & Push to QuickBooks, and Retry failed lines. The same call: lines already in
+ * QuickBooks are skipped, so pressing it twice never adds hours twice.
+ */
+export async function pushPayrollToQuickBooks(periodStart: string, includeHeld: boolean): Promise<PushActionResult> {
+  const user = await pushUser();
+  if (!user) return { ok: false, error: NEEDS_BOTH };
+  const period = payPeriodFromParam(periodStart, await getPayRules());
+  if (period.startDate !== periodStart) return { ok: false, error: "That is not the start of a pay period." };
+  const { lines } = await payrollForPeriod(period, includeHeld);
+  try {
+    const r = await pushBatchToQuickBooks({ periodStart: period.startDate, periodEnd: period.endDate, includeHeld, actorUserId: user.id, lines });
+    revalidatePath("/reports/payroll");
+    revalidatePath("/settings");
+    if (!r.ok) return { ok: false, error: r.error };
+    const message = r.complete
+      ? (r.sent ? `Pushed ${r.entries} ${r.entries === 1 ? "entry" : "entries"} to QuickBooks.` : "Already in QuickBooks. Nothing was sent twice.")
+      : `${r.sent} sent, ${r.failed} failed. Retry sends only the failed ${r.failed === 1 ? "line" : "lines"}.`;
+    return { ok: true, message, complete: r.complete, batchId: r.batchId };
+  } catch (e) {
+    return { ok: false, error: friendly(e, "The push to QuickBooks did not finish.") };
+  }
 }

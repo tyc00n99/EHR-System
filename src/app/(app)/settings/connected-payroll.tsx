@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { Badge, Button } from "@/components/kit";
 import { fmtDateTime } from "@/lib/format";
 import type { PayrollConnectionCard } from "@/db/payroll-queries";
+import { SyncRosterButton } from "../reports/payroll/close-controls";
 import { disconnectPayrollAccount } from "./pay-actions";
 
 const ENV_LABEL: Record<string, string> = { sandbox: "Sandbox", demo: "Demo", production: "Production" };
@@ -30,12 +32,13 @@ function ProviderCard({ card }: { card: PayrollConnectionCard }) {
   };
   return (
     <div className="rounded-xl bg-panel p-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="text-[15px] font-semibold text-text-strong">{card.label}</div>
         <StatusBadge card={card} />
       </div>
       <div className="mt-2 space-y-0.5 text-[13px] text-muted-foreground">
         {live && card.companyName && <div>Company: <span className="text-text">{card.companyName}</span></div>}
+        {card.roster && <div>Roster matched: <span className="text-text [font-variant-numeric:tabular-nums]">{card.roster.synced ? `${card.roster.matched} of ${card.roster.total} caregivers` : "Not synced yet"}</span></div>}
         {card.lastError && <div className="text-warn">Last error: {card.lastError}</div>}
         {live && <div>Last sync: <span className="text-text">{card.lastSyncedAt ? fmtDateTime(card.lastSyncedAt) : "Not synced yet"}</span></div>}
         {card.status === "needs_reauth" && <div className="text-warn">The connection expired or was revoked. Connect it again to keep syncing.</div>}
@@ -51,6 +54,12 @@ function ProviderCard({ card }: { card: PayrollConnectionCard }) {
             {card.status === "needs_reauth" ? "Reconnect" : "Connect"}
           </a>
         ) : null}
+        {card.provider === "quickbooks" && card.status === "connected" && (
+          <>
+            <Link href="/reports/payroll?provider=quickbooks" className="inline-flex h-8 items-center justify-center rounded-[var(--radius-btn)] bg-primary px-3.5 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary-hover">Push hours</Link>
+            <SyncRosterButton label="Sync employees" className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-btn)] bg-white px-3.5 text-[13px] font-medium text-text shadow-[0_0_0_1px_rgba(15,23,42,0.12)] transition-colors hover:bg-panel disabled:opacity-50" />
+          </>
+        )}
         {live && (
           <Button variant="outline" onClick={disconnect} disabled={pending}>{pending ? "Disconnecting…" : "Disconnect & revoke"}</Button>
         )}
