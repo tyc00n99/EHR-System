@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
 import { body, failed, json, rpFor } from "@/lib/client-sign/http";
 import { verifySignature } from "@/lib/client-sign/service";
+import { SIGNATURE_STYLES } from "@/lib/signature-styles";
 
 const Body = z.object({
   response: z.object({
@@ -13,6 +14,7 @@ const Body = z.object({
     type: z.literal("public-key"),
     response: z.object({ clientDataJSON: z.string(), authenticatorData: z.string(), signature: z.string() }).passthrough(),
   }).passthrough(),
+  signatureStyle: z.enum(SIGNATURE_STYLES).optional(),
 });
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -20,7 +22,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const parsed = Body.safeParse(await body(req));
   if (!parsed.success) return json({ ok: false, message: "Your phone's answer was incomplete. Try again." }, 400);
   const db = await getDb();
-  const r = await verifySignature(db, token, parsed.data.response as unknown as AuthenticationResponseJSON, rpFor(req), new Date());
+  const r = await verifySignature(db, token, parsed.data.response as unknown as AuthenticationResponseJSON, rpFor(req), new Date(), undefined, parsed.data.signatureStyle ?? null);
   if (!r.ok) return failed(r);
   revalidatePath("/visits");
   return json({ ok: true });
