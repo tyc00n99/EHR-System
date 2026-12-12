@@ -9,8 +9,17 @@ import { audited } from "@/db/audited";
 import { type Ability, resolveAbilities } from "./abilities";
 import { lockDurationMs } from "./lockout";
 import { verifyPassword } from "./password";
+import { forgetTrustedDevices, isTrusted, startTwoStep, trustDevice, TRUST_DAYS, usesTwoStep } from "./staff-auth/service";
 
 export const SESSION_COOKIE = "ehr_session";
+/** A password (or Google) that was right and now waits for its two-step code. */
+export const TWO_STEP_COOKIE = "ehr_2fa";
+/** "Don't ask again on this computer for 30 days." */
+export const TRUST_COOKIE = "ehr_trust";
+/** Tells the browser to offer Face ID once after a password sign-in. Not secret; the offer itself needs a session. */
+export const PASSKEY_OFFER_COOKIE = "ehr_pk_offer";
+
+export type SignInResult = { ok: true; twoStep?: "verify" | "setup" } | { ok: false; message: string };
 const SESSION_HOURS = 24 * 30; // 30 days ("Keep me logged in"); sessions are revocable server-side (users.active, sessions table)
 const SHIFT_SESSION_HOURS = 12; // one shift, when "Keep me logged in" is unticked
 
@@ -130,7 +139,7 @@ export function can(user: CurrentUser, action: Ability | "clock"): boolean {
  * Password sign-in by email or username. Both are matched case-insensitively; a username never
  * contains "@", so the two cannot collide. Lockout and the decoy hash are unchanged.
  */
-export async function signIn(identifier: string, password: string, opts?: { keepLoggedIn?: boolean }): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function signIn(identifier: string, password: string, opts?: { keepLoggedIn?: boolean; next?: string | null }): Promise<SignInResult> {
   const db = await getDb();
   const key = identifier.trim().toLowerCase();
   const [user] = key
@@ -156,10 +165,67 @@ export async function signIn(identifier: string, password: string, opts?: { keep
   }
   if (user.failedLogins > 0 || user.lockedUntil) await db.update(schema.users).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
 
-  const keep = opts?.keepLoggedIn ?? true;
-  await establishSession(user.id, keep ? undefined : { keepLoggedIn: false }, keep ? SESSION_HOURS : SHIFT_SESSION_HOURS);
+  return afterFirstFactor(user, { keepLoggedIn: opts?.keepLoggedIn ?? true, method: "password", next: opts?.next ?? null });
+}
+
+/**
+ * The password (or Google) was right. Admins and supervisors, and anyone who turned two-step on,
+ * now owe a code, unless this computer is trusted; everyone else gets a session.
+ */
+async function afterFirstFactor(
+  user: typeof schema.users.$inferSelect,
+  o: { keepLoggedIn: boolean; method: string; next: string | null },
+): Promise<SignInResult> {
+  const db = await getDb();
+  const jar = await cookies();
+  const now = new Date();
+  if (usesTwoStep(user)) {
+    if (!(user.totpEnabledAt && (await isTrusted(db, user.id, jar.get(TRUST_COOKIE)?.value, now)))) {
+      const { token } = await startTwoStep(db, { userId: user.id, keepLoggedIn: o.keepLoggedIn, method: o.method, next: o.next, now });
+      jar.set(TWO_STEP_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 10 * 60 });
+      return { ok: true, twoStep: user.totpEnabledAt ? "verify" : "setup" };
+    }
+  }
+  await establishSession(user.id, { method: o.method, ...(o.keepLoggedIn ? {} : { keepLoggedIn: false }), ...(usesTwoStep(user) ? { twoStep: "trusted" } : {}) }, o.keepLoggedIn ? SESSION_HOURS : SHIFT_SESSION_HOURS);
+  offerPasskey(jar);
   return { ok: true };
 }
+
+function offerPasskey(jar: Awaited<ReturnType<typeof cookies>>) {
+  jar.set(PASSKEY_OFFER_COOKIE, "1", { httpOnly: false, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 10 * 60 });
+}
+
+/** The two-step code was right: start the session, and remember this computer when asked. */
+export async function completeTwoStep(userId: string, o: { keepLoggedIn: boolean; method: string | null; trust: boolean; usedRecovery?: boolean; ua?: string | null }): Promise<void> {
+  const db = await getDb();
+  const jar = await cookies();
+  jar.delete(TWO_STEP_COOKIE);
+  if (o.trust) {
+    const { token, expiresAt } = await trustDevice(db, userId, o.ua ? shortAgent(o.ua) : null, new Date());
+    jar.set(TRUST_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", expires: expiresAt });
+  }
+  await establishSession(userId, { method: o.method ?? "password", twoStep: o.usedRecovery ? "recovery_code" : "app", ...(o.keepLoggedIn ? {} : { keepLoggedIn: false }) }, o.keepLoggedIn ? SESSION_HOURS : SHIFT_SESSION_HOURS);
+  offerPasskey(jar);
+}
+
+/** Face ID / Touch ID proved the device and the person: no two-step code. */
+export async function signInWithPasskey(userId: string): Promise<void> {
+  await establishSession(userId, { method: "passkey" });
+}
+
+/** "Chrome on Mac", never the full user agent. */
+function shortAgent(ua: string): string {
+  const browser = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  const os = /iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "computer";
+  return `${browser} on ${os}`;
+}
+
+/** Forget every trusted computer for this login (Login tab, or after a reset). */
+export async function forgetTrusted(userId: string): Promise<void> {
+  await forgetTrustedDevices(await getDb(), userId, new Date());
+}
+
+export { TRUST_DAYS };
 
 /** Create a session row and set the cookie — the one place a login becomes a session. */
 async function establishSession(userId: string, extra?: Record<string, unknown>, hours = SESSION_HOURS): Promise<void> {
@@ -185,7 +251,7 @@ async function establishSession(userId: string, extra?: Record<string, unknown>,
  * granted and revoked only on the staff record's Login tab. Password lockout does not apply here —
  * there is no password to guess.
  */
-export async function signInWithProvider(email: string, provider: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function signInWithProvider(email: string, provider: string): Promise<SignInResult> {
   const db = await getDb();
   const [user] = await db
     .select()
@@ -196,8 +262,7 @@ export async function signInWithProvider(email: string, provider: string): Promi
     return { ok: false, message: "No active login uses that email. Ask your administrator to put it on your staff record first." };
   }
   if (user.failedLogins > 0 || user.lockedUntil) await db.update(schema.users).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
-  await establishSession(user.id, { method: provider });
-  return { ok: true };
+  return afterFirstFactor(user, { keepLoggedIn: true, method: provider, next: null });
 }
 
 export async function signOut(): Promise<void> {

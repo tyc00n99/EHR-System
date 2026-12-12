@@ -12,8 +12,10 @@ export async function loginAction(_prev: ActionState, fd: FormData): Promise<Act
   const password = String(fd.get("password") ?? "");
   if (!identifier || !password) return { message: "Enter your username and password." };
   const keepLoggedIn = fd.get("keepLoggedIn") === "on";
-  const result = await signIn(identifier, password, { keepLoggedIn });
+  const next = safeNext(fd.get("next"));
+  const result = await signIn(identifier, password, { keepLoggedIn, next });
   if (!result.ok) return { message: result.message };
+  if (result.twoStep) redirect("/login/two-step");
   // A safe ?next= wins; otherwise the phone app lands on the shift clock and the web on home.
-  redirect(safeNext(fd.get("next")) ?? (isNativeApp(await headers()) ? NATIVE_HOME : "/"));
+  redirect(next ?? (isNativeApp(await headers()) ? NATIVE_HOME : "/"));
 }
