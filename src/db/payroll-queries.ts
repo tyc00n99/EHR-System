@@ -60,3 +60,51 @@ export async function userNames(ids: (string | null)[]) {
     .from(schema.users).leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id)).where(inArray(schema.users.id, want));
   return new Map(rows.map((r) => [r.id, r.first ? `${r.first} ${r.last}` : r.email]));
 }
+
+export interface PayrollConnectionCard {
+  provider: "quickbooks" | "gusto";
+  label: string;
+  /** Client id and secret are set for this provider. */
+  configured: boolean;
+  /** The environment the keys point at now. */
+  environment: "sandbox" | "demo" | "production";
+  envHint: string;
+  status: "not_configured" | "ready" | "connected" | "needs_reauth";
+  /** The environment the saved connection was made in, when connected. */
+  connectedEnvironment: string | null;
+  companyName: string | null;
+  connectedAt: Date | null;
+  lastSyncedAt: Date | null;
+}
+
+/** What the Settings cards show. Tokens are never selected. */
+export async function payrollConnectionCards(): Promise<PayrollConnectionCard[]> {
+  const { PAYROLL_OAUTH_PROVIDERS, PAYROLL_OAUTH_LABEL, payrollProviderConfig } = await import("@/lib/payroll-oauth");
+  const db = await getDb();
+  const c = schema.payrollConnections;
+  const rows = await db
+    .select({ provider: c.provider, environment: c.environment, status: c.status, name: c.externalCompanyName, id: c.externalCompanyId, connectedAt: c.connectedAt, lastSyncedAt: c.lastSyncedAt })
+    .from(c);
+  return PAYROLL_OAUTH_PROVIDERS.map((p) => {
+    const cfg = payrollProviderConfig(p);
+    const row = rows.find((r) => r.provider === p);
+    const live = row && (row.status === "connected" || row.status === "needs_reauth");
+    const status: PayrollConnectionCard["status"] = !cfg.configured
+      ? "not_configured"
+      : row?.status === "needs_reauth" || (row?.status === "connected" && row.environment !== cfg.environment)
+        ? "needs_reauth"
+        : row?.status === "connected" ? "connected" : "ready";
+    return {
+      provider: p,
+      label: PAYROLL_OAUTH_LABEL[p],
+      configured: cfg.configured,
+      environment: cfg.environment,
+      envHint: p === "quickbooks" ? "Set QUICKBOOKS_CLIENT_ID, QUICKBOOKS_CLIENT_SECRET and QUICKBOOKS_ENV in Vercel." : "Set GUSTO_CLIENT_ID, GUSTO_CLIENT_SECRET and GUSTO_ENV in Vercel.",
+      status,
+      connectedEnvironment: live ? row.environment : null,
+      companyName: live ? (row.name ?? (p === "quickbooks" && row.id ? `Company ${row.id}` : null)) : null,
+      connectedAt: live ? row.connectedAt : null,
+      lastSyncedAt: live ? row.lastSyncedAt : null,
+    };
+  });
+}

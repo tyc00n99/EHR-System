@@ -312,6 +312,38 @@ export const payrollBatchLines = pgTable(
 );
 export type PayrollBatchLine = typeof payrollBatchLines.$inferSelect;
 
+/**
+ * Connected payroll accounts (Dec 12, 2026, Phase 2 foundation). One row per provider (QuickBooks
+ * Online, Gusto). Tokens are AES-256-GCM ciphertext from `encryptField` and are redacted from every
+ * audit snapshot (`REDACT` in audited.ts). Disconnecting revokes at the provider and nulls both tokens;
+ * the row stays so who connected and disconnected, and when, remains on record.
+ */
+export const payrollConnections = pgTable(
+  "payroll_connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider").notNull(),
+    environment: text("environment").notNull(),
+    externalCompanyId: text("external_company_id"),
+    externalCompanyName: text("external_company_name"),
+    scopes: text("scopes").array().notNull().default([]),
+    accessTokenEncrypted: text("access_token_encrypted"),
+    refreshTokenEncrypted: text("refresh_token_encrypted"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    status: text("status").notNull().default("disconnected"),
+    connectedBy: uuid("connected_by").references(() => users.id),
+    connectedAt: timestamp("connected_at", { withTimezone: true }),
+    disconnectedBy: uuid("disconnected_by").references(() => users.id),
+    disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("payroll_connections_provider_idx").on(t.provider)],
+);
+export type PayrollConnection = typeof payrollConnections.$inferSelect;
+
 // ---------- auth ----------
 
 export const users = pgTable(

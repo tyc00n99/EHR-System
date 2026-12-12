@@ -10,6 +10,8 @@ import type { OvertimeRules } from "@/lib/pay";
 import type { ActionState } from "@/lib/validation";
 import { deletePaySchedule, saveOvertimeRules, savePayrollProvider, savePaySchedule } from "./pay-actions";
 import { PROVIDER_LABEL, type PayrollProvider } from "@/lib/payroll-export";
+import type { PayrollConnectionCard } from "@/db/payroll-queries";
+import { ConnectedPayrollAccounts } from "./connected-payroll";
 
 export interface ScheduleRow extends PayRule { id: string }
 
@@ -134,13 +136,13 @@ export function PayrollProviderForm({ settings }: { settings: PayrollProviderSet
           <Field label="Default Batch ID" error={e.adpBatchId} hint="Shown on the EPI import in ADP"><Input name="adpBatchId" defaultValue={settings.adpBatchId || "EVV"} maxLength={8} className="uppercase" /></Field>
         </div>
       )}
-      <p className="text-[13px] text-muted-foreground">Phase 1 exports native import files for ADP, Gusto, and QuickBooks. Direct 1-click OAuth sync for Gusto and QuickBooks will connect here next.</p>
+      <p className="text-[13px] text-muted-foreground">Exports are native import files for ADP, Gusto, and QuickBooks. Gusto and QuickBooks can also be connected under Connected payroll accounts.</p>
       <div><Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save payroll provider"}</Button></div>
     </form>
   );
 }
 
-export function PaySettings({ schedules, overtime, payroll }: { schedules: ScheduleRow[]; overtime: OvertimeRules; payroll: PayrollProviderSettings }) {
+export function PaySettings({ schedules, overtime, payroll, connections }: { schedules: ScheduleRow[]; overtime: OvertimeRules; payroll: PayrollProviderSettings; connections: PayrollConnectionCard[] | null }) {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Card padded title="Pay schedule" description="How pay periods are cut. Notes, billing, reports and the Pay tab all follow it.">
@@ -152,6 +154,11 @@ export function PaySettings({ schedules, overtime, payroll }: { schedules: Sched
       <Card padded title="Payroll provider" description="The system your payroll export is shaped for. Review and export each period under Reports, Payroll.">
         <PayrollProviderForm settings={payroll} />
       </Card>
+      {connections && (
+        <Card padded title="Connected payroll accounts" description="Connect QuickBooks Online or Gusto so verified hours can sync directly. Exports keep working without a connection.">
+          <ConnectedPayrollAccounts cards={connections} />
+        </Card>
+      )}
     </div>
   );
 }

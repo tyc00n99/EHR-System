@@ -421,6 +421,13 @@
       "when": 1797115848199,
       "tag": "0059_payroll_close",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797116416805,
+      "tag": "0060_payroll_connections",
+      "breakpoints": true
     }
   ]
 }
