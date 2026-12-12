@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { PageTopBar } from "@/components/page-top-bar";
 import { HistoryPill } from "./history-pill";
-import { cx } from "@/components/kit";
 import type { Ability } from "@/lib/abilities";
 import { Composer, type DirectoryEntry, type Workflow } from "./composer";
 import { EditorialChat } from "./editorial-chat";
@@ -13,24 +12,13 @@ export type { DirectoryEntry } from "./composer";
 
 /**
  * The office home is EVVora AI (Dec 10, 2026, Tycoon's approved "warm daylight" design): a quiet
- * date, a serif greeting, three whisper-quiet live pulses from real queries, and one composer.
+ * date, a serif greeting and one composer (the status line under it was removed, Dec 12, 2026).
  * Asking anything turns the page into the editorial conversation. No model is named anywhere and
  * nothing sits under the composer at rest.
  */
 
-export interface Pulse {
-  /** Items in the review queue; null when this login has no review. */
-  attention: number | null;
-  /** "Sam on shift w/ Hal", or "3 shifts today". */
-  shift: string;
-  /** Pre-formatted money ready to bill; null when this login has no billing. */
-  readyToBill: string | null;
-}
-
-export const PROMPTS = {
+const PROMPTS = {
   briefing: "Run my morning briefing",
-  schedule: "What is on today's schedule? Who is on shift now, who is running late, and what is still to come?",
-  billing: "Which claim lines are ready to bill, and what is holding the rest?",
 };
 
 function workflowsFor(abilities: readonly Ability[]): Workflow[] {
@@ -46,7 +34,7 @@ function workflowsFor(abilities: readonly Ability[]): Workflow[] {
   return list;
 }
 
-export function HomeAssistant({ abilities, name, now, directory = [], pulse, ask = null }: { abilities: readonly Ability[]; name: string; now: number; directory?: readonly DirectoryEntry[]; pulse: Pulse; /** A question handed over from another page (`/?q=`). */ ask?: string | null }) {
+export function HomeAssistant({ abilities, name, now, directory = [], ask = null }: { abilities: readonly Ability[]; name: string; now: number; directory?: readonly DirectoryEntry[]; /** A question handed over from another page (`/?q=`). */ ask?: string | null }) {
   const [first, setFirst] = useState<{ id: string; text: string; chips: DirectoryEntry[] } | null>(() => (ask ? { id: "handoff", text: ask, chips: [] } : null));
   const workflows = workflowsFor(abilities);
   const canSave = abilities.includes("manage_people");
@@ -76,26 +64,11 @@ export function HomeAssistant({ abilities, name, now, directory = [], pulse, ask
             <Composer variant="pill" autoFocus placeholder="Ask EVVora, @client, or /workflow" directory={directory} workflows={workflows} onSubmit={start} />
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            {pulse.attention !== null && <Trigger dot="bg-[#A62B2B]" onClick={() => start(PROMPTS.briefing)}><span className="[font-variant-numeric:tabular-nums]">{pulse.attention}</span> need attention</Trigger>}
-            <Trigger dot="bg-[#B85A3F]" onClick={() => start(PROMPTS.schedule)}>{pulse.shift}</Trigger>
-            {pulse.readyToBill !== null && <Trigger dot="bg-[#2F6B4F]" onClick={() => start(PROMPTS.billing)}><span className="[font-variant-numeric:tabular-nums]">{pulse.readyToBill}</span> ready to bill</Trigger>}
-          </div>
         </div>
       )}
 
       {!first && <p className="pb-1 text-center text-[11.5px] text-[#8C857D]">EVVora AI cites live agency records. Verify before billing.</p>}
     </div>
-  );
-}
-
-/** A status line under the composer: a dot, a live figure, and a click that runs its question. */
-function Trigger({ dot, onClick, children }: { dot: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className="inline-flex items-center gap-2 text-[13px] text-[#46413C] transition-colors hover:text-[#1A1816]">
-      <span className={cx("size-1.5 rounded-full", dot)} aria-hidden />
-      <span>{children}</span>
-    </button>
   );
 }
 

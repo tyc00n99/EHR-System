@@ -14,13 +14,11 @@ import { redirect } from "next/navigation";
 import { isNativeApp, NATIVE_HOME } from "@/lib/native-app";
 import type { Ability } from "@/lib/abilities";
 import { evaluateCompliance } from "@/lib/credentials";
-import { fmtDate, fmtDateTime, fmtMoney, fullName, nowMs } from "@/lib/format";
+import { fmtDate, fmtDateTime, fullName, nowMs } from "@/lib/format";
 import { currentPayPeriod } from "@/lib/pay-period";
 import { getPayRules } from "@/db/pay-queries";
 import { VisitSheet } from "./visits/record/visit-sheet";
-import { HomeAssistant, type DirectoryEntry, type Pulse } from "@/components/assistant/assistant-panel";
-import { billingSnapshot } from "@/lib/ai/assistant/briefing";
-import { attentionItems } from "@/lib/attention";
+import { HomeAssistant, type DirectoryEntry } from "@/components/assistant/assistant-panel";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 
@@ -263,10 +261,8 @@ async function CaregiverHome({ staffId, userId, name, day }: { staffId: string; 
 /* ---------- office home ---------- */
 
 /**
- * The office home is EVVora AI (Dec 10, 2026): a greeting, three live pulses and the composer.
- * The pulses are real queries, never placeholders: the review queue's count, who is on shift now
- * (or how many shifts today), and what is ready to bill this pay period. Each is shown only to a
- * login that may open what it counts.
+ * The office home is EVVora AI (Dec 10, 2026): a greeting and the composer. The status line
+ * that sat under it (attention count, on shift, ready to bill) was removed on Dec 12, 2026.
  */
 async function OfficeHome({ user, abilities, ask }: { user: { staffName: string | null; email: string }; abilities: readonly Ability[]; ask: string | null }) {
   const firstName = user.staffName?.split(" ")[0] ?? user.email.split("@")[0];
@@ -276,30 +272,13 @@ async function OfficeHome({ user, abilities, ask }: { user: { staffName: string 
     </div>
   );
   const can = (a: Ability) => abilities.includes(a);
-  const todayIso = toLocalInput(new Date()).slice(0, 10);
-  const dayStart = fromLocalInput(`${todayIso}T00:00`);
-  const dayEnd = new Date(dayStart.getTime() + 86_400_000);
-  const [people, team, attention, shiftsToday, visitsToday, billing] = await Promise.all([
+  const [people, team] = await Promise.all([
     can("all_clients") ? listPeople() : Promise.resolve([]),
     can("view_team") ? listStaff(true) : Promise.resolve([]),
-    can("review") ? attentionItems() : Promise.resolve(null),
-    listShifts(dayStart, dayEnd),
-    listVisits({ from: new Date(dayStart.getTime() - 86_400_000), to: dayEnd }),
-    can("billing") ? billingSnapshot().catch(() => null) : Promise.resolve(null),
   ]);
   const directory: DirectoryEntry[] = [
     ...people.filter((p) => p.status !== "discharged").map((p) => ({ kind: "client" as const, id: p.id, name: fullName(p), first: p.preferredName || p.firstName, href: `/clients/${p.id}`, search: `${p.firstName} ${p.pmi ?? ""}` })),
     ...team.map((s) => ({ kind: "staff" as const, id: s.id, name: fullName(s), first: s.firstName, href: `/staff/${s.id}`, title: s.title ?? null })),
   ];
-  const live = visitsToday.filter(({ visit: v }) => v.status === "in_progress");
-  const scheduled = shiftsToday.filter((s) => s.shift.status !== "cancelled");
-  const shift = live.length === 1
-    ? `${live[0].staffFirst} on shift w/ ${live[0].personFirst}`
-    : live.length > 1 ? `${live.length} on shift now` : `${scheduled.length} shift${scheduled.length === 1 ? "" : "s"} today`;
-  const pulse: Pulse = {
-    attention: attention ? attention.length : null,
-    shift,
-    readyToBill: billing ? fmtMoney(billing.ws.pipeline.readyCents / 100) : null,
-  };
-  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} directory={directory} pulse={pulse} ask={ask} />;
+  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} directory={directory} ask={ask} />;
 }
