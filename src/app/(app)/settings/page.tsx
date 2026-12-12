@@ -1,11 +1,11 @@
-import { Card, PageHeader, Properties, Tabs } from "@/components/kit";
+import { Card, Notice, PageHeader, Properties, Tabs } from "@/components/kit";
 import { getOrganization, listDocumentTypes, listRoleAbilities } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
 import Link from "next/link";
 import { currentPayPeriod, describePayRule } from "@/lib/pay-period";
 import { getOvertimeRules, getPayRules, listPaySchedules } from "@/db/pay-queries";
 import { PaySettings } from "./pay-settings";
-import { getPayrollSettings } from "@/db/payroll-queries";
+import { getPayrollSettings, payrollConnectionCards } from "@/db/payroll-queries";
 import { DocumentTypesEditor } from "./document-types";
 import { OrgForm } from "./org-form";
 import { RolesEditor } from "./roles-editor";
@@ -69,7 +69,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       {tab === "roles" && <RolesEditor overrides={overrides} />}
       {tab === "evv" && <EvvSection userId={user.id} />}
       {tab === "integrations" && <IntegrationsSection userId={user.id} />}
-      {tab === "pay" && <PaySettings schedules={schedules.map((s) => ({ id: s.id, effectiveFrom: s.effectiveFrom, frequency: s.frequency, anchorDate: s.anchorDate }))} overtime={overtime} payroll={await getPayrollSettings()} />}
+      {tab === "pay" && sp.payrollConnected && (sp.payrollConnected === "quickbooks" || sp.payrollConnected === "gusto") && <Notice tone="ok">{sp.payrollConnected === "quickbooks" ? "QuickBooks Online" : "Gusto"} is connected.</Notice>}
+      {tab === "pay" && typeof sp.payrollError === "string" && <Notice tone="warn">{sp.payrollError.slice(0, 160)}</Notice>}
+      {tab === "pay" && <PaySettings schedules={schedules.map((s) => ({ id: s.id, effectiveFrom: s.effectiveFrom, frequency: s.frequency, anchorDate: s.anchorDate }))} overtime={overtime} payroll={await getPayrollSettings()} connections={user.abilities.includes("view_pay") ? await payrollConnectionCards() : null} />}
     </div>
   );
 }

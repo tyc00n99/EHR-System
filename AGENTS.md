@@ -704,13 +704,6 @@ Built to Tycoon's reference in `docs/design-refs/sidebar/` (the HTML is the sour
 
 <!-- BEGIN:nextjs-agent-rules -->
 
-## Payroll close and provider exports (December 12, 2026)
-Phase 1 of the payroll integration. `/reports/payroll?period=` (`view_pay`) reviews one pay period and exports it for ADP (EPI batch CSV), Gusto (hours import), QuickBooks Payroll (time summary) or the standard EVVora CSV.
-- `src/lib/payroll-export.ts` is pure: `aggregatePayroll` runs `computePay` per caregiver (notes from the workweek holding the period's first day), so hours and pay match the Pay tab exactly. Ready hours only unless `includeHeld`. Lines carry no client data, and `loadPayrollInputs` never joins `people`. CSV is RFC 4180 with formula-injection neutralised (`csvField`). ADP is refused while the Co Code or any paid caregiver's File # is missing.
-- `organizations.payroll_provider/adp_company_code/adp_batch_id` (Settings, Pay, "Payroll provider" card) and `staff.payroll_external_id` (Pay tab rail, and inline on the close page for missing ADP File #s). Migration `0059_payroll_close`.
-- **Approve, Lock & Export** writes `payroll_batches` + `payroll_batch_lines` (`src/db/payroll-batches.ts`, audited). One non-void batch per period, end and provider (`idempotency_key`); a repeat returns the same batch. Re-download serves `/reports/payroll.csv?batchId=` from the snapshot, which also froze ADP's co code and batch ID. Void (needs `settings`) rewrites the key so the period can be locked again. `external_batch_id`/`external_line_id` and status `pushed` are for Phase 2 (OAuth push to Gusto and QuickBooks).
-- `/reports/payroll.csv` and `/reports/payroll.pdf` now need `view_pay`; the Reports page hides the payroll card without it.
-
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

@@ -92,3 +92,18 @@ export async function savePayrollProvider(_prev: ActionState, fd: FormData): Pro
   revalidatePath("/staff", "layout");
   return { ok: true, message: "Payroll provider saved." };
 }
+
+/**
+ * Disconnect & revoke a payroll account (Phase 2 foundation). Needs both `settings` and `view_pay`,
+ * the same pair the connect routes require. The provider is asked to revoke the token; the local
+ * tokens are deleted either way.
+ */
+export async function disconnectPayrollAccount(provider: string): Promise<ActionState> {
+  const user = await requireAbility("settings");
+  if (!user.abilities.includes("view_pay")) return { error: "You do not have permission to manage payroll connections." };
+  const { isPayrollOAuthProvider, revokeAndDisconnectPayroll, PAYROLL_OAUTH_LABEL } = await import("@/lib/payroll-oauth");
+  if (!isPayrollOAuthProvider(provider)) return { error: "Unknown payroll provider." };
+  const { revoked } = await revokeAndDisconnectPayroll(provider, user.id);
+  revalidatePath("/settings");
+  return { ok: true, message: revoked ? `${PAYROLL_OAUTH_LABEL[provider]} disconnected and its access revoked.` : `${PAYROLL_OAUTH_LABEL[provider]} disconnected. Its saved access was deleted here.` };
+}

@@ -18,7 +18,7 @@ export interface Actor {
 }
 
 /** Fields that never belong in the audit log's before/after snapshot. */
-const REDACT = new Set(["passwordHash", "ssnEncrypted", "signatureCodeHash", "totpSecretEncrypted", "totpRecoveryHashes", "pendingSecretEncrypted"]);
+const REDACT = new Set(["passwordHash", "ssnEncrypted", "signatureCodeHash", "totpSecretEncrypted", "totpRecoveryHashes", "pendingSecretEncrypted", "accessTokenEncrypted", "refreshTokenEncrypted"]);
 
 function snapshot(row: Record<string, unknown> | undefined) {
   if (!row) return null;
