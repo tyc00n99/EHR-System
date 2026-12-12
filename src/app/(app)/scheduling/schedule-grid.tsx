@@ -73,7 +73,7 @@ export function DayTimeline({
   selectedId: string | null;
   canManage: boolean;
   onPick: (p: Pick) => void;
-  onMove: (shift: SchedShift, startMin: number) => void;
+  onMove: (shift: SchedShift, startMin: number, el?: HTMLElement) => void;
   onLiveDrag: (p: Pick) => void;
 }) {
   useWarmNotes(shifts);
@@ -132,10 +132,10 @@ export function DayTimeline({
                       <div className="min-w-0 flex-1">
                         <Link href={r.href} className="block truncate text-[13.5px] font-semibold text-[#1a1816] hover:underline">{r.name}</Link>
                         <div className="text-[12.5px] text-[#68625a] [font-variant-numeric:tabular-nums]">
-                          {hours1(r.todayHours)}h today, <span className={cx(amber && "font-semibold text-[#9A5B13]")}>{Math.round(r.weekHours)}h/{WEEK_CAP}h</span>
+                          {hours1(r.todayHours)}h today, <span className={cx(amber && "font-semibold text-[#B45309]")}>{Math.round(r.weekHours)}h/{WEEK_CAP}h</span>
                         </div>
                         <div className="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-[#181615]/[0.07]" role="meter" aria-valuemin={0} aria-valuemax={WEEK_CAP} aria-valuenow={Math.round(r.weekHours)} aria-label={`${r.name}, weekly hours`}>
-                          <div className={cx("h-full rounded-full", amber ? "bg-[#C98A2E]" : "bg-[#7b68d6]")} style={{ width: `${Math.min(100, (r.weekHours / WEEK_CAP) * 100)}%` }} />
+                          <div className={cx("h-full rounded-full", amber ? "bg-[#B45309]" : "bg-[#231F1D]")} style={{ width: `${Math.min(100, (r.weekHours / WEEK_CAP) * 100)}%` }} />
                         </div>
                       </div>
                     </>
@@ -143,6 +143,15 @@ export function DayTimeline({
                 </div>
                 <div className="relative" style={{ height: count * ROW_LANE + 8 }}>
                   {grid}
+                  {!openLane && group === "staff" && mine.filter((sh) => sh.driveIn).map((sh) => {
+                    const gap = sh.driveIn!.gapMins;
+                    const mid = Math.max(startHour * 60, Math.min(endHour * 60, sh.startMin - gap / 2));
+                    return (
+                      <span key={`drive-${sh.id}`} className={s.drivePill} style={{ left: `${pct(mid)}%`, top: 4 + (at.get(sh.id) ?? 0) * ROW_LANE + (gap >= 45 ? (ROW_LANE - 8) / 2 : ROW_LANE - 9) }} title={`About ${sh.driveIn!.mins} minutes of driving, ${gap} minutes between visits`}>
+                        <CarIcon />~{sh.driveIn!.mins}m drive
+                      </span>
+                    );
+                  })}
                   {mine.map((sh) => (
                     <DayCard
                       key={sh.id}
@@ -179,7 +188,7 @@ export function DayTimeline({
 function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selected, draggable, onPick, onMove, onLiveDrag }: {
   shift: SchedShift; title: string; left: number; width: number; top: number; span: number; minStart: number; maxEnd: number;
   selected: boolean; draggable: boolean;
-  onPick: (p: Pick) => void; onMove: (shift: SchedShift, startMin: number) => void; onLiveDrag?: (p: Pick) => void;
+  onPick: (p: Pick) => void; onMove: (shift: SchedShift, startMin: number, el?: HTMLElement) => void; onLiveDrag?: (p: Pick) => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ x: number; id: number; pxPerMin: number; moved: boolean } | null>(null);
@@ -220,7 +229,7 @@ function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selec
     setDx(0);
     setPreview(null);
     if (!draggable) { if (onLiveDrag && ref.current) onLiveDrag({ shift, el: ref.current }); return; }
-    if (target != null && target !== shift.startMin) onMove(shift, target);
+    if (target != null && target !== shift.startMin) onMove(shift, target, ref.current ?? undefined);
   };
   // A drag swallows the click that follows it; a plain click opens Point & Ask.
   const onClick = () => { if (ref.current) onPick({ shift, el: ref.current }); };
@@ -234,21 +243,32 @@ function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selec
       data-selected={selected}
       data-dragging={dragging}
       data-cancelled={shift.status === "cancelled"}
+      data-pill={shift.offered != null || shift.unitsLeft != null}
       onPointerDown={onDown}
       onPointerMove={onMoveEv}
       onPointerUp={(e) => { suppress.current = Boolean(drag.current?.moved); onUp(e); }}
       onPointerCancel={() => { drag.current = null; setDx(0); setPreview(null); }}
       onClick={() => { if (suppress.current) { suppress.current = false; return; } onClick(); }}
       onMouseEnter={() => { if (shift.status === "completed" && shift.visitId) prefetchNoteBytes(shift.visitId); }}
-      aria-label={`${title}, ${fmtRange(shift.startMin, shift.endMin)}, ${shift.service}${shift.live ? ", live EVV" : ""}${shift.open ? ", needs a DSP" : ""}`}
+      aria-label={`${title}, ${fmtRange(shift.startMin, shift.endMin)}, ${shift.service}${shift.live ? ", live EVV" : ""}${shift.open ? ", needs a DSP" : ""}${shift.unitsLeft != null ? `, ${shift.unitsLeft} units left` : ""}${shift.offered != null ? `, offered to ${shift.offered}` : ""}`}
       className={cx(s.card, catClass(shift))}
       style={{ left: `${left}%`, width: `calc(${Math.max(width, 2)}% - 4px)`, top, height: ROW_LANE - 8, transform: dx ? `translateX(${dx}px)` : undefined, transition: dragging ? "none" : undefined }}
     >
       {preview != null && <span className={s.dragPill}>{fmtRange(preview, preview + len)}</span>}
       <span className={s.cardTitle}>{title}</span>
       <span className={s.cardMeta}>{fmtRange(shift.startMin, shift.endMin)}, {shift.service}</span>
-      {shift.live && <span className={s.live} aria-hidden />}
+      {shift.offered != null ? <span className={cx(s.cornerPill, s.offerPill)}>Offered ({shift.offered})</span>
+        : shift.unitsLeft != null ? <span className={cx(s.cornerPill, s.unitsPill)} title="Authorization almost used up">{shift.unitsLeft}u left</span>
+        : shift.live ? <span className={s.live} aria-hidden /> : null}
     </button>
+  );
+}
+
+function CarIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 17h14M6 17v2M18 17v2M4 13l2-5a2 2 0 0 1 1.9-1.4h8.2A2 2 0 0 1 18 8l2 5v4H4z" /><circle cx="8" cy="14" r="1" /><circle cx="16" cy="14" r="1" />
+    </svg>
   );
 }
 

@@ -788,3 +788,28 @@ export async function chartTabCounts(personId: string): Promise<{ goals: number;
   ]);
   return { goals: g?.n ?? 0, meds: m?.n ?? 0, docs: d?.n ?? 0 };
 }
+
+/** Units left on each authorization (authorized minus completed visits' units), for the schedule's burn pill. */
+export async function agreementUnitsLeft(agreementIds: string[]): Promise<Map<string, number>> {
+  const ids = [...new Set(agreementIds)];
+  if (!ids.length) return new Map();
+  const db = await getDb();
+  const { serviceAgreements, visits } = schema;
+  const rows = await db
+    .select({ id: serviceAgreements.id, authorized: serviceAgreements.authorizedUnits, used: sql<number>`coalesce(sum(${visits.units}) filter (where ${visits.status} = 'completed'), 0)::int` })
+    .from(serviceAgreements)
+    .leftJoin(visits, eq(visits.serviceAgreementId, serviceAgreements.id))
+    .where(inArray(serviceAgreements.id, ids))
+    .groupBy(serviceAgreements.id, serviceAgreements.authorizedUnits);
+  return new Map(rows.map((r) => [r.id, r.authorized - Number(r.used)]));
+}
+
+/** Open, unexpired first-to-claim offers by shift: how many caregivers each went to. */
+export async function openShiftOffers(shiftIds: string[]): Promise<Map<string, number>> {
+  if (!shiftIds.length) return new Map();
+  const db = await getDb();
+  const { shiftOffers } = schema;
+  const rows = await db.select({ shiftId: shiftOffers.shiftId, ids: shiftOffers.offeredStaffIds }).from(shiftOffers)
+    .where(and(inArray(shiftOffers.shiftId, shiftIds), eq(shiftOffers.status, "open"), sql`${shiftOffers.expiresAt} > now()`));
+  return new Map(rows.map((r) => [r.shiftId, r.ids.length]));
+}

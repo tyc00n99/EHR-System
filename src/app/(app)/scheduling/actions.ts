@@ -1,13 +1,16 @@
 "use server";
 
-import { and, eq, gt, gte, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
 import { getAgreement } from "@/db/queries";
-import { requireAbility } from "@/lib/auth";
+import { requireAbility, requireUser } from "@/lib/auth";
+import { driveBetween } from "@/lib/travel";
+import { travelPoints } from "@/lib/travel-points";
+import { sendSms, smsConfigured } from "@/lib/sms";
 import { checkEligibility, hasClash } from "@/lib/shift-eligibility";
 import { serviceTypeId, serviceTypeLabel } from "@/lib/hcpcs";
 import { chicagoDate } from "@/lib/pay-period";
@@ -236,6 +239,8 @@ export async function setOrientationBlocks(on: boolean): Promise<{ message: stri
  * `audited` and hands back the row as it was, so the toast's Undo can put it back.
  * ---------------------------------------------------------------------------------------------- */
 
+/** Undo hands back every row a change touched, so a series move comes back in one step. */
+export type Undo = ShiftSnapshot[];
 export interface ShiftSnapshot { shiftId: string; personId: string; staffId: string; serviceAgreementId: string; startAt: string; endAt: string }
 export interface PrecheckItem { key: "orientation" | "overlap" | "service"; state: "pass" | "switch" | "block"; label: string; detail: string }
 export interface LiveInfo { staffName: string; clientName: string; clockIn: string; gps: boolean; visitId: string }
@@ -361,30 +366,52 @@ export async function precheckClientSwap(shiftId: string, targetPersonId: string
   return { from: p.fromName, to: p.toName, checks: p.checks, blocked: p.blocked, agreementId: p.agreementId, switchTo: p.switchTo, canFindCover: p.canFindCover };
 }
 
-export async function swapShiftClient(shiftId: string, targetPersonId: string): Promise<{ ok?: boolean; message: string; undo?: ShiftSnapshot }> {
+export async function swapShiftClient(shiftId: string, targetPersonId: string, scope: Scope = "one"): Promise<{ ok?: boolean; message: string; undo?: Undo }> {
   const user = await requireAbility("schedule");
   const s = await loadShift(shiftId);
   if (!s) return { message: "That shift is gone." };
   if (await liveVisit(s)) return { message: "A caregiver is clocked in on this visit. Live visits can't be swapped in place." };
   if (s.status !== "scheduled") return { message: "Only a scheduled shift can change client." };
-  const p = await planSwap(s, targetPersonId);
-  if (p.blocked || !p.agreementId) return { message: p.checks.find((c) => c.state === "block")?.detail ?? "The pre-check did not pass." };
+  const targets = await seriesTargets(s, scope);
+  const plans: { row: typeof shifts.$inferSelect; agreementId: string }[] = [];
+  let toName = "", switchTo: string | null = null;
+  for (const row of targets) {
+    const p = await planSwap(row, targetPersonId);
+    if (p.blocked || !p.agreementId) {
+      const why = p.checks.find((c) => c.state === "block")?.detail ?? "The pre-check did not pass.";
+      return { message: row.id === s.id ? why : `${dayName(row.startAt)}: ${why}. Nothing was changed.` };
+    }
+    if (row.id === s.id) { toName = p.toName; switchTo = p.switchTo; }
+    plans.push({ row, agreementId: p.agreementId });
+  }
   const db = await getDb();
-  await audited(db, { userId: user.id }).update(shifts, s.id, { personId: targetPersonId, serviceAgreementId: p.agreementId });
+  await db.transaction(async (tx) => {
+    const w = audited(tx, { userId: user.id });
+    for (const { row, agreementId } of plans) await w.update(shifts, row.id, { personId: targetPersonId, serviceAgreementId: agreementId });
+  });
+  await expireOffers(plans.map((p) => p.row.id), user.id);
   revalidatePath("/scheduling");
-  return { ok: true, message: `Switched to ${p.toName}${p.switchTo ? `, now ${p.switchTo}` : ""}.`, undo: snap(s) };
+  const n = plans.length;
+  return { ok: true, message: `Switched to ${toName}${switchTo ? `, now ${switchTo}` : ""}${n > 1 ? ` on ${n} visits` : ""}.`, undo: plans.map((p) => snap(p.row)) };
 }
 
-/** Puts a shift back the way a Point & Ask change found it. Refuses once the visit has started. */
-export async function restoreShift(prev: ShiftSnapshot): Promise<{ ok?: boolean; message: string }> {
+/** Puts shifts back the way a Point & Ask change found them. Refuses once a visit has started. */
+export async function restoreShift(prev: Undo | ShiftSnapshot): Promise<{ ok?: boolean; message: string }> {
   const user = await requireAbility("schedule");
-  const s = await loadShift(prev.shiftId);
-  if (!s) return { message: "That shift is gone." };
-  if (s.status !== "scheduled" || (await liveVisit(s))) return { message: "The visit has started, so it can't be undone here." };
-  const startAt = new Date(prev.startAt), endAt = new Date(prev.endAt);
-  if (await hasClash(prev.staffId, startAt, endAt, s.id)) return { message: "The caregiver has been booked in that slot since. Nothing was changed." };
+  const list = Array.isArray(prev) ? prev : [prev];
+  const rows: { s: typeof shifts.$inferSelect; p: ShiftSnapshot }[] = [];
+  for (const p of list) {
+    const s = await loadShift(p.shiftId);
+    if (!s) return { message: "That shift is gone." };
+    if (s.status !== "scheduled" || (await liveVisit(s))) return { message: "The visit has started, so it can't be undone here." };
+    if (await hasClash(p.staffId, new Date(p.startAt), new Date(p.endAt), s.id)) return { message: "The caregiver has been booked in that slot since. Nothing was changed." };
+    rows.push({ s, p });
+  }
   const db = await getDb();
-  await audited(db, { userId: user.id }).update(shifts, s.id, { personId: prev.personId, staffId: prev.staffId, serviceAgreementId: prev.serviceAgreementId, startAt, endAt });
+  await db.transaction(async (tx) => {
+    const w = audited(tx, { userId: user.id });
+    for (const { s, p } of rows) await w.update(shifts, s.id, { personId: p.personId, staffId: p.staffId, serviceAgreementId: p.serviceAgreementId, startAt: new Date(p.startAt), endAt: new Date(p.endAt) });
+  });
   revalidatePath("/scheduling");
   return { ok: true, message: "Undone." };
 }
@@ -402,45 +429,100 @@ async function scheduledWeekHours(staffId: string, startAt: Date, weekStartDay: 
   return rows.filter((r) => r.id !== except).reduce((n, r) => n + (r.endAt.getTime() - r.startAt.getTime()) / 3_600_000, 0);
 }
 
-export interface CoverCandidate { staffId: string; name: string; weekHours: number; projected: number; nearOt: boolean }
+export interface CoverCandidate {
+  staffId: string; name: string; weekHours: number; projected: number; nearOt: boolean;
+  /** Estimated drive to this client: from the visit before (same day) or from home. Null when no point is known. */
+  away: number | null;
+  /** The drive does not fit: "Finishes 10 AM, ~24 min away" / "Next at Noon, ~5 min away". */
+  tight: string | null;
+}
+export interface OpenOffer { id: string; names: string[]; expiresAt: string }
 
-/**
- * Caregivers who can take this shift: active, on the client's care team and oriented to them, no
- * guardrail blocker, nobody else booked in that window. Lowest weekly hours first.
- */
-export async function findDspCover(shiftId: string): Promise<{ error: string } | { client: string; range: string; candidates: CoverCandidate[]; excluded: number }> {
-  await requireAbility("schedule");
-  const s = await loadShift(shiftId);
-  if (!s) return { error: "That shift is gone." };
-  if (await liveVisit(s)) return { error: "A caregiver is clocked in on this visit, so cover can't be swapped in." };
-  if (s.status !== "scheduled") return { error: "Only a scheduled shift can be covered." };
+type ShiftRow = typeof shifts.$inferSelect;
+
+/** Oriented, eligible, unclashing care-team members for a shift, ranked: comfortable travel first, then fewest weekly hours. */
+async function coverCandidates(s: ShiftRow, actorUserId: string) {
   const db = await getDb();
   const { staff, assignments, organizations, people } = schema;
-  const [[org], [p], active, team] = await Promise.all([
+  const [[org], active, team] = await Promise.all([
     db.select({ workweekStartDay: organizations.workweekStartDay }).from(organizations).limit(1),
-    db.select({ f: people.firstName, l: people.lastName }).from(people).where(eq(people.id, s.personId)).limit(1),
     db.select({ id: staff.id }).from(staff).where(eq(staff.active, true)),
     db.select({ staffId: assignments.staffId, orientedOn: assignments.orientedOn, f: staff.firstName, l: staff.lastName })
       .from(assignments).innerJoin(staff, eq(staff.id, assignments.staffId))
       .where(and(eq(assignments.personId, s.personId), eq(assignments.active, true), eq(staff.active, true))),
   ]);
   const shiftHours = (s.endAt.getTime() - s.startAt.getTime()) / 3_600_000;
-  const candidates: CoverCandidate[] = [];
+  const eligible: typeof team = [];
   for (const t of team) {
     if (t.staffId === s.staffId || !t.orientedOn) continue;
     if (await hasClash(t.staffId, s.startAt, s.endAt, s.id)) continue;
     const g = await guardrailFor(t.staffId, s.personId, s.startAt, s.endAt);
     if (!g || g.blocked) continue;
+    eligible.push(t);
+  }
+  // The same Chicago day's visits for everyone eligible, for the drive before and after.
+  const dayStart = fromLocalInput(`${chicagoDate(s.startAt)}T00:00`), dayEnd = new Date(dayStart.getTime() + 36 * 3_600_000);
+  const sameDay = eligible.length
+    ? await db.select({ staffId: shifts.staffId, personId: shifts.personId, startAt: shifts.startAt, endAt: shifts.endAt }).from(shifts)
+      .where(and(inArray(shifts.staffId, eligible.map((e) => e.staffId)), ne(shifts.status, "cancelled"), ne(shifts.id, s.id), gte(shifts.startAt, dayStart), lt(shifts.startAt, dayEnd)))
+    : [];
+  const pts = await travelPoints({ personIds: [s.personId, ...sameDay.map((x) => x.personId)], staffIds: eligible.map((e) => e.staffId) }, actorUserId);
+  const here = pts.people.get(s.personId);
+  const candidates: CoverCandidate[] = [];
+  for (const t of eligible) {
+    const mine = sameDay.filter((x) => x.staffId === t.staffId && chicagoDate(x.startAt) === chicagoDate(s.startAt));
+    const prev = mine.filter((x) => x.endAt <= s.startAt).sort((a, b) => b.endAt.getTime() - a.endAt.getTime())[0];
+    const next = mine.filter((x) => x.startAt >= s.endAt).sort((a, b) => a.startAt.getTime() - b.startAt.getTime())[0];
+    const inMins = driveBetween(prev ? pts.people.get(prev.personId) : pts.staff.get(t.staffId), here);
+    const outMins = next ? driveBetween(here, pts.people.get(next.personId)) : null;
+    let tight: string | null = null;
+    if (prev && inMins != null && inMins > (s.startAt.getTime() - prev.endAt.getTime()) / 60000) tight = `Finishes ${chicagoClock(prev.endAt)}, ~${inMins} min away`;
+    else if (next && outMins != null && outMins > (next.startAt.getTime() - s.endAt.getTime()) / 60000) tight = `Next at ${chicagoClock(next.startAt)}, ~${outMins} min away`;
     const weekHours = await scheduledWeekHours(t.staffId, s.startAt, org?.workweekStartDay ?? 0);
     const projected = weekHours + shiftHours;
-    candidates.push({ staffId: t.staffId, name: `${t.f} ${t.l}`, weekHours: Math.round(weekHours * 10) / 10, projected: Math.round(projected * 10) / 10, nearOt: projected >= 40 });
+    candidates.push({ staffId: t.staffId, name: `${t.f} ${t.l}`, weekHours: Math.round(weekHours * 10) / 10, projected: Math.round(projected * 10) / 10, nearOt: projected >= 40, away: inMins, tight });
   }
-  candidates.sort((a, b) => a.weekHours - b.weekHours || a.name.localeCompare(b.name));
+  candidates.sort((a, b) => Number(Boolean(a.tight)) - Number(Boolean(b.tight)) || a.weekHours - b.weekHours || a.name.localeCompare(b.name));
   const others = active.filter((a) => a.id !== s.staffId).length;
-  return { client: p ? `${p.f} ${p.l}` : "this client", range: chicagoRange(s.startAt, s.endAt), candidates: candidates.slice(0, 5), excluded: Math.max(0, others - candidates.length) };
+  const [p] = await db.select({ f: people.firstName, l: people.lastName }).from(people).where(eq(people.id, s.personId)).limit(1);
+  return { client: p ? `${p.f} ${p.l}` : "this client", candidates, excluded: Math.max(0, others - candidates.length) };
 }
 
-export async function assignDspCover(shiftId: string, staffId: string): Promise<{ ok?: boolean; message: string; undo?: ShiftSnapshot }> {
+/** The shift's open, unexpired offer, with the names it went to. */
+async function openOffer(shiftId: string): Promise<OpenOffer | null> {
+  const db = await getDb();
+  const [o] = await db.select().from(schema.shiftOffers)
+    .where(and(eq(schema.shiftOffers.shiftId, shiftId), eq(schema.shiftOffers.status, "open"), gt(schema.shiftOffers.expiresAt, new Date()))).limit(1);
+  if (!o) return null;
+  const names = await db.select({ f: schema.staff.firstName, l: schema.staff.lastName }).from(schema.staff).where(inArray(schema.staff.id, o.offeredStaffIds));
+  return { id: o.id, names: names.map((n) => `${n.f} ${n.l}`), expiresAt: o.expiresAt.toISOString() };
+}
+
+/** Closes any open offer on these shifts: they were assigned or changed another way. */
+async function expireOffers(shiftIds: string[], userId: string, except?: string) {
+  if (!shiftIds.length) return;
+  const db = await getDb();
+  const open = await db.select({ id: schema.shiftOffers.id }).from(schema.shiftOffers)
+    .where(and(inArray(schema.shiftOffers.shiftId, shiftIds), eq(schema.shiftOffers.status, "open")));
+  const w = audited(db, { userId });
+  for (const o of open) if (o.id !== except) await w.update(schema.shiftOffers, o.id, { status: "expired" });
+}
+
+/**
+ * Caregivers who can take this shift: active, on the client's care team and oriented to them, no
+ * guardrail blocker, nobody else booked in that window. Comfortable travel first, then lowest weekly hours.
+ */
+export async function findDspCover(shiftId: string): Promise<{ error: string } | { client: string; range: string; candidates: CoverCandidate[]; eligible: number; excluded: number; offer: OpenOffer | null }> {
+  const user = await requireAbility("schedule");
+  const s = await loadShift(shiftId);
+  if (!s) return { error: "That shift is gone." };
+  if (await liveVisit(s)) return { error: "A caregiver is clocked in on this visit, so cover can't be swapped in." };
+  if (s.status !== "scheduled") return { error: "Only a scheduled shift can be covered." };
+  const c = await coverCandidates(s, user.id);
+  return { client: c.client, range: chicagoRange(s.startAt, s.endAt), candidates: c.candidates.slice(0, 5), eligible: c.candidates.length, excluded: c.excluded, offer: await openOffer(s.id) };
+}
+
+export async function assignDspCover(shiftId: string, staffId: string): Promise<{ ok?: boolean; message: string; undo?: Undo }> {
   const user = await requireAbility("schedule");
   const s = await loadShift(shiftId);
   if (!s) return { message: "That shift is gone." };
@@ -457,12 +539,85 @@ export async function assignDspCover(shiftId: string, staffId: string): Promise<
   if (block) return { message: `${block.label}: ${block.detail}` };
   if (await hasClash(staffId, s.startAt, s.endAt, s.id)) return { message: "That caregiver is already booked in this window." };
   await audited(db, { userId: user.id }).update(shifts, s.id, { staffId });
+  await expireOffers([s.id], user.id);
   revalidatePath("/scheduling");
-  return { ok: true, message: `${g?.staffName ?? "Caregiver"} is covering ${chicagoRange(s.startAt, s.endAt)}.`, undo: snap(s) };
+  return { ok: true, message: `${g?.staffName ?? "Caregiver"} is covering ${chicagoRange(s.startAt, s.endAt)}.`, undo: [snap(s)] };
 }
 
-/** Drag-to-reschedule and Quick Edit's times. Rejects a live visit and any overlap for the caregiver. */
-export async function rescheduleShift(shiftId: string, startIso: string, endIso: string): Promise<{ ok?: boolean; message: string; undo?: ShiftSnapshot }> {
+export type Scope = "one" | "following";
+
+const dayName = (d: Date) => new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" }).format(d);
+
+/** The shift itself, or it and every later scheduled shift in its weekly series. */
+async function seriesTargets(s: ShiftRow, scope: Scope): Promise<ShiftRow[]> {
+  if (scope === "one" || !s.seriesId) return [s];
+  const db = await getDb();
+  const rows = await db.select().from(shifts)
+    .where(and(eq(shifts.seriesId, s.seriesId), gte(shifts.startAt, s.startAt), eq(shifts.status, "scheduled")))
+    .orderBy(shifts.startAt);
+  return rows.some((r) => r.id === s.id) ? rows : [s, ...rows];
+}
+
+export interface MoveCheck { state: "pass" | "switch" | "block"; label: string; detail: string }
+
+/** Overlap, guardrail and drive time for one caregiver in a new window. Travel never blocks; it warns. */
+async function windowChecks(s: ShiftRow, startAt: Date, endAt: Date, actorUserId: string): Promise<MoveCheck[]> {
+  const checks: MoveCheck[] = [];
+  if (await hasClash(s.staffId, startAt, endAt, s.id)) checks.push({ state: "block", label: "Overlap", detail: "The caregiver already has a shift in that window." });
+  const g = await guardrailFor(s.staffId, s.personId, startAt, endAt);
+  const block = g?.checks.find((c) => c.state === "blocker");
+  if (block) checks.push({ state: "block", label: block.label, detail: block.detail });
+  // Drive from the visit before and to the visit after, the same Chicago day.
+  const db = await getDb();
+  const dayStart = fromLocalInput(`${chicagoDate(startAt)}T00:00`), dayEnd = new Date(dayStart.getTime() + 36 * 3_600_000);
+  const day = (await db.select({ personId: shifts.personId, startAt: shifts.startAt, endAt: shifts.endAt, pf: schema.people.firstName, pl: schema.people.lastName })
+    .from(shifts).innerJoin(schema.people, eq(schema.people.id, shifts.personId))
+    .where(and(eq(shifts.staffId, s.staffId), ne(shifts.status, "cancelled"), ne(shifts.id, s.id), gte(shifts.startAt, dayStart), lt(shifts.startAt, dayEnd))))
+    .filter((x) => chicagoDate(x.startAt) === chicagoDate(startAt) && x.personId !== s.personId);
+  const prev = day.filter((x) => x.endAt <= startAt).sort((a, b) => b.endAt.getTime() - a.endAt.getTime())[0];
+  const next = day.filter((x) => x.startAt >= endAt).sort((a, b) => a.startAt.getTime() - b.startAt.getTime())[0];
+  if (prev || next) {
+    const pts = await travelPoints({ personIds: [s.personId, prev?.personId, next?.personId].filter(Boolean) as string[], staffIds: [] }, actorUserId);
+    const here = pts.people.get(s.personId);
+    const tight: string[] = [];
+    if (prev) { const m = driveBetween(pts.people.get(prev.personId), here); const gap = (startAt.getTime() - prev.endAt.getTime()) / 60000; if (m != null && m > gap) tight.push(`~${m} min from ${prev.pf} ${prev.pl}, ${Math.round(gap)} min after their visit ends`); }
+    if (next) { const m = driveBetween(here, pts.people.get(next.personId)); const gap = (next.startAt.getTime() - endAt.getTime()) / 60000; if (m != null && m > gap) tight.push(`~${m} min to ${next.pf} ${next.pl}, who starts ${Math.round(gap)} min later`); }
+    if (tight.length) checks.push({ state: "switch", label: "Tight drive", detail: tight.join("; ") });
+  }
+  if (!checks.length) checks.push({ state: "pass", label: "No overlap or travel conflict", detail: "in the new window" });
+  return checks;
+}
+
+/** What a move would run into, before it is made: the recurring-series prompt shows this. */
+export async function precheckReschedule(shiftId: string, startIso: string, endIso: string): Promise<{ error: string } | { live: LiveInfo } | { series: boolean; followingCount: number; from: string; to: string; client: string; caregiver: string; checks: MoveCheck[] }> {
+  const user = await requireAbility("schedule");
+  const s = await loadShift(shiftId);
+  if (!s) return { error: "That shift is gone." };
+  const live = await liveVisit(s);
+  if (live) return { live };
+  if (s.status !== "scheduled") return { error: "Only a scheduled shift can be moved." };
+  const startAt = new Date(startIso), endAt = new Date(endIso);
+  if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) return { error: "The end has to come after the start." };
+  const db = await getDb();
+  const [[p], [st]] = await Promise.all([
+    db.select({ f: schema.people.firstName, l: schema.people.lastName }).from(schema.people).where(eq(schema.people.id, s.personId)).limit(1),
+    db.select({ f: schema.staff.firstName, l: schema.staff.lastName }).from(schema.staff).where(eq(schema.staff.id, s.staffId)).limit(1),
+  ]);
+  const following = s.seriesId ? (await seriesTargets(s, "following")).length : 1;
+  return {
+    series: Boolean(s.seriesId) && following > 1, followingCount: following,
+    from: chicagoRange(s.startAt, s.endAt), to: chicagoRange(startAt, endAt),
+    client: p ? `${p.f} ${p.l}` : "this client", caregiver: st ? `${st.f} ${st.l}` : "the caregiver",
+    checks: await windowChecks(s, startAt, endAt, user.id),
+  };
+}
+
+/**
+ * Drag-to-reschedule and Quick Edit's times. Rejects a live visit, any overlap and guardrail blocker.
+ * With scope "following", every later shift in the weekly series moves by the same amount and takes
+ * the same length; if any one of them would clash, nothing moves.
+ */
+export async function rescheduleShift(shiftId: string, startIso: string, endIso: string, scope: Scope = "one"): Promise<{ ok?: boolean; message: string; undo?: Undo; warning?: string }> {
   const user = await requireAbility("schedule");
   const s = await loadShift(shiftId);
   if (!s) return { message: "That shift is gone." };
@@ -471,12 +626,131 @@ export async function rescheduleShift(shiftId: string, startIso: string, endIso:
   const startAt = new Date(startIso), endAt = new Date(endIso);
   if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) return { message: "The end has to come after the start." };
   if (endAt.getTime() - startAt.getTime() > 24 * 3_600_000) return { message: "A shift can't run past 24 hours." };
-  if (await hasClash(s.staffId, startAt, endAt, s.id)) return { message: "The caregiver already has a shift in that window." };
-  const g = await guardrailFor(s.staffId, s.personId, startAt, endAt);
+  const delta = startAt.getTime() - s.startAt.getTime(), length = endAt.getTime() - startAt.getTime();
+  const targets = await seriesTargets(s, scope);
+  const plan: { row: ShiftRow; startAt: Date; endAt: Date }[] = [];
+  let warning: string | undefined;
+  for (const row of targets) {
+    const a = row.id === s.id ? startAt : new Date(row.startAt.getTime() + delta);
+    const b = new Date(a.getTime() + length);
+    const checks = await windowChecks(row, a, b, user.id);
+    const block = checks.find((c) => c.state === "block");
+    if (block) return { message: row.id === s.id ? `${block.label}: ${block.detail}` : `${dayName(a)}: ${block.detail} Nothing was moved.` };
+    if (row.id === s.id) warning = checks.find((c) => c.state === "switch")?.detail;
+    plan.push({ row, startAt: a, endAt: b });
+  }
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    const w = audited(tx, { userId: user.id });
+    for (const m of plan) await w.update(shifts, m.row.id, { startAt: m.startAt, endAt: m.endAt });
+  });
+  revalidatePath("/scheduling");
+  const n = plan.length;
+  return { ok: true, message: `Moved to ${chicagoRange(startAt, endAt)}${n > 1 ? ` on ${n} visits` : ""}.`, undo: plan.map((m) => snap(m.row)), warning };
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * First-to-claim offers (Dec 12, 2026). One click offers an open shift to every eligible caregiver:
+ * an in-app message, and a text when texting is on (the text names no client, only the time). The
+ * first caregiver to claim it gets the shift, inside one transaction that re-runs every check.
+ * ---------------------------------------------------------------------------------------------- */
+
+export async function broadcastOpenShift(shiftId: string): Promise<{ ok?: boolean; message: string; offer?: OpenOffer; texted?: number }> {
+  const user = await requireAbility("schedule");
+  const s = await loadShift(shiftId);
+  if (!s) return { message: "That shift is gone." };
+  if (await liveVisit(s)) return { message: "A caregiver is clocked in on this visit." };
+  if (s.status !== "scheduled") return { message: "Only a scheduled shift can be offered." };
+  if (s.startAt <= new Date()) return { message: "This shift has already started." };
+  if (await openOffer(s.id)) return { message: "This shift is already on offer. Withdraw it first to send a new one." };
+  const c = await coverCandidates(s, user.id);
+  if (!c.candidates.length) return { message: "Nobody is eligible to take this shift." };
+  const ids = c.candidates.map((x) => x.staffId);
+  const db = await getDb();
+  const w = audited(db, { userId: user.id });
+  const offer = await w.insert(schema.shiftOffers, { shiftId: s.id, offeredStaffIds: ids, status: "open", expiresAt: s.startAt, createdBy: user.id });
+
+  // Notify: an in-app message to each caregiver's login, and a text when texting is configured.
+  const h = await headers();
+  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "evvorahealth.com"}`;
+  const link = `${origin}/offers/${offer.id}`;
+  const when = `${dayName(s.startAt)}, ${chicagoRange(s.startAt, s.endAt)}`;
+  const [org] = await db.select({ name: schema.organizations.name }).from(schema.organizations).limit(1);
+  const logins = await db.select({ id: schema.users.id, staffId: schema.users.staffId }).from(schema.users)
+    .where(and(inArray(schema.users.staffId, ids), eq(schema.users.active, true)));
+  const phones = await db.select({ id: schema.staff.id, phone: schema.staff.phone }).from(schema.staff).where(inArray(schema.staff.id, ids));
+  for (const l of logins) {
+    await w.insert(schema.messages, { senderId: user.id, recipientId: l.id, body: `Open shift for you to claim: ${c.client}, ${when}. First to claim gets it: ${link}`, kind: "text" });
+  }
+  let texted = 0;
+  if (smsConfigured()) {
+    for (const p of phones) {
+      if (!p.phone) continue;
+      const r = await sendSms(p.phone, `${org?.name ?? "EVVora"}: an open shift ${when} is offered to you. First to claim it gets it: ${link}`);
+      if (r.sent) texted++;
+    }
+  }
+  revalidatePath("/scheduling");
+  revalidatePath("/messages");
+  return {
+    ok: true,
+    message: `Offered to ${ids.length} eligible DSP${ids.length === 1 ? "" : "s"}${texted ? `, ${texted} by text` : ""}.`,
+    offer: { id: offer.id, names: c.candidates.map((x) => x.name), expiresAt: offer.expiresAt.toISOString() },
+    texted,
+  };
+}
+
+export async function withdrawBroadcastOffer(offerId: string): Promise<{ ok?: boolean; message: string }> {
+  const user = await requireAbility("schedule");
+  const db = await getDb();
+  const [o] = await db.select().from(schema.shiftOffers).where(eq(schema.shiftOffers.id, offerId)).limit(1);
+  if (!o) return { message: "That offer is gone." };
+  if (o.status !== "open") return { message: `This offer was already ${o.status}.` };
+  await audited(db, { userId: user.id }).update(schema.shiftOffers, o.id, { status: "withdrawn" });
+  revalidatePath("/scheduling");
+  return { ok: true, message: "Offer withdrawn." };
+}
+
+/**
+ * A caregiver claims an offered shift. First claim wins. Eligibility and the guardrail are checked
+ * first; then one transaction locks the offer and the shift, re-checks that both are still open and
+ * that the caregiver is free, and writes the claim.
+ */
+export async function claimBroadcastOffer(offerId: string): Promise<{ ok?: boolean; message: string }> {
+  const user = await requireUser();
+  if (!user.staffId) return { message: "Only a caregiver can claim a shift." };
+  const staffId = user.staffId;
+  const db = await getDb();
+  const [o0] = await db.select().from(schema.shiftOffers).where(eq(schema.shiftOffers.id, offerId)).limit(1);
+  if (!o0 || !o0.offeredStaffIds.includes(staffId)) return { message: "This shift was not offered to you." };
+  const s0 = await loadShift(o0.shiftId);
+  if (!s0) return { message: "This shift is no longer open." };
+  const elig = await checkEligibility(staffId, s0.personId);
+  if (elig.problem) return { message: elig.problem };
+  const g = await guardrailFor(staffId, s0.personId, s0.startAt, s0.endAt);
   const block = g?.checks.find((c) => c.state === "blocker");
   if (block) return { message: `${block.label}: ${block.detail}` };
-  const db = await getDb();
-  await audited(db, { userId: user.id }).update(shifts, s.id, { startAt, endAt });
-  revalidatePath("/scheduling");
-  return { ok: true, message: `Moved to ${chicagoRange(startAt, endAt)}.`, undo: snap(s) };
+  try {
+    return await db.transaction(async (tx) => {
+      const [o] = await tx.select().from(schema.shiftOffers).where(eq(schema.shiftOffers.id, offerId)).for("update").limit(1);
+      if (!o) return { message: "This offer is gone." };
+      if (o.status === "claimed") return { message: o.claimedByStaffId === staffId ? "You already have this shift." : "Someone else claimed this shift first." };
+      if (o.status !== "open" || o.expiresAt <= new Date()) return { message: "This offer has closed." };
+      const [s] = await tx.select().from(shifts).where(eq(shifts.id, o.shiftId)).for("update").limit(1);
+      if (!s || s.status !== "scheduled") return { message: "This shift is no longer open." };
+      const [clash] = await tx.select({ id: shifts.id }).from(shifts)
+        .where(and(eq(shifts.staffId, staffId), ne(shifts.status, "cancelled"), ne(shifts.id, s.id), lt(shifts.startAt, s.endAt), gt(shifts.endAt, s.startAt))).limit(1);
+      if (clash) return { message: "You already have a shift in that window." };
+      const w = audited(tx, { userId: user.id });
+      await w.update(shifts, s.id, { staffId });
+      await w.update(schema.shiftOffers, o.id, { status: "claimed", claimedByStaffId: staffId });
+      const others = await tx.select({ id: schema.shiftOffers.id }).from(schema.shiftOffers)
+        .where(and(eq(schema.shiftOffers.shiftId, s.id), eq(schema.shiftOffers.status, "open"), ne(schema.shiftOffers.id, o.id)));
+      for (const x of others) await w.update(schema.shiftOffers, x.id, { status: "expired" });
+      return { ok: true, message: `The shift is yours: ${dayName(s.startAt)}, ${chicagoRange(s.startAt, s.endAt)}.` };
+    });
+  } finally {
+    revalidatePath("/scheduling");
+    revalidatePath(`/offers/${offerId}`);
+  }
 }

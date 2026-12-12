@@ -194,6 +194,9 @@ export const staff = pgTable(
     city: text("city").notNull(),
     state: text("state").notNull().default("MN"),
     zip: text("zip").notNull(),
+    /** Approximate home point for drive-time estimates (Dec 12, 2026): the home ZIP's centroid, filled lazily on the server. */
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
     email: text("email"),
     phone: text("phone"),
     npi: text("npi"),
@@ -414,6 +417,9 @@ export const people = pgTable(
     city: text("city"),
     state: text("state").default("MN"),
     zip: text("zip"),
+    /** Approximate service point for drive-time estimates (Dec 12, 2026): verified EVV clock-in GPS, else the ZIP centroid. Filled lazily on the server. */
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
     phone: text("phone"),
     email: text("email"),
     status: personStatus("status").notNull().default("intake"),
@@ -994,6 +1000,24 @@ export const shifts = pgTable(
     ...timestamps,
   },
   (t) => [index("shifts_staff_start_idx").on(t.staffId, t.startAt), index("shifts_person_start_idx").on(t.personId, t.startAt), check("shifts_time_order", sql`${t.endAt} > ${t.startAt}`)],
+);
+
+/** A first-to-claim offer of an open shift to every eligible caregiver (Dec 12, 2026). */
+export const shiftOfferStatus = pgEnum("shift_offer_status", ["open", "claimed", "withdrawn", "expired"]);
+
+export const shiftOffers = pgTable(
+  "shift_offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shiftId: uuid("shift_id").notNull().references(() => shifts.id, { onDelete: "cascade" }),
+    offeredStaffIds: uuid("offered_staff_ids").array().notNull(),
+    claimedByStaffId: uuid("claimed_by_staff_id").references(() => staff.id),
+    status: shiftOfferStatus("status").notNull().default("open"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [index("shift_offers_shift_idx").on(t.shiftId, t.status)],
 );
 
 // ---------- medications (245D.05) ----------
