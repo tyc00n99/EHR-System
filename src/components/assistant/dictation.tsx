@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Square } from "lucide-react";
 import { toast } from "sonner";
 import { Button, cx } from "@/components/kit";
+import { useInVoiceGlow, useVoiceGlowStream } from "@/components/voice-glow";
 
 /**
  * Dictation for the progress review (Oct 18, 2026): the browser's speech recognition turns speech
@@ -33,13 +34,29 @@ export function Dictation({ onText, clean, disabled, variant = "button", classNa
   const [interim, setInterim] = useState("");
   const rec = useRef<Recognition | null>(null);
   const heard = useRef("");
+  // The voice glow needs the microphone's sound; recognition does not expose it, so inside a glow
+  // scope a second, listen-only stream is opened for the meter and closed with the dictation.
+  const glow = useInVoiceGlow();
+  const [meter, setMeter] = useState<MediaStream | null>(null);
+  const meterRef = useRef<MediaStream | null>(null);
+  useVoiceGlowStream(meter);
+  const closeMeter = () => { meterRef.current?.getTracks().forEach((t) => t.stop()); meterRef.current = null; setMeter(null); };
+  const openMeter = () => {
+    if (!glow || !navigator.mediaDevices?.getUserMedia) return;
+    void navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => {
+      if (!rec.current) { s.getTracks().forEach((t) => t.stop()); return; }
+      meterRef.current = s;
+      setMeter(s);
+    }).catch(() => { /* the glow is decoration */ });
+  };
 
   // Feature detection has to wait for the browser; the server render shows no button.
-  useEffect(() => { const t = setTimeout(() => setSupported(Boolean(recognitionCtor())), 0); return () => { clearTimeout(t); rec.current?.abort(); }; }, []);
+  useEffect(() => { const t = setTimeout(() => setSupported(Boolean(recognitionCtor())), 0); return () => { clearTimeout(t); rec.current?.abort(); meterRef.current?.getTracks().forEach((x) => x.stop()); }; }, []);
 
   const finish = async () => {
     setListening(false);
     setInterim("");
+    closeMeter();
     const spoken = heard.current.trim();
     heard.current = "";
     if (!spoken) return;
@@ -75,7 +92,7 @@ export function Dictation({ onText, clean, disabled, variant = "button", classNa
     };
     r.onend = () => { rec.current = null; void finish(); };
     rec.current = r;
-    try { r.start(); setListening(true); } catch { rec.current = null; }
+    try { r.start(); setListening(true); openMeter(); } catch { rec.current = null; }
   };
 
   const stop = () => rec.current?.stop();

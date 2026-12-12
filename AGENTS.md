@@ -602,6 +602,9 @@ Tycoon's spec. `mobile/capacitor.config.ts` appends `EVVoraApp/1.0 Capacitor` to
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Voice glow (December 12, 2026)
+Tycoon's pick from libraries.dev (`voice-glow`, MIT, no network calls). `src/components/voice-glow.tsx`: while a dictation control has the microphone live, a colourful glow rises from the bottom edge of the field the words land in and grows with the voice; at rest nothing shows (`idle={0}`, `active` only with a stream). `VoiceGlowScope` holds the stream, `VoiceGlowTarget` draws it around the field (split because the mic button and the field are often siblings), `VoiceGlowArea` is both. A voice control hands over its stream with `useVoiceGlowStream`. Used on all four voice surfaces: the EVVora AI composer, the service record's progress narrative, the phone's shift note (`VoiceDictationBar`, `type="mobile"`) and the Messages pill (`type="pill"`). The assistant `Dictation` uses speech recognition, which exposes no audio, so inside a scope it opens a second listen-only stream for the meter and closes it with the dictation. Any new voice input should sit inside a scope. Headless Chromium crashes when SpeechRecognition starts with a fake mic; stub it in Playwright to test.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
