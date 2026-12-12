@@ -679,14 +679,13 @@ Built to Tycoon's Loona v2 bundle (`docs/design-refs/loona/`). `src/components/a
 
 <!-- BEGIN:nextjs-agent-rules -->
 
-## EVVora AI Agent 2.0: action cards (December 12, 2026)
-Built to Tycoon's Agent 2.0 bundle (`docs/design-refs/agent-2/`). LoonaMark was not rebuilt; its `approved` nod is now triggered.
-- **Action cards, a person approves.** The model proposes with `propose_action` (`tools.ts`, five kinds: cover_shift, stage_corrected_claim, return_held_note, send_signing_codes, send_message) and the card (`components/assistant/action-card.tsx`) runs `executeApprovedAction` (`assistant/actions.ts` → `src/lib/ai/assistant/execute.ts`). Every input needs `confirmed: true`, is Zod-checked, re-checks the ability (`ACTION_ABILITY`) and `canViewPerson`, and writes an audit `approve` event (enum value from migration `0057`). The assistant never signs or approves a note, never submits a claim (a staged frequency 7 claim waits in the Waystar queue, audit `submitted: false`), never clocks anyone out, and never returns a signing code to the screen.
-- **The nod:** `useLoonaNod()` in `loona-mark.tsx`. The answer's byline mark nods when a card succeeds or a summary is saved; the draft card's mark nods on Use in progress review and Save to client documents. Only on success.
-- New lookups: `list_staff` (week hours, credentials, orientations), `get_billing_and_denials` (CARC/RARC, field to fix, appeal cutoff), `get_evv_status` (live visits, geofence, missed clock-outs; caregivers see only their own). Each tool has a `chip` that the answer's "Checked N records" trace shows.
-- Effort is per model (`effortFor`): low for Sonnet/Haiku, medium for Opus/Fable. The situation block carries `centralNow()`. `knownRefs` (client:/staff: uuids from earlier answers) are re-checked by `seedKnownRefs` before the model sees them.
-- Home: Central clock line over the greeting and ability-gated pulse pills (open shifts, held notes, denials; `homePulse` in `(app)/page.tsx`) that start their question; `/` workflows are /cover, /appeal, /gaps, /notes. This brings back a status row removed earlier on Dec 12 because the Agent 2.0 spec asks for it.
-- Tests: `src/evv/__tests__/assistant-agent2.test.ts`.
+## Office sidebar: fluid collapse and edge peek (December 12, 2026)
+Built to Tycoon's reference in `docs/design-refs/sidebar/` (the HTML is the source of truth for states and timing).
+- Three states in `pipeline-sidebar.tsx` (`PipelineSidebarProvider`, mounted by `OfficeShell`): **docked** reserves a 248px `.psb-slot`; **collapsed** shrinks the slot to 0 (250ms drawer ease) while the fixed `.psb-panel` stays 248px and slides off, so labels never wrap; **peeking** floats the panel as a frosted sheet (10px inset, 252px, 16px radius) over the page without moving it. `⌘\` / `Ctrl+\` toggles docked and collapsed with no animation (`data-instant`). Styles are the `.psb-*` block at the end of globals.css.
+- Peek: a 24px `.psb-edge` strip (fine pointers and `md` up only) with a 3x36px grab lip; 65ms before peeking, 180ms grace after leaving. Guards: never while a button is held or during a drag; quiet for 350ms after Collapse until the pointer passes x 48; a nav click while peeking tucks it away; Escape dismisses; an open menu inside the panel keeps it open. Pin docks it.
+- Docked or collapsed lives in the `evvora_sidebar` cookie (`src/lib/sidebar-pref.ts`), read by `OfficeShell`, so a reload never flashes the sidebar open. Peeking is never saved.
+- One hover pill, one white active pill and a stage-coloured bead on the rail (#B85A3F, #2563EB, #156B45) glide between rows; they are positioned by writing styles from refs, never state. Keyboard focus moves the hover pill too.
+- While collapsed, `PageTopBar` shows a "Sidebar" button; pages without one get `SidebarReopenRow` at the top of `main` (hidden by `:has([data-page-top-bar])`). Phones keep the drawer.
 
 # This is NOT the Next.js you know
 

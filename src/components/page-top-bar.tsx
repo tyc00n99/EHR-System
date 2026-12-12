@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LoonaMark } from "@/components/assistant/loona-mark";
+import { SidebarReopen } from "@/components/pipeline-sidebar";
 
 /**
  * The 52px bar each office page draws at its top (Dec 12, 2026), now the spine carries the
@@ -9,8 +10,8 @@ import { LoonaMark } from "@/components/assistant/loona-mark";
  */
 export function PageTopBar({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="-mx-4 -mt-5 mb-2 flex h-[52px] shrink-0 items-center gap-3 px-4 md:-mx-8 md:-mt-6 md:px-8">
-      <div className="flex min-w-0 flex-1 items-center gap-2 text-[13.5px]">{children}</div>
+    <div data-page-top-bar className="-mx-4 -mt-5 mb-2 flex h-[52px] shrink-0 items-center gap-3 px-4 md:-mx-8 md:-mt-6 md:px-8">
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-[13.5px]"><SidebarReopen />{children}</div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
     </div>
   );

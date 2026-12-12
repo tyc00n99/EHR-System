@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EVVora — Fluid Push + Magnetic Left-Edge Auto-Peek Sidebar</title>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.has("state")) {
+    document.documentElement.dataset.instantPreview = "1";
+  }
+})();
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; border: 0 solid transparent; }
+
+  :root {
+    --surface: #FFFFFF;
+    --sidebar: #FAF9F7;
+    --ink: #231F1D;
+    --muted: #68625A;
+    --subtle: #8C8680;
+    --line: rgba(35, 31, 29, 0.085);
+    --line-strong: rgba(35, 31, 29, 0.14);
+    --terracotta: #B85A3F;
+    --doc-blue: #2563EB;
+    --ok: #156B45;
+    --ok-bg: #EAF8F1;
+    --warn: #B45309;
+    --warn-bg: #FEF6E7;
+    --danger: #B91C1C;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+    --speed-mult: 1;
+    --sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  html {
+    margin: 0; padding: 0; height: 100%; font-size: 16px;
+    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: #FFFFFF; color: var(--ink); font-family: var(--sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-size: 0.875rem; line-height: 1.5; text-align: start;
+  }
+
+  button { font-family: inherit; color: inherit; -webkit-appearance: none; appearance: none; }
+  button:active { transform: scale(0.97); }
+
+  html[data-instant-preview="1"] *,
+  html[data-instant-preview="1"] *::before,
+  html[data-instant-preview="1"] *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  html[data-instant-kbd="1"] .sb-slot,
+  html[data-instant-kbd="1"] .sb-panel {
+    transition: none !important;
+  }
+
+  html[data-slowmo="1"] { --speed-mult: 2.85; }
+
+  .app-root {
+    width: 100vw; height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #FFFFFF;
+  }
+
+  /* LAB HEADER */
+  .lab-bar {
+    height: 48px; padding: 0 1.25rem; flex-shrink: 0; z-index: 50;
+    background: rgba(250, 249, 247, 0.92);
+    backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+  .lab-title { font-size: 0.78125rem; font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 0.5rem; }
+  .lab-badge {
+    padding: 0.14rem 0.55rem; border-radius: 999px; background: var(--ok-bg); color: var(--ok);
+    font-size: 0.6875rem; font-weight: 600;
+  }
+
+  .seg-wrap {
+    padding: 3px; border-radius: 9px; background: rgba(35, 31, 29, 0.055);
+    border: 1px solid rgba(35, 31, 29, 0.06); display: inline-flex; align-items: center; gap: 2px;
+  }
+  .seg-btn {
+    height: 26px; padding: 0 0.75rem; border-radius: 6.5px; background: transparent;
+    color: var(--muted); font-size: 0.71875rem; font-weight: 500; cursor: pointer;
+    text-box: trim-both cap alphabetic; transition: transform 100ms var(--ease-out), background-color 140ms ease;
+  }
+  .seg-btn[aria-selected="true"] {
+    background: #FFFFFF; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(35, 31, 29, 0.10);
+  }
+
+  .lab-actions { display: flex; align-items: center; gap: 0.5rem; }
+  .ghost-btn {
+    height: 29px; padding: 0 0.65rem; border-radius: 8px; background: #FFFFFF;
+    border: 1px solid var(--line-strong); font-size: 0.71875rem; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    transition: transform 100ms var(--ease-out), background-color 120ms ease;
+  }
+  .ghost-btn.is-on { background: var(--ink); color: #FFFFFF; border-color: var(--ink); }
+
+  /* =========================================================
+     3-STATE HYBRID SIDEBAR: DOCKED <-> COLLAPSED <-> PEEKING
+     ========================================================= */
+  .shell {
+    flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; background: #FFFFFF;
+  }
+
+  /* 1. Outer Slot controls workspace push ONLY when Docked */
+  .sb-slot {
+    width: 248px; flex-shrink: 0; position: relative; z-index: 35;
+    transition: width calc(250ms * var(--speed-mult)) var(--ease-drawer);
+  }
+  .shell[data-sb="collapsed"] .sb-slot,
+  .shell[data-sb="peeking"] .sb-slot {
+    width: 0px;
+  }
+
+  /* 2. Inner Fixed-Width Sidebar Panel (zero text squish ever!) */
+  .sb-panel {
+    position: absolute; top: 0; left: 0; bottom: 0; width: 248px;
+    background: var(--sidebar); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 0.875rem 0.75rem;
+    transform-origin: left center;
+    transition:
+      transform calc(250ms * var(--speed-mult)) var(--ease-drawer),
+      opacity calc(190ms * var(--speed-mult)) var(--ease-out),
+      top calc(220ms * var(--speed-mult)) var(--ease-out),
+      bottom calc(220ms * var(--speed-mult)) var(--ease-out),
+      left calc(220ms * var(--speed-mult)) var(--ease-out),
+      border-radius calc(220ms * var(--speed-mult)) var(--ease-out),
+      box-shadow calc(240ms * var(--speed-mult)) var(--ease-out);
+  }
+
+  .shell[data-sb="collapsed"] .sb-panel {
+    transform: translateX(-100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Auto-Peek Elevated Frosted Sheet (floats cleanly with ZERO Schedule reflow!) */
+  .shell[data-sb="peeking"] .sb-panel {
+    top: 10px; bottom: 10px; left: 10px; width: 252px; border-radius: 16px;
+    background: rgba(250, 249, 247, 0.90);
+    backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(35, 31, 29, 0.12);
+    box-shadow: 0 24px 56px -14px rgba(35, 31, 29, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    transform: translateX(0); opacity: 1; pointer-events: auto;
+  }
+
+  /* Magnetic 24px Left-Edge Hover Trigger Zone */
+  .edge-hotzone {
+    position: absolute; top: 0; left: 0; bottom: 0; width: 24px; z-index: 40;
+    display: none; align-items: center; justify-content: flex-start; padding-left: 5px;
+    cursor: e-resize;
+  }
+  .shell[data-sb="collapsed"] .edge-hotzone { display: flex; }
+
+  .edge-pill {
+    width: 3.5px; height: 48px; border-radius: 999px;
+    background: rgba(35, 31, 29, 0.16);
+    transition: transform 160ms var(--ease-out), background-color 160ms ease, height 160ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .edge-hotzone:hover .edge-pill {
+      height: 76px; background: var(--terracotta); transform: scaleX(1.3);
+    }
+  }
+
+  /* Shared Gliding Hover Pill + Active Pill + Colored Pipeline Spine Bead */
+  .sb-scroll { position: relative; flex: 1; min-height: 0; }
+  .glide-pill {
+    position: absolute; left: 0; right: 0; border-radius: 9px; pointer-events: none;
+    transition:
+      transform calc(185ms * var(--speed-mult)) var(--ease-out),
+      height calc(150ms * var(--speed-mult)) var(--ease-out),
+      opacity calc(120ms * var(--speed-mult)) ease;
+  }
+  .glide-hover { background: rgba(35, 31, 29, 0.048); z-index: 1; opacity: 0; }
+  .glide-hover.is-visible { opacity: 1; }
+  .glide-active {
+    background: #FFFFFF; z-index: 2;
+    box-shadow: 0 1px 3px rgba(35, 31, 29, 0.08), 0 0 0 1px rgba(35, 31, 29, 0.06);
+  }
+  .spine-bead {
+    position: absolute; left: 8px; width: 3.5px; border-radius: 999px;
+    z-index: 5; pointer-events: none; opacity: 0;
+    transition:
+      transform calc(200ms * var(--speed-mult)) var(--ease-out),
+      height calc(150ms * var(--speed-mult)) var(--ease-out),
+      background-color calc(160ms * var(--speed-mult)) ease,
+      opacity calc(120ms * var(--speed-mult)) ease;
+  }
+  .spine-bead.is-visible { opacity: 1; }
+
+  .sb-brand-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0.1rem 0.35rem 0.65rem; min-height: 40px;
+  }
+  .sb-org { font-family: var(--serif); font-size: 1.0625rem; font-weight: 500; color: var(--ink); line-height: 1.2; }
+  .sb-product { font-size: 0.6875rem; color: var(--subtle); }
+  .sb-action-btn {
+    height: 28px; padding: 0 0.5rem; border-radius: 8px; background: transparent; color: var(--muted);
+    font-size: 0.71875rem; font-weight: 500;
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; cursor: pointer;
+    transition: transform 100ms var(--ease-out), background-color 120ms ease;
+  }
+  .shell[data-sb="peeking"] .sb-action-btn {
+    background: #FFFFFF; border: 1px solid var(--line-strong); color: var(--ink); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(35, 31, 29, 0.06);
+  }
+
+  .ai-nav-pill {
+    position: relative; z-index: 3; width: 100%; height: 38px; padding: 0 0.625rem; border-radius: 9px;
+    background: transparent; display: flex; align-items: center; gap: 0.55rem;
+    font-size: 0.8125rem; font-weight: 600; color: var(--ink); cursor: pointer; text-align: start;
+  }
+  .nav-group { margin-top: 0.95rem; }
+  .nav-kicker {
+    display: flex; align-items: center; gap: 0.45rem; padding: 0 0.375rem 0.32rem;
+    font-size: 0.625rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--subtle);
+  }
+  .k-num.care { color: var(--terracotta); }
+  .k-num.doc { color: var(--doc-blue); }
+  .k-num.rev { color: var(--ok); }
+  .nav-rail-list {
+    margin-left: 0.55rem; padding-left: 0.65rem; border-left: 1.5px solid rgba(184, 90, 63, 0.22);
+    display: flex; flex-direction: column; gap: 0.12rem;
+  }
+  .nav-rail-list.doc { border-left-color: rgba(37, 99, 235, 0.20); }
+  .nav-rail-list.rev { border-left-color: rgba(21, 107, 69, 0.22); }
+
+  .nav-item {
+    position: relative; z-index: 3; width: 100%; background: transparent;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.45rem;
+    padding: 0.38rem 0.48rem; border-radius: 8px;
+    font-size: 0.8125rem; color: var(--ink); font-weight: 500; cursor: pointer; text-align: start;
+  }
+  .nav-item-l { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+  .nav-ico { width: 15px; height: 15px; flex-shrink: 0; color: var(--muted); }
+  .nav-item.is-active .nav-ico { color: var(--ink); }
+
+  .sb-stat { font-size: 0.75rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  .sb-stat.live { color: var(--terracotta); display: inline-flex; align-items: center; gap: 0.28rem; font-weight: 600; }
+  .live-dot { width: 5px; height: 5px; border-radius: 999px; background: var(--terracotta); }
+  .sb-stat.hold { color: var(--warn); font-weight: 600; }
+  .sb-stat.ok { color: var(--ok); font-weight: 600; }
+  .sb-stat.bad { color: var(--danger); font-weight: 600; }
+
+  .sb-bottom { display: flex; flex-direction: column; gap: 0.6rem; }
+  .pay-card { padding: 0.65rem 0.7rem; border-radius: 10px; background: rgba(35, 31, 29, 0.04); border: 1px solid rgba(35, 31, 29, 0.06); }
+  .pay-bar { height: 3.5px; border-radius: 999px; background: var(--ink); margin: 0.42rem 0 0.3rem; }
+  .user-row { display: flex; align-items: center; justify-content: space-between; padding: 0.2rem 0.25rem 0; }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 999px; background: var(--ink); color: #FFFFFF;
+    font-size: 0.6875rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+
+  /* =========================================================
+     FULL-BLEED WORKSPACE
+     ========================================================= */
+  .workspace {
+    flex: 1; min-width: 0; min-height: 0; position: relative;
+    display: flex; flex-direction: column; background: #FFFFFF;
+  }
+  .ws-header {
+    height: 50px; padding: 0 1.5rem; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .ws-left { display: flex; align-items: center; gap: 0.75rem; }
+  .ws-reopen-btn {
+    height: 28px; padding: 0 0.65rem; border-radius: 7.5px; background: #FAF9F7;
+    border: 1px solid var(--line-strong); font-size: 0.75rem; font-weight: 500;
+    display: none; align-items: center; gap: 0.35rem; cursor: pointer;
+  }
+  .shell[data-sb="collapsed"] .ws-reopen-btn { display: inline-flex; }
+
+  .ws-body {
+    flex: 1; min-height: 0; padding: 1.5rem 2rem; overflow: hidden;
+    display: flex; flex-direction: column; gap: 1.15rem;
+  }
+
+  .ws-h1 {
+    margin: 0; font-family: var(--serif); font-size: 1.75rem; font-weight: 500;
+    letter-spacing: -0.02em; color: var(--ink);
+  }
+  .sched-grid {
+    border: 1px solid var(--line-strong); border-radius: 13px; overflow: hidden; background: #FFFFFF;
+  }
+  .sched-row {
+    display: grid; grid-template-columns: 185px repeat(6, 1fr); border-bottom: 1px solid var(--line);
+    min-height: 62px; align-items: center; font-size: 0.78125rem;
+  }
+  .sched-row:last-child { border-bottom: none; }
+  .sched-staff { padding: 0.65rem 0.9rem; border-right: 1px solid var(--line); }
+  .sched-chip {
+    grid-column: span 2; margin: 0.35rem; padding: 0.45rem 0.65rem; border-radius: 8px;
+    background: #F4F2FE; border-left: 3px solid #7C6FF6; font-size: 0.75rem;
+  }
+  .sched-chip.sage { background: #ECF7F1; border-left-color: #156B45; }
+  .sched-chip.amber { background: #FEF6E7; border-left-color: #D97706; }
+
+  /* Subtle Pointer / Motion Callout Badge */
+  .peek-hint-banner {
+    position: absolute; right: 20px; bottom: 20px; width: 392px; z-index: 25;
+    padding: 0.95rem 1.1rem; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(35, 31, 29, 0.12);
+    box-shadow: 0 18px 42px -14px rgba(35, 31, 29, 0.18);
+  }
+  .spec-code { font-family: var(--mono); font-size: 0.6875rem; color: var(--ink); background: #F5F3EF; padding: 0.05rem 0.3rem; border-radius: 4px; }
+
+  /* Simulated Cursor Graphic for Peek Screenshot Clarity */
+  .sim-cursor {
+    position: absolute; left: 12px; top: 676px; z-index: 70; pointer-events: none;
+    display: none; align-items: center; gap: 0.45rem;
+  }
+  .shell[data-sb="peeking"] .sim-cursor { display: flex; }
+  .cursor-halo {
+    padding: 0.24rem 0.6rem; border-radius: 999px; background: var(--ink); color: #FFFFFF;
+    font-size: 0.6875rem; font-weight: 600; box-shadow: 0 8px 20px rgba(35, 31, 29, 0.25);
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ghost-btn:hover, .ws-reopen-btn:hover { background: #F1EFEA; }
+    .ghost-btn.is-on:hover { background: #36302D; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sb-slot, .sb-panel, .glide-pill, .spine-bead, button {
+      transition: opacity 150ms ease !important;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .shell[data-sb="peeking"] .sb-panel, .peek-hint-banner, .lab-bar {
+      backdrop-filter: none; -webkit-backdrop-filter: none; background: #FAF9F7;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app-root">
+  <header class="lab-bar">
+    <div class="lab-title">
+      <span>EVVora Hybrid Sidebar</span>
+      <span class="lab-badge">Fluid Push + Auto-Peek</span>
+    </div>
+
+    <div class="seg-wrap" role="tablist">
+      <button type="button" class="seg-btn" data-mode="docked" aria-selected="true">01 Docked (Fluid Push)</button>
+      <button type="button" class="seg-btn" data-mode="collapsed" aria-selected="false">02 Collapsed (Hover Left Edge!)</button>
+      <button type="button" class="seg-btn" data-mode="peeking" aria-selected="false">03 Auto-Peek Pulled Up</button>
+    </div>
+
+    <div class="lab-actions">
+      <button type="button" class="ghost-btn" id="btn-slowmo">0.35x Slow-Mo</button>
+      <span style="font-size:0.71875rem;color:var(--muted);">Shortcut: <span class="spec-code">&#8984;\</span></span>
+    </div>
+  </header>
+
+  <div class="shell" id="shell" data-sb="docked">
+    <!-- 24px MAGNETIC LEFT-EDGE HOVER HOTZONE -->
+    <div class="edge-hotzone" id="edge-hotzone" title="Hover left edge to pull up sidebar">
+      <span class="edge-pill"></span>
+    </div>
+
+    <!-- SIDEBAR SLOT + FIXED-WIDTH PANEL -->
+    <div class="sb-slot">
+      <aside class="sb-panel" id="sb-panel">
+        <div style="display:flex;flex-direction:column;flex:1;min-height:0;">
+          <div class="sb-brand-row">
+            <div>
+              <div class="sb-org">Sonder Homecare</div>
+              <div class="sb-product">EVVora</div>
+            </div>
+            <button type="button" class="sb-action-btn" id="btn-sb-corner">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+              <span id="corner-lbl" style="display:none;">Pin</span>
+            </button>
+          </div>
+
+          <div class="sb-scroll" id="sb-scroll">
+            <div class="glide-pill glide-hover" id="glide-hover"></div>
+            <div class="glide-pill glide-active" id="glide-active"></div>
+            <div class="spine-bead" id="spine-bead"></div>
+
+            <button type="button" class="ai-nav-pill nav-target" data-key="ai" data-sec="ai" data-color="#B85A3F">
+              <svg width="20" height="20" viewBox="0 0 120 120" style="flex-shrink:0;">
+                <path d="M18 99 Q56 106 94 99" fill="none" stroke="#6E998D" stroke-width="5.2" stroke-linecap="round"/>
+                <path d="M100 7 L103.6 17 L113.5 20.5 L103.6 24 L100 34 L96.4 24 L86.5 20.5 L96.4 17 Z" fill="#E2A246"/>
+                <path d="M14 68 L28 63 C36 52, 54 48, 72 52 C86 55, 92 68, 88 85 C86 90, 80 93, 70 93 L28 93 C18 93, 12 81, 14 68 Z" fill="#231F1D"/>
+                <path d="M72 53 C84 57, 91 71, 88 85 C86 90, 80 93, 71 93 C76 80, 77 67, 72 53 Z" fill="#B85A3F"/>
+                <circle cx="43.5" cy="74" r="5" fill="#FAF6F0"/>
+                <path d="M51 39 L48 61 L83 61 L80 39 Z" fill="#231F1D"/>
+                <circle cx="66" cy="37" r="19" fill="#231F1D"/>
+                <path d="M49 51 Q66 57.5 83 51 L84 58.5 Q66 65 48 58.5 Z" fill="#FAF6F0"/>
+                <path d="M81 31 Q98 33 107 39 Q97 44 81 43 Z" fill="#443D39"/>
+                <circle cx="72" cy="33" r="4.5" fill="#FFFFFF"/><circle cx="72.8" cy="33" r="2.7" fill="#231F1D"/>
+              </svg>
+              <span>EVVora AI</span>
+            </button>
+
+            <div class="nav-group">
+              <div class="nav-kicker"><span class="k-num care">01</span><span>CARE DELIVERY</span></div>
+              <div class="nav-rail-list">
+                <button type="button" class="nav-item nav-target" data-key="clients" data-sec="care" data-color="#B85A3F">
+                  <span class="nav-item-l">
+                    <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                    <span>Clients</span>
+                  </span>
+                  <span class="sb-stat">3</span>
+                </button>
+                <button type="button" class="nav-item nav-target" data-key="team" data-sec="care" data-color="#B85A3F">
+                  <span class="nav-item-l">
+                    <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                    <span>Team</span>
+                  </span>
+                  <span class="sb-stat">4</span>
+                </button>
+                <button type="button" class="nav-item nav-target" data-key="schedule" data-sec="care" data-color="#B85A3F">
+                  <span class="nav-item-l">
+                    <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    <span>Schedule</span>
+                  </span>
+                  <span class="sb-stat live"><span class="live-dot"></span><span>1 live</span></span>
+                </button>
+              </div>
+            </div>
+
+            <div class="nav-group">
+              <div class="nav-kicker"><span class="k-num doc">02</span><span>DOCUMENTATION</span></div>
+              <div class="nav-rail-list doc">
+                <button type="button" class="nav-item nav-target" data-key="notes" data-sec="doc" data-color="#2563EB">
+                  <span class="nav-item-l">
+                    <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    <span>Notes</span>
+                  </span>
+                  <span class="sb-stat hold">2 hold</span>
+                </button>
+                <button type="button" class="nav-item nav-target" data-key="evv" data-sec="doc" data-color="#2563EB">
+                  <span class="nav-item-l">
+                    <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    <span style="line-height:1.25;">Electronic Visit<br/>Verification</span>
+                  </span>
+                  <span class="sb-stat">91.7%</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="nav-group">
+              <div class="nav-kicker"><span class="k-num rev">03</span><span>REVENUE CYCLE</span></div>
+              <div class="nav-rail-list rev">
+                <button type="button" class="nav-item nav-target" data-key="waystar" data-sec="rev" data-color="#156B45">
+                  <span class="nav-item-l">
+                    <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/></svg>
+                    <span>Waystar Queue</span>
+                  </span>
+                  <span class="sb-stat ok">$724.62</span>
+                </button>
+                <button type="button" class="nav-item nav-target" data-key="denials" data-sec="rev" data-color="#156B45">
+                  <span class="nav-item-l">
+                    <svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <span>Denials</span>
+                  </span>
+                  <span class="sb-stat bad">1</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sb-bottom">
+          <div class="pay-card">
+            <div style="display:flex;justify-content:space-between;font-size:0.75rem;">
+              <span style="font-weight:600;">Pay period</span>
+              <span style="color:var(--muted);font-variant-numeric:tabular-nums;">Day 14 of 14</span>
+            </div>
+            <div class="pay-bar"></div>
+            <div style="font-size:0.6875rem;color:var(--subtle);">Nov 29 &ndash; Dec 12, 2026</div>
+          </div>
+          <div class="user-row">
+            <div style="display:flex;align-items:center;gap:0.55rem;">
+              <span class="avatar">MA</span>
+              <div>
+                <div style="font-size:0.8125rem;font-weight:600;line-height:1.2;">Mustafa</div>
+                <div style="font-size:0.6875rem;color:var(--subtle);">Admin</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- POINTER INDICATOR WHEN AUTO-PEEKING -->
+    <div class="sim-cursor" id="sim-cursor">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="#231F1D" stroke="#FFFFFF" stroke-width="2"><path d="M5 3l14 9-7 2-3 7z"/></svg>
+      <span class="cursor-halo">24px Edge Hover &rarr; Auto-Pulled Up</span>
+    </div>
+
+    <!-- MAIN FULL-BLEED WORKSPACE -->
+    <main class="workspace">
+      <header class="ws-header">
+        <div class="ws-left">
+          <button type="button" class="ws-reopen-btn" id="btn-reopen">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            <span>Sidebar</span>
+          </button>
+          <span style="font-size:0.8125rem;color:var(--muted);">Sonder Homecare / <b style="color:var(--ink);">Schedule</b></span>
+        </div>
+        <span style="font-size:0.75rem;color:var(--subtle);font-variant-numeric:tabular-nums;">Saturday, Dec 12</span>
+      </header>
+
+      <div class="ws-body">
+        <h1 class="ws-h1">Saturday, Dec 12</h1>
+        <div class="sched-grid">
+          <div class="sched-row" style="min-height:36px;background:#FAF9F7;font-size:0.6875rem;font-weight:600;color:var(--muted);">
+            <div style="padding:0 0.9rem;border-right:1px solid var(--line);">STAFF / HOURS</div>
+            <div style="padding:0 0.65rem;">8 AM</div><div style="padding:0 0.65rem;">9 AM</div>
+            <div style="padding:0 0.65rem;">10 AM</div><div style="padding:0 0.65rem;">11 AM</div>
+            <div style="padding:0 0.65rem;">12 PM</div><div style="padding:0 0.65rem;">1 PM</div>
+          </div>
+          <div class="sched-row">
+            <div class="sched-staff"><div style="font-weight:600;">Sam Nguyen</div><div style="font-size:0.6875rem;color:var(--muted);">3.8h today, 15.8h/40h</div></div>
+            <div></div>
+            <div class="sched-chip"><b>Harold Lindqvist</b><div style="color:var(--muted);">9:15 AM &ndash; 1:00 PM Night support</div></div>
+            <div></div><div></div><div></div>
+          </div>
+          <div class="sched-row">
+            <div class="sched-staff"><div style="font-weight:600;">Amina Hassan</div><div style="font-size:0.6875rem;color:var(--muted);">4.0h today, 33h/40h</div></div>
+            <div class="sched-chip sage"><b>Clara Jensen</b><div style="color:var(--muted);">8:30 AM &ndash; 12:30 PM Homemaker</div></div>
+            <div></div><div></div><div></div><div></div>
+          </div>
+          <div class="sched-row">
+            <div class="sched-staff"><div style="font-weight:600;">Mustafa Ali</div><div style="font-size:0.6875rem;color:var(--muted);">4.0h today, 34h/40h</div></div>
+            <div></div><div></div>
+            <div class="sched-chip amber"><b>Grace Kowalski</b><div style="color:var(--muted);">10:30 AM &ndash; 2:00 PM Respite</div></div>
+            <div></div><div></div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="peek-hint-banner" id="hint-card"></aside>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  let sbState = q.get("state") === "peek" ? "peeking" : q.get("state") === "collapsed" ? "collapsed" : "docked";
+  let activeKey = "schedule";
+  let hoverKey = sbState === "peeking" ? "notes" : "team";
+
+  let enterTimer = null;
+  let leaveTimer = null;
+
+  const shell = document.getElementById("shell");
+  const sbPanel = document.getElementById("sb-panel");
+  const edgeHotzone = document.getElementById("edge-hotzone");
+  const sbScroll = document.getElementById("sb-scroll");
+  const glideActive = document.getElementById("glide-active");
+  const glideHover = document.getElementById("glide-hover");
+  const spineBead = document.getElementById("spine-bead");
+  const cornerLbl = document.getElementById("corner-lbl");
+  const hintCard = document.getElementById("hint-card");
+
+  function placePill(pillEl, targetBtn) {
+    if (!targetBtn || !sbScroll) return;
+    const cR = sbScroll.getBoundingClientRect();
+    const tR = targetBtn.getBoundingClientRect();
+    pillEl.style.height = `${tR.height}px`;
+    pillEl.style.transform = `translateY(${tR.top - cR.top}px)`;
+  }
+
+  function updatePills() {
+    const activeBtn = sbScroll.querySelector(`[data-key="${activeKey}"]`);
+    const hoverBtn = hoverKey ? sbScroll.querySelector(`[data-key="${hoverKey}"]`) : null;
+
+    document.querySelectorAll(".nav-target").forEach((b) => {
+      b.classList.toggle("is-active", b.getAttribute("data-key") === activeKey);
+    });
+
+    if (activeBtn) {
+      placePill(glideActive, activeBtn);
+      const sec = activeBtn.getAttribute("data-sec");
+      const color = activeBtn.getAttribute("data-color") || "#231F1D";
+      if (sec === "care" || sec === "doc" || sec === "rev") {
+        const cR = sbScroll.getBoundingClientRect();
+        const tR = activeBtn.getBoundingClientRect();
+        spineBead.style.height = `${Math.max(16, tR.height - 10)}px`;
+        spineBead.style.transform = `translateY(${tR.top - cR.top + 5}px)`;
+        spineBead.style.backgroundColor = color;
+        spineBead.classList.add("is-visible");
+      } else {
+        spineBead.classList.remove("is-visible");
+      }
+    }
+
+    if (hoverBtn && hoverKey !== activeKey) {
+      placePill(glideHover, hoverBtn);
+      glideHover.classList.add("is-visible");
+    } else {
+      glideHover.classList.remove("is-visible");
+    }
+  }
+
+  function setState(next, instantKbd = false) {
+    if (instantKbd) document.documentElement.setAttribute("data-instant-kbd", "1");
+    sbState = next;
+    shell.setAttribute("data-sb", sbState);
+    cornerLbl.style.display = sbState === "peeking" ? "inline" : "none";
+
+    document.querySelectorAll("[data-mode]").forEach((b) => {
+      b.setAttribute("aria-selected", b.getAttribute("data-mode") === sbState ? "true" : "false");
+    });
+
+    if (sbState === "docked") {
+      hintCard.innerHTML = `<div style="font-weight:600;font-size:0.84375rem;margin-bottom:0.25rem;">01 Docked &ndash; Seamless Collapse</div>
+        <div style="font-size:0.75rem;color:var(--muted);line-height:1.45;">Click the sidebar toggle (or press <span class="spec-code">&#8984;\\</span>) &rarr; outer slot shrinks <span class="spec-code">248px &rarr; 0px</span> while inner panel slides cleanly at locked <span class="spec-code">248px</span> (zero label wrap!). Then move your cursor near the left edge.</div>`;
+    } else if (sbState === "collapsed") {
+      hintCard.innerHTML = `<div style="font-weight:600;font-size:0.84375rem;margin-bottom:0.25rem;">02 Collapsed &ndash; Magnetic 24px Edge</div>
+        <div style="font-size:0.75rem;color:var(--muted);line-height:1.45;">Workspace gets full <span class="spec-code">100%</span> width. Move your mouse near the left edge (<span class="spec-code">24px</span> hotzone, <span class="spec-code">65ms</span> anti-graze delay) to automatically pull the sidebar up over the Schedule without shifting any columns!</div>`;
+    } else {
+      hintCard.innerHTML = `<div style="font-weight:600;font-size:0.84375rem;margin-bottom:0.25rem;">03 Auto-Peek Pulled Up &ndash; Zero Layout Shift</div>
+        <div style="font-size:0.75rem;color:var(--muted);line-height:1.45;">Floats cleanly over the Schedule (<span class="spec-code">blur(22px)</span>, zero column jump) with a <span class="spec-code">180ms</span> diagonal grace exit. Click any route, click <b>Pin</b> to lock open, or move mouse back right to auto-dismiss.</div>`;
+    }
+
+    requestAnimationFrame(updatePills);
+    if (instantKbd) setTimeout(() => document.documentElement.removeAttribute("data-instant-kbd"), 40);
+  }
+
+  // Magnetic Left-Edge Hover + Diagonal-Safe 180ms Exit Grace
+  edgeHotzone.addEventListener("mouseenter", () => {
+    clearTimeout(leaveTimer);
+    if (sbState !== "collapsed") return;
+    enterTimer = setTimeout(() => setState("peeking"), 65);
+  });
+  edgeHotzone.addEventListener("mouseleave", () => {
+    clearTimeout(enterTimer);
+  });
+
+  sbPanel.addEventListener("mouseenter", () => {
+    clearTimeout(leaveTimer);
+  });
+  sbPanel.addEventListener("mouseleave", () => {
+    if (sbState !== "peeking") return;
+    leaveTimer = setTimeout(() => setState("collapsed"), 180);
+  });
+
+  document.getElementById("btn-sb-corner").addEventListener("click", () => {
+    if (sbState === "peeking") setState("docked");
+    else setState("collapsed");
+  });
+  document.getElementById("btn-reopen").addEventListener("click", () => setState("docked"));
+
+  document.querySelectorAll("[data-mode]").forEach((b) => {
+    b.addEventListener("click", () => setState(b.getAttribute("data-mode")));
+  });
+
+  document.getElementById("btn-slowmo").addEventListener("click", (e) => {
+    const on = document.documentElement.getAttribute("data-slowmo") === "1";
+    if (on) {
+      document.documentElement.removeAttribute("data-slowmo");
+      e.currentTarget.classList.remove("is-on");
+    } else {
+      document.documentElement.setAttribute("data-slowmo", "1");
+      e.currentTarget.classList.add("is-on");
+    }
+  });
+
+  document.querySelectorAll(".nav-target").forEach((b) => {
+    b.addEventListener("mouseenter", () => { hoverKey = b.getAttribute("data-key"); updatePills(); });
+    b.addEventListener("click", () => { activeKey = b.getAttribute("data-key"); updatePills(); });
+  });
+  sbScroll.addEventListener("mouseleave", () => { hoverKey = null; updatePills(); });
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+      e.preventDefault();
+      setState(sbState === "collapsed" ? "docked" : "collapsed", true);
+    }
+  });
+
+  window.addEventListener("resize", updatePills);
+  setState(sbState);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(updatePills);
+  window.addEventListener("load", updatePills);
+  setTimeout(updatePills, 90);
+})();
+</script>
+</body>
+</html>

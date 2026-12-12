@@ -859,3 +859,75 @@ html, body { overscroll-behavior-x: none; }
 @media (prefers-reduced-motion: reduce) {
   .loona-svg, .loona-hull-x, .loona-hull-y, .loona-head, .loona-star, .loona-ripple { transform: none !important; transition: opacity 160ms ease !important; }
 }
+
+/* Office sidebar: docked / collapsed / peeking (Dec 12, 2026; docs/design-refs/sidebar/).
+   The slot pushes the workspace; the 248px panel never changes width, so labels never wrap
+   mid-motion. A peek floats the panel over the page as a frosted sheet and moves nothing. */
+.psb-slot { width: 248px; flex-shrink: 0; transition: width 250ms cubic-bezier(0.32, 0.72, 0, 1); }
+.psb-slot[data-state="collapsed"], .psb-slot[data-state="peeking"] { width: 0; }
+.psb-panel {
+  position: fixed; top: 0; left: 0; bottom: 0; width: 248px; z-index: 30;
+  flex-direction: column; background: #FAF9F7; border-right: 1px solid #ECEAE6; border-radius: 0;
+  transform: translateX(0); opacity: 1;
+  transition:
+    transform 250ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 190ms cubic-bezier(0.23, 1, 0.32, 1),
+    top 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    bottom 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    left 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-radius 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 240ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 220ms ease;
+}
+.psb-panel[data-state="collapsed"] { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+.psb-panel[data-float] {
+  top: 10px; bottom: 10px; left: 10px; width: 252px; border-radius: 16px; z-index: 45; overflow: hidden;
+  background: rgba(250, 249, 247, 0.9);
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(35, 31, 29, 0.12);
+  box-shadow: 0 24px 56px -14px rgba(35, 31, 29, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+.psb-panel[data-float][data-state="collapsed"] { transform: translateX(calc(-100% - 14px)); }
+.psb-slot[data-instant], .psb-panel[data-instant] { transition: none !important; }
+
+/* The 24px left-edge hotzone and its grab lip: fine pointers only; touch uses the Sidebar button. */
+.psb-edge { display: none; }
+@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
+  .psb-edge { display: flex; align-items: center; position: fixed; top: 0; left: 0; bottom: 0; width: 24px; z-index: 40; padding-left: 4px; }
+}
+.psb-lip {
+  width: 3px; height: 36px; border-radius: 999px; background: rgba(35, 31, 29, 0.10);
+  transition: height 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease;
+}
+.psb-edge:hover .psb-lip { height: 56px; background: rgba(184, 90, 63, 0.55); }
+.psb-edge[data-state="peeking"] .psb-lip { opacity: 0; }
+
+/* Gliding hover pill, active pill and the stage-coloured spine bead. */
+.psb-glide {
+  position: absolute; top: 0; left: 0; pointer-events: none; border-radius: 9px; opacity: 0;
+  transition:
+    transform 185ms cubic-bezier(0.23, 1, 0.32, 1),
+    height 185ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 120ms ease,
+    background-color 185ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.psb-glide[data-on="true"] { opacity: 1; }
+.psb-hover { background: rgba(35, 31, 29, 0.048); z-index: 0; }
+.psb-active { background: #FFFFFF; z-index: 0; box-shadow: 0 1px 3px rgba(35, 31, 29, 0.08), 0 0 0 1px rgba(35, 31, 29, 0.06); }
+.psb-bead { width: 3.5px; border-radius: 999px; z-index: 2; }
+
+.psb-press { transition: transform 100ms ease-out, background-color 120ms ease, color 120ms ease; }
+.psb-press:active { transform: scale(0.97); }
+
+@media (prefers-reduced-motion: reduce) {
+  .psb-slot, .psb-glide, .psb-lip { transition: none; }
+  .psb-panel { transition: opacity 120ms ease; }
+  .psb-panel[data-state="collapsed"], .psb-panel[data-float][data-state="collapsed"] { transform: none; }
+  .psb-press:active { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .psb-panel[data-float] { background: #FAF9F7; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* Pages with their own top bar carry the reopen button there. */
+.app-frame:has([data-page-top-bar]) [data-sidebar-reopen-row] { display: none; }
