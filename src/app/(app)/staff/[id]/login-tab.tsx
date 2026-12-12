@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { cx, Input } from "@/components/kit";
 import type { ActionState } from "@/lib/validation";
 import { sendLoginReset, setLoginUsername, updateLogin } from "../actions";
+import type { SecuritySummary } from "@/lib/staff-auth/service";
+import { SecurityBand } from "./security-band";
 import { LoginPanel } from "./panels";
 import { BTN_PRIMARY, BTN_QUIET, MONO, Tag } from "./ui";
 
@@ -37,8 +39,8 @@ function Band({ title, hint, children }: { title: string; hint: string; children
   );
 }
 
-export function LoginTab({ staffId, firstName, login, defaultEmail, isSelf, signIns, emailReady }: {
-  staffId: string; firstName: string; login: LoginInfo | null; defaultEmail: string; isSelf: boolean; signIns: string[]; emailReady: boolean;
+export function LoginTab({ staffId, firstName, login, defaultEmail, isSelf, signIns, emailReady, security }: {
+  staffId: string; firstName: string; login: LoginInfo | null; defaultEmail: string; isSelf: boolean; signIns: string[]; emailReady: boolean; security: SecuritySummary | null;
 }) {
   if (!login) {
     return (
@@ -51,10 +53,10 @@ export function LoginTab({ staffId, firstName, login, defaultEmail, isSelf, sign
       </div>
     );
   }
-  return <LoginSettings staffId={staffId} firstName={firstName} login={login} isSelf={isSelf} signIns={signIns} emailReady={emailReady} />;
+  return <LoginSettings staffId={staffId} firstName={firstName} login={login} isSelf={isSelf} signIns={signIns} emailReady={emailReady} security={security} />;
 }
 
-function LoginSettings({ staffId, firstName, login, isSelf, signIns, emailReady }: { staffId: string; firstName: string; login: LoginInfo; isSelf: boolean; signIns: string[]; emailReady: boolean }) {
+function LoginSettings({ staffId, firstName, login, isSelf, signIns, emailReady, security }: { staffId: string; firstName: string; login: LoginInfo; isSelf: boolean; signIns: string[]; emailReady: boolean; security: SecuritySummary | null }) {
   const [role, setRole] = useState<Role>(login.role);
   const [settingPw, setSettingPw] = useState(false);
   const [sending, startSend] = useTransition();
@@ -134,6 +136,12 @@ function LoginSettings({ staffId, firstName, login, isSelf, signIns, emailReady 
         )}
         {!emailReady && <p className="mt-2.5 text-[13.5px] text-[#68625A]">Reset emails are off until email is set up, so set a temporary password and share it privately.</p>}
       </Band>
+
+      {security && (
+        <Band title="Sign-in security" hint="Face ID and two-step verification">
+          <SecurityBand userId={login.id} staffId={staffId} firstName={firstName} isSelf={isSelf} s={security} />
+        </Band>
+      )}
 
       <Band title="Recent sign-ins" hint={signIns.length ? `Last ${signIns.length} recorded` : "None recorded"}>
         {signIns.length === 0 ? (

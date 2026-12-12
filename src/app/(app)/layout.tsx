@@ -5,6 +5,7 @@ import { getOrganization, listPeople, listStaff } from "@/db/queries";
 import { countUnread } from "@/db/message-queries";
 import { needsOnboarding } from "@/db/onboarding-queries";
 import { Onboarding } from "@/components/onboarding/onboarding";
+import { PasskeyOffer } from "@/components/passkey-offer";
 import { attentionItems } from "@/lib/attention";
 import { requireUser } from "@/lib/auth";
 import { NO_COUNTS, type NavCounts } from "@/lib/nav";
@@ -77,6 +78,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <Suspense fallback={null}>
         <Onboarding firstRun={firstRun} kind={caregiver ? "caregiver" : "office"} firstName={firstName} abilities={user.abilities} />
       </Suspense>
+      <PasskeyOffer suppress={firstRun} />
     </AppShell>
   );
 }

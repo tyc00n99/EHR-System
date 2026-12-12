@@ -5,6 +5,7 @@ import { isNativeApp, NATIVE_HOME, safeNext } from "@/lib/native-app";
 import { oauthProviders } from "@/lib/oauth";
 import s from "./login.module.css";
 import { LoginForm } from "./login-form";
+import { PasskeySignIn } from "./passkey-sign-in";
 import { SsoButtons } from "./sso-buttons";
 import { WebglDitherBg } from "./webgl-dither-bg";
 
@@ -47,6 +48,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                 {sp.error}
               </p>
             )}
+            <PasskeySignIn next={next} placement="top" />
             {providers.length > 0 && (
               <>
                 <SsoButtons providers={providers} />
@@ -60,6 +62,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
 
           <LoginForm next={next} />
+          <PasskeySignIn next={next} placement="bottom" />
         </div>
       </main>
     </div>

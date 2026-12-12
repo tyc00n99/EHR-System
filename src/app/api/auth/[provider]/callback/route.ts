@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
   const result = await signInWithProvider(identity.email, provider);
   if (!result.ok) return fail(result.message);
 
-  const res = NextResponse.redirect(new URL("/", req.url));
+  const res = NextResponse.redirect(new URL(result.twoStep ? "/login/two-step" : "/", req.url));
   res.cookies.delete(`oauth_${provider}`);
   return res;
 }

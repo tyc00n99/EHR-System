@@ -16,7 +16,9 @@ import { PersonnelFile } from "./personnel-file";
 import { StaffOverview } from "./overview";
 import { PayTab, payEstimate } from "./pay-tab";
 import { StaffNotesTab, type ClientInfo } from "./notes-tab";
+import { getDb } from "@/db";
 import { LoginTab } from "./login-tab";
+import { securitySummary } from "@/lib/staff-auth/service";
 import { IDENT, dateIso } from "./ui";
 
 export async function generateMetadata({ params }: PageProps<"/staff/[id]">) {
@@ -119,6 +121,7 @@ export default async function StaffPage({ params, searchParams }: PageProps<"/st
           isSelf={login?.id === user.id}
           signIns={login ? (await listRecentLogins(login.id)).map((r) => fmtDateTime(r.at)) : []}
           emailReady={emailConfigured()}
+          security={login ? await securitySummary(await getDb(), login.id, new Date()) : null}
         />
       )}
     </div>
