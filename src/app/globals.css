@@ -646,3 +646,108 @@ html, body { overscroll-behavior-x: none; }
 /* A section reached by its #hash (the chart's Authorizations) wears a quiet ring for a moment. */
 .hash-target { scroll-margin-top: 140px; border-radius: 16px; transition: box-shadow 240ms cubic-bezier(0.23, 1, 0.32, 1); }
 .hash-target:target, .hash-target.is-target, .hash-target:focus-visible { box-shadow: 0 0 0 2px #231F1D1f, 0 0 0 6px #B85A3F14; outline: none; }
+
+/* ---- Split-pane document review (Dec 12, 2026) ----
+   The PDF on a warm desk at the left, the EVVora fields on white at the right, a curved line between
+   the printed value and the field it filled. Green is a small check only; amber marks the one span
+   the reader was unsure of. Only colour, border, shadow, opacity and transform move. */
+:root {
+  --xr-desk: #F3F2EE;
+  --xr-rail: #FAF9F7;
+  --xr-ink: #231F1D;
+  --xr-muted: #5C5753;
+  --xr-line: rgba(35, 31, 29, 0.085);
+  --xr-line-strong: rgba(35, 31, 29, 0.16);
+  --xr-ok: #156B45;
+  --xr-ok-bg: #EAF8F1;
+  --xr-warn: #B45309;
+  --xr-warn-bg: #FEF6E7;
+  --xr-warn-stroke: #D97706;
+}
+/* In the components layer so Tailwind utilities on the same element (w-[11ch], px-0) still win. */
+@layer components {
+.xr-num { font-variant-numeric: tabular-nums slashed-zero; }
+.xr-ident { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; letter-spacing: 0; }
+.xr-ghost {
+  height: 31px; padding: 0 12px; border-radius: 8.5px; background: #fff; border: 1px solid var(--xr-line-strong);
+  color: var(--xr-ink); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  transition: transform 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), background-color 140ms ease;
+}
+.xr-ghost:active { transform: scale(0.97); }
+.xr-ghost:disabled { opacity: 0.55; cursor: default; }
+.xr-primary {
+  height: 36px; padding: 0 16px; border-radius: 9px; background: var(--xr-ink); color: #fff; font-size: 13.5px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  transition: transform 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)), background-color 140ms ease;
+}
+.xr-primary:active { transform: scale(0.97); }
+.xr-primary:disabled { opacity: 0.6; cursor: default; }
+.xr-zoom {
+  min-width: 24px; height: 24px; padding: 0 6px; border-radius: 6px; background: #fff; border: 1px solid var(--xr-line-strong);
+  color: var(--xr-ink); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center;
+}
+.xr-zoom:disabled { opacity: 0.45; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .xr-ghost:not(:disabled):hover, .xr-zoom:not(:disabled):hover { background: #F1EFEA; }
+  .xr-primary:not(:disabled):hover { background: #36302D; }
+}
+.xr-sheet { background: #fff; border-radius: 6px; border: 1px solid rgba(35, 31, 29, 0.10); box-shadow: 0 14px 36px -14px rgba(35, 31, 29, 0.18), 0 2px 6px rgba(35, 31, 29, 0.05); }
+.xr-bbox {
+  position: absolute; border-radius: 4px; border: 1.5px solid rgba(21, 107, 69, 0.24); background: rgba(21, 107, 69, 0.075); cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.xr-bbox.is-active { background: rgba(21, 107, 69, 0.14); border-color: var(--xr-ok); box-shadow: 0 0 0 3px rgba(21, 107, 69, 0.13); }
+.xr-bbox.is-flag { background: rgba(217, 119, 6, 0.13); border-color: rgba(217, 119, 6, 0.55); }
+.xr-bbox.is-flag.is-active { background: rgba(217, 119, 6, 0.22); border-color: var(--xr-warn-stroke); box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18); }
+.xr-anchor {
+  position: absolute; left: -2px; padding: 2px 7px 2px 6px; border-radius: 0 6px 6px 0; border-left: 3px solid var(--xr-ok);
+  background: #fff; box-shadow: 0 1px 4px rgba(35, 31, 29, 0.14); font-size: 11px; font-weight: 600; color: var(--xr-muted); cursor: pointer; white-space: nowrap;
+}
+.xr-anchor.is-flag { border-left-color: var(--xr-warn-stroke); color: var(--xr-warn); }
+.xr-anchor.is-active { color: var(--xr-ink); box-shadow: 0 0 0 3px rgba(21, 107, 69, 0.13); }
+.xr-anchor.is-flag.is-active { box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18); }
+.xr-card {
+  position: relative; border: 1px solid rgba(35, 31, 29, 0.11); border-radius: 10px; padding: 8px 12px; background: #fff; cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.xr-card.is-active { border-color: rgba(21, 107, 69, 0.55); box-shadow: 0 0 0 3px rgba(21, 107, 69, 0.08); }
+.xr-card.is-flag { background: #FFFDF8; border-color: rgba(217, 119, 6, 0.45); }
+.xr-card.is-flag.is-active { border-color: var(--xr-warn-stroke); box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.13); }
+@media (hover: hover) and (pointer: fine) { .xr-card:not(.is-active):not(.is-flag):hover { border-color: rgba(35, 31, 29, 0.22); } }
+.xr-input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; outline: none; font-size: 14px; font-weight: 600; color: var(--xr-ink); line-height: 1.35; }
+.xr-input::placeholder { color: #B3ADA6; font-weight: 500; }
+.xr-row {
+  display: grid; gap: 8px; padding: 10px 12px; align-items: center; border-bottom: 1px solid var(--xr-line); background: #fff; cursor: pointer; font-size: 13.5px;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.xr-row:last-child { border-bottom: none; }
+.xr-row.is-active { background: rgba(21, 107, 69, 0.035); box-shadow: inset 3px 0 0 var(--xr-ok); }
+.xr-row.is-flag { background: #FFFDF8; }
+.xr-row.is-flag.is-active { background: #FFF9ED; box-shadow: inset 3px 0 0 var(--xr-warn-stroke); }
+.xr-cell { border-radius: 7px; border: 1px solid transparent; padding: 3px 7px; margin: -4px -8px; }
+.xr-row:hover .xr-cell, .xr-cell:focus-within { border-color: var(--xr-line-strong); background: #fff; }
+.xr-row.is-flag .xr-cell.is-flag { border-color: rgba(217, 119, 6, 0.48); background: #fff; }
+.xr-confirm { height: 24px; padding: 0 9px; border-radius: 6.5px; background: var(--xr-ink); color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; flex-shrink: 0; transition: transform 140ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)); }
+.xr-confirm:active { transform: scale(0.96); }
+.xr-check { width: 16px; height: 16px; border-radius: 999px; background: var(--xr-ok-bg); color: var(--xr-ok); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.xr-auto { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid rgba(35, 31, 29, 0.10); border-radius: 10px; background: #fff; cursor: pointer; transition: border-color 140ms ease, box-shadow 140ms ease; }
+.xr-auto.is-active { border-color: rgba(21, 107, 69, 0.55); box-shadow: 0 0 0 3px rgba(21, 107, 69, 0.08); }
+.xr-box { width: 18px; height: 18px; border-radius: 5px; background: var(--xr-ink); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.xr-box.is-off { background: #fff; border: 1.5px solid var(--xr-line-strong); color: transparent; }
+/* Re-extract: the values give way to a sweeping placeholder, row by row. */
+@keyframes xr-sweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.xr-wait .xr-shim {
+  color: transparent !important; -webkit-text-fill-color: transparent; border-radius: 4px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(35,31,29,0.06) 25%, rgba(35,31,29,0.12) 50%, rgba(35,31,29,0.06) 75%);
+  background-size: 200% 100%; animation: xr-sweep 0.9s linear infinite; animation-delay: calc(var(--i, 0) * 60ms);
+}
+.xr-wait .xr-shim::placeholder { color: transparent; }
+@keyframes xr-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.xr-reveal .xr-shim { animation: xr-in 260ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.xr-link path, .xr-link circle { transition: opacity 120ms ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xr-ghost, .xr-primary, .xr-bbox, .xr-card, .xr-row, .xr-confirm { transition: none; }
+  .xr-wait .xr-shim { animation: none; }
+  .xr-reveal .xr-shim { animation: none; }
+}

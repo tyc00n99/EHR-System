@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EVVora — Split-Pane PDF Document Extractor</title>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.has("mode") || q.has("drawer")) {
+    document.documentElement.dataset.instantPreview = "1";
+  }
+})();
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; border: 0 solid transparent; }
+
+  :root {
+    --surface: #FFFFFF;
+    --desk: #F3F2EE;
+    --surface-rail: #FAF9F7;
+    --ink: #231F1D;
+    --muted: #5C5753;
+    --subtle: #8C8680;
+    --line: rgba(35, 31, 29, 0.085);
+    --line-strong: rgba(35, 31, 29, 0.16);
+    --ok: #156B45;
+    --ok-bg: #EAF8F1;
+    --warn: #B45309;
+    --warn-bg: #FEF6E7;
+    --warn-stroke: #D97706;
+    --terracotta: #B85A3F;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --sans: "Inter", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  html {
+    margin: 0; padding: 0; min-height: 100%; font-size: 16px;
+    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0; padding: 0; min-height: 100%;
+    background: radial-gradient(ellipse at 50% 0%, #F7F8FC 0%, #E7ECF4 100%);
+    color: var(--ink); font-family: var(--sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-size: 0.875rem; line-height: 1.5; text-align: start;
+  }
+
+  button, input { font-family: inherit; color: inherit; -webkit-appearance: none; appearance: none; }
+
+  html[data-instant-preview="1"] *,
+  html[data-instant-preview="1"] *::before,
+  html[data-instant-preview="1"] *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .stage-wrap {
+    min-height: 100vh; padding: 1rem 1.375rem;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .app-window {
+    width: 100%; max-width: 1360px; height: 844px; border-radius: 20px;
+    background: var(--surface); border: 1px solid rgba(35, 31, 29, 0.10);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 32px 76px -24px rgba(35, 31, 29, 0.16);
+    display: flex; flex-direction: column; overflow: hidden; position: relative;
+  }
+
+  /* Frosted Top Toolbar */
+  .toolbar {
+    position: relative; z-index: 20; height: 54px; padding: 0 1.375rem; flex-shrink: 0;
+    border-bottom: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+
+  .tb-left { display: flex; align-items: center; gap: 0.625rem; min-width: 0; }
+  .evvora-wordmark { display: block; height: 17px; width: auto; flex-shrink: 0; }
+  .tb-sep { width: 1px; height: 18px; background: var(--line); flex-shrink: 0; }
+  .crumb-text { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; }
+  .crumb-text b { color: var(--ink); font-weight: 600; }
+
+  .seg-wrap {
+    position: relative; padding: 3px; border-radius: 9px;
+    background: rgba(35, 31, 29, 0.05); border: 1px solid rgba(35, 31, 29, 0.055);
+    display: inline-flex; align-items: center; gap: 2px;
+  }
+  .seg-thumb {
+    position: absolute; top: 3px; left: 0; height: 26px; border-radius: 6.5px; background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(35, 31, 29, 0.10); pointer-events: none;
+    transition: transform 200ms var(--ease-out), width 200ms var(--ease-out);
+  }
+  .seg-btn {
+    position: relative; z-index: 1; height: 26px; padding: 0 0.875rem; border-radius: 6.5px;
+    background: transparent; color: var(--muted); font-size: 0.75rem; font-weight: 500;
+    cursor: pointer; white-space: nowrap; text-box: trim-both cap alphabetic;
+  }
+  .seg-btn[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+
+  .tb-right { display: flex; align-items: center; gap: 0.5rem; }
+
+  .ghost-btn {
+    height: 31px; padding: 0 0.75rem; border-radius: 8.5px; background: #FFFFFF;
+    border: 1px solid var(--line-strong); color: var(--ink); font-size: 0.75rem; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 0.375rem; cursor: pointer; white-space: nowrap;
+    text-box: trim-both cap alphabetic;
+    transition: transform 140ms var(--ease-out), background-color 140ms ease;
+  }
+  .ghost-btn:active { transform: scale(0.97); }
+
+  .primary-btn {
+    height: 34px; padding: 0 1rem; border-radius: 9px; background: var(--ink); color: #FFFFFF;
+    font-size: 0.8125rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.4rem;
+    cursor: pointer; white-space: nowrap; text-box: trim-both cap alphabetic;
+    transition: transform 140ms var(--ease-out), background-color 140ms ease;
+  }
+  .primary-btn:active { transform: scale(0.97); }
+
+  /* Split Pane Container */
+  .split-shell {
+    flex: 1; min-height: 0; position: relative;
+    display: grid; grid-template-columns: 47% 53%;
+    overflow: hidden;
+  }
+
+  .connector-layer {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 25; overflow: visible;
+  }
+
+  /* Left Pane: PDF Viewer */
+  .pdf-pane {
+    background: var(--desk); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+
+  .pdf-toolbar {
+    height: 40px; padding: 0 1rem; flex-shrink: 0;
+    background: rgba(250, 249, 247, 0.88); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    font-size: 0.75rem; color: var(--muted);
+  }
+  .pdf-file {
+    display: flex; align-items: center; gap: 0.45rem;
+    font-family: var(--mono); font-size: 0.71875rem; color: var(--ink); font-weight: 500;
+  }
+  .pdf-controls { display: flex; align-items: center; gap: 0.35rem; font-variant-numeric: tabular-nums; }
+  .zoom-btn {
+    width: 24px; height: 24px; border-radius: 6px; background: #FFFFFF;
+    border: 1px solid var(--line-strong); color: var(--ink); font-size: 0.75rem; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .fit-btn {
+    height: 24px; padding: 0 0.5rem; border-radius: 6px; background: #FFFFFF;
+    border: 1px solid var(--line-strong); color: var(--muted); font-size: 0.6875rem; font-weight: 500;
+    cursor: pointer;
+  }
+
+  .pdf-viewport {
+    flex: 1; overflow-y: auto; padding: 1.25rem 1.375rem 1.5rem;
+    display: flex; justify-content: center; align-items: flex-start;
+  }
+
+  .pdf-sheet {
+    width: 100%; max-width: 560px; background: #FFFFFF; border-radius: 6px;
+    border: 1px solid rgba(35, 31, 29, 0.10);
+    box-shadow: 0 14px 36px -14px rgba(35, 31, 29, 0.18), 0 2px 6px rgba(35, 31, 29, 0.05);
+    padding: 1.5rem 1.625rem 1.625rem;
+    color: #1F1E1C; font-size: 0.75rem; line-height: 1.45;
+    transform-origin: top center; transition: transform 180ms var(--ease-out);
+  }
+
+  .doc-letterhead {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
+    padding-bottom: 0.875rem; border-bottom: 2px solid #231F1D;
+  }
+  .doc-agency-kicker {
+    font-size: 0.625rem; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #5C5753;
+  }
+  .doc-agency-title {
+    margin-top: 0.15rem; font-family: Georgia, "Times New Roman", serif;
+    font-size: 1rem; font-weight: 600; color: #1A1918; letter-spacing: -0.01em;
+  }
+  .doc-stamp {
+    padding: 0.25rem 0.5rem; border: 1px solid rgba(35, 31, 29, 0.26); border-radius: 4px;
+    font-family: var(--mono); font-size: 0.625rem; font-weight: 600; letter-spacing: 0.05em;
+    text-transform: uppercase; color: #4A4642; white-space: nowrap;
+  }
+
+  .doc-subbanner {
+    margin-top: 0.75rem; padding: 0.45rem 0.65rem; background: #F7F6F3;
+    border-radius: 4px; display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.6875rem; color: #4A4642;
+  }
+
+  .doc-grid {
+    margin-top: 0.875rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem 1.125rem;
+  }
+  .doc-kv-lbl {
+    font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.05em;
+    color: #6B6660; font-weight: 600;
+  }
+  .doc-kv-val {
+    margin-top: 0.15rem; font-size: 0.78125rem; font-weight: 500; color: #1A1918;
+  }
+
+  .doc-sec-head {
+    margin-top: 1.05rem; margin-bottom: 0.45rem; font-size: 0.65625rem; font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase; color: #4A4642;
+    border-bottom: 1px solid rgba(35, 31, 29, 0.14); padding-bottom: 0.25rem;
+  }
+
+  .doc-table { width: 100%; border-collapse: collapse; font-size: 0.71875rem; }
+  .doc-table th {
+    text-align: start; font-size: 0.625rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.04em; color: #6B6660; padding: 0.35rem 0.3rem;
+    border-bottom: 1px solid rgba(35, 31, 29, 0.14);
+  }
+  .doc-table td {
+    padding: 0.5rem 0.3rem; border-bottom: 1px solid rgba(35, 31, 29, 0.08);
+    vertical-align: middle; font-variant-numeric: tabular-nums;
+  }
+  .doc-table th.num, .doc-table td.num { text-align: end; }
+
+  .doc-para-box {
+    margin-top: 0.5rem; padding: 0.55rem 0.7rem; background: #FAF9F7;
+    border: 1px solid rgba(35, 31, 29, 0.08); border-radius: 5px;
+    font-size: 0.71875rem; line-height: 1.5; color: #2D2A27;
+  }
+
+  .doc-foot-note {
+    margin-top: 1.05rem; padding-top: 0.7rem; border-top: 1px dashed rgba(35, 31, 29, 0.18);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.65625rem; color: #6B6660;
+  }
+
+  /* Interactive Bounding Boxes on PDF */
+  .pdf-bbox {
+    display: inline-block; padding: 1px 5px; margin: -1px -5px; border-radius: 4px;
+    border: 1.5px solid transparent; cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .pdf-bbox.is-ok-box {
+    background: rgba(21, 107, 69, 0.075); border-color: rgba(21, 107, 69, 0.24);
+  }
+  .pdf-bbox.is-ok-box.is-active {
+    background: rgba(21, 107, 69, 0.14); border-color: #156B45;
+    box-shadow: 0 0 0 3px rgba(21, 107, 69, 0.13);
+  }
+  .pdf-bbox.is-flagged {
+    background: rgba(217, 119, 6, 0.13); border-color: rgba(217, 119, 6, 0.55);
+  }
+  .pdf-bbox.is-flagged.is-active {
+    background: rgba(217, 119, 6, 0.22); border-color: #D97706;
+    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
+  }
+  .faint-scan { opacity: 0.58; letter-spacing: 0.03em; filter: contrast(0.82); }
+
+  /* Right Pane: Structured Extraction Form */
+  .form-pane {
+    background: var(--surface); display: flex; flex-direction: column; min-height: 0;
+  }
+
+  .status-strip {
+    padding: 0.95rem 1.75rem; border-bottom: 1px solid var(--line); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+  .extract-title {
+    margin: 0; font-family: var(--serif); font-size: 1.5rem; font-weight: 500;
+    letter-spacing: -0.02em; line-height: 1.15; color: var(--ink);
+  }
+  .extract-sub { margin-top: 0.18rem; font-size: 0.78125rem; color: var(--muted); }
+
+  .status-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 0.3rem; height: 24px; padding: 0 0.625rem;
+    border-radius: 999px; font-size: 0.71875rem; font-weight: 600;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .pill-ok { background: var(--ok-bg); color: var(--ok); }
+  .pill-warn { background: var(--warn-bg); color: var(--warn); }
+
+  .review-jump-btn {
+    height: 26px; padding: 0 0.625rem; border-radius: 7px;
+    background: #FFF9EE; border: 1px solid rgba(180, 83, 9, 0.32);
+    color: var(--warn); font-size: 0.71875rem; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 0.3rem; text-box: trim-both cap alphabetic;
+  }
+
+  .form-scroll {
+    flex: 1; overflow-y: auto; padding: 1.125rem 1.75rem 1.25rem;
+    display: flex; flex-direction: column; gap: 1.25rem;
+  }
+
+  .sec-kicker {
+    margin: 0 0 0.55rem; font-size: 0.6875rem; font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  }
+
+  .fields-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem 0.875rem;
+  }
+  .field-full { grid-column: 1 / -1; }
+
+  .field-card {
+    position: relative; border: 1px solid rgba(35, 31, 29, 0.11); border-radius: 10px;
+    padding: 0.5rem 0.75rem; background: #FFFFFF; cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  }
+  .field-card.is-active {
+    border-color: rgba(21, 107, 69, 0.55);
+    box-shadow: 0 0 0 3px rgba(21, 107, 69, 0.08);
+  }
+  .field-card.is-flagged {
+    background: #FFFDF8; border-color: rgba(217, 119, 6, 0.45);
+  }
+  .field-card.is-flagged.is-active {
+    border-color: #D97706;
+    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.13);
+  }
+
+  .field-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    margin-bottom: 0.18rem;
+  }
+  .field-lbl { font-size: 0.6875rem; font-weight: 500; color: var(--muted); }
+
+  .chk-circle {
+    width: 16px; height: 16px; border-radius: 999px; background: var(--ok-bg); color: var(--ok);
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+
+  .field-input {
+    width: 100%; padding: 0; border: 0; background: transparent; outline: none;
+    font-size: 0.875rem; font-weight: 600; color: var(--ink); line-height: 1.35;
+  }
+  .field-mono { font-family: var(--mono); font-variant-numeric: tabular-nums slashed-zero; }
+
+  .flag-inline {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  }
+  .flag-tag {
+    font-size: 0.6875rem; font-weight: 600; color: var(--warn);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .confirm-mini-btn {
+    height: 24px; padding: 0 0.55rem; border-radius: 6.5px;
+    background: var(--ink); color: #FFFFFF; font-size: 0.6875rem; font-weight: 600;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  }
+
+  /* Service Lines Table */
+  .lines-wrap {
+    border: 1px solid rgba(35, 31, 29, 0.11); border-radius: 11px; overflow: hidden;
+  }
+  .lines-head {
+    display: grid; grid-template-columns: 1.25fr 1.25fr 0.72fr 0.65fr;
+    gap: 0.5rem; padding: 0.5rem 0.75rem; background: var(--surface-rail);
+    border-bottom: 1px solid var(--line);
+    font-size: 0.6875rem; font-weight: 600; color: var(--muted);
+  }
+  .lines-head .num { text-align: end; }
+
+  .line-row {
+    display: grid; grid-template-columns: 1.25fr 1.25fr 0.72fr 0.65fr;
+    gap: 0.5rem; padding: 0.625rem 0.75rem; align-items: center;
+    border-bottom: 1px solid var(--line); background: #FFFFFF; cursor: pointer;
+    font-size: 0.8125rem; font-variant-numeric: tabular-nums;
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+  }
+  .line-row:last-child { border-bottom: none; }
+  .line-row.is-active {
+    background: rgba(21, 107, 69, 0.035);
+    box-shadow: inset 3px 0 0 #156B45;
+  }
+  .line-row.is-flagged {
+    background: #FFFDF8;
+  }
+  .line-row.is-flagged.is-active {
+    background: #FFF9ED;
+    box-shadow: inset 3px 0 0 #D97706;
+  }
+
+  .code-edit-box {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    padding: 0.2rem 0.45rem; border-radius: 7px; background: #FFFFFF;
+    border: 1px solid rgba(217, 119, 6, 0.48);
+  }
+  .code-edit-input {
+    width: 78px; border: 0; outline: none; background: transparent;
+    font-family: var(--mono); font-size: 0.78125rem; font-weight: 600; color: var(--ink);
+  }
+
+  /* Auto-create rows in Referral mode */
+  .auto-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    padding: 0.625rem 0.875rem; border: 1px solid rgba(35, 31, 29, 0.10); border-radius: 10px;
+    background: #FFFFFF; cursor: pointer;
+  }
+  .auto-row.is-active {
+    border-color: rgba(21, 107, 69, 0.55); box-shadow: 0 0 0 3px rgba(21, 107, 69, 0.08);
+  }
+  .auto-left { display: flex; align-items: center; gap: 0.625rem; min-width: 0; }
+  .auto-box {
+    width: 18px; height: 18px; border-radius: 5px; background: var(--ink); color: #FFFFFF;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .auto-box.is-off { background: #FFFFFF; border: 1.5px solid var(--line-strong); color: transparent; }
+  .auto-title { font-size: 0.8125rem; font-weight: 600; color: var(--ink); }
+  .auto-sub { font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 44ch; }
+
+  /* Re-extract Shimmer State */
+  .is-extracting .field-input,
+  .is-extracting .line-cell-val,
+  .is-extracting .auto-sub {
+    color: transparent !important;
+    background: linear-gradient(90deg, rgba(35,31,29,0.06) 25%, rgba(35,31,29,0.12) 50%, rgba(35,31,29,0.06) 75%);
+    background-size: 200% 100%;
+    border-radius: 4px;
+    animation: shimmerSweep 0.9s linear infinite;
+  }
+  @keyframes shimmerSweep {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* Clean EMR Footer Bar */
+  .form-footer {
+    height: 62px; padding: 0 1.75rem; flex-shrink: 0;
+    border-top: 1px solid var(--line);
+    background: rgba(250, 249, 247, 0.88);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+  .foot-meta { display: flex; align-items: center; gap: 0.65rem; font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+  .foot-doc-tag { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--ink); font-weight: 500; white-space: nowrap; }
+  .foot-sep { width: 1px; height: 14px; background: var(--line-strong); }
+  .foot-btns { display: flex; align-items: center; gap: 0.5rem; }
+
+  .toast-banner {
+    position: absolute; bottom: 74px; right: 24px; z-index: 40;
+    padding: 0.625rem 0.9375rem; border-radius: 10px;
+    background: var(--ink); color: #FFFFFF; font-size: 0.78125rem; font-weight: 500;
+    box-shadow: 0 14px 32px rgba(35, 31, 29, 0.24);
+    display: none; align-items: center; gap: 0.5rem;
+  }
+  .toast-banner.is-visible { display: flex; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ghost-btn:hover { background: #F1EFEA; }
+    .primary-btn:hover { background: #36302D; }
+    .review-jump-btn:hover { background: #FEF2DA; }
+    .zoom-btn:hover, .fit-btn:hover { background: #F4F3F0; }
+    .field-card:hover:not(.is-active):not(.is-flagged) { border-color: rgba(35, 31, 29, 0.22); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .seg-thumb, .pdf-sheet, .ghost-btn, .primary-btn, .pdf-bbox, .field-card, .line-row { transition: none; }
+    .is-extracting .field-input, .is-extracting .line-cell-val, .is-extracting .auto-sub { animation: none; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .toolbar, .form-footer { backdrop-filter: none; -webkit-backdrop-filter: none; background: #FFFFFF; }
+  }
+  @media (prefers-contrast: more) {
+    :root { --line: rgba(35, 31, 29, 0.22); --line-strong: rgba(35, 31, 29, 0.38); }
+  }
+</style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <main class="app-window">
+      <header class="toolbar">
+        <div class="tb-left">
+          <svg class="evvora-wordmark" viewBox="0 0 1360 360" role="img" aria-label="EVVora">
+            <g fill="#231F1D">
+              <path d="M88 70H228V116H112V145H214V189H112V234H228V280H88C58 280 42 263 42 234V116C42 87 58 70 88 70Z"/>
+              <path d="M220 70H278L346 219L414 70H470L538 219L606 70H664L570 269C564 282 553 290 539 290C526 290 515 282 509 269L442 125L375 269C369 282 358 290 345 290C331 290 320 282 314 269L220 70Z"/>
+              <path fill-rule="evenodd" d="M772 64C705 64 658 111 658 175C658 239 705 286 772 286C839 286 886 239 886 175C886 111 839 64 772 64ZM772 112C809 112 834 138 834 175C834 212 809 238 772 238C735 238 710 212 710 175C710 138 735 112 772 112Z"/>
+              <path fill-rule="evenodd" d="M910 70H1000C1064 70 1097 99 1097 149C1097 183 1080 208 1048 220L1092 280H1028L988 227H963V280H910V70ZM963 114V184H997C1028 184 1044 172 1044 149C1044 126 1028 114 997 114H963Z"/>
+              <path fill-rule="evenodd" d="M1206 70H1248L1335 280H1276L1259 235H1193L1176 280H1117L1206 70ZM1226 130L1208 191H1244L1226 130Z"/>
+            </g>
+            <path d="M92 256C270 268 486 276 635 226" fill="none" stroke="#B85A3F" stroke-width="18" stroke-linecap="round"/>
+            <path d="M1199 199H1253L1263 221H1191L1199 199Z" fill="#B85A3F"/>
+          </svg>
+          <span class="tb-sep" aria-hidden="true"></span>
+          <span class="crumb-text">Clients / <b>Document Extraction</b></span>
+        </div>
+
+        <div class="seg-wrap" role="tablist" aria-label="Document mode">
+          <button type="button" class="seg-btn" data-mode-btn="sa" aria-selected="true">DHS Service Agreement</button>
+          <button type="button" class="seg-btn" data-mode-btn="referral" aria-selected="false">County Referral Packet</button>
+        </div>
+
+        <div class="tb-right">
+          <button type="button" class="ghost-btn" id="btn-reextract">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Re-extract</span>
+          </button>
+          <button type="button" class="ghost-btn" id="btn-upload">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Upload PDF</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="split-shell" id="split-shell">
+        <svg id="connector-svg" class="connector-layer" aria-hidden="true"></svg>
+
+        <!-- LEFT: PDF VIEWER -->
+        <section class="pdf-pane" aria-label="Source PDF viewer">
+          <div class="pdf-toolbar">
+            <div class="pdf-file">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B85A3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              <span id="pdf-filename">dhs-sa-902184-kowalski.pdf</span>
+            </div>
+            <div class="pdf-controls">
+              <span>Page 1 of 1</span>
+              <span class="tb-sep" style="height:12px;margin:0 0.2rem;" aria-hidden="true"></span>
+              <button type="button" class="zoom-btn" id="zoom-out" aria-label="Zoom out">-</button>
+              <span id="zoom-lbl" style="min-width:36px;text-align:center;">100%</span>
+              <button type="button" class="zoom-btn" id="zoom-in" aria-label="Zoom in">+</button>
+              <button type="button" class="fit-btn" id="zoom-fit">Fit</button>
+            </div>
+          </div>
+
+          <div class="pdf-viewport" id="pdf-viewport">
+            <div class="pdf-sheet" id="pdf-sheet"></div>
+          </div>
+        </section>
+
+        <!-- RIGHT: STRUCTURED EVVORA FORM -->
+        <section class="form-pane" aria-label="Extracted EVVora fields">
+          <div class="status-strip">
+            <div>
+              <h1 class="extract-title" id="client-heading">Grace Kowalski</h1>
+              <div class="extract-sub" id="doc-subtitle">Minnesota DHS Service Agreement mapped to Client Chart</div>
+            </div>
+            <div class="status-actions" id="status-actions"></div>
+          </div>
+
+          <div class="form-scroll" id="form-scroll"></div>
+
+          <footer class="form-footer">
+            <div class="foot-meta">
+              <span class="foot-doc-tag">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#156B45" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span>Auto-files to Documents</span>
+              </span>
+              <span class="foot-sep" aria-hidden="true"></span>
+              <span id="foot-summary" style="font-variant-numeric:tabular-nums;">8 of 9 fields verified, 1 to check</span>
+            </div>
+            <div class="foot-btns">
+              <button type="button" class="ghost-btn" id="btn-skip">Skip for now</button>
+              <button type="button" class="primary-btn" id="btn-save">Accept all &amp; save</button>
+            </div>
+          </footer>
+        </section>
+      </div>
+
+      <div class="toast-banner" id="toast-banner" role="status" aria-live="polite">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        <span id="toast-msg">Saved to Grace Kowalski's chart</span>
+      </div>
+    </main>
+  </div>
+
+<script>
+(() => {
+  const CHK_MINI = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+  const q = new URLSearchParams(location.search);
+  let currentMode = q.get("mode") === "referral" ? "referral" : "sa";
+  let zoomPct = 100;
+  let activeField = currentMode === "sa" ? "line2-code" : "phone";
+
+  const state = {
+    sa: {
+      client: "Grace Kowalski",
+      pmi: "05918244",
+      saNum: "902184",
+      countyWaiver: "Hennepin (027) / CADI Waiver",
+      dates: "01/01/2026 to 12/31/2026",
+      cm: "Elena Vance, MSW",
+      line2Code: "S5130 TG",
+      flaggedConfirmed: false
+    },
+    referral: {
+      client: "Walter Kowalczyk",
+      pmi: "07319482",
+      waiverCity: "CADI Waiver / Richfield, MN",
+      cm: "Sarah Kim, LSW",
+      phone: "(612) 555-0194",
+      autoDoc: true,
+      autoDx: true,
+      autoMeds: true,
+      flaggedConfirmed: false
+    }
+  };
+
+  function syncSegThumbs() {
+    document.querySelectorAll(".seg-wrap").forEach((wrap) => {
+      let thumb = wrap.querySelector(".seg-thumb");
+      if (!thumb) {
+        thumb = document.createElement("span");
+        thumb.className = "seg-thumb";
+        wrap.prepend(thumb);
+      }
+      const active = wrap.querySelector('.seg-btn[aria-selected="true"]');
+      if (!active) return;
+      const wR = wrap.getBoundingClientRect();
+      const aR = active.getBoundingClientRect();
+      thumb.style.width = `${aR.width}px`;
+      thumb.style.transform = `translateX(${aR.left - wR.left}px)`;
+    });
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById("toast-banner");
+    document.getElementById("toast-msg").textContent = msg;
+    el.classList.add("is-visible");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("is-visible"), 3200);
+  }
+
+  function isFieldFlagged(fieldId) {
+    if (currentMode === "sa") return fieldId === "line2-code" && !state.sa.flaggedConfirmed;
+    return fieldId === "phone" && !state.referral.flaggedConfirmed;
+  }
+
+  function renderPdfDocument() {
+    const sheet = document.getElementById("pdf-sheet");
+    if (currentMode === "sa") {
+      document.getElementById("pdf-filename").textContent = "dhs-sa-902184-kowalski.pdf";
+      const line2Class = isFieldFlagged("line2-code") ? "is-flagged" : "is-ok-box";
+      sheet.innerHTML = `
+        <div class="doc-letterhead">
+          <div>
+            <div class="doc-agency-kicker">State of Minnesota</div>
+            <div class="doc-agency-title">Department of Human Services</div>
+            <div style="font-size:0.6875rem;color:#5C5753;margin-top:0.1rem;">Medicaid Management Information System — Waiver Service Agreement</div>
+          </div>
+          <span class="doc-stamp">State Copy</span>
+        </div>
+
+        <div class="doc-subbanner">
+          <span><b>Provider:</b> Sonder Homecare LLC (NPI 1841629032)</span>
+          <span><b>Issued:</b> 12/08/2025</span>
+        </div>
+
+        <div class="doc-grid">
+          <div>
+            <div class="doc-kv-lbl">Recipient Name</div>
+            <div class="doc-kv-val"><span class="pdf-bbox is-ok-box" data-field="client">Kowalski, Grace M.</span></div>
+          </div>
+          <div>
+            <div class="doc-kv-lbl">Recipient PMI Number</div>
+            <div class="doc-kv-val" style="font-family:var(--mono);"><span class="pdf-bbox is-ok-box" data-field="pmi">05918244</span></div>
+          </div>
+          <div>
+            <div class="doc-kv-lbl">Service Agreement Number</div>
+            <div class="doc-kv-val" style="font-family:var(--mono);"><span class="pdf-bbox is-ok-box" data-field="sa-num">902184</span></div>
+          </div>
+          <div>
+            <div class="doc-kv-lbl">County &amp; Waiver Program</div>
+            <div class="doc-kv-val"><span class="pdf-bbox is-ok-box" data-field="county">Hennepin (027) — CADI</span></div>
+          </div>
+          <div>
+            <div class="doc-kv-lbl">Authorization Dates</div>
+            <div class="doc-kv-val" style="font-family:var(--mono);"><span class="pdf-bbox is-ok-box" data-field="dates">01/01/2026 – 12/31/2026</span></div>
+          </div>
+          <div>
+            <div class="doc-kv-lbl">Case Manager</div>
+            <div class="doc-kv-val"><span class="pdf-bbox is-ok-box" data-field="cm">Elena Vance, MSW</span></div>
+          </div>
+        </div>
+
+        <div class="doc-sec-head">Authorized Service Lines</div>
+        <table class="doc-table">
+          <thead>
+            <tr>
+              <th>Line</th>
+              <th>Service Description</th>
+              <th>Proc &amp; Mod</th>
+              <th class="num">Units</th>
+              <th class="num">Rate</th>
+              <th class="num">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="font-family:var(--mono);">01</td>
+              <td>Respite Care (15-min)</td>
+              <td style="font-family:var(--mono);font-weight:600;"><span class="pdf-bbox is-ok-box" data-field="line1-code">S5150</span></td>
+              <td class="num">64</td>
+              <td class="num">$7.85</td>
+              <td class="num">$502.40</td>
+            </tr>
+            <tr>
+              <td style="font-family:var(--mono);">02</td>
+              <td>Homemaker Cleaning</td>
+              <td style="font-family:var(--mono);font-weight:600;"><span class="pdf-bbox ${line2Class}" data-field="line2-code">S5130 <span class="faint-scan">TG</span></span></td>
+              <td class="num">140</td>
+              <td class="num">$8.42</td>
+              <td class="num">$1,178.80</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="doc-para-box">
+          <b>Authorization Note:</b> Services approved under CADI waiver budget tier B. Modifier <span style="font-family:var(--mono);">TG</span> designates complex/high-needs homemaker support. Prior units from CareTap (412 remaining) carry through current period end date.
+        </div>
+
+        <div class="doc-foot-note">
+          <span>Form DHS-3070 (MMIS Extract)</span>
+          <span>Authorized Total: $1,681.20</span>
+        </div>`;
+    } else {
+      document.getElementById("pdf-filename").textContent = "hennepin-referral-kowalczyk.pdf";
+      const phoneClass = isFieldFlagged("phone") ? "is-flagged" : "is-ok-box";
+      sheet.innerHTML = `
+        <div class="doc-letterhead">
+          <div>
+            <div class="doc-agency-kicker">Hennepin County Human Services</div>
+            <div class="doc-agency-title">Community Support Plan &amp; Waiver Referral</div>
+            <div style="font-size:0.6875rem;color:#5C5753;margin-top:0.1rem;">Long-Term Services and Supports (LTSS) — Intake Packet</div>
+          </div>
+          <span class="doc-stamp">Referral</span>
+        </div>
+
+        <div class="doc-subbanner">
+          <span><b>Receiving Agency:</b> Sonder Homecare LLC</span>
+          <span><b>Referral Date:</b> 12/10/2025</span>
+        </div>
+
+        <div class="doc-grid">
+          <div>
+            <div class="doc-kv-lbl">Client Full Name</div>
+            <div class="doc-kv-val"><span class="pdf-bbox is-ok-box" data-field="ref-client">Kowalczyk, Walter J.</span></div>
+          </div>
+          <div>
+            <div class="doc-kv-lbl">PMI Number</div>
+            <div class="doc-kv-val" style="font-family:var(--mono);"><span class="pdf-bbox is-ok-box" data-field="ref-pmi">07319482</span></div>
+          </div>
+          <div>
+            <div class="doc-kv-lbl">Waiver &amp; Residence</div>
+            <div class="doc-kv-val"><span class="pdf-bbox is-ok-box" data-field="ref-waiver">CADI — Richfield, MN 55423</span></div>
+          </div>
+          <div>
+            <div class="doc-kv-lbl">Case Manager</div>
+            <div class="doc-kv-val"><span class="pdf-bbox is-ok-box" data-field="ref-cm">Sarah Kim, LSW</span></div>
+          </div>
+          <div style="grid-column:1 / -1;">
+            <div class="doc-kv-lbl">Client / Guardian Contact Phone</div>
+            <div class="doc-kv-val" style="font-family:var(--mono);"><span class="pdf-bbox ${phoneClass}" data-field="phone"><span class="faint-scan">(612) 555-0194</span></span></div>
+          </div>
+        </div>
+
+        <div class="doc-sec-head">Clinical Summary &amp; Diagnoses</div>
+        <div class="doc-para-box">
+          <div style="margin-bottom:0.35rem;"><b>Primary Diagnoses:</b> <span class="pdf-bbox is-ok-box" data-field="ref-dx">F84.0 Autism spectrum disorder; G40.909 Epilepsy, unspecified</span></div>
+          <div><b>Active Medications:</b> <span class="pdf-bbox is-ok-box" data-field="ref-meds">Levetiracetam 500mg BID (oral); Melatonin 3mg QHS (oral)</span></div>
+        </div>
+
+        <div class="doc-sec-head">Requested Weekly Schedule</div>
+        <div class="doc-para-box">
+          Client requires Individualized Home Supports (IHS without training) 6 hrs/week across Mon/Wed/Fri morning blocks. CareTap orientation attested for Samuel Brooks.
+        </div>
+
+        <div class="doc-foot-note">
+          <span>Hennepin County LTSS Form 6791</span>
+          <span>Confidential Protected Record</span>
+        </div>`;
+    }
+
+    sheet.querySelectorAll(".pdf-bbox").forEach((el) => {
+      el.addEventListener("click", () => setActiveField(el.getAttribute("data-field"), true));
+      el.addEventListener("mouseenter", () => setActiveField(el.getAttribute("data-field"), false));
+    });
+  }
+
+  function renderForm() {
+    const scroll = document.getElementById("form-scroll");
+    const statusActions = document.getElementById("status-actions");
+    const footSummary = document.getElementById("foot-summary");
+
+    if (currentMode === "sa") {
+      const s = state.sa;
+      document.getElementById("client-heading").textContent = s.client;
+      document.getElementById("doc-subtitle").textContent = "Minnesota DHS Service Agreement mapped to Client Chart";
+
+      if (s.flaggedConfirmed) {
+        statusActions.innerHTML = `<span class="pill pill-ok">${CHK_MINI}<span>All 8 fields verified</span></span>`;
+        footSummary.textContent = "8 of 8 fields verified";
+      } else {
+        statusActions.innerHTML = `
+          <span class="pill pill-warn">1 field to check</span>
+          <button type="button" class="review-jump-btn" id="btn-review-jump">Review</button>`;
+        footSummary.textContent = "7 of 8 fields verified, 1 to check";
+      }
+
+      const l2Flagged = !s.flaggedConfirmed;
+      scroll.innerHTML = `
+        <div>
+          <h2 class="sec-kicker">Agreement Details</h2>
+          <div class="fields-grid">
+            <div class="field-card" data-field="client">
+              <div class="field-top"><span class="field-lbl">Client Name</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input" type="text" value="${s.client}" data-bind="sa.client" />
+            </div>
+            <div class="field-card" data-field="pmi">
+              <div class="field-top"><span class="field-lbl">Recipient PMI</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input field-mono" type="text" value="${s.pmi}" data-bind="sa.pmi" />
+            </div>
+            <div class="field-card" data-field="sa-num">
+              <div class="field-top"><span class="field-lbl">Agreement Number</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input field-mono" type="text" value="${s.saNum}" data-bind="sa.saNum" />
+            </div>
+            <div class="field-card" data-field="county">
+              <div class="field-top"><span class="field-lbl">County &amp; Waiver</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input" type="text" value="${s.countyWaiver}" />
+            </div>
+            <div class="field-card" data-field="dates">
+              <div class="field-top"><span class="field-lbl">Effective Period</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input field-mono" type="text" value="${s.dates}" />
+            </div>
+            <div class="field-card" data-field="cm">
+              <div class="field-top"><span class="field-lbl">Case Manager</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input" type="text" value="${s.cm}" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="sec-kicker">Authorized Service Lines</h2>
+          <div class="lines-wrap">
+            <div class="lines-head">
+              <span>Service Type</span>
+              <span>Code &amp; Mod</span>
+              <span class="num">Units</span>
+              <span class="num">Unit Rate</span>
+            </div>
+            <div class="line-row" data-field="line1-code">
+              <span class="line-cell-val" style="font-weight:600;">Respite Care</span>
+              <span class="line-cell-val" style="display:inline-flex;align-items:center;gap:0.45rem;font-family:var(--mono);font-weight:600;">
+                <span>S5150</span>
+                <span class="chk-circle">${CHK_MINI}</span>
+              </span>
+              <span class="line-cell-val" style="text-align:end;">64 units</span>
+              <span class="line-cell-val" style="text-align:end;">$7.85</span>
+            </div>
+            <div class="line-row ${l2Flagged ? "is-flagged" : ""}" data-field="line2-code">
+              <span class="line-cell-val" style="font-weight:600;">Homemaker</span>
+              <div>
+                ${l2Flagged ? `
+                  <div class="flag-inline">
+                    <span class="code-edit-box">
+                      <input id="flagged-input" class="code-edit-input" type="text" value="${s.line2Code}" />
+                    </span>
+                    <span class="flag-tag">74% modifier</span>
+                    <button type="button" class="confirm-mini-btn" id="btn-confirm-flag">Confirm</button>
+                  </div>
+                ` : `
+                  <span style="display:inline-flex;align-items:center;gap:0.45rem;font-family:var(--mono);font-weight:600;">
+                    <span>${s.line2Code}</span>
+                    <span class="chk-circle">${CHK_MINI}</span>
+                  </span>
+                `}
+              </div>
+              <span class="line-cell-val" style="text-align:end;">140 units</span>
+              <span class="line-cell-val" style="text-align:end;">$8.42</span>
+            </div>
+          </div>
+        </div>`;
+    } else {
+      const r = state.referral;
+      document.getElementById("client-heading").textContent = r.client;
+      document.getElementById("doc-subtitle").textContent = "Hennepin County Referral mapped to Client Intake";
+
+      if (r.flaggedConfirmed) {
+        statusActions.innerHTML = `<span class="pill pill-ok">${CHK_MINI}<span>All 7 fields verified</span></span>`;
+        footSummary.textContent = "7 of 7 fields verified";
+      } else {
+        statusActions.innerHTML = `
+          <span class="pill pill-warn">1 field to check</span>
+          <button type="button" class="review-jump-btn" id="btn-review-jump">Review</button>`;
+        footSummary.textContent = "6 of 7 fields verified, 1 to check";
+      }
+
+      const pFlagged = !r.flaggedConfirmed;
+      scroll.innerHTML = `
+        <div>
+          <h2 class="sec-kicker">Client Profile</h2>
+          <div class="fields-grid">
+            <div class="field-card" data-field="ref-client">
+              <div class="field-top"><span class="field-lbl">Client Name</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input" type="text" value="${r.client}" />
+            </div>
+            <div class="field-card" data-field="ref-pmi">
+              <div class="field-top"><span class="field-lbl">Recipient PMI</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input field-mono" type="text" value="${r.pmi}" />
+            </div>
+            <div class="field-card" data-field="ref-waiver">
+              <div class="field-top"><span class="field-lbl">Waiver &amp; Residence</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input" type="text" value="${r.waiverCity}" />
+            </div>
+            <div class="field-card" data-field="ref-cm">
+              <div class="field-top"><span class="field-lbl">Case Manager</span><span class="chk-circle">${CHK_MINI}</span></div>
+              <input class="field-input" type="text" value="${r.cm}" />
+            </div>
+            <div class="field-card field-full ${pFlagged ? "is-flagged" : ""}" data-field="phone">
+              <div class="field-top">
+                <span class="field-lbl">Mobile Phone (used for signing PIN SMS)</span>
+                ${pFlagged ? `<span class="flag-tag">71% faint scan</span>` : `<span class="chk-circle">${CHK_MINI}</span>`}
+              </div>
+              <div class="flag-inline">
+                <input id="flagged-input" class="field-input field-mono" type="text" value="${r.phone}" />
+                ${pFlagged ? `<button type="button" class="confirm-mini-btn" id="btn-confirm-flag">Confirm</button>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="sec-kicker">Auto-Create on Save</h2>
+          <div style="display:flex;flex-direction:column;gap:0.5rem;">
+            <div class="auto-row" data-field="ref-dx">
+              <div class="auto-left">
+                <span class="auto-box ${r.autoDx ? "" : "is-off"}" data-autotoggle="autoDx">${CHK_MINI}</span>
+                <div>
+                  <div class="auto-title">Add 2 diagnoses to Client Profile</div>
+                  <div class="auto-sub">F84.0 Autism spectrum disorder, G40.909 Epilepsy</div>
+                </div>
+              </div>
+              <span class="chk-circle">${CHK_MINI}</span>
+            </div>
+            <div class="auto-row" data-field="ref-meds">
+              <div class="auto-left">
+                <span class="auto-box ${r.autoMeds ? "" : "is-off"}" data-autotoggle="autoMeds">${CHK_MINI}</span>
+                <div>
+                  <div class="auto-title">Add 2 medications to MAR</div>
+                  <div class="auto-sub">Levetiracetam 500mg BID, Melatonin 3mg QHS</div>
+                </div>
+              </div>
+              <span class="chk-circle">${CHK_MINI}</span>
+            </div>
+            <div class="auto-row" data-field="ref-client">
+              <div class="auto-left">
+                <span class="auto-box ${r.autoDoc ? "" : "is-off"}" data-autotoggle="autoDoc">${CHK_MINI}</span>
+                <div>
+                  <div class="auto-title">File original referral PDF under Documents</div>
+                  <div class="auto-sub">hennepin-referral-kowalczyk.pdf</div>
+                </div>
+              </div>
+              <span class="chk-circle">${CHK_MINI}</span>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    scroll.querySelectorAll("[data-field]").forEach((el) => {
+      el.addEventListener("click", () => setActiveField(el.getAttribute("data-field"), false));
+      el.addEventListener("mouseenter", () => setActiveField(el.getAttribute("data-field"), false));
+    });
+
+    scroll.querySelectorAll("[data-autotoggle]").forEach((box) => {
+      box.closest(".auto-row")?.addEventListener("click", () => {
+        const key = box.getAttribute("data-autotoggle");
+        state.referral[key] = !state.referral[key];
+        renderAll();
+      });
+    });
+
+    document.getElementById("btn-review-jump")?.addEventListener("click", () => {
+      const target = currentMode === "sa" ? "line2-code" : "phone";
+      setActiveField(target, true);
+      document.getElementById("flagged-input")?.focus();
+    });
+
+    document.getElementById("btn-confirm-flag")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const inp = document.getElementById("flagged-input");
+      if (currentMode === "sa") {
+        if (inp) state.sa.line2Code = inp.value.trim() || state.sa.line2Code;
+        state.sa.flaggedConfirmed = true;
+        showToast("Modifier S5130 TG confirmed");
+      } else {
+        if (inp) state.referral.phone = inp.value.trim() || state.referral.phone;
+        state.referral.flaggedConfirmed = true;
+        showToast("Client phone (612) 555-0194 confirmed");
+      }
+      renderAll();
+    });
+  }
+
+  function setActiveField(fieldId, focusRight) {
+    if (!fieldId) return;
+    activeField = fieldId;
+    document.querySelectorAll(".pdf-bbox").forEach((el) => {
+      el.classList.toggle("is-active", el.getAttribute("data-field") === fieldId);
+    });
+    document.querySelectorAll("#form-scroll [data-field]").forEach((el) => {
+      el.classList.toggle("is-active", el.getAttribute("data-field") === fieldId);
+    });
+    if (focusRight) {
+      const rightEl = document.querySelector(`#form-scroll [data-field="${fieldId}"]`);
+      rightEl?.scrollIntoView({ block: "nearest" });
+    }
+    drawConnector();
+  }
+
+  function drawConnector() {
+    const svg = document.getElementById("connector-svg");
+    const shell = document.getElementById("split-shell");
+    if (!svg || !shell) return;
+    const leftEl = document.querySelector(`.pdf-bbox[data-field="${activeField}"]`);
+    const rightEl = document.querySelector(`#form-scroll [data-field="${activeField}"]`);
+    if (!leftEl || !rightEl) {
+      svg.innerHTML = "";
+      return;
+    }
+
+    const sR = shell.getBoundingClientRect();
+    const lR = leftEl.getBoundingClientRect();
+    const rR = rightEl.getBoundingClientRect();
+
+    const x1 = lR.right - sR.left + 4;
+    const y1 = lR.top + lR.height / 2 - sR.top;
+    const x2 = rR.left - sR.left - 3;
+    const y2 = rR.top + rR.height / 2 - sR.top;
+
+    if (y1 < 42 || y1 > sR.height - 6 || y2 < 42 || y2 > sR.height - 6) {
+      svg.innerHTML = "";
+      return;
+    }
+
+    const dx = Math.max(48, (x2 - x1) * 0.48);
+    const dy = Math.abs(y2 - y1);
+    const archY1 = dy < 24 ? y1 - 22 : y1;
+    const archY2 = dy < 24 ? y2 - 18 : y2;
+    const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${archY1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${archY2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    const color = isFieldFlagged(activeField) ? "#D97706" : "#156B45";
+    const glowColor = isFieldFlagged(activeField) ? "rgba(217, 119, 6, 0.18)" : "rgba(21, 107, 69, 0.16)";
+
+    svg.innerHTML = `
+      <path d="${d}" fill="none" stroke="${glowColor}" stroke-width="6" stroke-linecap="round"/>
+      <path d="${d}" fill="none" stroke="${color}" stroke-width="1.85" stroke-linecap="round"/>
+      <circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="4.5" fill="${color}" stroke="#FFFFFF" stroke-width="1.8"/>
+      <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="4.5" fill="${color}" stroke="#FFFFFF" stroke-width="1.8"/>
+    `;
+  }
+
+  function renderAll() {
+    renderPdfDocument();
+    renderForm();
+    setActiveField(activeField, false);
+    requestAnimationFrame(() => {
+      syncSegThumbs();
+      drawConnector();
+    });
+  }
+
+  document.querySelectorAll("[data-mode-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      currentMode = btn.getAttribute("data-mode-btn");
+      activeField = currentMode === "sa" ? "line2-code" : "phone";
+      document.querySelectorAll("[data-mode-btn]").forEach((b) => {
+        b.setAttribute("aria-selected", b === btn ? "true" : "false");
+      });
+      renderAll();
+    });
+  });
+
+  function applyZoom() {
+    document.getElementById("zoom-lbl").textContent = `${zoomPct}%`;
+    document.getElementById("pdf-sheet").style.transform = `scale(${zoomPct / 100})`;
+    setTimeout(drawConnector, 190);
+  }
+  document.getElementById("zoom-in")?.addEventListener("click", () => { zoomPct = Math.min(115, zoomPct + 10); applyZoom(); });
+  document.getElementById("zoom-out")?.addEventListener("click", () => { zoomPct = Math.max(85, zoomPct - 10); applyZoom(); });
+  document.getElementById("zoom-fit")?.addEventListener("click", () => { zoomPct = 100; applyZoom(); });
+
+  document.getElementById("btn-reextract")?.addEventListener("click", () => {
+    const scroll = document.getElementById("form-scroll");
+    scroll.classList.add("is-extracting");
+    setTimeout(() => {
+      scroll.classList.remove("is-extracting");
+      showToast("Re-extracted fields from source PDF");
+      drawConnector();
+    }, 900);
+  });
+
+  document.getElementById("btn-upload")?.addEventListener("click", () => {
+    showToast("Ready for DHS Service Agreement or County Referral PDF");
+  });
+
+  document.getElementById("btn-save")?.addEventListener("click", () => {
+    if (currentMode === "sa") {
+      state.sa.flaggedConfirmed = true;
+      showToast("Saved SA #902184 to Grace Kowalski and filed PDF under Documents");
+    } else {
+      state.referral.flaggedConfirmed = true;
+      showToast("Created Walter Kowalczyk intake chart and filed PDF under Documents");
+    }
+    renderAll();
+  });
+
+  document.getElementById("btn-skip")?.addEventListener("click", () => {
+    showToast("Kept PDF queued in Intake without saving");
+  });
+
+  document.getElementById("pdf-viewport")?.addEventListener("scroll", drawConnector);
+  document.getElementById("form-scroll")?.addEventListener("scroll", drawConnector);
+  window.addEventListener("resize", () => requestAnimationFrame(() => { syncSegThumbs(); drawConnector(); }));
+
+  // Sync initial button selected state from URL param
+  document.querySelectorAll("[data-mode-btn]").forEach((b) => {
+    b.setAttribute("aria-selected", b.getAttribute("data-mode-btn") === currentMode ? "true" : "false");
+  });
+
+  renderAll();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { syncSegThumbs(); drawConnector(); });
+  }
+  window.addEventListener("load", () => { syncSegThumbs(); drawConnector(); });
+  setTimeout(() => { syncSegThumbs(); drawConnector(); }, 100);
+})();
+</script>
+</body>
+</html>

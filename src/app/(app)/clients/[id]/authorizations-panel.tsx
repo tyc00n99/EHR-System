@@ -10,7 +10,7 @@ import { Icon } from "@/components/icons";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { labelForCode } from "@/lib/hcpcs";
 import { fmtDate, fmtDateNum, fmtMoney } from "@/lib/format";
-import { createAgreement, extractAgreement, updateAgreement } from "../actions";
+import { createAgreement, extractAgreement, saveReviewedAgreement, updateAgreement } from "../actions";
 import { AgreementEditForm } from "./agreements/[agreementId]/edit-form";
 import { AgreementForm } from "./agreements/new/agreement-form";
 import { AgreementArchiveButton, AgreementStatusButton } from "./agreement-status";
@@ -163,7 +163,7 @@ function AgreementDialog({ personId, item: current, defaultCounty, aiReady, onCl
               </div>
             </>
           ) : (
-            <AgreementForm action={createAgreement.bind(null, personId)} extract={extractAgreement.bind(null, personId)} cancelHref={`/clients/${personId}`} defaultCounty={defaultCounty} aiReady={aiReady} onSaved={onSaved} onCancel={onClose} />
+            <AgreementForm action={createAgreement.bind(null, personId)} extract={extractAgreement.bind(null, personId)} saveReviewed={saveReviewedAgreement.bind(null, personId)} cancelHref={`/clients/${personId}`} defaultCounty={defaultCounty} aiReady={aiReady} onSaved={onSaved} onCancel={onClose} />
           )}
         </div>
       </DialogContent>
