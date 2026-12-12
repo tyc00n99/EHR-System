@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent } from "react";
+import { BorderBeam } from "border-beam";
 import { ArrowUp, CornerDownLeft, Square, X } from "lucide-react";
 import { cx } from "@/components/kit";
 import { Dictation } from "./dictation";
@@ -134,6 +135,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
 
   return (
     <div className="relative w-full">
+      <BorderBeam size="md" colorVariant="colorful" theme="light" strength={0.7} className="w-full">
       <div className="own-focus rounded-[24px] bg-white px-5 pb-3 pt-4 shadow-[0_1px_2px_rgba(17,24,39,0.04),0_12px_40px_-12px_rgba(17,24,39,0.14)] transition-shadow focus-within:shadow-[0_1px_2px_rgba(17,24,39,0.05),0_16px_48px_-12px_rgba(17,24,39,0.2)]">
         {chips.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5">
@@ -173,6 +175,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
             : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#1A1816] text-white hover:bg-black disabled:opacity-25"><ArrowUp className="size-4" /></button>}
         </div>
       </div>
+      </BorderBeam>
 
       {open && (
         <div id="evvora-ai-menu" role="listbox" className={cx("absolute inset-x-0 z-30 max-h-[50vh] overflow-y-auto rounded-[18px] bg-white p-1.5 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_18px_48px_-12px_rgba(17,24,39,0.22)]", dock ? "bottom-full mb-2" : "top-full mt-2")}>
