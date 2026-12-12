@@ -5,7 +5,7 @@ import { fmtDateTime } from "@/lib/format";
 
 export const metadata = { title: "Audit log" };
 
-const actionTone = { insert: "ok", update: "accent", delete: "danger", login: "neutral", logout: "neutral", reveal: "warn" } as const;
+const actionTone = { insert: "ok", update: "accent", delete: "danger", login: "neutral", logout: "neutral", reveal: "warn", approve: "accent" } as const;
 
 export default async function AuditPage() {
   await requireAbility("settings");

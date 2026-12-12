@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Badge, Button, Textarea, cx } from "@/components/kit";
 import { saveDraftToDocuments } from "@/app/(app)/assistant/actions";
 import { DRAFT_LABEL, REF_PATTERN, type AssistantContext, type AssistantDraft, type AssistantSource, type NoteDraftFacts } from "@/lib/ai/assistant/types";
-import { LoonaMark } from "./loona-mark";
+import { LoonaMark, useLoonaNod } from "./loona-mark";
 import { useAssistant, type Turn } from "./use-assistant";
 
 /**
@@ -195,6 +195,8 @@ function DraftCard({ draft, sources, target, canSave, context }: { draft: Assist
   const [title, setTitle] = useState(draft.title);
   const [reviewed, setReviewed] = useState(false);
   const [state, setState] = useState<"idle" | "saving" | "used" | "saved">("idle");
+  // The draft's own mark nods once when it is used in the note or saved (Agent 2.0).
+  const [approved, nod] = useLoonaNod();
   const isNote = draft.kind === "progress_review";
   const forOpenNote = isNote && target && (!draft.visitId || draft.visitId === context.visitId);
   const personId = draft.personId ?? context.personId;
@@ -205,7 +207,7 @@ function DraftCard({ draft, sources, target, canSave, context }: { draft: Assist
     if (!personId) return;
     setState("saving");
     const r = await saveDraftToDocuments({ personId, kind: draft.kind === "progress_review" ? "other" : draft.kind, title, body, reviewed: reviewed as true });
-    if (r.ok) { setState("saved"); toast.success(r.message); } else { setState("idle"); toast.error(r.message); }
+    if (r.ok) { setState("saved"); nod(); toast.success(r.message); } else { setState("idle"); toast.error(r.message); }
   };
 
   return (
@@ -216,7 +218,7 @@ function DraftCard({ draft, sources, target, canSave, context }: { draft: Assist
         <Badge tone="neutral">{DRAFT_LABEL[draft.kind]}</Badge>
       </div>
       <div className="space-y-3 p-3.5">
-        <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><LoonaMark /><span className="font-medium text-text-strong">EVVora AI draft</span>, not saved. Edit anything before you use it.</div>
+        <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><LoonaMark state={approved ? "approved" : "idle"} /><span className="font-medium text-text-strong">EVVora AI draft</span>, not saved. Edit anything before you use it.</div>
         <Textarea value={body} onChange={(e) => { setBody(e.target.value); if (state === "used") setState("idle"); }} className="min-h-56 text-[14px] leading-6" aria-label="Draft text" />
         {(draft.missing.length > 0 || placeholders.length > 0) && (
           <div className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">
@@ -235,7 +237,7 @@ function DraftCard({ draft, sources, target, canSave, context }: { draft: Assist
         )}
         <div className="flex flex-wrap items-center gap-2">
           {forOpenNote && (
-            <Button type="button" onClick={() => { target!.apply(body); setState("used"); toast.success(`Placed in ${target!.label}. Read it once more, then save and sign the note.`); }} className="h-[34px] rounded-full px-4">
+            <Button type="button" onClick={() => { target!.apply(body); setState("used"); nod(); toast.success(`Placed in ${target!.label}. Read it once more, then save and sign the note.`); }} className="h-[34px] rounded-full px-4">
               {state === "used" ? <><Check className="size-4" />In the note</> : <>Use in {target!.label.toLowerCase()}</>}
             </Button>
           )}
