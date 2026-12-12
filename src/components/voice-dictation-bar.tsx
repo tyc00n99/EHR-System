@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Loader2, Mic } from "lucide-react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
+import { useVoiceGlowStream } from "@/components/voice-glow";
 
 /**
  * Voice to a structured 245D note (Dec 11, 2026). One terracotta pill with a fixed height, so its
@@ -45,6 +46,8 @@ type Phase = "idle" | "listening" | "working";
 export function VoiceDictationBar({ personId, onInsert, disabled }: { personId: string; onInsert: (text: string) => void; disabled?: boolean }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
+  const [live, setLive] = useState<MediaStream | null>(null);
+  useVoiceGlowStream(live);
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const stream = useRef<MediaStream | null>(null);
@@ -64,6 +67,7 @@ export function VoiceDictationBar({ personId, onInsert, disabled }: { personId: 
     raf.current = tick.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
+    setLive(null);
     void audioCtx.current?.close().catch(() => {});
     audioCtx.current = null;
   };
@@ -105,6 +109,7 @@ export function VoiceDictationBar({ personId, onInsert, disabled }: { personId: 
       if (type !== null && navigator.mediaDevices?.getUserMedia) {
         const s = await navigator.mediaDevices.getUserMedia({ audio: true });
         stream.current = s;
+        setLive(s);
         const r = new MediaRecorder(s, type ? { mimeType: type } : undefined);
         r.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data); };
         r.onstop = () => { void finish(r.mimeType || type || "audio/webm"); };

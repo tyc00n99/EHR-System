@@ -5,6 +5,7 @@ import { BorderBeam } from "border-beam";
 import { ArrowUp, CornerDownLeft, Square, X } from "lucide-react";
 import { cx } from "@/components/kit";
 import { Dictation } from "./dictation";
+import { VoiceGlowArea } from "@/components/voice-glow";
 import { EvvoraAiMark } from "./evvora-ai-mark";
 
 /**
@@ -135,6 +136,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
 
   return (
     <div className="relative w-full">
+      <VoiceGlowArea borderRadius={24} className="w-full">
       <BorderBeam size="md" colorVariant="colorful" theme="light" strength={0.7} className="w-full">
       <div className="own-focus rounded-[24px] bg-white px-5 pb-3 pt-4 shadow-[0_1px_2px_rgba(17,24,39,0.04),0_12px_40px_-12px_rgba(17,24,39,0.14)] transition-shadow focus-within:shadow-[0_1px_2px_rgba(17,24,39,0.05),0_16px_48px_-12px_rgba(17,24,39,0.2)]">
         {chips.length > 0 && (
@@ -176,6 +178,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
         </div>
       </div>
       </BorderBeam>
+      </VoiceGlowArea>
 
       {open && (
         <div id="evvora-ai-menu" role="listbox" className={cx("absolute inset-x-0 z-30 max-h-[50vh] overflow-y-auto rounded-[18px] bg-white p-1.5 shadow-[0_1px_2px_rgba(17,24,39,0.05),0_18px_48px_-12px_rgba(17,24,39,0.22)]", dock ? "bottom-full mb-2" : "top-full mt-2")}>

@@ -13,6 +13,7 @@ import { TimeInput } from "@/components/time-input";
 import type { ActionState } from "@/lib/validation";
 import { AssistantChat } from "@/components/assistant/assistant-chat";
 import { Dictation } from "@/components/assistant/dictation";
+import { VoiceGlowScope, VoiceGlowTarget } from "@/components/voice-glow";
 import { acceptNote, cleanDictation, draftProgressReview, recordMedAdmin, returnNote, saveDocumentation, signVisitWithCode } from "../record-actions";
 
 /**
@@ -196,12 +197,16 @@ export function RecordForm({
                 <span className="text-[13px] font-semibold uppercase tracking-[0.08em] text-warn">Audit protection triggered</span>
               </div>
             ) : <SectionHead n={2} title="Contemporaneous progress narrative and assistance" />}
+            <VoiceGlowScope>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="mr-auto text-[13.5px] text-muted-foreground">What {personFirst} did, the support given, and progress. Objective, past tense, in English.</span>
               {!locked && <Dictation onText={(t) => setNote((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} clean={aiReady ? (spoken) => cleanDictation(visitId, spoken) : undefined} />}
               {aiReady && <Button type="button" variant="secondary" onClick={draft} disabled={drafting} className="h-7 gap-1.5 text-[13px]">{drafting ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}{drafting ? "Drafting" : "Draft from what I marked"}</Button>}
             </div>
-            <MarkedTextarea name="shiftNote" value={note} onChange={setNote} ranges={locked ? [] : audit.ranges} warn={audit.warn && !locked} placeholder={`${personFirst} …`} />
+            <VoiceGlowTarget borderRadius={10}>
+              <MarkedTextarea name="shiftNote" value={note} onChange={setNote} ranges={locked ? [] : audit.ranges} warn={audit.warn && !locked} placeholder={`${personFirst} …`} />
+            </VoiceGlowTarget>
+            </VoiceGlowScope>
             {e.shiftNote && <div className="mt-1 text-[13px] text-danger">{e.shiftNote}</div>}
             {audit.warn && !locked && <AuditAlert pct={audit.pct} match={audit.match} note={note} personFirst={personFirst} visitDay={visitDay} />}
             {attested && <input type="hidden" name="similarityAttest" value="true" />}

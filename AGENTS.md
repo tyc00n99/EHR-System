@@ -600,10 +600,13 @@ Tycoon's spec. `mobile/capacitor.config.ts` appends `EVVoraApp/1.0 Capacitor` to
 - `@capacitor/status-bar` 8 is installed; `NativeStatusBar` (root layout) re-applies dark icons on white through `window.Capacitor.Plugins.StatusBar` and does nothing in a browser. Android launch theme and iOS `UIStatusBarStyleDarkContent` are white with dark icons.
 - After pulling: `cd mobile && npm install && npx cap sync`, then Run in Android Studio and Xcode.
 
-<!-- BEGIN:nextjs-agent-rules -->
+## Voice glow (December 12, 2026)
+Tycoon's pick from libraries.dev (`voice-glow`, MIT, no network calls). `src/components/voice-glow.tsx`: while a dictation control has the microphone live, a colourful glow rises from the bottom edge of the field the words land in and grows with the voice; at rest nothing shows (`idle={0}`, `active` only with a stream). `VoiceGlowScope` holds the stream, `VoiceGlowTarget` draws it around the field (split because the mic button and the field are often siblings), `VoiceGlowArea` is both. A voice control hands over its stream with `useVoiceGlowStream`. Used on all four voice surfaces: the EVVora AI composer, the service record's progress narrative, the phone's shift note (`VoiceDictationBar`, `type="mobile"`) and the Messages pill (`type="pill"`). On the AI composer it wraps the `BorderBeam` (glow outside, beam inside, `borderRadius={24}` because the glow's first child is the beam's wrapper). The assistant `Dictation` uses speech recognition, which exposes no audio, so inside a scope it opens a second listen-only stream for the meter and closes it with the dictation. Any new voice input should sit inside a scope. Headless Chromium crashes when SpeechRecognition starts with a fake mic; stub it in Playwright to test.
 
 ## EVVora AI composer border beam (December 12, 2026)
 - Tycoon asked for the Border beam from libraries.dev. `border-beam` (npm, zero runtime deps) wraps the EVVora AI composer box in `src/components/assistant/composer.tsx`: `size="md" colorVariant="colorful" theme="light" strength={0.7}`, the settings Tycoon gave. It shows on the home workspace and the docked chat composer. The library injects its own styles (allowed by the CSP's `style-src 'unsafe-inline'`) and stops on reduced motion.
+
+<!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
 
