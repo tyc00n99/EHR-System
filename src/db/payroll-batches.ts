@@ -1,0 +1,97 @@
+/**
+ * Payroll batches (Dec 12, 2026): the locked snapshot behind every payroll export. Takes the database
+ * as an argument so the tests drive it on PGlite. Every write goes through `audited`.
+ *
+ * Lock is idempotent: one non-void batch per period start, end and provider. A second Approve returns
+ * the batch already locked instead of a fresh one, so numbers never drift between two downloads.
+ * Void rewrites the key, which frees the slot for a new snapshot after notes were fixed.
+ */
+import { asc, desc, eq, and } from "drizzle-orm";
+import { audited, type Executor } from "./audited";
+import * as schema from "./schema";
+import { round2, totalsOf, type PayrollLine, type PayrollProvider } from "@/lib/payroll-export";
+
+export const batchKey = (periodStart: string, periodEnd: string, provider: PayrollProvider) => `${periodStart}|${periodEnd}|${provider}`;
+
+export interface LockInput {
+  periodStart: string;
+  periodEnd: string;
+  provider: PayrollProvider;
+  includeHeld: boolean;
+  lines: PayrollLine[];
+  companyCode?: string | null;
+  providerBatchId?: string | null;
+}
+
+const n2 = (n: number) => round2(n).toFixed(2);
+
+export async function findActiveBatch(db: Executor, periodStart: string, periodEnd: string, provider: PayrollProvider) {
+  const [b] = await db.select().from(schema.payrollBatches).where(eq(schema.payrollBatches.idempotencyKey, batchKey(periodStart, periodEnd, provider))).limit(1);
+  return b ?? null;
+}
+
+export async function lockPayrollBatch(db: Executor, actorUserId: string | null, input: LockInput): Promise<{ batch: schema.PayrollBatch; created: boolean }> {
+  const existing = await findActiveBatch(db, input.periodStart, input.periodEnd, input.provider);
+  if (existing) return { batch: existing, created: false };
+  const totals = totalsOf(input.lines);
+  try {
+    const batch = await db.transaction(async (tx) => {
+      const w = audited(tx, { userId: actorUserId });
+      const b = await w.insert(schema.payrollBatches, {
+        periodStart: input.periodStart, periodEnd: input.periodEnd, provider: input.provider, status: "locked", includeHeld: input.includeHeld,
+        totalRegularHours: n2(totals.regularHours), totalOvertimeHours: n2(totals.overtimeHours), totalGrossPay: n2(totals.grossPay), heldVisitCount: totals.heldVisitCount,
+        companyCode: input.companyCode?.trim() || null, providerBatchId: input.providerBatchId?.trim() || null,
+        idempotencyKey: batchKey(input.periodStart, input.periodEnd, input.provider), lockedBy: actorUserId,
+      });
+      for (const l of input.lines) {
+        await w.insert(schema.payrollBatchLines, {
+          batchId: b.id, staffId: l.staffId, staffName: l.staffName, firstName: l.firstName, lastName: l.lastName, title: l.title, payrollExternalId: l.payrollExternalId,
+          regularHours: n2(l.regularHours), overtimeHours: n2(l.overtimeHours), hourlyRate: n2(l.hourlyRate), grossPay: n2(l.grossPay),
+          readyVisitCount: l.readyVisitCount, heldVisitCount: l.heldVisitCount,
+        });
+      }
+      return b;
+    });
+    return { batch, created: true };
+  } catch (e) {
+    // Two reviewers pressed Approve at once: the unique key let one through; hand the other the same batch.
+    const raced = await findActiveBatch(db, input.periodStart, input.periodEnd, input.provider);
+    if (raced) return { batch: raced, created: false };
+    throw e;
+  }
+}
+
+export async function markBatchExported(db: Executor, actorUserId: string | null, batchId: string) {
+  const [b] = await db.select().from(schema.payrollBatches).where(eq(schema.payrollBatches.id, batchId)).limit(1);
+  if (!b || b.status !== "locked") return b ?? null;
+  return audited(db, { userId: actorUserId }).update(schema.payrollBatches, batchId, { status: "exported", exportedAt: new Date(), exportedBy: actorUserId });
+}
+
+export async function voidPayrollBatch(db: Executor, actorUserId: string | null, batchId: string) {
+  const [b] = await db.select().from(schema.payrollBatches).where(eq(schema.payrollBatches.id, batchId)).limit(1);
+  if (!b) throw new Error("That payroll batch does not exist.");
+  if (b.status === "void") return b;
+  return audited(db, { userId: actorUserId }).update(schema.payrollBatches, batchId, { status: "void", idempotencyKey: `${b.idempotencyKey}|void|${b.id}` });
+}
+
+export async function getBatch(db: Executor, batchId: string) {
+  const [b] = await db.select().from(schema.payrollBatches).where(eq(schema.payrollBatches.id, batchId)).limit(1);
+  return b ?? null;
+}
+
+/** The snapshot's lines, as `PayrollLine`s the formatters take. Held hours and pay were not frozen, so they read 0. */
+export async function batchLines(db: Executor, batchId: string): Promise<PayrollLine[]> {
+  const rows = await db.select().from(schema.payrollBatchLines).where(eq(schema.payrollBatchLines.batchId, batchId)).orderBy(asc(schema.payrollBatchLines.lastName), asc(schema.payrollBatchLines.firstName));
+  return rows.map((r) => ({
+    staffId: r.staffId, staffName: r.staffName, firstName: r.firstName, lastName: r.lastName, title: r.title, payrollExternalId: r.payrollExternalId,
+    regularHours: Number(r.regularHours), overtimeHours: Number(r.overtimeHours), hourlyRate: Number(r.hourlyRate), grossPay: Number(r.grossPay),
+    readyVisitCount: r.readyVisitCount, heldVisitCount: r.heldVisitCount, heldHours: 0, heldPay: 0,
+  }));
+}
+
+/** Every batch for a period, newest first, void ones included, with who locked and exported each. */
+export async function listPeriodBatches(db: Executor, periodStart: string, periodEnd: string) {
+  return db.select().from(schema.payrollBatches)
+    .where(and(eq(schema.payrollBatches.periodStart, periodStart), eq(schema.payrollBatches.periodEnd, periodEnd)))
+    .orderBy(desc(schema.payrollBatches.lockedAt));
+}

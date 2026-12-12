@@ -68,3 +68,27 @@ export async function saveOvertimeRules(_prev: ActionState, fd: FormData): Promi
   refreshAll();
   return { ok: true, message: "Overtime rules saved." };
 }
+
+/**
+ * The payroll system the pay-period close exports for (Dec 12, 2026). ADP needs its 3-character company
+ * code; the batch ID defaults to EVV. Choosing "standard" stores null, the plain EVVora CSV.
+ */
+export async function savePayrollProvider(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireAbility("settings");
+  const raw = String(fd.get("provider") ?? "");
+  const provider = raw === "adp" || raw === "gusto" || raw === "quickbooks" ? raw : raw === "standard" ? null : undefined;
+  const co = String(fd.get("adpCompanyCode") ?? "").trim().toUpperCase();
+  const batch = String(fd.get("adpBatchId") ?? "").trim().toUpperCase() || "EVV";
+  const errors: Record<string, string> = {};
+  if (provider === undefined) errors.provider = "Choose your payroll system";
+  if (provider === "adp" && co && !/^[A-Z0-9]{2,4}$/.test(co)) errors.adpCompanyCode = "ADP company codes are 2 to 4 letters or numbers, usually 3";
+  if (provider === "adp" && !/^[A-Z0-9]{1,8}$/.test(batch)) errors.adpBatchId = "Letters and numbers only, up to 8";
+  if (Object.keys(errors).length) return { errors };
+  const db = await getDb();
+  const org = await getOrganization();
+  await audited(db, { userId: user.id }).update(schema.organizations, org.id, { payrollProvider: provider ?? null, ...(provider === "adp" ? { adpCompanyCode: co || null, adpBatchId: batch } : {}) });
+  revalidatePath("/settings");
+  revalidatePath("/reports/payroll");
+  revalidatePath("/staff", "layout");
+  return { ok: true, message: "Payroll provider saved." };
+}

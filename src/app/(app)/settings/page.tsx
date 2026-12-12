@@ -5,6 +5,7 @@ import Link from "next/link";
 import { currentPayPeriod, describePayRule } from "@/lib/pay-period";
 import { getOvertimeRules, getPayRules, listPaySchedules } from "@/db/pay-queries";
 import { PaySettings } from "./pay-settings";
+import { getPayrollSettings } from "@/db/payroll-queries";
 import { DocumentTypesEditor } from "./document-types";
 import { OrgForm } from "./org-form";
 import { RolesEditor } from "./roles-editor";
@@ -68,7 +69,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       {tab === "roles" && <RolesEditor overrides={overrides} />}
       {tab === "evv" && <EvvSection userId={user.id} />}
       {tab === "integrations" && <IntegrationsSection userId={user.id} />}
-      {tab === "pay" && <PaySettings schedules={schedules.map((s) => ({ id: s.id, effectiveFrom: s.effectiveFrom, frequency: s.frequency, anchorDate: s.anchorDate }))} overtime={overtime} />}
+      {tab === "pay" && <PaySettings schedules={schedules.map((s) => ({ id: s.id, effectiveFrom: s.effectiveFrom, frequency: s.frequency, anchorDate: s.anchorDate }))} overtime={overtime} payroll={await getPayrollSettings()} />}
     </div>
   );
 }

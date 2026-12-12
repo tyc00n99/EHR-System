@@ -414,6 +414,13 @@
       "when": 1797115377382,
       "tag": "0058_signature_style",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797115848199,
+      "tag": "0059_payroll_close",
+      "breakpoints": true
     }
   ]
 }

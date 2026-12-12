@@ -19,7 +19,8 @@ function defaultNoteRange() {
 }
 
 export default async function ReportsPage() {
-  await requireAbility("review");
+  const user = await requireAbility("review");
+  const viewPay = user.abilities.includes("view_pay");
   const periods = recentPayPeriods(6, await getPayRules()).reverse();
   const [people, agreements] = await Promise.all([listPeople(), listAgreementsWithUsage()]);
   const clients: NotesReportClient[] = people.filter((p) => p.status !== "discharged" || agreements.some((a) => a.agreement.personId === p.id)).map((p) => {
@@ -29,8 +30,8 @@ export default async function ReportsPage() {
   });
   const { todayLocal, quarterStart } = defaultNoteRange();
   const reports = [
-    { key: "payroll", title: "Payroll hours", desc: "Hours, units, and gross pay by caregiver, with unsigned counts. Hand to payroll at the end of each period.", file: "payroll" },
-  ];
+    { key: "payroll", title: "Payroll hours", desc: "Review each pay period, then approve, lock and export it for ADP, Gusto, QuickBooks or a standard CSV. Ready hours only unless you include held visits.", file: "payroll" },
+  ].filter(() => viewPay);
   return (
     <div>
       <PageHeader title="Reports" meta={<span>Progress notes for the county, payroll by pay period. Claim-line exports live under Billing.</span>} />
@@ -45,6 +46,7 @@ export default async function ReportsPage() {
                 <li key={p.startDate} className="flex items-center justify-between gap-3 px-5 py-2.5">
                   <span className="text-[13px]">{i === 0 ? "Current period" : "Pay period"} <span className="ml-1 text-muted-foreground">{p.label}</span></span>
                   <span className="flex items-center gap-1">
+                    <Link href={`/reports/payroll?period=${p.startDate}`} className="mr-1 inline-flex h-7 items-center rounded-[var(--radius-btn)] bg-primary px-2.5 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover">Review &amp; export</Link>
                     <DownloadButton href={`/reports/${r.file}.pdf?period=${p.startDate}`} icon="doc" className="h-7 px-2.5 text-[13px]">PDF</DownloadButton>
                     <Link href={`/reports/${r.file}.csv?period=${p.startDate}`} className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-btn)] border border-line px-2.5 text-[13px] font-medium text-text hover:bg-hover"><Icon.download size={13} />CSV</Link>
                   </span>

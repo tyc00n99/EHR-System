@@ -10,7 +10,7 @@ const money = (n: number) => n.toLocaleString("en-US", { style: "currency", curr
 
 /** Payroll hours by caregiver for one pay period. Pay rates are admin-only, so supervisors get hours and units without cost columns. */
 export async function GET(req: Request) {
-  const user = await requireAbility("review");
+  const user = await requireAbility("view_pay");
   const period = payPeriodFromParam(new URL(req.url).searchParams.get("period"), await getPayRules());
   const [lines, org] = await Promise.all([periodLines(period.start, period.end), getOrganization()]);
   const by = Object.values(lines.reduce<Record<string, { name: string; visits: number; minutes: number; units: number; rate: number; unsigned: number }>>((acc, l) => {

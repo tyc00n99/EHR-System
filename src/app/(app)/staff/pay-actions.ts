@@ -64,3 +64,16 @@ export async function setOvertimeExempt(staffId: string, exempt: boolean): Promi
   revalidatePath(`/staff/${staffId}`);
   return { ok: true, message: exempt ? "Exempt from overtime." : "Overtime applies." };
 }
+
+/** The caregiver's ID in the payroll system (ADP File #, Gusto or QuickBooks employee ID). Blank clears it. */
+export async function setPayrollExternalId(staffId: string, value: string): Promise<ActionState> {
+  const user = await authorize();
+  const id = value.trim();
+  if (id.length > 40) return { error: "That ID is too long. Payroll IDs are at most 40 characters." };
+  if (id && !/^[A-Za-z0-9._-]+$/.test(id)) return { error: "Use letters, numbers, dots, dashes or underscores only." };
+  const db = await getDb();
+  await audited(db, { userId: user.id }).update(schema.staff, staffId, { payrollExternalId: id || null });
+  revalidatePath(`/staff/${staffId}`);
+  revalidatePath("/reports/payroll");
+  return { ok: true, message: id ? `Payroll ID saved.` : "Payroll ID cleared." };
+}
