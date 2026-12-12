@@ -67,7 +67,6 @@ export function HomeAssistant({ abilities, name, now, directory = [], ask = null
         </div>
       )}
 
-      {!first && <p className="pb-1 text-center text-[11.5px] text-[#8C857D]">EVVora AI cites live agency records. Verify before billing.</p>}
     </div>
   );
 }
