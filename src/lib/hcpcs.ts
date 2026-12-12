@@ -105,3 +105,44 @@ export function abbreviationForCode(code: string, modifiers: string[]): string {
   const match = SERVICE_CODES.find((s) => serviceCodeKey(s) === key) ?? SERVICE_CODES.find((s) => s.code === code);
   return match ? ABBREVIATIONS[match.serviceTypeId] ?? "" : "";
 }
+
+/**
+ * The schedule's plain service names (Dec 12, 2026): what a coordinator calls the service out loud,
+ * never the claim line. The code and modifiers stay on the shift for billing and compliance.
+ */
+const TYPE_LABELS: Record<string, string> = {
+  "ihs-with-training": "IHS", "ihs-without-training": "IHS", "ihs-family-training": "IHS",
+  "respite-in-home": "Respite", "respite-out-of-home": "Respite", "crisis-respite": "Crisis respite",
+  homemaker: "Homemaker", "adult-companion": "Companion", "night-supervision": "Night supervision",
+  "emergency-assistance": "Emergency assistance", icls: "ICLS", "positive-support": "Positive support",
+  "day-support": "Day support", prevocational: "Prevocational", "employment-exploration": "Employment",
+  "employment-development": "Employment", "employment-support": "Employment", sils: "ILS",
+};
+
+/** Colour family on the schedule: lavender IHS, sage homemaker and companion, amber respite and ICLS, slate for the rest. */
+export type ServiceCategory = "ihs" | "hm" | "respite" | "other";
+const TYPE_CATEGORY: Record<string, ServiceCategory> = {
+  "ihs-with-training": "ihs", "ihs-without-training": "ihs", "ihs-family-training": "ihs",
+  homemaker: "hm", "adult-companion": "hm",
+  "respite-in-home": "respite", "respite-out-of-home": "respite", "crisis-respite": "respite", icls: "respite",
+};
+
+function catalogueEntry(code: string, modifiers: string[]) {
+  const key = [code, ...modifiers].join(" ");
+  return SERVICE_CODES.find((s) => serviceCodeKey(s) === key) ?? SERVICE_CODES.find((s) => s.code === code && s.modifiers.every((m) => modifiers.includes(m))) ?? SERVICE_CODES.find((s) => s.code === code);
+}
+
+/** "IHS", "Homemaker", "Respite", "ICLS"… for a code + modifiers; the bare code when the catalogue does not know it. */
+export function serviceTypeLabel(code: string, modifiers: string[]): string {
+  const m = catalogueEntry(code, modifiers);
+  return m ? TYPE_LABELS[m.serviceTypeId] ?? m.label : code;
+}
+
+export function serviceTypeId(code: string, modifiers: string[]): string {
+  return catalogueEntry(code, modifiers)?.serviceTypeId ?? code;
+}
+
+export function serviceCategory(code: string, modifiers: string[]): ServiceCategory {
+  const m = catalogueEntry(code, modifiers);
+  return (m && TYPE_CATEGORY[m.serviceTypeId]) || "other";
+}

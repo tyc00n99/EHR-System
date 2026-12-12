@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Badge, Button, Field, FormError, Select, Textarea, cx } from "@/components/kit";
 import type { ActionState } from "@/lib/validation";
-import { cancelShift, createShifts, markMissed } from "./actions";
+import { cancelShift, createShifts, markMissed, rescheduleShift, restoreShift } from "./actions";
+import { fromLocalInput } from "@/lib/format";
 import { DateInput } from "@/components/date-input";
 import { TimeInput } from "@/components/time-input";
 
@@ -41,6 +42,7 @@ export function ShiftSheet({ shift, office }: { shift: { id: string; status: str
             {shift.note && <div className="flex gap-3"><dt className="w-24 text-muted-foreground">Note</dt><dd>{shift.note}</dd></div>}
             <div className="flex gap-3"><dt className="w-24 text-muted-foreground">Visit</dt><dd>{shift.visitId ? <Link href={`/visits/${shift.visitId}`} className="text-primary hover:underline">Open the service record</Link> : <span className="text-muted-foreground">Not clocked in yet</span>}</dd></div>
           </dl>
+          {office && shift.status === "scheduled" && <QuickTimes shift={shift} onDone={close} />}
           {office && shift.status === "scheduled" && (
             <div className="flex flex-wrap gap-2 border-t border-line-soft pt-4">
               <Button variant="outline" className="h-8" disabled={pending} onClick={() => { if (confirm("Cancel this shift?")) run(() => cancelShift(shift.id, "one")); }}>Cancel shift</Button>
@@ -51,6 +53,38 @@ export function ShiftSheet({ shift, office }: { shift: { id: string; status: str
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Quick Edit's times (Dec 12, 2026): the same server check as drag-to-reschedule, with Undo. */
+function QuickTimes({ shift, onDone }: { shift: { id: string; start: string; end: string }; onDone: () => void }) {
+  const router = useRouter();
+  const local = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)).replace(", ", "T");
+  const [date, setDate] = useState(local(shift.start).slice(0, 10));
+  const [from, setFrom] = useState(local(shift.start).slice(11, 16));
+  const [to, setTo] = useState(local(shift.end).slice(11, 16));
+  const [pending, start] = useTransition();
+  const save = () => start(async () => {
+    const a = fromLocalInput(`${date}T${from}`);
+    let b = fromLocalInput(`${date}T${to}`);
+    if (b <= a) b = new Date(b.getTime() + 86_400_000);
+    const r = await rescheduleShift(shift.id, a.toISOString(), b.toISOString());
+    if (!r.ok) { toast.error(r.message); return; }
+    const undo = r.undo;
+    toast.success(r.message, undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); router.refresh(); }); } } } : undefined);
+    router.refresh();
+    onDone();
+  });
+  return (
+    <div className="space-y-2 border-t border-line-soft pt-4">
+      <div className="text-[13px] font-medium text-text">Change the time</div>
+      <div className="grid grid-cols-3 gap-2">
+        <DateInput name="qdate" value={date} onChange={(e) => setDate(e.target.value)} />
+        <TimeInput name="qstart" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <TimeInput name="qend" value={to} onChange={(e) => setTo(e.target.value)} />
+      </div>
+      <Button className="h-8" disabled={pending} onClick={save}>{pending ? "Saving…" : "Save time"}</Button>
+    </div>
   );
 }
 

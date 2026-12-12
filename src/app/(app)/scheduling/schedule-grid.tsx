@@ -1,39 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { prefetchNoteBytes } from "@/components/note-bytes";
-import { useSearchParams } from "next/navigation";
-import { useDraftShift } from "./draft-store";
-import { useState } from "react";
-import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
-import { serviceColor } from "@/components/chart";
+import { fmtRange, fmtTime, hourLabel, hours1, NEAR_CAP, WEEK_CAP, type SchedRow, type SchedShift } from "./schedule-types";
+import s from "./schedule.module.css";
 
 /**
- * The schedule grid: one row per participant, one column per day, exactly as the reference draws it.
- * The row axis is the only thing that changes between the two modes — clients down the side in
- * "Clients", caregivers in "Team" — so both come through the same component.
+ * The two schedule views (Dec 12, 2026 redesign).
+ *
+ * Day: a swimlane per caregiver (or client), hours across the top, today's hours and the
+ * workweek's total in the rail with a 3px meter that turns amber at 38 hours. Scheduled cards drag
+ * sideways in 15-minute steps with a live time pill; past the window's edges they resist like a
+ * rubber band. A live EVV card resists too and opens the lock instead of moving.
+ *
+ * Week: seven columns of time. Where more than two shifts overlap, the first two show and a
+ * "+N more" pill opens the whole band in start order.
  */
 
-export interface GridEvent {
-  id: string;
-  date: string;                 // yyyy-mm-dd in Chicago
-  rowId: string;
-  time: string;                 // "9:00a – 1:00p"
-  title: string;                // the other participant
-  service: string;
-  code: string;
-  /** The service's schedule colour (src/lib/schedule-colors.ts); falls back to the app-wide hue. */
-  color?: string;
-  status: "scheduled" | "in_progress" | "completed" | "cancelled" | "missed";
-  /** The note a completed shift produced; clicking the chip opens it in place rather than the shift drawer. */
-  visitId?: string | null;
-}
-
 /**
- * Fetches the notes behind the completed events on screen once the page is idle, a few at a time,
- * so opening one is instant (Sept 28, 2026). Hovering a chip fetches that one at once.
+ * Fetches the notes behind the completed shifts on screen once the page is idle, a few at a time,
+ * so opening one is instant (Sept 28, 2026). Hovering a card fetches that one at once.
  */
 export function useWarmNotes(events: { status: string; visitId?: string | null }[]) {
   const ids = events.filter((e) => e.status === "completed" && e.visitId).map((e) => e.visitId!).join(",");
@@ -48,152 +36,391 @@ export function useWarmNotes(events: { status: string; visitId?: string | null }
   }, [ids]);
 }
 
-/** Opens the printed note over the schedule (`?note=`; `NotePreview` is mounted in the shell), the way a notes table row does. */
-function openNote(visitId: string) {
-  const u = new URL(window.location.href);
-  u.searchParams.set("note", visitId);
-  window.history.pushState(null, "", u.toString());
+export interface Pick { shift: SchedShift; el: HTMLElement }
+
+const CAT: Record<string, string> = { ihs: s.ihs, hm: s.hm, respite: s.respite, other: s.other };
+const catClass = (sh: SchedShift) => (sh.open ? s.open : CAT[sh.category] ?? s.other);
+
+/** Greedy lanes for overlapping shifts in one row. */
+function lanes(list: SchedShift[]) {
+  const ends: number[] = [];
+  const at = new Map<string, number>();
+  for (const sh of [...list].sort((a, b) => a.startMin - b.startMin)) {
+    let lane = ends.findIndex((e) => e <= sh.startMin);
+    if (lane === -1) { lane = ends.length; ends.push(0); }
+    ends[lane] = sh.endMin;
+    at.set(sh.id, lane);
+  }
+  return { at, count: Math.max(1, ends.length) };
 }
 
-export interface GridRow {
-  id: string;
-  name: string;
-  meta?: string;
-  href: string;
-  /** yyyy-mm-dd the person cannot work or be seen. Drawn as the reference's grey "Unavailable". */
-  unavailable?: string[];
-}
+/** Apple-style resistance: the further past the edge, the less it gives. */
+const rubber = (x: number, d = 110) => Math.sign(x) * (1 - 1 / ((Math.abs(x) * 0.55) / d + 1)) * d;
 
-export interface GridDay {
-  date: string;
-  label: string;   // "Sun 6"
-  today: boolean;
-}
+const ROW_LANE = 58;
 
-const STATUS: Record<GridEvent["status"], { chip: string; label?: string; labelCls?: string }> = {
-  scheduled: { chip: "bg-[#F6F6F7]" },
-  in_progress: { chip: "bg-ok-soft", label: "Live", labelCls: "text-ok" },
-  completed: { chip: "bg-[#F6F6F7]", label: "Done", labelCls: "text-muted-foreground" },
-  cancelled: { chip: "bg-danger-soft/60", label: "Cancelled", labelCls: "text-danger" },
-  missed: { chip: "bg-warn-soft", label: "Missed", labelCls: "text-warn" },
-};
-
-/**
- * The week as a clean seven-column grid (Dec 9, 2026, the user's mockup): participants down the
- * left, days across the top with today tinted, and one quiet chip per event. A chip carries the
- * explicit time range, the other participant, the short service name (IHS w/o training, Night
- * supervision, Homemaker w/ cares) and a calm status word: Done, Live, Missed. Its left edge is the
- * service colour, so a service reads the same everywhere. No cell borders: the space does the work.
- */
-export function ScheduleGrid({
-  rows, days, events, emptyLabel, canCreate,
+export function DayTimeline({
+  rows, shifts, group, filter, startHour, endHour, isToday, nowMin, selectedId, canManage, onPick, onMove, onLiveDrag,
 }: {
-  rows: GridRow[];
-  days: GridDay[];
-  events: GridEvent[];
-  axisLabel?: string;
-  emptyLabel: string;
-  canCreate: boolean;
+  rows: SchedRow[];
+  shifts: SchedShift[];
+  group: "staff" | "client";
+  filter: "all" | "open" | "live";
+  startHour: number;
+  endHour: number;
+  isToday: boolean;
+  nowMin: number;
+  selectedId: string | null;
+  canManage: boolean;
+  onPick: (p: Pick) => void;
+  onMove: (shift: SchedShift, startMin: number) => void;
+  onLiveDrag: (p: Pick) => void;
 }) {
-  useWarmNotes(events);
-  const [menu, setMenu] = useState<string | null>(null);
-  const draft = useDraftShift();
-  const sp = useSearchParams();
-  const composeHref = (date: string, row: string) => { const n = new URLSearchParams(sp.toString()); n.set("compose", "1"); n.set("date", date); n.set("row", row); n.delete("shift"); return `/scheduling?${n}`; };
-  const cols = `220px repeat(${days.length}, minmax(140px, 1fr))`;
+  useWarmNotes(shifts);
+  const span = (endHour - startHour) * 60;
+  const pct = (m: number) => ((m - startHour * 60) / span) * 100;
+  const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
+  const openLane = filter === "open";
+  const lanesRows = openLane
+    ? [{ id: "open", name: "Open Shifts", initials: "!", href: "", todayHours: 0, weekHours: 0 } as SchedRow]
+    : rows;
+  const showNow = isToday && nowMin >= startHour * 60 && nowMin <= endHour * 60;
+
+  const grid = (
+    <div className="pointer-events-none absolute inset-0">
+      {hours.map((h) => <div key={h} className="absolute inset-y-0 w-px bg-[#181615]/[0.06]" style={{ left: `${pct(h * 60)}%` }} />)}
+    </div>
+  );
 
   return (
-    <div className="min-w-0 flex-1 overflow-auto px-6 pb-10">
+    <div className="min-w-0 flex-1 overflow-auto pb-24">
       <div className="min-w-[1080px]">
-        <div className="sticky top-0 z-10 grid gap-2 border-b border-line-soft bg-page py-2" style={{ gridTemplateColumns: cols }}>
-          <div />
-          {days.map((d) => (
-            <div key={d.date} className={cx("rounded-lg py-2 text-center text-[14.5px]", d.today ? "bg-primary-soft font-semibold text-primary" : "text-muted-foreground")}>
-              {d.label}{d.today && " (Today)"}
-            </div>
-          ))}
+        <div className={cx(s.chrome, "grid grid-cols-[180px_1fr]")}>
+          <div className="flex h-9 items-center justify-between border-r border-[#181615]/[0.07] px-3 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#8C857D]">
+            <span>{openLane ? "Open" : group === "staff" ? "Staff" : "Client"}</span><span>{openLane ? "Needs DSP" : "Hours"}</span>
+          </div>
+          <div className="relative h-9">
+            {hours.slice(1, -1).map((h) => (
+              <span key={h} className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-[12px] font-medium text-[#68625a] [font-variant-numeric:tabular-nums]" style={{ left: `${pct(h * 60)}%` }}>{hourLabel(h)}</span>
+            ))}
+            {showNow && <span className={s.nowPill} style={{ left: `${pct(nowMin)}%` }}>{fmtTime(nowMin).replace(/ [AP]M$/, "")}</span>}
+          </div>
         </div>
 
-        {rows.length === 0 && <p className="px-4 py-10 text-center text-[14px] text-muted-foreground">{emptyLabel}</p>}
+        {lanesRows.length === 0 && (
+          <p className="px-6 py-16 text-center text-[14px] text-[#68625a]">
+            {filter === "live" ? "Nobody is clocked in right now." : filter === "open" ? "Every shift has a DSP." : "Nothing scheduled for this day."}
+          </p>
+        )}
 
-        {rows.map((r) => (
-          <div key={r.id} className="grid gap-2 border-b border-line-soft py-3" style={{ gridTemplateColumns: cols }}>
-            <div className="relative pr-2 pt-1">
-              <div className="flex items-start gap-1">
-                <Link href={r.href} className="min-w-0 flex-1 text-[16px] font-semibold text-text-strong hover:underline">{r.name}</Link>
-                <button
-                  type="button"
-                  onClick={() => setMenu((m) => (m === r.id ? null : r.id))}
-                  aria-label={`Actions for ${r.name}`}
-                  className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-hover hover:text-text-strong"
-                >
-                  ⋮
-                </button>
-              </div>
-              {r.meta && <div className="mt-0.5 text-[14px] text-muted-foreground">{r.meta}</div>}
-              {menu === r.id && (
-                <div className="absolute left-0 top-9 z-20 w-52 rounded-lg border border-line bg-card py-1 shadow-lg">
-                  {[
-                    { label: "Availability", href: `${r.href}?tab=profile&section=availability` },
-                    { label: "Authorized hours", href: `${r.href}?tab=overview` },
-                    { label: "Bulk cancel", href: `/scheduling/bulk?row=${r.id}` },
-                  ].map((a) => (
-                    <Link key={a.label} href={a.href} onClick={() => setMenu(null)} className="block px-3 py-1.5 text-[14px] text-text hover:bg-hover">{a.label}</Link>
+        <div className="relative">
+          {lanesRows.map((r) => {
+            const mine = openLane ? shifts : shifts.filter((x) => (group === "staff" ? x.staffId : x.personId) === r.id);
+            const { at, count } = lanes(mine);
+            const amber = r.weekHours >= NEAR_CAP;
+            return (
+              <div key={r.id} className={cx("grid grid-cols-[180px_1fr] border-b border-[#181615]/[0.06]", openLane && "bg-[#FFF8F6]")}>
+                <div className="flex items-center gap-2.5 border-r border-[#181615]/[0.07] px-3 py-2">
+                  {openLane ? (
+                    <>
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#FBE5E1] text-[12px] font-bold text-[#A62B2B]">!</span>
+                      <div className="min-w-0"><div className="text-[13.5px] font-semibold text-[#1a1816]">Open Shifts</div><div className="text-[12.5px] text-[#68625a]">{mine.length} unassigned</div></div>
+                    </>
+                  ) : (
+                    <>
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#f1f0ee] text-[11px] font-semibold text-[#46413c]">{r.initials}</span>
+                      <div className="min-w-0 flex-1">
+                        <Link href={r.href} className="block truncate text-[13.5px] font-semibold text-[#1a1816] hover:underline">{r.name}</Link>
+                        <div className="text-[12.5px] text-[#68625a] [font-variant-numeric:tabular-nums]">
+                          {hours1(r.todayHours)}h today, <span className={cx(amber && "font-semibold text-[#9A5B13]")}>{Math.round(r.weekHours)}h/{WEEK_CAP}h</span>
+                        </div>
+                        <div className="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-[#181615]/[0.07]" role="meter" aria-valuemin={0} aria-valuemax={WEEK_CAP} aria-valuenow={Math.round(r.weekHours)} aria-label={`${r.name}, weekly hours`}>
+                          <div className={cx("h-full rounded-full", amber ? "bg-[#C98A2E]" : "bg-[#7b68d6]")} style={{ width: `${Math.min(100, (r.weekHours / WEEK_CAP) * 100)}%` }} />
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div className="relative" style={{ height: count * ROW_LANE + 8 }}>
+                  {grid}
+                  {mine.map((sh) => (
+                    <DayCard
+                      key={sh.id}
+                      shift={sh}
+                      title={openLane || group === "staff" ? sh.personName : sh.staffName}
+                      left={pct(sh.startMin)}
+                      width={pct(Math.min(sh.endMin, endHour * 60)) - pct(Math.max(sh.startMin, startHour * 60))}
+                      top={4 + (at.get(sh.id) ?? 0) * ROW_LANE}
+                      span={span}
+                      minStart={startHour * 60}
+                      maxEnd={endHour * 60}
+                      selected={selectedId === sh.id}
+                      draggable={canManage && sh.status === "scheduled" && !sh.live}
+                      onPick={onPick}
+                      onMove={onMove}
+                      onLiveDrag={canManage && sh.live ? onLiveDrag : undefined}
+                    />
                   ))}
                 </div>
-              )}
+              </div>
+            );
+          })}
+          {showNow && lanesRows.length > 0 && (
+            <div className="pointer-events-none absolute inset-y-0 left-[180px] right-0">
+              <div className={s.nowLine} style={{ left: `${pct(nowMin)}%` }} />
             </div>
-
-            {days.map((d) => {
-              const cell = events.filter((e) => e.rowId === r.id && e.date === d.date);
-              const preview = draft && draft.date === d.date && (draft.personId === r.id || draft.staffId === r.id) ? draft : null;
-              const off = r.unavailable?.includes(d.date);
-              return (
-                <div key={d.date} className={cx("group/cell relative flex min-h-[92px] flex-col gap-2 rounded-lg", d.today && "bg-primary-soft/30 p-1")}>
-                  {preview && (
-                    <div className={cx("rounded-md border border-l-[3px] px-3 py-2", preview.blocked ? "border-warn border-l-warn bg-warn-soft/60" : "border-dashed border-primary border-l-primary bg-white")}>
-                      <span className="flex items-baseline gap-2">
-                        <span className={cx("font-[family-name:var(--font-plex-mono)] text-[13.5px]", preview.blocked ? "text-warn" : "text-text")}>{preview.time}{preview.blocked ? " Blocked" : ""}</span>
-                      </span>
-                      <span className="mt-0.5 block truncate text-[15px] font-semibold text-text-strong">{preview.personId === r.id ? preview.staffName : "Draft"}</span>
-                      <span className="block truncate text-[14px] text-muted-foreground">New draft shift</span>
-                    </div>
-                  )}
-                  {cell.length === 0 && !preview && <div className="flex flex-1 items-center justify-center rounded-lg bg-[#F6F6F7]/70 text-[14px] text-[#b8bcc6] group-hover/cell:hidden" title={off ? "No availability this day" : undefined}>Off</div>}
-                  {cell.map((e) => {
-                    const s = STATUS[e.status];
-                    const chipCls = cx("block w-full rounded-md border-l-[3px] px-3 py-2 text-left transition-shadow hover:shadow-sm", s.chip);
-                    const body = (<>
-                      <span className="flex items-baseline gap-2">
-                        <span className="font-[family-name:var(--font-plex-mono)] text-[13.5px] text-text">{e.time}</span>
-                        {s.label && <span className={cx("ml-auto text-[13px] font-medium", s.labelCls)}>{s.label}</span>}
-                      </span>
-                      <span className={cx("mt-0.5 block truncate text-[15px] font-semibold text-text-strong", e.status === "cancelled" && "line-through")}>{e.title}</span>
-                      <span className="block text-[14px] leading-snug text-muted-foreground">{e.service}</span>
-                    </>);
-                    const style = { borderLeftColor: e.status === "missed" ? "var(--warn)" : e.status === "in_progress" ? "var(--ok)" : e.color ?? serviceColor(e.code) };
-                    return e.status === "completed" && e.visitId ? (
-                      <button key={e.id} type="button" style={style} onClick={() => openNote(e.visitId!)} onMouseEnter={() => prefetchNoteBytes(e.visitId!)} title="Open the note" className={chipCls}>{body}</button>
-                    ) : (
-                      <Link key={e.id} href={`/scheduling?shift=${e.id}`} style={style} scroll={false} className={chipCls}>{body}</Link>
-                    );
-                  })}
-                  {canCreate && (
-                    <Link
-                      href={composeHref(d.date, r.id)}
-                      scroll={false}
-                      aria-label={`Add an event for ${r.name} on ${d.label}`}
-                      className="hidden items-center justify-center rounded-md border border-dashed border-line py-1 text-[13px] text-muted-foreground group-hover/cell:flex hover:border-primary hover:text-primary"
-                    >
-                      <Icon.plus size={13} />
-                    </Link>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selected, draggable, onPick, onMove, onLiveDrag }: {
+  shift: SchedShift; title: string; left: number; width: number; top: number; span: number; minStart: number; maxEnd: number;
+  selected: boolean; draggable: boolean;
+  onPick: (p: Pick) => void; onMove: (shift: SchedShift, startMin: number) => void; onLiveDrag?: (p: Pick) => void;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const drag = useRef<{ x: number; id: number; pxPerMin: number; moved: boolean } | null>(null);
+  const [dx, setDx] = useState(0);
+  const [preview, setPreview] = useState<number | null>(null);
+  const len = shift.endMin - shift.startMin;
+
+  const onDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || (!draggable && !onLiveDrag)) return;
+    const lane = ref.current?.parentElement;
+    if (!lane) return;
+    drag.current = { x: e.clientX, id: e.pointerId, pxPerMin: lane.clientWidth / span, moved: false };
+  };
+  const onMoveEv = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const raw = e.clientX - d.x;
+    if (!d.moved) {
+      if (Math.abs(raw) < 5) return;
+      d.moved = true;
+      ref.current?.setPointerCapture(e.pointerId);
+    }
+    if (!draggable) { setDx(rubber(raw, 26)); return; }
+    const want = shift.startMin + raw / d.pxPerMin;
+    const lo = minStart, hi = maxEnd - len;
+    if (want < lo) { setDx((lo - shift.startMin) * d.pxPerMin + rubber((want - lo) * d.pxPerMin)); setPreview(lo); return; }
+    if (want > hi) { setDx((hi - shift.startMin) * d.pxPerMin + rubber((want - hi) * d.pxPerMin)); setPreview(hi); return; }
+    const snapped = Math.round(want / 15) * 15;
+    setDx((snapped - shift.startMin) * d.pxPerMin);
+    setPreview(snapped);
+  };
+  const onUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.id !== e.pointerId || !d.moved) return;
+    if (ref.current?.hasPointerCapture(e.pointerId)) ref.current.releasePointerCapture(e.pointerId);
+    const target = preview;
+    setDx(0);
+    setPreview(null);
+    if (!draggable) { if (onLiveDrag && ref.current) onLiveDrag({ shift, el: ref.current }); return; }
+    if (target != null && target !== shift.startMin) onMove(shift, target);
+  };
+  // A drag swallows the click that follows it; a plain click opens Point & Ask.
+  const onClick = () => { if (ref.current) onPick({ shift, el: ref.current }); };
+  const suppress = useRef(false);
+
+  const dragging = preview != null || dx !== 0;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-selected={selected}
+      data-dragging={dragging}
+      data-cancelled={shift.status === "cancelled"}
+      onPointerDown={onDown}
+      onPointerMove={onMoveEv}
+      onPointerUp={(e) => { suppress.current = Boolean(drag.current?.moved); onUp(e); }}
+      onPointerCancel={() => { drag.current = null; setDx(0); setPreview(null); }}
+      onClick={() => { if (suppress.current) { suppress.current = false; return; } onClick(); }}
+      onMouseEnter={() => { if (shift.status === "completed" && shift.visitId) prefetchNoteBytes(shift.visitId); }}
+      aria-label={`${title}, ${fmtRange(shift.startMin, shift.endMin)}, ${shift.service}${shift.live ? ", live EVV" : ""}${shift.open ? ", needs a DSP" : ""}`}
+      className={cx(s.card, catClass(shift))}
+      style={{ left: `${left}%`, width: `calc(${Math.max(width, 2)}% - 4px)`, top, height: ROW_LANE - 8, transform: dx ? `translateX(${dx}px)` : undefined, transition: dragging ? "none" : undefined }}
+    >
+      {preview != null && <span className={s.dragPill}>{fmtRange(preview, preview + len)}</span>}
+      <span className={s.cardTitle}>{title}</span>
+      <span className={s.cardMeta}>{fmtRange(shift.startMin, shift.endMin)}, {shift.service}</span>
+      {shift.live && <span className={s.live} aria-hidden />}
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ Week */
+
+export interface WeekDay { date: string; weekday: string; day: number; today: boolean; dayHref: string }
+
+const HOUR_PX = 58;
+
+/** Clusters of shifts that overlap one another, in start order. */
+function clusters(list: SchedShift[]) {
+  const out: SchedShift[][] = [];
+  let cur: SchedShift[] = [], end = -1;
+  for (const sh of [...list].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin)) {
+    if (cur.length && sh.startMin >= end) { out.push(cur); cur = []; end = -1; }
+    cur.push(sh);
+    end = Math.max(end, sh.endMin);
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
+const partOfDay = (m: number) => (m < 720 ? "Morning" : m < 1020 ? "Afternoon" : "Evening");
+
+export function WeekStack({ days, shifts, startHour, endHour, nowMin, selectedId, onPick }: {
+  days: WeekDay[];
+  shifts: SchedShift[];
+  startHour: number;
+  endHour: number;
+  nowMin: number;
+  selectedId: string | null;
+  onPick: (p: Pick) => void;
+}) {
+  useWarmNotes(shifts);
+  const [stack, setStack] = useState<{ band: string; list: SchedShift[]; day: WeekDay; total: number; rect: DOMRect } | null>(null);
+  const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i);
+  const y = (m: number) => ((Math.max(m, startHour * 60) - startHour * 60) / 60) * HOUR_PX;
+  const height = (endHour - startHour) * HOUR_PX;
+  const cols = `56px repeat(${days.length}, minmax(130px, 1fr))`;
+
+  return (
+    <div className="min-w-0 flex-1 overflow-auto pb-24">
+      <div className="min-w-[1000px]">
+        <div className={cx(s.chrome, "grid")} style={{ gridTemplateColumns: cols }}>
+          <div className="flex h-10 items-end justify-center pb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8C857D]">CST</div>
+          {days.map((d) => {
+            const n = shifts.filter((x) => x.date === d.date).length;
+            return (
+              <Link key={d.date} href={d.dayHref} scroll={false} className="flex h-10 items-center justify-center gap-1.5 text-[13.5px] font-semibold text-[#46413c] hover:text-[#1a1816]">
+                {d.weekday}
+                {d.today ? <span className="flex size-6 items-center justify-center rounded-full bg-[#e5484d] text-[12px] text-white">{d.day}</span> : <span>{d.day}</span>}
+                {d.today && n > 0 && <span className="rounded-full bg-[#f1f0ee] px-1.5 text-[11.5px] font-semibold text-[#68625a] [font-variant-numeric:tabular-nums]">{n}</span>}
+              </Link>
+            );
+          })}
+        </div>
+
+        <div className="relative grid" style={{ gridTemplateColumns: cols }}>
+          <div className="relative" style={{ height }}>
+            {hours.map((h) => <span key={h} className="absolute right-2 -translate-y-1/2 text-[11.5px] font-medium text-[#8C857D] [font-variant-numeric:tabular-nums]" style={{ top: (h - startHour) * HOUR_PX }}>{h === startHour ? "" : hourLabel(h)}</span>)}
+          </div>
+          {days.map((d) => {
+            const mine = shifts.filter((x) => x.date === d.date);
+            return (
+              <div key={d.date} className={cx("relative border-l border-[#181615]/[0.06]", d.today && "bg-[#fbfaf8]")} style={{ height }}>
+                {hours.map((h) => <div key={h} className="absolute inset-x-0 h-px bg-[#181615]/[0.05]" style={{ top: (h - startHour) * HOUR_PX }} />)}
+                {d.today && nowMin >= startHour * 60 && nowMin <= endHour * 60 && (
+                  <div className="pointer-events-none absolute inset-x-0 z-[1] h-[1.5px] bg-[#e5484d]" style={{ top: y(nowMin) }}><span className="absolute -left-1 -top-[3px] size-2 rounded-full bg-[#e5484d]" /></div>
+                )}
+                {clusters(mine).map((band, bi) => {
+                  const lanesOf = lanes(band);
+                  const crowded = band.length > 2;
+                  const shown = crowded ? band.slice(0, 2) : band;
+                  const nLanes = crowded ? 2 : lanesOf.count;
+                  const bandEnd = Math.max(...shown.map((x) => x.endMin));
+                  const key = `${d.date}-${bi}`;
+                  return (
+                    <div key={key}>
+                      {shown.map((sh, i) => {
+                        const lane = crowded ? i : lanesOf.at.get(sh.id) ?? 0;
+                        const top = y(sh.startMin), h = Math.max(30, y(Math.min(sh.endMin, endHour * 60)) - top - 3);
+                        const narrow = nLanes > 1;
+                        return (
+                          <button
+                            key={sh.id}
+                            type="button"
+                            data-selected={selectedId === sh.id}
+                            data-cancelled={sh.status === "cancelled"}
+                            onClick={(e) => onPick({ shift: sh, el: e.currentTarget })}
+                            onMouseEnter={() => { if (sh.status === "completed" && sh.visitId) prefetchNoteBytes(sh.visitId); }}
+                            aria-label={`${sh.personName}, ${fmtRange(sh.startMin, sh.endMin)}, ${sh.service}, ${sh.staffName}${sh.live ? ", live EVV" : ""}`}
+                            className={cx(s.card, catClass(sh), "!justify-start")}
+                            style={{ top, height: h, left: `calc(${(lane / nLanes) * 100}% + 4px)`, width: `calc(${100 / nLanes}% - 8px)` }}
+                          >
+                            <span className={s.cardTitle}>{sh.personName}</span>
+                            <span className={s.cardMeta}>{narrow ? fmtTime(sh.startMin).replace(":00", "").replace(" AM", "a").replace(" PM", "p") : `${fmtRange(sh.startMin, sh.endMin)}, ${sh.service}`}</span>
+                            <span className={s.cardMeta}>{narrow ? sh.service : sh.staffName}</span>
+                            {sh.live && <span className={s.live} aria-hidden />}
+                          </button>
+                        );
+                      })}
+                      {crowded && (
+                        <button
+                          type="button"
+                          onClick={(e) => setStack({ band: key, list: band, day: d, total: mine.length, rect: e.currentTarget.getBoundingClientRect() })}
+                          aria-expanded={stack?.band === key}
+                          className={cx(s.btn, "absolute inset-x-1 z-[3] flex h-7 items-center justify-between rounded-lg px-2.5 text-[12.5px] font-semibold")}
+                          style={{ top: Math.min(y(bandEnd) + 2, height - 30) }}
+                        >
+                          <span>+{band.length - 2} more</span><span className="font-medium text-[#68625a]">{band.length} total</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {stack && <StackPopover list={stack.list} day={stack.day} total={stack.total} rect={stack.rect} onClose={() => setStack(null)} onPick={(sh, el) => { setStack(null); onPick({ shift: sh, el }); }} />}
+    </div>
+  );
+}
+
+function StackPopover({ list, day, total, rect, onClose, onPick }: { list: SchedShift[]; day: WeekDay; total: number; rect: DOMRect; onClose: () => void; onPick: (sh: SchedShift, el: HTMLElement) => void }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setOpen(true));
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => { cancelAnimationFrame(raf); document.removeEventListener("keydown", onKey); };
+  }, [onClose]);
+  const sorted = [...list].sort((a, b) => a.startMin - b.startMin);
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const W = 310;
+  const left = Math.max(12, Math.min(vw - W - 12, rect.left + rect.width / 2 - W / 2));
+  const below = rect.bottom < vh * 0.6;
+  return (
+    <>
+      <div className="fixed inset-0 z-[55]" onClick={onClose} aria-hidden />
+      <div
+        role="dialog"
+        aria-label={`${day.weekday} ${day.day}, ${list.length} shifts`}
+        className={cx(s.pop, s.glass, "fixed z-[56] flex max-h-[min(440px,calc(100vh-24px))] flex-col overflow-hidden rounded-xl")}
+        data-state={open ? "open" : "closed"}
+        style={{ width: W, left, transformOrigin: `${Math.round(rect.left + rect.width / 2 - left)}px ${below ? "0px" : "100%"}`, ...(below ? { top: rect.bottom + 6 } : { bottom: vh - rect.top + 6 }) }}
+      >
+        <div className="flex shrink-0 items-center justify-between px-3 py-2.5">
+          <span className="text-[13.5px] font-semibold text-[#1a1816]">{day.weekday} {day.day} {partOfDay(sorted[0]!.startMin)} ({list.length} shifts)</span>
+          <button type="button" onClick={onClose} aria-label="Close" className={cx(s.btn, "flex size-6 items-center justify-center rounded-full text-[12px]")}>✕</button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
+          {sorted.map((sh) => (
+            <button
+              key={sh.id}
+              type="button"
+              onClick={(e) => onPick(sh, e.currentTarget)}
+              className={cx(s.card, catClass(sh), "!relative !block w-full !py-2")}
+            >
+              <span className="flex items-baseline justify-between gap-2">
+                <span className={s.cardTitle}>{sh.personName}</span>
+                <span className="shrink-0 text-[12.5px] font-semibold text-[#1a1816] [font-variant-numeric:tabular-nums]">{fmtRange(sh.startMin, sh.endMin)}</span>
+              </span>
+              <span className={cx(s.cardMeta, "block")}>{sh.staffName}, {sh.service}{sh.live ? ", Live EVV" : ""}</span>
+            </button>
+          ))}
+        </div>
+        <div className="shrink-0 p-2">
+          <Link href={day.dayHref} scroll={false} className={cx(s.btnInk, "flex h-9 items-center justify-center rounded-lg text-[13.5px] font-semibold")}>Open all {total} in Day Timeline</Link>
+        </div>
+      </div>
+    </>
   );
 }

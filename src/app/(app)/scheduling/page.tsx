@@ -1,191 +1,148 @@
-import { listAllAvailability } from "@/db/profile-queries";
-import { getOrganization, listAgreementsWithUsage, listAllStaffAvailability, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
 import { cookies } from "next/headers";
+import { getOrganization, listActiveAssignmentPairs, listAgreementsWithUsage, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
-import { fmtDayTime, fromLocalInput } from "@/lib/format";
+import { fromLocalInput } from "@/lib/format";
+import { serviceCategory, serviceTypeLabel } from "@/lib/hcpcs";
 import { codeWithModifiers, serviceShort } from "@/lib/note-fields";
-import { scheduleColors } from "@/lib/schedule-colors";
 import { chicagoDate } from "@/lib/pay-period";
-import type { ActionGroup } from "./action-items";
-import { MonthGrid } from "./month-grid";
-import { ScheduleGrid, type GridDay, type GridEvent, type GridRow } from "./schedule-grid";
-import { ScheduleToolbar, type ToolbarState } from "./schedule-toolbar";
+import { ScheduleBoard } from "./schedule-board";
+import { ScheduleHeader, type HeaderState } from "./schedule-toolbar";
 import { ShiftSheet } from "./shift-sheet";
 import { ShiftComposer } from "./shift-composer";
+import { initials, type SchedRow, type SchedShift, type Suggestion } from "./schedule-types";
 
 export const metadata = { title: "Schedule" };
 
-/** Calendar arithmetic on yyyy-mm-dd, in Chicago, without pulling a date library in. */
+/**
+ * The schedule (Dec 12, 2026 redesign, Tycoon's Point & Ask references). Two views: Day, a 7 AM to
+ * 7 PM swimlane per caregiver or client with weekly hour meters, and Week, seven columns of time
+ * with busy bands stacked behind "+N more". Clicking a shift opens Point & Ask beside it. Open
+ * shifts (the booked caregiver can no longer work it) stay out of sight until "Open" is chosen.
+ */
+
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const weekStart = (iso: string) => addDays(iso, -new Date(iso + "T12:00:00Z").getUTCDay());
-const monthStart = (iso: string) => iso.slice(0, 8) + "01";
-const dayOfWeek = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
+const dow = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay();
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...o, timeZone: "UTC" }).format(new Date(iso + "T12:00:00Z"));
-const shortTime = (d: Date) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" }).format(d).replace(":00", "").replace(" AM", "a").replace(" PM", "p");
-/** "8a–12p", "1:30–3p": the first meridiem goes when both ends share it. */
-const timeRange = (a: Date, b: Date) => { const x = shortTime(a), y = shortTime(b); return x.slice(-1) === y.slice(-1) ? `${x.slice(0, -1)}–${y}` : `${x}–${y}`; };
+const minutesOfDay = (d: Date) => {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
+  return Number(parts.find((p) => p.type === "hour")?.value ?? 0) * 60 + Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+};
+const hoursOf = (s: SchedShift) => (s.endMin - s.startMin) / 60;
 
 export default async function SchedulingPage({ searchParams }: PageProps<"/scheduling">) {
   const user = await requireUser();
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const manage = user.abilities.includes("schedule");
 
-  const today = chicagoDate(new Date());
-  const mode = one("mode") === "team" ? "team" : "clients";
+  const now = new Date();
+  const today = chicagoDate(now);
   const saved = (await cookies()).get("ehr.schedule.view")?.value ?? "";
-  const wanted = one("view") || saved;
-  const view = wanted === "daily" ? "daily" : wanted === "monthly" ? "monthly" : "weekly";
+  const view: "daily" | "weekly" = (one("view") || saved) === "weekly" ? "weekly" : "daily";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(one("date")) ? one("date") : today;
-  const dept = one("dept");
+  const group: "staff" | "client" = one("group") === "client" ? "client" : "staff";
+  const filter: "all" | "open" | "live" = one("filter") === "open" ? "open" : one("filter") === "live" ? "live" : "all";
   const qRaw = one("q").trim();
   const q = qRaw.toLowerCase();
-  const codeF = one("code");
-  const statusF = one("status");
-  const staffF = one("staff");
 
-  // The window the whole screen works from: one day, a Sunday week, or a whole month.
-  const from = view === "daily" ? date : view === "weekly" ? weekStart(date) : monthStart(date);
-  const to = view === "daily" ? date : view === "weekly" ? addDays(from, 6) : addDays(addDays(from, 32).slice(0, 8) + "01", -1);
-  const step = view === "daily" ? 1 : view === "weekly" ? 7 : 30;
+  const org = await getOrganization();
+  const weekStartDay = org?.workweekStartDay ?? 0;
+  // Week view reads Monday to Sunday, as the reference does; the hour meters follow the payroll workweek.
+  const monday = addDays(date, -((dow(date) + 6) % 7));
+  const workStart = addDays(date, -((dow(date) - weekStartDay + 7) % 7));
+  const shown = org?.scheduleDays?.length ? org.scheduleDays : [0, 1, 2, 3, 4, 5, 6];
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => shown.includes(dow(d)));
+  const fetchFrom = workStart < monday ? workStart : monday;
+  const fetchTo = addDays(fetchFrom, 14);
 
-  const [rows, people, staffRows, agreements, availability, staffAvail, org, openShift] = await Promise.all([
-    listShifts(fromLocalInput(`${from}T00:00`), fromLocalInput(`${addDays(to, 1)}T00:00`), !user.abilities.includes("schedule") ? { staffId: user.staffId ?? undefined } : {}),
+  const [rows, people, allStaff, agreements, pairs, openShift] = await Promise.all([
+    listShifts(fromLocalInput(`${fetchFrom}T00:00`), fromLocalInput(`${fetchTo}T00:00`), manage ? {} : { staffId: user.staffId ?? "00000000-0000-0000-0000-000000000000" }),
     listPeople(),
-    listStaff(true),
-    listAgreementsWithUsage(),
-    listAllAvailability(),
-    listAllStaffAvailability(),
-    getOrganization(),
+    listStaff(false),
+    manage && one("compose") === "1" ? listAgreementsWithUsage() : Promise.resolve([]),
+    listActiveAssignmentPairs(),
     one("shift") ? getShift(one("shift")) : null,
   ]);
 
-  const manage = user.abilities.includes("schedule");
+  const activeStaff = new Set(allStaff.filter((s) => s.active).map((s) => s.id));
+  const pairKey = new Set(pairs.map((p) => `${p.staffId}|${p.personId}`));
 
-  // Days along the top. Monthly hands its own grid the same range.
-  const span = view === "daily" ? 1 : view === "weekly" ? 7 : 0;
-  const shown = org?.scheduleDays?.length ? org.scheduleDays : [0, 1, 2, 3, 4, 5, 6];
-  const days: GridDay[] = Array.from({ length: span }, (_, i) => {
-    const d = addDays(from, i);
-    // The reference writes the weekday first — "Sun 6", not "6 Sun".
-    return { date: d, label: `${fmt(d, { weekday: "short" })} ${Number(d.slice(8))}`, today: d === today };
-  }).filter((d) => view === "daily" || shown.includes(dayOfWeek(d.date)));
-
-  const visible = rows.filter((r) =>
-    (!codeF || r.serviceCode === codeF) && (!statusF || r.shift.status === statusF) && (!staffF || r.shift.staffId === staffF),
-  );
-  const colors = scheduleColors(agreements.filter((a) => a.agreement.status === "active").map((a) => ({ key: codeWithModifiers(a.agreement.serviceCode, a.agreement.modifiers), label: serviceShort(a.agreement.serviceCode, a.agreement.modifiers, { ratio: true }) })));
-  const events: GridEvent[] = visible.map((r) => ({
-    id: r.shift.id,
-    date: chicagoDate(r.shift.startAt),
-    rowId: mode === "team" ? r.shift.staffId : r.shift.personId,
-    time: timeRange(r.shift.startAt, r.shift.endAt),
-    title: mode === "team" ? `${r.personFirst} ${r.personLast}` : `${r.staffFirst} ${r.staffLast}`,
-    service: serviceShort(r.serviceCode, r.modifiers),
-    // Colour by code and modifiers, so S5135 UC and S5135 UA read as two services, as in Schedule settings.
-    code: codeWithModifiers(r.serviceCode, r.modifiers),
-    color: colors.get(codeWithModifiers(r.serviceCode, r.modifiers)),
-    status: r.shift.status,
-    visitId: r.visitId,
-  }));
-
-  // Days a client has no availability window at all, drawn as the reference's grey "Unavailable".
-  const covered = new Map<string, Set<number>>();
-  for (const a of availability) {
-    if (!covered.has(a.personId)) covered.set(a.personId, new Set());
-    covered.get(a.personId)!.add(a.weekday);
-  }
-  for (const a of staffAvail) {
-    if (!covered.has(a.staffId)) covered.set(a.staffId, new Set());
-    covered.get(a.staffId)!.add(a.weekday);
-  }
-  // Keyed by person or staff id: both sides of the visit keep a week, and the grid asks by row.
-  const offDays = (rowId: string) => {
-    const set = covered.get(rowId);
-    if (!set) return [];
-    return days.filter((d) => !set.has(dayOfWeek(d.date))).map((d) => d.date);
-  };
-
-  const activeServices = new Map<string, Set<string>>();
-  for (const a of agreements) if (a.agreement.status === "active") {
-    if (!activeServices.has(a.agreement.personId)) activeServices.set(a.agreement.personId, new Set());
-    activeServices.get(a.agreement.personId)!.add(a.agreement.serviceCode + a.agreement.modifiers.join(""));
-  }
-  const matches = (name: string) => !q || name.toLowerCase().includes(q);
-  const gridRows: GridRow[] = mode === "team"
-    ? staffRows
-        .filter((s) => matches(`${s.firstName} ${s.lastName}`))
-        .map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}`, meta: s.title ?? undefined, href: `/staff/${s.id}`, unavailable: offDays(s.id) }))
-    : people
-        .filter((p) => p.status !== "discharged")
-        .filter((p) => matches(`${p.firstName} ${p.lastName}`))
-        .map((p) => {
-          const n = activeServices.get(p.id)?.size ?? 0;
-          return { id: p.id, name: `${p.firstName} ${p.lastName}`, meta: `${p.waiverProgram}, ${n} service${n === 1 ? "" : "s"}`, href: `/clients/${p.id}`, unavailable: offDays(p.id) };
-        });
-
-  // Action items. Four fixed categories, as in the reference, filled from what we actually hold.
-  const cancelled = rows.filter((r) => r.shift.status === "cancelled");
-  const notEligible = rows.filter((r) => r.shift.status === "scheduled" && !staffRows.some((s) => s.id === r.shift.staffId));
-  const agreementById = new Map(agreements.map((a) => [a.agreement.id, a]));
-  const authTrouble = rows.filter((r) => {
-    const a = agreementById.get(r.shift.serviceAgreementId);
-    if (!a) return true;
+  const shifts: SchedShift[] = rows.map((r) => {
     const d = chicagoDate(r.shift.startAt);
-    return a.agreement.status !== "active" || d < a.agreement.startDate || d > a.agreement.endDate;
+    const startMin = minutesOfDay(r.shift.startAt);
+    const live = r.shift.status === "in_progress";
+    return {
+      id: r.shift.id, date: d, startMin, endMin: startMin + Math.round((r.shift.endAt.getTime() - r.shift.startAt.getTime()) / 60000),
+      startIso: r.shift.startAt.toISOString(), endIso: r.shift.endAt.toISOString(),
+      personId: r.shift.personId, personName: `${r.personFirst} ${r.personLast}`,
+      staffId: r.shift.staffId, staffName: `${r.staffFirst} ${r.staffLast}`,
+      service: serviceTypeLabel(r.serviceCode, r.modifiers), category: serviceCategory(r.serviceCode, r.modifiers),
+      code: codeWithModifiers(r.serviceCode, r.modifiers), agreementId: r.shift.serviceAgreementId,
+      status: r.shift.status, visitId: r.visitId, live,
+      open: r.shift.status === "scheduled" && (!activeStaff.has(r.shift.staffId) || !pairKey.has(`${r.shift.staffId}|${r.shift.personId}`)),
+    };
   });
-  const heavy = agreements.filter((a) => a.agreement.status === "active" && a.agreement.authorizedUnits > 0 && a.unitsUsed / a.agreement.authorizedUnits >= 0.75);
 
-  const groups: ActionGroup[] = [
-    {
-      key: "cancellations",
-      label: "Cancellations",
-      empty: "There are no cancellations in the current timeframe and filters",
-      items: cancelled.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)}, ${r.staffFirst} ${r.staffLast}`, href: `/scheduling?shift=${r.shift.id}` })),
-    },
-    {
-      key: "unassigned",
-      label: "Unassigned",
-      empty: "There are no unassigned events in the current timeframe and filters",
-      items: notEligible.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)}, the caregiver is no longer active`, href: `/scheduling?shift=${r.shift.id}` })),
-    },
-    {
-      key: "authIssues",
-      label: "Authorization issues",
-      empty: "There are no authorization issues in the current timeframe and filters",
-      items: authTrouble.map((r) => ({ id: r.shift.id, title: `${r.personFirst} ${r.personLast}`, detail: `${fmtDayTime(r.shift.startAt)}, outside the authorization dates`, href: `/clients/${r.shift.personId}?tab=overview` })),
-    },
-    {
-      key: "authUtilisation",
-      label: "Authorization utilization",
-      empty: "There are no authorizations near their limit in the current timeframe and filters",
-      items: heavy.map((a) => ({ id: a.agreement.id, title: `${a.personFirst} ${a.personLast}`, detail: `${Math.round((a.unitsUsed / a.agreement.authorizedUnits) * 100)}% of ${a.agreement.serviceCode} units used`, href: `/clients/${a.agreement.personId}?tab=overview` })),
-    },
-  ];
+  // The range on screen, counted before the search so the pills say what the filters would show.
+  const inRange = (s: SchedShift) => (view === "daily" ? s.date === date : weekDays.includes(s.date));
+  const ranged = shifts.filter(inRange);
+  const openCount = ranged.filter((s) => s.open).length;
+  const liveCount = ranged.filter((s) => s.live).length;
+  const matches = (s: SchedShift) => !q || `${s.personName} ${s.staffName} ${s.service}`.toLowerCase().includes(q);
+  const visible = ranged.filter((s) => (filter === "open" ? s.open : filter === "live" ? s.live : !s.open)).filter(matches);
+
+  // Hours: what is on the books, cancelled left out; today and the workweek holding the date.
+  const workDays = new Set(Array.from({ length: 7 }, (_, i) => addDays(workStart, i)));
+  const booked = shifts.filter((s) => s.status !== "cancelled");
+  const sum = (key: "staffId" | "personId", id: string, pred: (s: SchedShift) => boolean) => booked.filter((s) => s[key] === id && pred(s)).reduce((n, s) => n + hoursOf(s), 0);
+  const key = group === "staff" ? "staffId" : "personId";
+  const rowIds = [...new Set(visible.filter((s) => s.date === date).map((s) => s[key]))];
+  const nameOf = new Map<string, string>([...allStaff.map((s) => [s.id, `${s.firstName} ${s.lastName}`] as const), ...people.map((p) => [p.id, `${p.firstName} ${p.lastName}`] as const)]);
+  const dayRows: SchedRow[] = rowIds
+    .map((id) => {
+      const name = nameOf.get(id) ?? "Unknown";
+      return { id, name, initials: initials(name), href: group === "staff" ? `/staff/${id}` : `/clients/${id}`, todayHours: sum(key, id, (s) => s.date === date), weekHours: sum(key, id, (s) => workDays.has(s.date)) };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  // The timeline window: 7 AM to 7 PM unless the agency set its own hours, widened to fit any shift.
+  const custom = org && !(org.scheduleStartHour === 6 && org.scheduleEndHour === 21);
+  let startHour = custom ? org!.scheduleStartHour : 7, endHour = custom ? org!.scheduleEndHour : 19;
+  for (const s of visible) { startHour = Math.min(startHour, Math.floor(s.startMin / 60)); endHour = Math.max(endHour, Math.min(24, Math.ceil(s.endMin / 60))); }
+
+  // Point & Ask: the other clients each caregiver is oriented to, and every active client for typed asks.
+  const activePeople = people.filter((p) => p.status !== "discharged");
+  const suggestions: Record<string, Suggestion[]> = {};
+  for (const p of pairs) {
+    if (!p.orientedOn) continue;
+    const person = activePeople.find((x) => x.id === p.personId);
+    if (!person) continue;
+    (suggestions[p.staffId] ??= []).push({ personId: person.id, name: `${person.firstName} ${person.lastName}` });
+  }
+  const clients: Suggestion[] = activePeople.map((p) => ({ personId: p.id, name: `${p.firstName} ${p.lastName}` }));
 
   const href = (patch: Record<string, string>) => {
-    const p = new URLSearchParams({ mode, view, date, dept, q, code: codeF, status: statusF, staff: staffF, ...patch });
+    const p = new URLSearchParams({ view, date, group, filter, q: qRaw, ...patch });
+    if (p.get("filter") === "all") p.delete("filter");
+    if (p.get("group") === "staff") p.delete("group");
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
     return `/scheduling?${p}`;
   };
-  const rangeLabel = view === "daily"
-    ? fmt(from, { weekday: "short", month: "short", day: "numeric" })
-    : view === "monthly"
-      ? fmt(from, { month: "long", year: "numeric" })
-      : `${fmt(from, { month: "short", day: "numeric" })} – ${fmt(to, { month: "short", day: "numeric" })}`;
-
-  const state: ToolbarState = {
-    mode, view, date,
-    rangeLabel, from, to,
-    prev: href({ date: addDays(from, -step) }),
-    next: href({ date: addDays(from, step) }),
+  const step = view === "daily" ? 1 : 7;
+  const state: HeaderState = {
+    view, group, filter, q: qRaw,
+    title: view === "daily" ? fmt(date, { weekday: "long", month: "short", day: "numeric" }) : fmt(monday, { month: "long", year: "numeric" }),
+    prev: href({ date: addDays(date, -step) }),
+    next: href({ date: addDays(date, step) }),
     today: href({ date: today }),
-    dept, q: qRaw, code: codeF, status: statusF, staff: staffF,
+    links: {
+      daily: href({ view: "daily" }), weekly: href({ view: "weekly" }),
+      staff: href({ group: "staff" }), client: href({ group: "client" }),
+      all: href({ filter: "all" }), open: href({ filter: "open" }), live: href({ filter: "live" }),
+    },
+    compose: href({ compose: "1" }),
+    openCount, liveCount,
   };
-  const seen = new Set<string>();
-  const services = rows
-    .map((r) => ({ code: r.serviceCode, label: serviceShort(r.serviceCode, r.modifiers) }))
-    .filter((x) => !seen.has(x.code) && seen.add(x.code))
-    .sort((a, b) => a.label.localeCompare(b.label));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -204,29 +161,36 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
         />
       )}
 
-      <ScheduleToolbar state={state} services={services} canManage={manage} groups={groups} periodLabel={rangeLabel} />
+      <ScheduleHeader state={state} canManage={manage} />
 
       <div className="flex min-h-0 flex-1">
-        {view === "monthly" ? (
-          <MonthGrid from={from} today={today} events={events} baseHref={href({})} />
-        ) : (
-          <ScheduleGrid
-            rows={gridRows}
-            days={days}
-            events={events}
-            emptyLabel={mode === "team" ? "No caregivers match these filters." : "No clients match these filters."}
-            canCreate={manage}
-          />
-        )}
+        <ScheduleBoard
+          view={view}
+          group={group}
+          filter={filter}
+          date={date}
+          today={today}
+          nowMin={minutesOfDay(now)}
+          startHour={startHour}
+          endHour={endHour}
+          rows={dayRows}
+          weekDays={weekDays.map((d) => ({ date: d, weekday: fmt(d, { weekday: "short" }), day: Number(d.slice(8)), today: d === today, dayHref: href({ view: "daily", date: d }) }))}
+          shifts={visible}
+          suggestions={suggestions}
+          clients={clients}
+          canManage={manage}
+        />
         {manage && one("compose") === "1" && (
           <ShiftComposer
-            key={`${one("row")}|${date}`}
-            clients={people.filter((p) => p.status !== "discharged").map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`, meta: p.waiverProgram ?? "" }))}
-            staff={staffRows.filter((s) => s.active).map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}`, title: s.title }))}
+            key={`${one("row")}|${date}|${one("start")}`}
+            clients={activePeople.map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`, meta: p.waiverProgram ?? "" }))}
+            staff={allStaff.filter((s) => s.active).map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}`, title: s.title }))}
             agreements={agreements.filter((a) => a.agreement.status === "active").map((a) => ({ id: a.agreement.id, personId: a.agreement.personId, label: serviceShort(a.agreement.serviceCode, a.agreement.modifiers), short: a.agreement.serviceCode }))}
             defaultDate={date}
-            defaultPerson={mode === "clients" ? one("row") : ""}
-            defaultStaff={mode === "team" ? one("row") : ""}
+            defaultPerson={one("row") && group === "client" ? one("row") : one("person")}
+            defaultStaff={one("row") && group === "staff" ? one("row") : one("with")}
+            defaultStart={/^\d{2}:\d{2}$/.test(one("start")) ? one("start") : undefined}
+            defaultEnd={/^\d{2}:\d{2}$/.test(one("end")) ? one("end") : undefined}
             today={today}
           />
         )}

@@ -24,7 +24,7 @@ export function SettingsRow({ title, hint, last, children }: { title: string; hi
   );
 }
 
-export function CalendarSettings({ startHour, endHour, days, defaultView }: { startHour: number; endHour: number; days: number[]; defaultView: "daily" | "weekly" | "monthly" }) {
+export function CalendarSettings({ startHour, endHour, days, defaultView }: { startHour: number; endHour: number; days: number[]; defaultView: "daily" | "weekly" }) {
   const [state, action] = useActionState(saveCalendarSettings, {});
   const [on, setOn] = useState<number[]>(days);
 
@@ -67,7 +67,7 @@ export function CalendarSettings({ startHour, endHour, days, defaultView }: { st
       {on.map((d) => <input key={d} type="hidden" name="days[]" value={d} />)}
       {state.errors?.days && <p className="-mt-2 text-[13px] text-danger">{state.errors.days}</p>}
 
-      {/* The default view is chosen from the schedule's own Day / Week / Month switch; it rides along unchanged. */}
+      {/* The default view is chosen from the schedule's own Day / Week switch; it rides along unchanged. */}
       <input type="hidden" name="defaultView" value={defaultView} />
     </form>
   );
