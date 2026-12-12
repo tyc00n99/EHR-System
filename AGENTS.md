@@ -626,6 +626,10 @@ Tycoon's "Impeccable v2, Monochrome Warm-Silver + Hint of Lavender" design. Supe
 - The form submits through `onSubmit` + `startTransition(action(fd))`, not the `action` prop, so a wrong password does not reset the form; missing fields are caught client-side and focused. Field names: `identifier`, `password`, `keepLoggedIn` (`loginAction` still reads `email` as a fallback).
 - `users.username` (migration `0053_user_username`, nullable, unique on `lower()`): `signIn(identifier, password, { keepLoggedIn })` matches email or username case-insensitively. Ticked = 30-day session, unticked = 12 hours. Lockout and the decoy hash are unchanged. Admins set it on the staff record's Login tab (`setLoginUsername`, audited; 3 to 40 of a-z 0-9 . _ -, never "@"; blank clears).
 
+## Privacy Policy and Terms of Service (December 12, 2026)
+- `/privacy` and `/terms` live in `src/app/(public)/` (no `requireUser`, statically rendered), with a shared `LegalDocument` (sticky table of contents with an IntersectionObserver highlight, mobile "Jump to section", Print / Save PDF with print CSS) and `legal.module.css` (headings are styled divs, not h1/h2, because of the unlayered globals rule). Every footer under `public/site/` links to both.
+- Written against what the app actually does: location is read at clock-in, clock-out, note save (best effort) and the one-off "Check location", never in the background; Google sign-in asks only `openid email`; one session cookie; dictation may go through the browser maker's speech service. If any of that changes, update the policy. Before relying on them, confirm BAAs with every subprocessor that touches PHI and that support@ and privacy@evvorahealth.com receive mail.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
