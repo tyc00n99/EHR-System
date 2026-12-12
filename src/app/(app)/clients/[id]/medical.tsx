@@ -154,7 +154,20 @@ export function Medical({ personId, meds, admins, week, weekLabel, month, monthL
                 </tr>
               </thead>
               <tbody>
-                {active.flatMap((m) => m.times.map((t, ti) => {
+                {active.flatMap((m) => m.times.length === 0 ? [
+                  // Saved from a referral packet with no schedule (Dec 12, 2026): shown so it is not lost, with the way to set its times.
+                  <tr key={`${m.id}-none`}>
+                    <td className="min-w-[190px] max-w-[320px] py-3 pr-4 align-top">
+                      <button type="button" onClick={() => setPick({ med: m })} className="text-left">
+                        <span className="font-semibold text-text-strong hover:underline">{m.name}</span> <span className="text-[#68625A]">{m.dose}</span>
+                      </button>
+                      <div className="mt-0.5 text-[13px] text-[#68625A]">{regimen(m)}</div>
+                    </td>
+                    <td colSpan={days.length + 2} className="px-2 py-3 align-top text-[13px] text-[#9A5B13]">
+                      No times set yet. <button type="button" onClick={() => setPick({ med: m })} className="font-medium underline-offset-2 hover:underline">Open the order to set them</button>
+                    </td>
+                  </tr>,
+                ] : m.times.map((t, ti) => {
                   const given = inScope.filter((a) => a.medicationId === m.id && a.time === t && a.status === "given").length;
                   const due = dueInScope(m);
                   const ratio = due ? given / due : 1;

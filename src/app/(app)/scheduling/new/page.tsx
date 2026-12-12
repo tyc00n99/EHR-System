@@ -10,6 +10,8 @@ export const metadata = { title: "Create event" };
 export default async function NewEventPage({ searchParams }: PageProps<"/scheduling/new">) {
   await requireAbility("schedule");
   const sp = await searchParams;
+  // `?personId=` is what the client chart and directory send; `?client=` is kept for older links.
+  const preset = typeof sp.personId === "string" ? sp.personId : typeof sp.client === "string" ? sp.client : null;
   const date = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : chicagoDate(new Date());
 
   const [people, staff, agreements] = await Promise.all([listPeople(), listStaff(true), listClockableAgreements()]);
@@ -28,7 +30,7 @@ export default async function NewEventPage({ searchParams }: PageProps<"/schedul
       agreements={forms}
       locations={[]}
       defaultDate={date}
-      defaultClient={typeof sp.client === "string" && people.some((p) => p.id === sp.client) ? sp.client : ""}
+      defaultClient={preset && people.some((p) => p.id === preset) ? preset : ""}
     />
   );
 }

@@ -8,6 +8,8 @@ import type { ChecklistItem } from "@/lib/client-documents";
 import { labelForCode } from "@/lib/hcpcs";
 import { nowMs } from "@/lib/format";
 import { AuthorizationsPanel, type AuthorizationItem } from "./authorizations-panel";
+import { MarkOrientedButton } from "./mark-oriented";
+import { CheckCircle } from "@/components/check-circle";
 
 /*
  * The client Overview (Dec 9, 2026, the user's "balanced" pick of three mockups): Needs attention,
@@ -37,7 +39,7 @@ function ago(d: Date, now: number) {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-interface Attention { rank: number; title: string; count?: number; detail?: string; due?: string; action: string; href: string; list?: { when: string; who: string; what: string; href: string }[] }
+interface Attention { rank: number; title: string; count?: number; detail?: string; due?: string; action: string; href: string; list?: { when: string; who: string; what: string; href: string }[]; orient?: { assignmentId: string; name: string } }
 
 export async function ClientOverview({
   personId, name, callName, status, hasCode, manage, defaultCounty, aiReady, today, agreements, team, checklist, teamManager,
@@ -80,7 +82,7 @@ export async function ClientOverview({
       detail: byDate.length === 1 ? shortDay(latestMiss.shift.startAt) : `${shortDate(oldestMiss.shift.startAt)} – ${shortDate(latestMiss.shift.startAt)}`,
       due: `latest ${ago(latestMiss.shift.startAt, now)}`,
       action: "Schedule",
-      href: `/scheduling?week=${oldestMiss.shift.startAt.toISOString().slice(0, 10)}`,
+      href: `/scheduling/new?personId=${personId}`,
       list: byDate.map((m) => ({
         when: `${shortDay(m.shift.startAt)}, ${time(m.shift.startAt)}–${time(m.shift.endAt)}`,
         who: `${m.staffFirst} ${m.staffLast}`,
@@ -93,23 +95,26 @@ export async function ClientOverview({
     items.push({ rank: 0, title: "Still clocked in", detail: `${onShift.staffFirst} since ${shortDay(onShift.visit.clockInAt)} at ${time(onShift.visit.clockInAt)}`, due: "probably a missed clock-out", action: "Fix", href: `/clients/${personId}?visit=${onShift.visit.id}` });
   }
   if (status === "active" && !hasCode) items.push({ rank: 0, title: "No signing code", detail: `${callName} cannot co-sign a note until one exists`, action: "Generate", href: `/clients/${personId}?tab=profile` });
-  if (status === "active" && agreements.length === 0) items.push({ rank: 0, title: "No active authorization", detail: "Notes cannot be recorded until one exists", action: "Add", href: `/clients/${personId}?tab=profile&section=authorizations` });
+  if (status === "active" && agreements.length === 0) items.push({ rank: 0, title: "No active authorization", detail: "Notes cannot be recorded until one exists", action: "Add authorization", href: `/clients/${personId}?tab=overview#authorizations` });
   const returned = recent.filter((v) => v.visit.status === "completed" && v.visit.returnedAt);
   if (returned.length) items.push({ rank: 1, title: returned.length === 1 ? "Note returned for correction" : `${returned.length} notes returned for correction`, detail: returned.length === 1 ? `${returned[0].staffFirst}, ${shortDay(returned[0].visit.clockInAt)}` : undefined, action: "Review", href: `/clients/${personId}?tab=notes` });
   const unsigned = recent.filter((v) => v.visit.status === "completed" && !v.visit.clientSignedAt && !v.visit.clientUnsignedReason && now - v.visit.clockInAt.getTime() < 30 * 86_400_000);
   if (unsigned.length) items.push({ rank: 1, title: unsigned.length === 1 ? `Note waiting for ${callName}'s signature` : `${unsigned.length} notes waiting for ${callName}'s signature`, detail: `oldest ${shortDay(unsigned[unsigned.length - 1].visit.clockInAt)}`, action: "View", href: `/clients/${personId}?tab=notes` });
   for (const a of agreements) {
     const pace = authorizationPace(a, today);
-    if (pace.tone === "hot" && pace.runsOutOn) items.push({ rank: 1, title: `${labelForCode(a.serviceCode, a.modifiers)} runs out early`, detail: `about ${isoShort(pace.runsOutOn)} at this pace`, due: "ask the county for more", action: "View", href: `/clients/${personId}?tab=profile&section=authorizations` });
-    else if (pace.label === "All units used") items.push({ rank: 0, title: `${labelForCode(a.serviceCode, a.modifiers)} has no units left`, due: `authorized through ${isoShort(a.endDate)}`, action: "View", href: `/clients/${personId}?tab=profile&section=authorizations` });
-    else if (a.endDate >= today && a.endDate <= isoAdd(today, 60)) items.push({ rank: 2, title: `${labelForCode(a.serviceCode, a.modifiers)} authorization ends`, due: isoShort(a.endDate), action: "Renew", href: `/clients/${personId}?tab=profile&section=authorizations` });
+    const left = Math.max(0, a.authorizedUnits - a.unitsUsed);
+    const low = left > 0 && (left < 4 || left / Math.max(1, a.authorizedUnits) <= 0.15);
+    if (low) items.push({ rank: 0, title: `${labelForCode(a.serviceCode, a.modifiers)} authorization low`, detail: `${left.toLocaleString("en-US")} unit${left === 1 ? "" : "s"} left on current agreement (${[a.serviceCode, ...a.modifiers].join(" ")})`, action: "View authorization", href: `/clients/${personId}?tab=overview#authorizations` });
+    else if (pace.tone === "hot" && pace.runsOutOn) items.push({ rank: 1, title: `${labelForCode(a.serviceCode, a.modifiers)} runs out early`, detail: `about ${isoShort(pace.runsOutOn)} at this pace`, due: "ask the county for more", action: "View authorization", href: `/clients/${personId}?tab=overview#authorizations` });
+    else if (pace.label === "All units used") items.push({ rank: 0, title: `${labelForCode(a.serviceCode, a.modifiers)} has no units left`, due: `authorized through ${isoShort(a.endDate)}`, action: "View authorization", href: `/clients/${personId}?tab=overview#authorizations` });
+    else if (a.endDate >= today && a.endDate <= isoAdd(today, 60)) items.push({ rank: 2, title: `${labelForCode(a.serviceCode, a.modifiers)} authorization ends`, due: isoShort(a.endDate), action: "Renew", href: `/clients/${personId}?tab=overview#authorizations` });
   }
   for (const c of checklist) {
-    if (c.status === "overdue") items.push({ rank: 1, title: `${c.type.label} renewal overdue`, due: c.renewBy ? `was due ${isoShort(c.renewBy)}` : undefined, action: "Upload", href: `/clients/${personId}?tab=files` });
-    else if (c.status === "due_soon") items.push({ rank: 2, title: `${c.type.label} needs renewing`, due: c.renewBy ? `by ${isoShort(c.renewBy)}` : undefined, action: "Upload", href: `/clients/${personId}?tab=files` });
-    else if (c.status === "missing" && c.type.required) items.push({ rank: 2, title: `${c.type.label} not on file`, action: "Upload", href: `/clients/${personId}?tab=files` });
+    if (c.status === "overdue") items.push({ rank: 1, title: `${c.type.label} renewal overdue`, due: c.renewBy ? `was due ${isoShort(c.renewBy)}` : undefined, action: "Upload PDF", href: `/clients/${personId}?tab=files` });
+    else if (c.status === "due_soon") items.push({ rank: 2, title: `${c.type.label} needs renewing`, due: c.renewBy ? `by ${isoShort(c.renewBy)}` : undefined, action: "Upload PDF", href: `/clients/${personId}?tab=files` });
+    else if (c.status === "missing" && c.type.required) items.push({ rank: 2, title: `${c.type.label} not on file`, action: "Upload PDF", href: `/clients/${personId}?tab=files` });
   }
-  for (const t of team) if (!t.orientedOn) items.push({ rank: 1, title: `${t.name.split(" ")[0]} not oriented to ${callName}`, detail: "required before working alone", action: "Mark", href: `/clients/${personId}?tab=profile&section=careteam` });
+  for (const t of team) if (!t.orientedOn) items.push({ rank: 1, title: `${t.name} orientation pending`, detail: "Orientation & training, required before EVV clock-in", action: "Mark oriented", href: `/staff/${t.staffId}`, orient: manage ? { assignmentId: t.assignmentId, name: t.name } : undefined });
   items.sort((a, b) => a.rank - b.rank);
   const shown = items.slice(0, 3);
 
@@ -159,7 +164,12 @@ export async function ClientOverview({
               return (
                 <li key={i} className={cx(row, "border-t border-line-soft first:border-t-0")}>
                   {dot}{text}{due}
-                  <Link href={it.href} className="whitespace-nowrap text-[13.5px] font-medium text-primary hover:underline">{it.action}</Link>
+                  {it.orient
+                    ? <MarkOrientedButton assignmentId={it.orient.assignmentId} personId={personId} name={it.orient.name} className={ACTION} />
+                    : it.href.endsWith("#authorizations")
+                      // Same page: a plain hash link, so the browser scrolls and the card can mark itself.
+                      ? <a href="#authorizations" className={ACTION}>{it.action}<span aria-hidden>&nbsp;→</span></a>
+                      : <Link href={it.href} className={ACTION}>{it.action}</Link>}
                 </li>
               );
             })}
@@ -175,7 +185,7 @@ export async function ClientOverview({
               <>
                 <div className="mt-1.5 text-[15px] font-semibold text-text-strong">{onShift.staffFirst} {onShift.staffLast}</div>
                 <div className="text-[13px] text-muted-foreground">{labelForCode(onShift.visit.serviceCode, onShift.visit.modifiers)}</div>
-                <span className="mt-2 inline-flex rounded-full bg-ok-soft px-2.5 py-0.5 text-[12.5px] font-medium text-ok">Clocked in {time(onShift.visit.clockInAt)}</span>
+                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-0.5 text-[12.5px] font-medium text-ok"><CheckCircle />Clocked in {time(onShift.visit.clockInAt)}{onShift.visit.clockInLat != null ? ", GPS verified" : ""}</span>
               </>
             ) : <div className="mt-1.5 text-[14px] text-muted-foreground">No one is with {callName} right now.</div>}
           </div>
@@ -195,7 +205,7 @@ export async function ClientOverview({
                 <div className="mt-1.5 text-[14.5px] font-semibold text-text-strong">{shortDay(latest.visit.clockInAt)}, {latest.staffFirst} {latest.staffLast}</div>
                 {latest.visit.shiftNote && <p className="mt-1 line-clamp-2 text-[13.5px] text-text">{latest.visit.shiftNote}</p>}
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-[13px]">
-                  <span className={cx("rounded-full px-2.5 py-0.5 font-medium", latest.visit.clientSignedAt ? "bg-ok-soft text-ok" : "bg-panel text-muted-foreground")}>{latest.visit.clientSignedAt ? `Signed by ${callName}` : "Awaiting signature"}</span>
+                  <span className={cx("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium", latest.visit.clientSignedAt ? "bg-ok-soft text-ok" : "bg-panel text-muted-foreground")}>{latest.visit.clientSignedAt && <CheckCircle />}{latest.visit.clientSignedAt ? `Signed by ${callName}` : "Awaiting signature"}</span>
                   <Link href={`/clients/${personId}?note=${latest.visit.id}`} scroll={false} className="font-medium text-primary hover:underline">Open note</Link>
                 </div>
               </>
@@ -225,7 +235,7 @@ export async function ClientOverview({
                       {live ? <><span className="mr-1 inline-block size-1.5 -translate-y-px rounded-full bg-ok" />On shift now</>
                         : last ? `Last visit ${shortDate(last)}` : "No visits yet"}
                       {miss && (!last || miss > last) && <span className="text-muted-foreground">, missed {shortDate(miss)}</span>}
-                      {!t.orientedOn && <span className="text-muted-foreground">, orientation due</span>}
+                      {t.orientedOn ? <span className="ml-1.5 inline-flex translate-y-[2px]" title="Oriented"><CheckCircle /></span> : <span className="text-[#9A5B13]">, orientation pending</span>}
                     </div>
                   </div>
                   {dm && <Link href={`/messages?dm=${dm}`} aria-label={`Message ${t.name}`} title={`Message ${t.name}`} className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-muted-foreground hover:bg-hover hover:text-text-strong"><MessageSquare className="size-4" /></Link>}
@@ -238,6 +248,8 @@ export async function ClientOverview({
     </div>
   );
 }
+
+const ACTION = "inline-flex h-7 items-center whitespace-nowrap rounded-[7px] bg-white px-2.5 text-[12.5px] font-semibold text-[#1A1816] ring-1 ring-[#181615]/12 transition-[background-color,transform] duration-150 hover:bg-[#F6F6F7] active:scale-[0.97] disabled:opacity-60";
 
 function Eyebrow({ children, live }: { children: React.ReactNode; live?: boolean }) {
   return (

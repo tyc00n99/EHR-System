@@ -611,10 +611,13 @@ export function StickyDetailHeader({
   tabs,
   currentTab,
   tabBase,
+  titleClassName,
 }: {
   crumbs: ReactNode;
   avatar: ReactNode;
   name: string;
+  /** Extra classes for the name, e.g. the client chart's Newsreader display size. */
+  titleClassName?: string;
   badges?: ReactNode;
   facts?: ReactNode;
   actions?: ReactNode;
@@ -630,7 +633,7 @@ export function StickyDetailHeader({
           {avatar}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="ux-detail-title">{name}</h1>
+              <h1 className={cn("ux-detail-title", titleClassName)}>{name}</h1>
               {badges}
             </div>
             {facts && (

@@ -16,7 +16,7 @@ export default async function AgreementPage({ params }: PageProps<"/clients/[id]
   const used = visits.filter((v) => v.visit.serviceAgreementId === agreementId && v.visit.status === "completed").reduce((n, v) => n + v.visit.units, 0);
   return (
     <div>
-      <PageHeader eyebrow={<><Crumb href="/clients">Clients</Crumb><CrumbSep /><Crumb href={`/clients/${id}`}>{fullName(person)}</Crumb><CrumbSep /><Crumb href={`/clients/${id}?tab=authorizations`}>Authorizations</Crumb><CrumbSep /><Crumb>{a.agreementNumber}</Crumb></>} title={`Agreement ${a.agreementNumber}`} meta={<><Badge tone={a.status === "active" ? "ok" : a.status === "cancelled" ? "danger" : "neutral"}>{a.status}</Badge><span>{labelForCode(a.serviceCode, a.modifiers)}</span><span className="text-hint">|</span><span className="tabular-nums">{used.toLocaleString()} of {a.authorizedUnits.toLocaleString()} units used</span></>} />
+      <PageHeader eyebrow={<><Crumb href="/clients">Clients</Crumb><CrumbSep /><Crumb href={`/clients/${id}`}>{fullName(person)}</Crumb><CrumbSep /><Crumb href={`/clients/${id}?tab=overview#authorizations`}>Authorizations</Crumb><CrumbSep /><Crumb>{a.agreementNumber}</Crumb></>} title={`Agreement ${a.agreementNumber}`} meta={<><Badge tone={a.status === "active" ? "ok" : a.status === "cancelled" ? "danger" : "neutral"}>{a.status}</Badge><span>{labelForCode(a.serviceCode, a.modifiers)}</span><span className="text-hint">|</span><span className="tabular-nums">{used.toLocaleString()} of {a.authorizedUnits.toLocaleString()} units used</span></>} />
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <div className="space-y-4">
           <Card title="On file" padded>
@@ -34,7 +34,7 @@ export default async function AgreementPage({ params }: PageProps<"/clients/[id]
           )}
         </div>
         <Card title="Edit agreement" description="Counties amend units and dates. Every change is kept in the history." padded>
-          <AgreementEditForm action={updateAgreement.bind(null, agreementId, id)} defaults={{ agreementNumber: a.agreementNumber, serviceCode: a.serviceCode, modifiers: a.modifiers, authorizedUnits: a.authorizedUnits, unitRate: a.unitRate, startDate: a.startDate, endDate: a.endDate, authorizingCounty: a.authorizingCounty, status: a.status }} cancelHref={`/clients/${id}?tab=authorizations`} />
+          <AgreementEditForm action={updateAgreement.bind(null, agreementId, id)} defaults={{ agreementNumber: a.agreementNumber, serviceCode: a.serviceCode, modifiers: a.modifiers, authorizedUnits: a.authorizedUnits, unitRate: a.unitRate, startDate: a.startDate, endDate: a.endDate, authorizingCounty: a.authorizingCounty, status: a.status }} cancelHref={`/clients/${id}?tab=overview#authorizations`} />
         </Card>
       </div>
     </div>

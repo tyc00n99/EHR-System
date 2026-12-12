@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
 import { Button, Card, Checkbox, Field, FormError, Input, LinkButton, Select } from "@/components/kit";
 import { PERSON_STATUS, WAIVERS, type ActionState } from "@/lib/validation";
 import type { Person } from "@/db/schema";
@@ -9,7 +9,7 @@ import { MN_COUNTIES } from "@/lib/mn-counties";
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
-export function PersonForm({ action, defaults, cancelHref }: { action: Action; defaults?: Partial<Person>; cancelHref: string }) {
+export function PersonForm({ action, defaults, cancelHref, top, submitLabel = "Save client" }: { action: Action; defaults?: Partial<Person>; cancelHref: string; /** Rendered inside the form above the fields (the referral bundle). */ top?: ReactNode; submitLabel?: string }) {
   const [state, submit, pending] = useActionState(action, {});
   const e = state.errors ?? {};
   const d = defaults ?? {};
@@ -17,6 +17,7 @@ export function PersonForm({ action, defaults, cancelHref }: { action: Action; d
   return (
     <form action={submit} className="grid gap-5">
       <FormError message={state.message} />
+      {top}
 
       {/* Layout "A" (user's pick, Sept 29, 2026): four boxes, two per side — the person and where they
           live on the left, their service and the people to call on the right. Stacks on narrow screens. */}
@@ -93,7 +94,7 @@ export function PersonForm({ action, defaults, cancelHref }: { action: Action; d
       </div>
 
       <div className="flex items-center gap-3 pt-1">
-        <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save client"}</Button>
+        <Button type="submit" disabled={pending}>{pending ? "Saving…" : submitLabel}</Button>
         <LinkButton href={cancelHref} variant="ghost">Cancel</LinkButton>
       </div>
     </form>
