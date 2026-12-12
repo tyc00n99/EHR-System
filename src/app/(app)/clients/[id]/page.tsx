@@ -266,8 +266,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           presets={vt?.presets ?? []}
           preset={vt?.preset ?? null}
           unsignedAny={vt?.unsignedAny ?? 0}
-          homes={profile.locations.filter((l) => l.lat != null && l.lng != null).map((l) => ({ lat: l.lat!, lng: l.lng! }))}
           canCsv={can(user, "review")}
+          canReturn={can(user, "edit_visits")}
           error={vtError}
         />
       )}

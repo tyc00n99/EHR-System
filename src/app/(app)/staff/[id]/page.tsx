@@ -4,7 +4,6 @@ import { SquarePen } from "@keyline-icons/react";
 import { Crumb, CrumbSep } from "@/components/kit";
 import { PersonAvatar, StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
 import { countVisitsForStaff, getStaff, getUserForStaff, listAssignmentsForStaff, listCredentials, listPeople, listRecentLogins, listStaffAvailability, listStaffDocuments, listVisits } from "@/db/queries";
-import { listLocationPoints } from "@/db/profile-queries";
 import { requireAbility } from "@/lib/auth";
 import { fmtDateTime, fullName, isoDay } from "@/lib/format";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
@@ -165,7 +164,7 @@ export default async function StaffPage({ params, searchParams }: PageProps<"/st
     let error: string | undefined;
     const vt = await buildStaffNotesTable(sp, id).catch((e) => { console.error("staff notes tab", e instanceof Error ? e.message : e); error = "Something went wrong reading these notes. Try again in a moment."; return null; });
     const personIds = [...new Set((vt?.rows ?? []).map((r) => r.personId))];
-    const [people, homes] = await Promise.all([listPeople(), listLocationPoints(personIds)]);
+    const people = await listPeople();
     const clients: Record<string, ClientInfo> = {};
     for (const p of people) if (personIds.includes(p.id)) clients[p.id] = { name: `${p.firstName} ${p.lastName}`, first: p.preferredName || p.firstName, pmi: p.pmi, waiver: p.waiverProgram };
     return (
@@ -180,7 +179,6 @@ export default async function StaffPage({ params, searchParams }: PageProps<"/st
         presets={vt?.presets ?? []}
         preset={vt?.preset ?? null}
         unsignedAny={vt?.unsignedAny ?? 0}
-        homes={homes}
         canExport={user.abilities.includes("edit_visits")}
         error={error}
       />

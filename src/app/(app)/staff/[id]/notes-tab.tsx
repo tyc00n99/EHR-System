@@ -10,7 +10,8 @@ import { DateRangePill, type DatePreset, type PillOption } from "@/components/fi
 import type { VisitDetail } from "@/lib/visit-table";
 import type { SessionPeriod } from "@/lib/session-table";
 import { shortService } from "@/lib/short-service";
-import { returnNote } from "../../visits/record-actions";
+import { FullScreenNoteReader } from "@/components/fullscreen-note-reader";
+import { prefetchNoteBytes } from "@/components/note-bytes";
 import { MONO, IDENT } from "./ui";
 
 /**
@@ -23,16 +24,8 @@ const TZ = "America/Chicago";
 const part = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(d);
 const clock = (iso: string) => part(new Date(iso), { hour: "numeric", minute: "2-digit" }).replace(/:00(?=\s?[AP]M)/i, "").replace(/\s?([AP])M$/i, (_, a: string) => a.toLowerCase());
 const dayLabel = (iso: string) => `${part(new Date(iso), { weekday: "short" })} ${part(new Date(iso), { month: "short", day: "numeric" })}`;
-const longDay = (iso: string) => `${part(new Date(iso), { weekday: "short" })} ${part(new Date(iso), { month: "short", day: "numeric", year: "numeric" })}`;
-const stamp = (iso: string) => `${part(new Date(iso), { month: "short", day: "numeric", year: "numeric" })} at ${clock(iso)}`;
 const hoursSp = (min: number) => `${(min / 60).toFixed(1)} h`;
 
-function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const R = 6371000, toRad = (x: number) => (x * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
 
 type Tone = "ok" | "warn" | "muted" | "accent" | "danger";
 const DOT: Record<Tone, string> = { ok: "bg-[#2F6B4F]", warn: "bg-[#9A5B13]", muted: "bg-[#D9D6D2]", accent: "bg-primary", danger: "bg-[#A62B2B]" };
@@ -83,7 +76,7 @@ function Menu({ label, value, options, onChange }: { label: string; value: strin
 
 export interface ClientInfo { name: string; first: string; pmi: string; waiver: string }
 
-export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filters, options, presets, preset, unsignedAny, homes, canExport, error }: {
+export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filters, options, presets, preset, unsignedAny, canExport, error }: {
   staffId: string;
   rows: VisitRow[];
   details: Record<string, VisitDetail>;
@@ -94,7 +87,6 @@ export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filte
   presets: (DatePreset & { key: string })[];
   preset: string | null;
   unsignedAny: number;
-  homes: Record<string, { lat: number; lng: number }[]>;
   canExport: boolean;
   error?: string;
 }) {
@@ -103,7 +95,14 @@ export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filte
   const [view, setView] = useState<"client" | "period">("client");
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
+  // `?open=<id>` reopens a note (the reader's Copy link writes it).
+  const [openId, setOpenIdState] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("open")));
+  const setOpenId = useCallback((id: string | null) => {
+    setOpenIdState(id);
+    const p = new URLSearchParams(window.location.search);
+    if (id) p.set("open", id); else p.delete("open");
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${p}`);
+  }, []);
   const search = useRef<HTMLInputElement>(null);
 
   const navigate = (patch: Partial<{ client: string[]; service: string[]; state: string; rangeParam: string }>) => {
@@ -137,26 +136,16 @@ export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filte
   }, [shown, view, periodOf]);
   const ordered = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
 
-  const open = openId ? rows.find((r) => r.id === openId) ?? null : null;
-  const step = useCallback((dir: 1 | -1) => {
-    if (!openId) return;
-    const i = ordered.findIndex((r) => r.id === openId);
-    const next = ordered[i + dir];
-    if (next) { setOpenId(next.id); document.getElementById(`note-${next.id}`)?.scrollIntoView({ block: "nearest" }); }
-  }, [openId, ordered]);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
       if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); search.current?.focus(); return; }
       if (typing) { if (e.key === "Escape" && t === search.current) search.current?.blur(); return; }
-      if (e.key === "Escape" && openId) { setOpenId(null); return; }
-      if (openId && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); step(e.key === "ArrowDown" ? 1 : -1); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openId, step]);
+  }, []);
 
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allOn = shown.length > 0 && shown.every((r) => picked.has(r.id));
@@ -166,9 +155,8 @@ export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filte
   const ids = sel.map((r) => r.id).join(",");
   const presetObj = presets.find((p) => p.key === preset);
   const filtered = Boolean(filters.client.length || filters.service.length || filters.state || q.trim());
-  const split = Boolean(open);
   const showClient = view === "period";
-  const colCount = 6 + (showClient ? 1 : 0) + (split ? 0 : 1);
+  const colCount = 7 + (showClient ? 1 : 0);
   const rangeQ = `${filters.rangeParam}&staff=${staffId}`;
 
   return (
@@ -220,7 +208,7 @@ export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filte
                 <th className="px-3 py-2 font-normal">Date &amp; time</th>
                 {showClient && <th className="px-3 py-2 font-normal">Client</th>}
                 <th className="px-3 py-2 font-normal">Service</th>
-                {!split && <th className="px-3 py-2 font-normal">Note</th>}
+                <th className="px-3 py-2 font-normal">Note</th>
                 <th className="px-3 py-2 text-right font-normal">Hours</th>
                 <th className="px-3 py-2 font-normal">Signature</th>
                 <th className="px-3 py-2 pr-4 font-normal">EVV</th>
@@ -269,20 +257,19 @@ export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filte
                     const out = details[r.id]?.clockOutIso;
                     const cell = cx("px-3 py-2.5 align-top transition-colors", on ? "bg-row-selected" : picked.has(r.id) ? "bg-[#F6F6F7]" : r.status === "completed" && !r.signed ? "bg-[#fffdf5] group-hover:bg-[#FCF6EC]" : "group-hover:bg-[#F6F6F7]");
                     return (
-                      <tr key={r.id} id={`note-${r.id}`} onClick={() => setOpenId(on ? null : r.id)} aria-selected={on} className="group cursor-pointer">
+                      <tr key={r.id} id={`note-${r.id}`} onClick={() => setOpenId(r.id)} onMouseEnter={() => { if (r.status === "completed") prefetchNoteBytes(r.id); }} aria-selected={on} className="group cursor-pointer">
                         <td className={cx(cell, "w-9 rounded-l-[8px] pl-3 pr-0", on && "shadow-[inset_3px_0_0_var(--accent-clay)]")} onClick={(e) => e.stopPropagation()}>
                           <input type="checkbox" aria-label={`Select ${dayLabel(r.clockInIso)}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="mt-1 size-3.5 accent-primary" />
                         </td>
                         <td className={cx(cell, "whitespace-nowrap")}>
-                          <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(on ? null : r.id); }} className="text-left text-[14px] font-medium text-[#1A1816] focus-visible:underline focus-visible:outline-none">{dayLabel(r.clockInIso)}</button>
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(r.id); }} className="text-left text-[14px] font-medium text-[#1A1816] focus-visible:underline focus-visible:outline-none">{dayLabel(r.clockInIso)}</button>
                           <span className={cx("ml-2 text-[12.5px] text-[#68625A]", MONO)}>{clock(r.clockInIso)}{out ? `–${clock(out)}` : ""}</span>
                         </td>
                         {showClient && <td className={cx(cell, "whitespace-nowrap text-[14px] text-[#1A1816]")}>{r.client}</td>}
-                        <td className={cx(cell, split ? "max-w-[180px]" : "max-w-[220px]")}>
+                        <td className={cx(cell, "max-w-[220px]")}>
                           <div className="truncate text-[14px] text-[#1A1816]" title={r.serviceLabel}>{shortService(r.serviceLabel)}</div>
-                          {split && <div className={cx("text-[12.5px] text-[#68625A]", MONO)}>{r.serviceKey}</div>}
                         </td>
-                        {!split && <td className={cx(cell, "w-[34%] max-w-0")}><div className="truncate text-[13.5px] text-[#46413C]" title={note ?? undefined}>{note || <span className="text-[#8C857D]">No note yet</span>}</div></td>}
+                        <td className={cx(cell, "w-[34%] max-w-0")}><div className="truncate text-[13.5px] text-[#46413C]" title={note ?? undefined}>{note || <span className="text-[#8C857D]">No note yet</span>}</div></td>
                         <td className={cx(cell, "whitespace-nowrap text-right text-[14px] text-[#46413C]", MONO)}>{r.minutes == null ? <span className="text-clay-text">open</span> : hoursSp(r.minutes)}</td>
                         <td className={cx(cell, "whitespace-nowrap")}><Status tone={sig.tone}>{sig.label}</Status>{r.returned && <div className="mt-0.5 text-[12.5px] text-[#9A5B13]">Returned</div>}</td>
                         <td className={cx(cell, "whitespace-nowrap rounded-r-[8px] pr-4")}><Status tone={evv.tone}>{evv.label}</Status></td>
@@ -295,102 +282,14 @@ export function StaffNotesTab({ staffId, rows, details, periodOf, clients, filte
           </table>
         </div>
 
-        {open && <NoteSheet key={open.id} row={open} detail={details[open.id]} staffId={staffId} client={clients[open.personId]} homes={homes[open.personId] ?? []} onClose={() => setOpenId(null)} />}
+        <FullScreenNoteReader rows={ordered} openId={openId} canReturn={canExport} backLabel="Notes"
+          reasons={Object.fromEntries(Object.entries(details).map(([k, d]) => [k, d.returnReason]))}
+          onSelect={(id) => { setOpenId(id); document.getElementById(`note-${id}`)?.scrollIntoView({ block: "nearest" }); }}
+          onClose={() => setOpenId(null)} onReturned={() => router.refresh()}
+          actions={(r) => r.status === "completed" && !r.signed ? (
+            <a href={`/staff/${staffId}?tab=visits&visit=${r.id}`} title={`Opens the service record, where ${clients[r.personId]?.first ?? "the client"} enters their code`} className="hidden h-9 shrink-0 items-center rounded-full bg-white px-3 text-[13.5px] font-medium text-[#1A1816] shadow-[0_0_0_1px_rgba(24,22,21,0.09)] hover:bg-[#F6F6F7] md:inline-flex">Request signature</a>
+          ) : null} />
       </div>
-      {open && <p className="mt-3 hidden text-[13px] text-[#8C857D] lg:block">↑ ↓ to step through notes, Esc to close</p>}
     </div>
-  );
-}
-
-function NoteSheet({ row, detail, staffId, client, homes, onClose }: { row: VisitRow; detail?: VisitDetail; staffId: string; client?: ClientInfo; homes: { lat: number; lng: number }[]; onClose: () => void }) {
-  const router = useRouter();
-  const [returning, setReturning] = useState(false);
-  const [reason, setReason] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, startBusy] = useTransition();
-  const sig = signature(row), evv = EVV[row.evv];
-  const unsigned = row.status === "completed" && !row.signed;
-  const first = client?.first ?? row.client.split(" ")[0];
-
-  const gps = (() => {
-    if (row.manual) return { tone: "warn" as Tone, text: "Entered manually" };
-    const pt = detail?.inPoint;
-    if (!pt) return { tone: "muted" as Tone, text: "Not captured" };
-    if (!homes.length) return { tone: "muted" as Tone, text: `Captured${pt.accuracy ? ` (±${Math.round(pt.accuracy)}m)` : ""}` };
-    const near = Math.min(...homes.map((h) => metres(pt, h)));
-    return near <= 150 ? { tone: "ok" as Tone, text: `At residence (${Math.round(near)}m)` } : { tone: "warn" as Tone, text: `${near < 1000 ? `${Math.round(near)}m` : `${(near / 1609.34).toFixed(1)} mi`} from residence` };
-  })();
-  const clientSig = row.status !== "completed" ? { tone: "muted" as Tone, text: "After clock-out" }
-    : detail?.clientSignedIso ? { tone: "ok" as Tone, text: `Signed ${stamp(detail.clientSignedIso)}` }
-    : detail?.unsignedReason ? { tone: "warn" as Tone, text: `Not signed: ${detail.unsignedReason}` }
-    : { tone: "warn" as Tone, text: `Awaiting ${first}'s code` };
-  const visitHref = (() => { const p = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search); p.set("tab", "visits"); p.set("visit", row.id); return `/staff/${staffId}?${p}`; })();
-  const tint = (t: Tone) => t === "ok" ? "text-[#2F6B4F]" : t === "warn" ? "text-[#9A5B13]" : "text-[#46413C]";
-  const QUIET = "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-[8px] bg-white px-3 text-[13.5px] text-[#46413C] shadow-[0_0_0_1px_rgba(15,23,42,0.08)] hover:bg-[#F2F1F0]";
-
-  const send = () => startBusy(async () => {
-    const r = await returnNote(row.id, reason);
-    setMsg(r.message ?? null);
-    if (r.message === "Returned to the caregiver.") { setReturning(false); setReason(""); router.refresh(); }
-  });
-
-  return (
-    <aside aria-label="Note" className={cx(
-      "fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col bg-[#F6F6F7] shadow-[-12px_0_32px_rgba(15,23,42,0.10)]",
-      "lg:sticky lg:top-[150px] lg:z-auto lg:max-h-[calc(100vh-170px)] lg:w-[400px] lg:shrink-0 lg:rounded-[12px] lg:shadow-[0_1px_3px_rgba(15,23,42,0.04),0_0_0_1px_rgba(15,23,42,0.05)]")}>
-      <div className="flex items-start gap-3 px-5 pb-3 pt-5">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="text-[17px] font-semibold text-[#1A1816]">{longDay(row.clockInIso)}</span><Status tone={sig.tone}>{sig.label}</Status></div>
-          <div className="mt-0.5 text-[13.5px] text-[#68625A]">{clock(row.clockInIso)}{detail?.clockOutIso ? ` to ${clock(detail.clockOutIso)}` : ""}{row.minutes != null ? ` (${(row.minutes / 60).toFixed(1)} hrs)` : ", in progress"}</div>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close note (Esc)" className="-mr-1 rounded-[8px] p-1.5 text-[#68625A] hover:bg-[#F2F1F0] hover:text-[#1A1816]"><X className="size-4" /></button>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-[14px]">
-          <dt className="text-[#68625A]">Client</dt><dd className="text-right font-medium text-[#1A1816]">{row.client}</dd>
-          <dt className="text-[#68625A]">Service</dt><dd className="text-right text-[#1A1816]">{shortService(row.serviceLabel)} <span className={cx("text-[#68625A]", MONO)}>({row.serviceKey})</span></dd>
-          <dt className="text-[#68625A]">Submitted</dt><dd className={cx("text-right text-[#1A1816]", MONO)}>{detail?.submittedIso ? stamp(detail.submittedIso) : <span className="font-sans text-[#8C857D]">Not yet</span>}</dd>
-        </dl>
-
-        {detail?.returnReason && <p className="mt-4 rounded-[8px] bg-[#FCF6EC] px-3 py-2 text-[13px] text-[#92400e]">Returned: {detail.returnReason}</p>}
-
-        <div className="mt-4 rounded-[10px] bg-white p-4 shadow-[0_0_0_1px_rgba(15,23,42,0.04)]">
-          <div className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#68625A]">Progress note</div>
-          <p className="mt-2 whitespace-pre-line text-[14px] leading-[1.6] text-[#1A1816]">{detail?.note || <span className="text-[#8C857D]">No note written yet.</span>}</p>
-        </div>
-
-        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
-          <div><dt className="text-[13px] text-[#68625A]">Clock-in / out</dt><dd className={cx("mt-0.5 text-[14px] text-[#1A1816]", MONO)}>{clock(row.clockInIso)} – {detail?.clockOutIso ? clock(detail.clockOutIso) : "open"}</dd></div>
-          <div><dt className="text-[13px] text-[#68625A]">GPS verification</dt><dd className={cx("mt-0.5 text-[14px]", tint(gps.tone))}>{gps.text}</dd></div>
-          <div><dt className="text-[13px] text-[#68625A]">Client signature</dt><dd className={cx("mt-0.5 text-[14px]", tint(clientSig.tone))}>{clientSig.text}</dd></div>
-          <div><dt className="text-[13px] text-[#68625A]">EVV status</dt><dd className="mt-0.5"><Status tone={evv.tone}>{evv.label}</Status></dd></div>
-        </dl>
-      </div>
-
-      {returning && (
-        <div className="px-5 pb-3">
-          <label htmlFor="return-reason" className="text-[13px] text-[#68625A]">What needs fixing?</label>
-          <textarea id="return-reason" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className="own-focus mt-1 w-full resize-none rounded-[8px] bg-white px-2.5 py-2 text-[13.5px] shadow-[0_0_0_1px_rgba(15,23,42,0.08)] outline-none focus:shadow-[0_0_0_1px_var(--accent-clay)]" />
-          <div className="mt-2 flex justify-end gap-2">
-            <button type="button" onClick={() => { setReturning(false); setMsg(null); }} className="h-8 rounded-[8px] px-3 text-[13.5px] text-[#68625A] hover:bg-[#F2F1F0]">Cancel</button>
-            <button type="button" disabled={busy || reason.trim().length < 3} onClick={send} className="h-8 rounded-[8px] bg-[#1A1816] px-3 text-[13.5px] font-medium text-white disabled:opacity-40">{busy ? "Sending…" : "Send back"}</button>
-          </div>
-        </div>
-      )}
-      {msg && <p role="status" className="px-5 pb-2 text-[13px] text-[#68625A]">{msg}</p>}
-
-      <div className="flex items-center gap-2 px-5 pb-5 pt-2">
-        {row.status === "completed" && !detail?.locked && !row.returned && !returning && <button type="button" onClick={() => { setReturning(true); setMsg(null); }} className={QUIET}>Return note</button>}
-        {row.status === "completed" && <a href={`/visits/${row.id}/note.pdf`} target="_blank" rel="noreferrer" className={QUIET}>Print PDF</a>}
-        <div className="ml-auto min-w-0 text-right">
-          {unsigned ? (
-            <a href={visitHref} title={`Opens the service record, where ${first} enters their own code`} className="inline-flex h-9 items-center whitespace-nowrap rounded-[8px] bg-primary px-3.5 text-[13.5px] font-medium text-white hover:bg-primary-hover">Request signature</a>
-          ) : detail?.clientSignedIso ? (
-            <span className="text-[13px] text-[#2F6B4F]">Signed by {first}, <span className={MONO}>{part(new Date(detail.clientSignedIso), { month: "short", day: "numeric" })}, {clock(detail.clientSignedIso)}</span></span>
-          ) : null}
-        </div>
-      </div>
-    </aside>
   );
 }
