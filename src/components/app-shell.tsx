@@ -17,7 +17,9 @@ import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { NotePreview } from "@/components/note-preview";
 import { Toaster } from "@/components/ui/sonner";
 import { gearGroups, type NavCounts } from "@/lib/nav";
-import { PipelineDrawer, PipelineSidebar, type PayPeriodCard, type PipelineCounts } from "@/components/pipeline-sidebar";
+import { PipelineDrawer, PipelineSidebar, PipelineSidebarProvider, SidebarReopenRow, type PayPeriodCard, type PipelineCounts } from "@/components/pipeline-sidebar";
+import { cookies } from "next/headers";
+import { SIDEBAR_COOKIE, readDockPref } from "@/lib/sidebar-pref";
 import { loginRequired, signOut, type CurrentUser } from "@/lib/auth";
 
 async function logout() {
@@ -131,15 +133,17 @@ export function AppShell({ user, orgName, counts, unread, palette, pipeline, chi
  * it. No top strip, no corner hub. Each page draws its own 52px top bar; phones get the spine in a
  * drawer from a slim bar. The Messages pill sits bottom-right, so toasts open top-right.
  */
-function OfficeShell({ user, orgName, unread, palette, pipeline, gear, children }: { user: CurrentUser; orgName: string; unread: number; palette: PaletteEntry[]; pipeline: { counts: PipelineCounts; pay: PayPeriodCard }; gear: ReturnType<typeof gearGroups>; children: ReactNode }) {
+async function OfficeShell({ user, orgName, unread, palette, pipeline, gear, children }: { user: CurrentUser; orgName: string; unread: number; palette: PaletteEntry[]; pipeline: { counts: PipelineCounts; pay: PayPeriodCard }; gear: ReturnType<typeof gearGroups>; children: ReactNode }) {
   const sidebar = {
     orgName, userName: user.staffName ?? user.email, email: user.email, role: user.role, abilities: user.abilities,
     counts: pipeline.counts, pay: pipeline.pay, gear, openAccess: !loginRequired(), logout: loginRequired() ? logout : null,
   };
+  const dock = readDockPref((await cookies()).get(SIDEBAR_COOKIE)?.value);
   return (
     <OfflineSyncProvider>
     <ModulePanelProvider>
     <HubProvider homeOpen={false}>
+    <PipelineSidebarProvider initial={dock}>
     <div className="app-frame flex h-screen overflow-hidden bg-white">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-page focus:p-3 focus:text-primary">Skip to content</a>
       <PipelineSidebar {...sidebar} />
@@ -148,6 +152,7 @@ function OfficeShell({ user, orgName, unread, palette, pipeline, gear, children 
         {/* ⌘K still opens the palette; nothing on screen advertises it. */}
         <div className="sr-only"><CommandPalette entries={palette} office /></div>
         <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white px-4 pb-24 pt-5 md:px-8 md:pt-6">
+          <SidebarReopenRow />
           <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
         </main>
       </div>
@@ -155,6 +160,7 @@ function OfficeShell({ user, orgName, unread, palette, pipeline, gear, children 
       <Suspense fallback={null}><NotePreview /></Suspense>
       <Toaster position="top-right" richColors closeButton />
     </div>
+    </PipelineSidebarProvider>
     </HubProvider>
     </ModulePanelProvider>
     </OfflineSyncProvider>

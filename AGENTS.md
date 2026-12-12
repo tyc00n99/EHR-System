@@ -694,6 +694,14 @@ Built to Tycoon's Agent 2.0 bundle (`docs/design-refs/agent-2/`). LoonaMark was 
 - Home: Central clock line over the greeting and ability-gated pulse pills (open shifts, held notes, denials; `homePulse` in `(app)/page.tsx`) that start their question; `/` workflows are /cover, /appeal, /gaps, /notes. This brings back a status row removed earlier on Dec 12 because the Agent 2.0 spec asks for it.
 - Tests: `src/evv/__tests__/assistant-agent2.test.ts`.
 
+## Office sidebar: fluid collapse and edge peek (December 12, 2026)
+Built to Tycoon's reference in `docs/design-refs/sidebar/` (the HTML is the source of truth for states and timing).
+- Three states in `pipeline-sidebar.tsx` (`PipelineSidebarProvider`, mounted by `OfficeShell`): **docked** reserves a 248px `.psb-slot`; **collapsed** shrinks the slot to 0 (250ms drawer ease) while the fixed `.psb-panel` stays 248px and slides off, so labels never wrap; **peeking** floats the panel as a frosted sheet (10px inset, 252px, 16px radius) over the page without moving it. `⌘\` / `Ctrl+\` toggles docked and collapsed with no animation (`data-instant`). Styles are the `.psb-*` block at the end of globals.css.
+- Peek: a 24px `.psb-edge` strip (fine pointers and `md` up only) with a 3x36px grab lip; 65ms before peeking, 180ms grace after leaving. Guards: never while a button is held or during a drag; quiet for 350ms after Collapse until the pointer passes x 48; a nav click while peeking tucks it away; Escape dismisses; an open menu inside the panel keeps it open. Pin docks it.
+- Docked or collapsed lives in the `evvora_sidebar` cookie (`src/lib/sidebar-pref.ts`), read by `OfficeShell`, so a reload never flashes the sidebar open. Peeking is never saved.
+- One hover pill, one white active pill and a stage-coloured bead on the rail (#B85A3F, #2563EB, #156B45) glide between rows; they are positioned by writing styles from refs, never state. Keyboard focus moves the hover pill too.
+- While collapsed, `PageTopBar` shows a "Sidebar" button; pages without one get `SidebarReopenRow` at the top of `main` (hidden by `:has([data-page-top-bar])`). Phones keep the drawer.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
