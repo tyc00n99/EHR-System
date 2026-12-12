@@ -75,7 +75,7 @@ export async function listAgreementsForPerson(personId: string) {
       agreement: serviceAgreements,
       programName: programs.name,
       serviceTypeId: programs.serviceTypeId,
-      unitsUsed: sql<number>`coalesce(${used.used}, 0)::int`,
+      unitsUsed: sql<number>`(coalesce(${used.used}, 0) + ${serviceAgreements.priorUnitsUsed})::int`,
     })
     .from(serviceAgreements)
     .leftJoin(programs, eq(serviceAgreements.programId, programs.id))
@@ -427,7 +427,7 @@ export async function listAgreementsWithUsage() {
     .groupBy(visits.serviceAgreementId)
     .as("used");
   return db
-    .select({ agreement: serviceAgreements, personFirst: people.firstName, personLast: people.lastName, unitsUsed: sql<number>`coalesce(${used.used}, 0)::int` })
+    .select({ agreement: serviceAgreements, personFirst: people.firstName, personLast: people.lastName, unitsUsed: sql<number>`(coalesce(${used.used}, 0) + ${serviceAgreements.priorUnitsUsed})::int` })
     .from(serviceAgreements)
     .innerJoin(people, eq(serviceAgreements.personId, people.id))
     .leftJoin(used, eq(used.agreementId, serviceAgreements.id))
