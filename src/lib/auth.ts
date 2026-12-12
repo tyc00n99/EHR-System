@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, or, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -11,7 +11,8 @@ import { lockDurationMs } from "./lockout";
 import { verifyPassword } from "./password";
 
 export const SESSION_COOKIE = "ehr_session";
-const SESSION_HOURS = 24 * 30; // 30 days; sessions are revocable server-side (users.active, sessions table)
+const SESSION_HOURS = 24 * 30; // 30 days ("Keep me logged in"); sessions are revocable server-side (users.active, sessions table)
+const SHIFT_SESSION_HOURS = 12; // one shift, when "Keep me logged in" is unticked
 
 /**
  * Whether this deployment asks for a password.
@@ -125,13 +126,20 @@ export function can(user: CurrentUser, action: Ability | "clock"): boolean {
   return user.abilities.includes(action);
 }
 
-export async function signIn(email: string, password: string): Promise<{ ok: true } | { ok: false; message: string }> {
+/**
+ * Password sign-in by email or username. Both are matched case-insensitively; a username never
+ * contains "@", so the two cannot collide. Lockout and the decoy hash are unchanged.
+ */
+export async function signIn(identifier: string, password: string, opts?: { keepLoggedIn?: boolean }): Promise<{ ok: true } | { ok: false; message: string }> {
   const db = await getDb();
-  const [user] = await db
-    .select()
-    .from(schema.users)
-    .where(eq(schema.users.email, email.trim().toLowerCase()))
-    .limit(1);
+  const key = identifier.trim().toLowerCase();
+  const [user] = key
+    ? await db
+        .select()
+        .from(schema.users)
+        .where(or(eq(sql`lower(${schema.users.email})`, key), eq(sql`lower(${schema.users.username})`, key)))
+        .limit(1)
+    : [];
   if (user?.lockedUntil && user.lockedUntil > new Date()) {
     const minutes = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000));
     return { ok: false, message: `Too many failed sign-ins. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` };
@@ -144,19 +152,20 @@ export async function signIn(email: string, password: string): Promise<{ ok: tru
       await db.update(schema.users).set({ failedLogins: failures, lockedUntil: lockMs ? new Date(Date.now() + lockMs) : null }).where(eq(schema.users.id, user.id));
       if (lockMs) await audited(db, { userId: user.id }).event("login", user.id, "users", { locked: true, failures, minutes: lockMs / 60_000 });
     }
-    return { ok: false, message: "Email or password is incorrect." };
+    return { ok: false, message: "Username or password is incorrect." };
   }
   if (user.failedLogins > 0 || user.lockedUntil) await db.update(schema.users).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
 
-  await establishSession(user.id);
+  const keep = opts?.keepLoggedIn ?? true;
+  await establishSession(user.id, keep ? undefined : { keepLoggedIn: false }, keep ? SESSION_HOURS : SHIFT_SESSION_HOURS);
   return { ok: true };
 }
 
 /** Create a session row and set the cookie — the one place a login becomes a session. */
-async function establishSession(userId: string, extra?: Record<string, unknown>): Promise<void> {
+async function establishSession(userId: string, extra?: Record<string, unknown>, hours = SESSION_HOURS): Promise<void> {
   const db = await getDb();
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_HOURS * 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000);
   await db.insert(schema.sessions).values({ id: token, userId, expiresAt });
   await audited(db, { userId }).event("login", userId, undefined, extra);
 

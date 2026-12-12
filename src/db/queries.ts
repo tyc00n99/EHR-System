@@ -186,7 +186,7 @@ export async function listAllStaffDocuments() {
 
 export async function getUserForStaff(staffId: string) {
   const db = await getDb();
-  const [u] = await db.select({ id: users.id, email: users.email, role: users.role, active: users.active, createdAt: users.createdAt }).from(users).where(eq(users.staffId, staffId)).limit(1);
+  const [u] = await db.select({ id: users.id, email: users.email, username: users.username, role: users.role, active: users.active, createdAt: users.createdAt }).from(users).where(eq(users.staffId, staffId)).limit(1);
   return u ?? null;
 }
 

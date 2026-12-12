@@ -7,10 +7,12 @@ import { isNativeApp, NATIVE_HOME, safeNext } from "@/lib/native-app";
 import type { ActionState } from "@/lib/validation";
 
 export async function loginAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
-  const email = String(fd.get("email") ?? "");
+  // "email" is the old field name; kept so a cached form or a password manager's replay still works.
+  const identifier = String(fd.get("identifier") ?? fd.get("email") ?? "").trim();
   const password = String(fd.get("password") ?? "");
-  if (!email || !password) return { message: "Enter your email and password." };
-  const result = await signIn(email, password);
+  if (!identifier || !password) return { message: "Enter your username and password." };
+  const keepLoggedIn = fd.get("keepLoggedIn") === "on";
+  const result = await signIn(identifier, password, { keepLoggedIn });
   if (!result.ok) return { message: result.message };
   // A safe ?next= wins; otherwise the phone app lands on the shift clock and the web on home.
   redirect(safeNext(fd.get("next")) ?? (isNativeApp(await headers()) ? NATIVE_HOME : "/"));

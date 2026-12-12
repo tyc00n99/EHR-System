@@ -4,7 +4,7 @@ import { useActionState, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { cx, Input } from "@/components/kit";
 import type { ActionState } from "@/lib/validation";
-import { sendLoginReset, updateLogin } from "../actions";
+import { sendLoginReset, setLoginUsername, updateLogin } from "../actions";
 import { LoginPanel } from "./panels";
 import { BTN_PRIMARY, BTN_QUIET, MONO, Tag } from "./ui";
 
@@ -17,7 +17,7 @@ import { BTN_PRIMARY, BTN_QUIET, MONO, Tag } from "./ui";
  */
 
 type Role = "admin" | "supervisor" | "dsp";
-interface LoginInfo { id: string; email: string; role: Role; active: boolean; createdAt: string }
+interface LoginInfo { id: string; email: string; username: string | null; role: Role; active: boolean; createdAt: string }
 
 const ROLES: { key: Role; label: string; can: string }[] = [
   { key: "dsp", label: "Caregiver", can: "Their own assigned clients and notes. Cannot see pay rates or other team members' records." },
@@ -97,6 +97,7 @@ function LoginSettings({ staffId, firstName, login, isSelf, signIns, emailReady 
           </div>
           <Tag tone={login.active ? "ok" : "muted"}>{login.active ? "Active" : "Turned off"}</Tag>
         </div>
+        <UsernameField userId={login.id} staffId={staffId} firstName={firstName} initial={login.username} />
       </Band>
 
       <Band title="Permissions" hint={`What ${firstName} can access`}>
@@ -157,6 +158,35 @@ function TempPassword({ error, saving, onSave, onCancel }: { error?: string; sav
         <button type="button" onClick={onCancel} className="h-9 px-2 text-[14px] text-[#68625A] hover:text-[#1A1816]">Cancel</button>
       </div>
       {error && <p className="mt-1 text-[13px] text-danger">{error}</p>}
+    </div>
+  );
+}
+
+/** Optional username: staff can sign in with it or with their email. */
+function UsernameField({ userId, staffId, firstName, initial }: { userId: string; staffId: string; firstName: string; initial: string | null }) {
+  const [value, setValue] = useState(initial ?? "");
+  const [saved, setSaved] = useState(initial ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, start] = useTransition();
+  const dirty = value.trim().toLowerCase() !== saved;
+  const save = () => start(async () => {
+    const r = await setLoginUsername(userId, staffId, value);
+    if (!r.ok) { setError(r.message); return; }
+    setError(null);
+    setSaved(r.username ?? "");
+    setValue(r.username ?? "");
+    toast.success(r.username ? `${firstName} can now sign in as ${r.username}.` : "Username removed. The email still works.");
+  });
+  return (
+    <div className="mt-3">
+      <label htmlFor="login-username" className="text-[14px] font-medium text-[#1A1816]">Username <span className="font-normal text-[#68625A]">(optional)</span></label>
+      <div className="mt-1.5 flex max-w-md gap-2">
+        <Input id="login-username" value={value} placeholder="e.g. mustafa.ali" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          onChange={(e) => { setValue(e.target.value); setError(null); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && dirty) { e.preventDefault(); save(); } }} />
+        <button type="button" disabled={!dirty || saving} onClick={save} className={cx(BTN_PRIMARY, "shrink-0 disabled:opacity-50")}>{saving ? "Saving…" : "Save"}</button>
+      </div>
+      <p className={cx("mt-1.5 text-[13.5px]", error ? "text-danger" : "text-[#68625A]")}>{error ?? `${firstName} can sign in with this or with their email.`}</p>
     </div>
   );
 }

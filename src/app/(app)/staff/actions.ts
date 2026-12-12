@@ -170,6 +170,28 @@ export async function updateLogin(userId: string, staffId: string, _prev: Action
   return {};
 }
 
+/**
+ * Optional sign-in name beside the email (Dec 12, 2026). Lowercase letters, digits, dots, dashes and
+ * underscores, 3 to 40 characters, never an "@" so it can never be mistaken for an email. Blank
+ * clears it; the email always works.
+ */
+export async function setLoginUsername(userId: string, staffId: string, raw: string): Promise<{ ok: true; username: string | null } | { ok: false; message: string }> {
+  const user = await requireAbility("manage_staff");
+  const username = raw.trim().toLowerCase();
+  if (username && !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) {
+    return { ok: false, message: "Use 3 to 40 letters, numbers, dots, dashes or underscores, starting with a letter or number." };
+  }
+  const db = await getDb();
+  try {
+    await audited(db, { userId: user.id }).update(schema.users, userId, { username: username || null });
+  } catch (e) {
+    if (String(e).includes("users_username_idx")) return { ok: false, message: "Someone else already signs in with that username." };
+    throw e;
+  }
+  revalidatePath(`/staff/${staffId}`);
+  return { ok: true, username: username || null };
+}
+
 /** Admin-only. Returns the full SSN and records the reveal in the audit log. */
 export async function revealSsn(staffId: string): Promise<{ ssn?: string; message?: string }> {
   const user = await requireAbility("manage_staff");

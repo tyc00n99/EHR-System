@@ -114,7 +114,7 @@ export default async function StaffPage({ params, searchParams }: PageProps<"/st
         <LoginTab
           staffId={id}
           firstName={s.firstName}
-          login={login ? { id: login.id, email: login.email, role: login.role, active: login.active, createdAt: dateIso(login.createdAt.toISOString()) } : null}
+          login={login ? { id: login.id, email: login.email, username: login.username, role: login.role, active: login.active, createdAt: dateIso(login.createdAt.toISOString()) } : null}
           defaultEmail={s.email ?? ""}
           isSelf={login?.id === user.id}
           signIns={login ? (await listRecentLogins(login.id)).map((r) => fmtDateTime(r.at)) : []}
