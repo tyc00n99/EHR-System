@@ -9,7 +9,8 @@ import type { VisitFilters, VisitRow } from "../../visits/visits-table";
 import { DateRangePill, type DatePreset, type PillOption } from "@/components/filter-pill";
 import type { VisitDetail } from "@/lib/visit-table";
 import type { SessionPeriod } from "@/lib/session-table";
-import { returnNote } from "../../visits/record-actions";
+import { FullScreenNoteReader } from "@/components/fullscreen-note-reader";
+import { prefetchNoteBytes } from "@/components/note-bytes";
 import { shortService } from "@/lib/short-service";
 
 export { shortService };
@@ -30,17 +31,9 @@ const TZ = "America/Chicago";
 const part = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(d);
 const clock = (iso: string) => part(new Date(iso), { hour: "numeric", minute: "2-digit" }).replace(/\s?([AP])M$/i, (_, a: string) => a.toLowerCase());
 const dayLabel = (iso: string) => `${part(new Date(iso), { weekday: "short" })} ${part(new Date(iso), { month: "short", day: "numeric" })}`;
-const longDay = (iso: string) => `${part(new Date(iso), { weekday: "short" })} ${part(new Date(iso), { month: "short", day: "numeric", year: "numeric" })}`;
-const stamp = (iso: string) => `${part(new Date(iso), { month: "short", day: "numeric", year: "numeric" })}, ${clock(iso)}`;
 const hours = (min: number) => `${(min / 60).toFixed(1)}h`;
 const hoursSp = (min: number) => `${(min / 60).toFixed(1)} h`;
 
-function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-  const R = 6371000, toRad = (x: number) => (x * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
 
 type Tone = "ok" | "warn" | "muted" | "accent" | "danger";
 const DOT: Record<Tone, string> = { ok: "bg-[#10b981]", warn: "bg-[#9A5B13]", muted: "bg-[#D9D6D2]", accent: "bg-primary", danger: "bg-[#A62B2B]" };
@@ -104,7 +97,7 @@ function fmtRange(from: string, to: string) {
   return from === to ? a : `${a} – ${b}`;
 }
 
-export function SessionsTab({ personId, clientFirst, rows, details, periodOf, filters, options, presets, preset, unsignedAny, homes, canCsv, error }: {
+export function SessionsTab({ personId, clientFirst, rows, details, periodOf, filters, options, presets, preset, unsignedAny, canCsv, canReturn, error }: {
   personId: string;
   clientFirst: string;
   rows: VisitRow[];
@@ -115,15 +108,22 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
   presets: (DatePreset & { key: string })[];
   preset: string | null;
   unsignedAny: number;
-  homes: { lat: number; lng: number }[];
   canCsv: boolean;
+  canReturn: boolean;
   error?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
+  // `?open=<id>` reopens a note (the reader's Copy link writes it).
+  const [openId, setOpenIdState] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("open")));
+  const setOpenId = useCallback((id: string | null) => {
+    setOpenIdState(id);
+    const p = new URLSearchParams(window.location.search);
+    if (id) p.set("open", id); else p.delete("open");
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${p}`);
+  }, []);
   const search = useRef<HTMLInputElement>(null);
 
   const navigate = (patch: Partial<{ staff: string[]; service: string[]; state: string; rangeParam: string }>) => {
@@ -155,26 +155,16 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
     return out;
   }, [shown, periodOf]);
 
-  const open = openId ? rows.find((r) => r.id === openId) ?? null : null;
-  const step = useCallback((dir: 1 | -1) => {
-    if (!openId) return;
-    const i = shown.findIndex((r) => r.id === openId);
-    const next = shown[i + dir];
-    if (next) { setOpenId(next.id); document.getElementById(`session-${next.id}`)?.scrollIntoView({ block: "nearest" }); }
-  }, [openId, shown]);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
       if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); search.current?.focus(); return; }
       if (typing) { if (e.key === "Escape" && t === search.current) search.current?.blur(); return; }
-      if (e.key === "Escape" && openId) { setOpenId(null); return; }
-      if (openId && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); step(e.key === "ArrowDown" ? 1 : -1); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openId, step]);
+  }, []);
 
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allOn = shown.length > 0 && shown.every((r) => picked.has(r.id));
@@ -184,8 +174,7 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
   const ids = sel.map((r) => r.id).join(",");
   const presetLabel = presets.find((p) => p.key === preset)?.label ?? filters.rangeLabel;
   const filtered = Boolean(filters.staff.length || filters.service.length || filters.state || q.trim());
-  const split = Boolean(open);
-  const colCount = split ? 7 : 8;
+  const colCount = 8;
 
   return (
     <div className="rounded-2xl bg-[#F6F6F7] p-3 sm:p-4">
@@ -231,7 +220,7 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
                 <th className="px-3 py-2.5 font-medium">Date &amp; time</th>
                 <th className="px-3 py-2.5 font-medium">Caregiver</th>
                 <th className="px-3 py-2.5 font-medium">Service</th>
-                {!split && <th className="px-3 py-2.5 font-medium">Note</th>}
+                <th className="px-3 py-2.5 font-medium">Note</th>
                 <th className="px-3 py-2.5 text-right font-medium">Hours</th>
                 <th className="px-3 py-2.5 font-medium">Signature</th>
                 <th className="px-3 py-2.5 pr-4 font-medium">EVV</th>
@@ -273,21 +262,21 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
                     const on = r.id === openId, sig = signature(r), evv = EVV[r.evv];
                     const note = details[r.id]?.note;
                     return (
-                      <tr key={r.id} id={`session-${r.id}`} onClick={() => setOpenId(on ? null : r.id)} aria-selected={on}
+                      <tr key={r.id} id={`session-${r.id}`} onClick={() => setOpenId(r.id)} onMouseEnter={() => { if (r.status === "completed") prefetchNoteBytes(r.id); }} aria-selected={on}
                         className={cx("cursor-pointer border-b border-[#F2F1F0] align-top last:border-0 transition-colors", on ? "bg-[#f1f8fb] shadow-[inset_3px_0_0_var(--accent-clay)]" : picked.has(r.id) ? "bg-[#F6F6F7]" : "hover:bg-[#F6F6F7]")}>
                         <td className="w-9 py-3 pl-3 pr-0 [overflow:visible] [text-overflow:clip]" onClick={(e) => e.stopPropagation()}>
                           <input type="checkbox" aria-label={`Select ${dayLabel(r.clockInIso)}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="mt-0.5 size-3.5 accent-primary" />
                         </td>
                         <td className="whitespace-nowrap px-3 py-3">
-                          <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(on ? null : r.id); }} className="text-left text-[14px] font-medium text-[#1A1816] focus-visible:underline focus-visible:outline-none">{dayLabel(r.clockInIso)}</button>
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(r.id); }} className="text-left text-[14px] font-medium text-[#1A1816] focus-visible:underline focus-visible:outline-none">{dayLabel(r.clockInIso)}</button>
                           <div className={cx("text-[12.5px] text-[#68625A]", MONO)}>{clock(r.clockInIso)}{details[r.id]?.clockOutIso ? `–${clock(details[r.id].clockOutIso!)}` : ""}</div>
                         </td>
-                        <td className={cx("px-3 py-3 text-[14px] text-[#1A1816]", split ? "max-w-[120px] truncate" : "whitespace-nowrap")}>{r.staff}</td>
-                        <td className={cx("px-3 py-3", split ? "max-w-[190px]" : "max-w-[230px]")}>
+                        <td className={"whitespace-nowrap px-3 py-3 text-[14px] text-[#1A1816]"}>{r.staff}</td>
+                        <td className={"max-w-[230px] px-3 py-3"}>
                           <div className="truncate text-[14px] text-[#1A1816]" title={r.serviceLabel}>{shortService(r.serviceLabel)}</div>
                           <div className={cx("text-[12.5px] text-[#68625A]", IDENT)}>{r.serviceKey}</div>
                         </td>
-                        {!split && <td className="max-w-0 w-[32%] px-3 py-3"><div className="truncate text-[13.5px] text-[#46413C]" title={note ?? undefined}>{note || <span className="text-[#8C857D]">No note yet</span>}</div></td>}
+                        <td className="max-w-0 w-[32%] px-3 py-3"><div className="truncate text-[13.5px] text-[#46413C]" title={note ?? undefined}>{note || <span className="text-[#8C857D]">No note yet</span>}</div></td>
                         <td className={cx("whitespace-nowrap px-3 py-3 text-right", MONO)}>
                           {r.minutes == null ? <span className="text-[13px] text-clay-text">open</span> : (<><div className="text-[13.5px] text-[#1A1816]">{hours(r.minutes)}</div><div className="text-[12.5px] text-[#68625A]">{r.units} units</div></>)}
                         </td>
@@ -302,102 +291,14 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
           </table>
         </div>
 
-        {open && <Sheet key={open.id} row={open} detail={details[open.id]} personId={personId} clientFirst={clientFirst} homes={homes} onClose={() => setOpenId(null)} />}
+        <FullScreenNoteReader rows={shown} openId={openId} canReturn={canReturn} backLabel="Sessions"
+          reasons={Object.fromEntries(Object.entries(details).map(([k, d]) => [k, d.returnReason]))}
+          onSelect={(id) => { setOpenId(id); document.getElementById(`session-${id}`)?.scrollIntoView({ block: "nearest" }); }}
+          onClose={() => setOpenId(null)} onReturned={() => router.refresh()}
+          actions={(r) => r.status === "completed" && !r.signed ? (
+            <a href={`/clients/${personId}?tab=notes&visit=${r.id}`} title={`Opens the service record, where ${clientFirst} enters their code`} className="hidden h-9 shrink-0 items-center rounded-full bg-white px-3 text-[13.5px] font-medium text-[#1A1816] shadow-[0_0_0_1px_rgba(24,22,21,0.09)] hover:bg-[#F6F6F7] md:inline-flex">Request signature</a>
+          ) : null} />
       </div>
     </div>
-  );
-}
-
-function Sheet({ row, detail, personId, clientFirst, homes, onClose }: { row: VisitRow; detail?: VisitDetail; personId: string; clientFirst: string; homes: { lat: number; lng: number }[]; onClose: () => void }) {
-  const router = useRouter();
-  const [returning, setReturning] = useState(false);
-  const [reason, setReason] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, startBusy] = useTransition();
-  const sig = signature(row), evv = EVV[row.evv];
-  const unsigned = row.status === "completed" && !row.signed;
-
-  const gps = (() => {
-    if (row.manual) return { tone: "warn" as Tone, text: "Entered manually" };
-    const pt = detail?.inPoint;
-    if (!pt) return { tone: "muted" as Tone, text: "Not captured" };
-    if (!homes.length) return { tone: "muted" as Tone, text: `Captured${pt.accuracy ? ` (±${Math.round(pt.accuracy)}m)` : ""}` };
-    const near = Math.min(...homes.map((h) => metres(pt, h)));
-    return near <= 150 ? { tone: "ok" as Tone, text: `At residence (${Math.round(near)}m)` } : { tone: "warn" as Tone, text: `${near < 1000 ? `${Math.round(near)}m` : `${(near / 1609.34).toFixed(1)} mi`} from residence` };
-  })();
-  const clientSig = row.status !== "completed" ? { tone: "muted" as Tone, text: "After clock-out" }
-    : detail?.clientSignedIso ? { tone: "ok" as Tone, text: `Signed ${stamp(detail.clientSignedIso)}` }
-    : detail?.unsignedReason ? { tone: "warn" as Tone, text: `Not signed: ${detail.unsignedReason}` }
-    : { tone: "warn" as Tone, text: `Awaiting ${clientFirst}'s code` };
-  const sub = `${clock(row.clockInIso)}${detail?.clockOutIso ? ` – ${clock(detail.clockOutIso)}` : ""}${row.minutes != null ? `, ${hoursSp(row.minutes)}, ${row.units} units` : ", in progress"}`;
-  const visitHref = (() => { const p = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search); p.set("tab", "notes"); p.set("visit", row.id); return `/clients/${personId}?${p}`; })();
-
-  const send = () => startBusy(async () => {
-    const r = await returnNote(row.id, reason);
-    setMsg(r.message ?? null);
-    if (r.message === "Returned to the caregiver.") { setReturning(false); setReason(""); router.refresh(); }
-  });
-
-  return (
-    <aside aria-label="Note" className={cx(
-      "fixed inset-y-0 right-0 z-50 flex w-full max-w-[410px] flex-col border-l bg-white shadow-[-8px_0_24px_rgba(15,23,42,.08)]",
-      "lg:sticky lg:top-3 lg:z-auto lg:max-h-[calc(100vh-11rem)] lg:w-[410px] lg:shrink-0 lg:rounded-lg lg:border lg:shadow-none", LINE)}>
-      <div className={cx("flex items-start gap-3 border-b px-4 py-3.5", LINE)}>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="text-[15.5px] font-semibold text-[#1A1816]">{longDay(row.clockInIso)}</span><Status tone={sig.tone} signed={sig.signed}>{sig.label}</Status></div>
-          <div className={cx("mt-0.5 text-[12.5px] text-[#68625A]", MONO)}>{sub}</div>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close note (Esc)" className="-mr-1 rounded p-1 text-[#68625A] hover:bg-[#F2F1F0] hover:text-[#1A1816]"><X className="size-4" /></button>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-[13.5px]">
-          <dt className="text-[#68625A]">Caregiver</dt><dd className="text-right font-medium text-[#1A1816]">{row.staff}{detail?.staffTitle ? `, ${detail.staffTitle.replace(/direct support professional/i, "DSP")}` : ""}</dd>
-          <dt className="text-[#68625A]">Service</dt><dd className="text-right font-medium text-[#1A1816]">{shortService(row.serviceLabel)}, <span className={IDENT}>{row.serviceKey}</span></dd>
-          <dt className="text-[#68625A]">Submitted</dt><dd className={cx("text-right text-[#1A1816]", MONO)}>{detail?.submittedIso ? stamp(detail.submittedIso) : <span className="font-sans text-[#8C857D]">Not yet</span>}</dd>
-        </dl>
-
-        {detail?.returnReason && <p className="mt-4 rounded-md border border-[#fde68a] bg-[#FCF6EC] px-3 py-2 text-[13px] text-[#92400e]">Returned: {detail.returnReason}</p>}
-
-        <div className={cx("mt-4 border-t pt-4", LINE)}>
-          <div className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-[#68625A]">Progress note</div>
-          <p className="mt-2 whitespace-pre-line text-[14px] leading-[1.6] text-[#1A1816]">{detail?.note || <span className="text-[#8C857D]">The caregiver has not written the note yet.</span>}</p>
-        </div>
-
-        <div className={cx("mt-4 border-t pt-4", LINE)}>
-          <div className="text-[11.5px] font-medium uppercase tracking-[0.06em] text-[#68625A]">Audit verification</div>
-          <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3">
-            <div><dt className="text-[12.5px] text-[#68625A]">Clock-in / out</dt><dd className={cx("mt-0.5 text-[13.5px] text-[#1A1816]", MONO)}>{clock(row.clockInIso)} – {detail?.clockOutIso ? clock(detail.clockOutIso) : "open"}</dd></div>
-            <div><dt className="text-[12.5px] text-[#68625A]">GPS verification</dt><dd className={cx("mt-0.5 text-[13.5px]", gps.tone === "ok" ? "text-[#2F6B4F]" : gps.tone === "warn" ? "text-[#9A5B13]" : "text-[#46413C]")}>{gps.text}</dd></div>
-            <div><dt className="text-[12.5px] text-[#68625A]">Client signature</dt><dd className={cx("mt-0.5 text-[13.5px]", clientSig.tone === "ok" ? "text-[#2F6B4F]" : clientSig.tone === "warn" ? "text-[#9A5B13]" : "text-[#46413C]")}>{clientSig.text}</dd></div>
-            <div><dt className="text-[12.5px] text-[#68625A]">EVV status</dt><dd className="mt-0.5"><Status tone={evv.tone}>{evv.label}</Status></dd></div>
-          </dl>
-        </div>
-      </div>
-
-      {returning && (
-        <div className={cx("border-t px-4 py-3", LINE)}>
-          <label htmlFor="return-reason" className="text-[12.5px] text-[#68625A]">What needs fixing?</label>
-          <textarea id="return-reason" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} rows={3} className={cx("own-focus mt-1 w-full resize-none rounded-md border px-2.5 py-2 text-[13.5px] outline-none focus:border-ring", LINE)} />
-          <div className="mt-2 flex justify-end gap-2">
-            <button type="button" onClick={() => { setReturning(false); setMsg(null); }} className="h-8 rounded-md px-3 text-[13.5px] text-[#68625A] hover:bg-[#F2F1F0]">Cancel</button>
-            <button type="button" disabled={busy || reason.trim().length < 3} onClick={send} className="h-8 rounded-md bg-[#1A1816] px-3 text-[13.5px] font-medium text-white disabled:opacity-40">{busy ? "Sending…" : "Send back"}</button>
-          </div>
-        </div>
-      )}
-      {msg && <p role="status" className="px-4 pb-2 text-[13px] text-[#68625A]">{msg}</p>}
-
-      <div className={cx("flex items-center gap-2 border-t px-4 py-3", LINE)}>
-        {row.status === "completed" && !detail?.locked && !row.returned && !returning && <button type="button" onClick={() => { setReturning(true); setMsg(null); }} className={cx("inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border bg-white px-3 text-[13.5px] text-[#46413C] hover:bg-[#F6F6F7]", LINE)}>Return note</button>}
-        {row.status === "completed" && <a href={`/visits/${row.id}/note.pdf`} target="_blank" rel="noreferrer" className={cx("inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md border bg-white px-3 text-[13.5px] text-[#46413C] hover:bg-[#F6F6F7]", LINE)}>Print PDF</a>}
-        <div className="ml-auto min-w-0 text-right">
-          {unsigned ? (
-            <a href={visitHref} title={`Opens the service record, where ${clientFirst} enters their code`} className="inline-flex h-8 items-center whitespace-nowrap rounded-md bg-primary px-3 text-[13.5px] font-medium text-white hover:bg-primary-hover">Request signature</a>
-          ) : detail?.clientSignedIso ? (
-            <span className="whitespace-nowrap text-[12.5px] text-[#2F6B4F]" title={stamp(detail.clientSignedIso)}>Signed by {clientFirst}, <span className={MONO}>{part(new Date(detail.clientSignedIso), { month: "short", day: "numeric" })}, {clock(detail.clientSignedIso)}</span></span>
-          ) : null}
-        </div>
-      </div>
-    </aside>
   );
 }
