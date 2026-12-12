@@ -679,6 +679,15 @@ Built to Tycoon's Loona v2 bundle (`docs/design-refs/loona/`). `src/components/a
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## EVVora AI Agent 2.0: action cards (December 12, 2026)
+Built to Tycoon's Agent 2.0 bundle (`docs/design-refs/agent-2/`). LoonaMark was not rebuilt; its `approved` nod is now triggered.
+- **Action cards, a person approves.** The model proposes with `propose_action` (`tools.ts`, five kinds: cover_shift, stage_corrected_claim, return_held_note, send_signing_codes, send_message) and the card (`components/assistant/action-card.tsx`) runs `executeApprovedAction` (`assistant/actions.ts` → `src/lib/ai/assistant/execute.ts`). Every input needs `confirmed: true`, is Zod-checked, re-checks the ability (`ACTION_ABILITY`) and `canViewPerson`, and writes an audit `approve` event (enum value from migration `0057`). The assistant never signs or approves a note, never submits a claim (a staged frequency 7 claim waits in the Waystar queue, audit `submitted: false`), never clocks anyone out, and never returns a signing code to the screen.
+- **The nod:** `useLoonaNod()` in `loona-mark.tsx`. The answer's byline mark nods when a card succeeds or a summary is saved; the draft card's mark nods on Use in progress review and Save to client documents. Only on success.
+- New lookups: `list_staff` (week hours, credentials, orientations), `get_billing_and_denials` (CARC/RARC, field to fix, appeal cutoff), `get_evv_status` (live visits, geofence, missed clock-outs; caregivers see only their own). Each tool has a `chip` that the answer's "Checked N records" trace shows.
+- Effort is per model (`effortFor`): low for Sonnet/Haiku, medium for Opus/Fable. The situation block carries `centralNow()`. `knownRefs` (client:/staff: uuids from earlier answers) are re-checked by `seedKnownRefs` before the model sees them.
+- Home: Central clock line over the greeting and ability-gated pulse pills (open shifts, held notes, denials; `homePulse` in `(app)/page.tsx`) that start their question; `/` workflows are /cover, /appeal, /gaps, /notes. This brings back a status row removed earlier on Dec 12 because the Agent 2.0 spec asks for it.
+- Tests: `src/evv/__tests__/assistant-agent2.test.ts`.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

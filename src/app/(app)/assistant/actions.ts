@@ -7,6 +7,7 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
 import { canViewPerson, getPerson } from "@/db/queries";
+import { executeApproved, type ApproveInput } from "@/lib/ai/assistant/execute";
 import { DRAFT_LABEL } from "@/lib/ai/assistant/types";
 import { requireAbility, requireUser } from "@/lib/auth";
 import { textLayerFrom } from "@/lib/document-text";
@@ -118,4 +119,18 @@ export async function saveDraftToDocuments(input: z.input<typeof ChartInput>): P
   });
   revalidatePath(`/clients/${person.id}`);
   return { ok: true, message: `Saved to ${person.firstName}'s chart.` };
+}
+
+/**
+ * Agent 2.0: a person pressed Approve on an EVVora AI action card (Dec 12, 2026). Everything is
+ * checked again in `executeApproved`: the confirmation, the input, the approver's abilities and
+ * caseload. Shift cover reuses the Schedule screen's own actions, so its guardrails apply as-is.
+ */
+export async function executeApprovedAction(input: ApproveInput): Promise<{ ok: boolean; message: string }> {
+  const user = await requireUser();
+  const db = await getDb();
+  const { assignDspCover, broadcastOpenShift } = await import("@/app/(app)/scheduling/actions");
+  const r = await executeApproved(db, user, input, { assignCover: assignDspCover, offerShift: broadcastOpenShift });
+  for (const p of r.paths ?? []) revalidatePath(p);
+  return { ok: r.ok, message: r.message };
 }

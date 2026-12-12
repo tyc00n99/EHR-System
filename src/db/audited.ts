@@ -86,7 +86,7 @@ export function audited(db: Executor, actor: Actor) {
     },
 
     /** Record a non-row event such as login, logout, or revealing a protected field. */
-    async event(action: "login" | "logout" | "reveal", recordId: string | null, tableName = "users", after?: Record<string, unknown>): Promise<void> {
+    async event(action: "login" | "logout" | "reveal" | "approve", recordId: string | null, tableName = "users", after?: Record<string, unknown>): Promise<void> {
       await db.insert(auditLog).values({
         actorUserId: actor.userId,
         action,

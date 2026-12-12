@@ -10,7 +10,8 @@ import { saveDraftToDocuments, saveSummaryToHistory } from "@/app/(app)/assistan
 import { REF_PATTERN, type AssistantContext, type AssistantDraft, type AssistantSource, type AssistantSummary, type SummaryTone } from "@/lib/ai/assistant/types";
 import { RichText } from "./assistant-chat";
 import { Composer, type DirectoryEntry, type Workflow } from "./composer";
-import { LoonaMark } from "./loona-mark";
+import { ActionCard } from "./action-card";
+import { LoonaMark, useLoonaNod } from "./loona-mark";
 import { useAssistant, type Turn } from "./use-assistant";
 
 /**
@@ -125,6 +126,8 @@ function Exchange({ q, turn, sources, canSave, busy, onRetry }: { q: Asked; turn
   const draft = turn.drafts[turn.drafts.length - 1];
   // The text each draft holds now, edits included, so Copy and Save take what is on screen.
   const [bodies, setBodies] = useState<Record<string, string>>({});
+  // The answer's byline Loona nods once whenever something in this answer is approved or saved.
+  const [approved, nod] = useLoonaNod();
   return (
     <article>
       <div className="flex justify-end">
@@ -134,17 +137,18 @@ function Exchange({ q, turn, sources, canSave, busy, onRetry }: { q: Asked; turn
         </div>
       </div>
 
-      <Trace turn={turn} />
+      <Trace turn={turn} approved={approved} />
 
       <div className="mt-4 space-y-7">
         {turn.text && <div className="[&>div]:text-[17.5px] [&>div]:leading-[1.6] [&>div]:text-[#1A1816]" style={{ fontFamily: "var(--font-display)", fontOpticalSizing: "auto" }}><RichText text={turn.text} sources={sources} /></div>}
         {turn.summaries.map((s) => <SummaryView key={s.id} s={s} />)}
+        {(turn.actions ?? []).map((a) => <ActionCard key={a.id} action={a} onApproved={nod} />)}
         {turn.drafts.map((d) => <DraftView key={d.id} draft={d} body={bodies[d.id] ?? d.body} onChange={(v) => setBodies((b) => ({ ...b, [d.id]: v }))} />)}
         {turn.error && <div className="flex items-start gap-2 text-[14px] text-[#b54708]"><TriangleAlert className="mt-0.5 size-4 shrink-0" />{turn.error}</div>}
       </div>
 
-      {!turn.pending && (turn.text || turn.summaries.length > 0 || draft || turn.error) && (
-        <Controls q={q} turn={turn} sources={sources} bodies={bodies} canSave={canSave} busy={busy} onRetry={onRetry} personId={draft?.personId ?? client?.id} clientFirst={client?.first} />
+      {!turn.pending && (turn.text || turn.summaries.length > 0 || draft || turn.error || (turn.actions?.length ?? 0) > 0) && (
+        <Controls q={q} turn={turn} sources={sources} bodies={bodies} canSave={canSave} busy={busy} onRetry={onRetry} onSaved={nod} personId={draft?.personId ?? client?.id} clientFirst={client?.first} />
       )}
     </article>
   );
@@ -152,24 +156,35 @@ function Exchange({ q, turn, sources, canSave, busy, onRetry }: { q: Asked; turn
 
 /**
  * The byline of an answer. While it runs it is a pill whose Loona glides ("thinking"); this is the
- * only moving mark on screen. Once done it is "EVVora AI" or "Checked the Waystar queue, EVV
- * compliance and the review queue ›". The mark stays mounted across that change, so it settles from
- * wherever it is mid-glide instead of jumping back.
+ * only moving mark on screen. Once done it is Loona beside the trace chips (Agent 2.0): "Checked N
+ * records" and one quiet pill per kind of record read, which opens the step list. The mark stays
+ * mounted across that change, so it settles from wherever it is mid-glide instead of jumping back,
+ * and it nods ("approved") when something in this answer is approved or saved.
  */
-function Trace({ turn }: { turn: Turn }) {
+function Trace({ turn, approved }: { turn: Turn; approved: boolean }) {
   const [open, setOpen] = useState(false);
   const steps = (turn.trace ?? []).map(plainStep);
+  const chips = turn.chips ?? [];
   const running = !!turn.pending;
   const line = steps.length === 1 ? steps[0] : `${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]}`;
   const label = running
     ? (steps.length ? `Checking ${line}` : `${turn.status ?? "Reading the record"}…`)
     : (steps.length ? `Checked ${line}` : "EVVora AI");
+  const markState = running ? "thinking" : approved ? "approved" : "idle";
+  const chip = "inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full border border-[#E7E5E1] bg-white px-2.5 text-[12.5px] text-[#46413C]";
   return (
     <div className="mt-4">
       <div className={cx("flex max-w-full items-center gap-2 text-[13.5px] text-[#68625A] transition-[padding,background-color,box-shadow] duration-200 ease-[var(--ease-out)]",
         running ? "w-fit rounded-full bg-white py-1 pl-1.5 pr-3.5 shadow-[0_0_0_1px_rgba(24,22,21,0.08),0_1px_2px_rgba(24,22,21,0.04)]" : "py-0 pl-0 pr-0")}>
-        <LoonaMark size={running ? 30 : 28} state={running ? "thinking" : "idle"} />
-        {steps.length ? (
+        <LoonaMark size={running ? 30 : 28} state={markState} />
+        {!running && chips.length > 0 ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cx(chip, "font-medium text-[#1A1816] transition-colors hover:bg-[#F6F6F7]")}>
+              <Check className="size-3.5 text-[#68625A]" />Checked {chips.length} record{chips.length === 1 ? "" : "s"}
+            </button>
+            {chips.map((c) => <span key={c} className={chip}>{c}</span>)}
+          </div>
+        ) : steps.length ? (
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 items-center gap-2 text-left hover:text-[#1A1816]">
             <span className={cx("truncate", running && "font-medium text-[#1A1816]")}>{label}</span>
             <ChevronRight className={cx("size-3.5 shrink-0 transition-transform duration-150", open && "rotate-90")} />
@@ -282,7 +297,7 @@ function kindOf(turn: Turn): "briefing" | "progress_review" | "incident_report" 
   return turn.summaries.length ? "briefing" : "answer";
 }
 
-function Controls({ q, turn, sources, bodies, canSave, busy, onRetry, personId, clientFirst }: { q: Asked; turn: Turn; sources: Record<string, AssistantSource>; bodies: Record<string, string>; canSave: boolean; busy: boolean; onRetry: () => void; personId?: string; clientFirst?: string }) {
+function Controls({ q, turn, sources, bodies, canSave, busy, onRetry, onSaved, personId, clientFirst }: { q: Asked; turn: Turn; sources: Record<string, AssistantSource>; bodies: Record<string, string>; canSave: boolean; busy: boolean; onRetry: () => void; onSaved: () => void; personId?: string; clientFirst?: string }) {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<null | "history" | "chart">(null);
   const primary = turn.summaries.map((s) => s.primary).find(Boolean);
@@ -293,13 +308,13 @@ function Controls({ q, turn, sources, bodies, canSave, busy, onRetry, personId, 
   const copy = () => navigator.clipboard.writeText(summaryText(q.text, turn, sources, bodies)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }, () => toast.error("Could not copy."));
   const toHistory = async () => {
     const r = await saveSummaryToHistory({ title: q.text.slice(0, 300), kind: kindOf(turn), body: summaryText(q.text, turn, sources, bodies), personId });
-    if (r.ok) { setSaved("history"); toast.success(r.message); } else toast.error(r.message);
+    if (r.ok) { setSaved("history"); onSaved(); toast.success(r.message); } else toast.error(r.message);
   };
   const toChart = async () => {
     if (!draft || !personId) return;
     const kind = draft.kind === "progress_review" ? "progress_summary" : draft.kind;
     const r = await saveDraftToDocuments({ personId, kind, title: draft.title.slice(0, 160), body: bodies[draft.id] ?? draft.body, reviewed: true });
-    if (r.ok) { setSaved("chart"); toast.success(r.message); } else toast.error(r.message);
+    if (r.ok) { setSaved("chart"); onSaved(); toast.success(r.message); } else toast.error(r.message);
   };
 
   const icon = "flex size-8 items-center justify-center rounded-full text-[#8C857D] transition-colors hover:bg-[#F6F6F7] hover:text-[#1A1816] disabled:opacity-40";

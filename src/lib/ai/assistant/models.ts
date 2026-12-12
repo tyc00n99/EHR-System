@@ -4,7 +4,7 @@
  *
  * - Fast path, Sonnet: lookups, morning briefings, chart questions. Thinking is left to the model
  *   (omitted) at low effort, so a lookup answers in a second or two.
- * - Opus at low effort: structured clinical writing (progress reviews, incident summaries, 245D
+ * - Opus at medium effort (Dec 12, 2026; was low): structured clinical writing (progress reviews, incident summaries, 245D
  *   summaries) and 835 denial appeals, where the extra care is worth a few seconds.
  * - `EVVORA_AI_MODE=opus` sends everything to Opus.
  *
@@ -42,11 +42,16 @@ export function isClinicalIntent(question: string): boolean {
   return CLINICAL.some((r) => r.test(question));
 }
 
+/** Effort per model (Dec 12, 2026): the fast models stay at low, Opus and Fable think at medium. */
+export function effortFor(model: string): "low" | "medium" {
+  return /^claude-(opus|fable)-/.test(model) ? "medium" : "low";
+}
+
 export function routeModel(question: string, opts: { mode?: string | null; debugModel?: string | null } = {}): RoutedModel {
   if (opts.debugModel && (DEBUG_MODELS as readonly string[]).includes(opts.debugModel)) {
-    return { id: opts.debugModel, route: "debug", effort: "low", fallback: opts.debugModel !== "claude-haiku-5-5" };
+    return { id: opts.debugModel, route: "debug", effort: effortFor(opts.debugModel), fallback: opts.debugModel !== "claude-haiku-5-5" };
   }
-  if (opts.mode?.trim().toLowerCase() === "opus") return { id: CLINICAL_MODEL, route: "forced", effort: "low", fallback: true };
-  if (isClinicalIntent(question)) return { id: CLINICAL_MODEL, route: "clinical", effort: "low", fallback: true };
-  return { id: FAST_MODEL, route: "fast", effort: "low", fallback: true };
+  if (opts.mode?.trim().toLowerCase() === "opus") return { id: CLINICAL_MODEL, route: "forced", effort: effortFor(CLINICAL_MODEL), fallback: true };
+  if (isClinicalIntent(question)) return { id: CLINICAL_MODEL, route: "clinical", effort: effortFor(CLINICAL_MODEL), fallback: true };
+  return { id: FAST_MODEL, route: "fast", effort: effortFor(FAST_MODEL), fallback: true };
 }

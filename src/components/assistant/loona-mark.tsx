@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "@/components/kit";
 
 /**
@@ -155,4 +155,26 @@ function play(state: LoonaState, { hullX, hullY, head, star, ripple }: Layers, m
       { transform: "scale(1) rotate(90deg)", opacity: 0.9 },
     ], { duration: 420, easing: EASE_OUT }));
   }
+}
+
+/**
+ * Plays Loona's "approved" nod once, on a mark that is otherwise idle (Agent 2.0, Dec 12, 2026):
+ * call `nod()` after an Approve or Save succeeds, and pass `approved ? "approved" : "idle"` as the
+ * mark's state. The state drops back to idle after the nod and star pop have finished, so pressing
+ * Approve again nods again.
+ */
+export function useLoonaNod(): [approved: boolean, nod: () => void] {
+  const [approved, setApproved] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const nod = useCallback(() => {
+    window.clearTimeout(timer.current);
+    setApproved(false);
+    // One frame at idle first, so a second approval in a row starts a fresh nod.
+    timer.current = window.setTimeout(() => {
+      setApproved(true);
+      timer.current = window.setTimeout(() => setApproved(false), 520);
+    }, 16);
+  }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return [approved, nod];
 }

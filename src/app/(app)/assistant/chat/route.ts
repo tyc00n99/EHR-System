@@ -23,6 +23,8 @@ const Body = z.object({
     personId: uuid,
     staffId: uuid,
     visitId: uuid,
+    // Records earlier answers found; re-checked against the person's permissions in run.ts.
+    knownRefs: z.array(z.string().regex(/^(client|staff):[0-9a-f-]{36}$/)).max(40).optional(),
     noteDraft: z.object({
       interactionLevel: z.string().max(40).optional(),
       skills: z.array(z.string().max(200)).max(60),

@@ -18,7 +18,11 @@ import { fmtDate, fmtDateTime, fullName, nowMs } from "@/lib/format";
 import { currentPayPeriod } from "@/lib/pay-period";
 import { getPayRules } from "@/db/pay-queries";
 import { VisitSheet } from "./visits/record/visit-sheet";
-import { HomeAssistant, type DirectoryEntry } from "@/components/assistant/assistant-panel";
+import { HomeAssistant, type DirectoryEntry, type Pulse } from "@/components/assistant/assistant-panel";
+import { attentionItems } from "@/lib/attention";
+import { billingSnapshot } from "@/lib/ai/assistant/briefing";
+import { fmtMoney } from "@/lib/format";
+import { chicagoDate } from "@/lib/pay-period";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 
@@ -272,13 +276,46 @@ async function OfficeHome({ user, abilities, ask }: { user: { staffName: string 
     </div>
   );
   const can = (a: Ability) => abilities.includes(a);
-  const [people, team] = await Promise.all([
+  const [people, team, pulse] = await Promise.all([
     can("all_clients") ? listPeople() : Promise.resolve([]),
     can("view_team") ? listStaff(true) : Promise.resolve([]),
+    homePulse(abilities),
   ]);
   const directory: DirectoryEntry[] = [
     ...people.filter((p) => p.status !== "discharged").map((p) => ({ kind: "client" as const, id: p.id, name: fullName(p), first: p.preferredName || p.firstName, href: `/clients/${p.id}`, search: `${p.firstName} ${p.pmi ?? ""}` })),
     ...team.map((s) => ({ kind: "staff" as const, id: s.id, name: fullName(s), first: s.firstName, href: `/staff/${s.id}`, title: s.title ?? null })),
   ];
-  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} directory={directory} ask={ask} />;
+  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} directory={directory} ask={ask} pulse={pulse} />;
+}
+
+/**
+ * The live pulse under the greeting (Agent 2.0, Dec 12, 2026): open shifts today, notes held for
+ * documentation, and 835 denials, each read only when this login may act on it and shown only when
+ * there is something there. The attention and billing reads are request-cached and the shell's
+ * sidebar already makes them, so this adds one schedule read.
+ */
+async function homePulse(abilities: readonly Ability[]): Promise<Pulse[]> {
+  const can = (a: Ability) => abilities.includes(a);
+  const today = chicagoDate(new Date());
+  const [shifts, attention, billing] = await Promise.all([
+    can("schedule") ? listShifts(fromLocalInput(`${today}T00:00`), fromLocalInput(`${today}T23:59`)) : Promise.resolve([]),
+    can("review") ? attentionItems() : Promise.resolve([]),
+    can("billing") ? billingSnapshot().catch(() => null) : Promise.resolve(null),
+  ]);
+  const out: Pulse[] = [];
+  const now = Date.now();
+  // Open: still scheduled with nobody clocked in after it started.
+  const open = shifts.filter((r) => r.shift.status === "scheduled" && !r.visitId && r.shift.startAt.getTime() <= now);
+  if (open.length) {
+    const first = open[0].shift.startAt.toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).replace(":00", "");
+    out.push({ key: "shift", tone: "warn", label: `${open.length} open shift${open.length === 1 ? "" : "s"} (${first})`, prompt: "Who can cover today's open shift? Check the schedule, staff hours and orientation, and give me a cover card." });
+  }
+  const held = attention.filter((i) => i.kind === "unsigned" || i.kind === "returned").length;
+  if (held) out.push({ key: "notes", tone: "warn", label: `${held} note${held === 1 ? "" : "s"} held`, prompt: "Which notes are held for missing documentation, and what does each caregiver need to fix? Return them with a message." });
+  const denials = billing?.ws.denials ?? [];
+  if (denials.length) {
+    const cents = denials.reduce((n, d) => n + d.deniedCents, 0);
+    out.push({ key: "denials", tone: "danger", label: `${denials.length} denial${denials.length === 1 ? "" : "s"} (${fmtMoney(cents / 100)})`, prompt: "Why were our 835 claims denied, and what fixes each one? Stage the corrected claims for my review." });
+  }
+  return out;
 }

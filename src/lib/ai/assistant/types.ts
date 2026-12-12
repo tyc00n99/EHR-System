@@ -13,6 +13,12 @@ export interface AssistantContext {
   visitId?: string;
   /** What the person has marked on the open note but not saved yet, so a draft can use it. */
   noteDraft?: NoteDraftFacts;
+  /**
+   * Records earlier answers in this conversation already found ("client:<uuid>", "staff:<uuid>"),
+   * so a follow-up ("now check her MAR") skips the search. The server re-checks every one against
+   * the person's permissions before the model hears of it.
+   */
+  knownRefs?: string[];
 }
 
 export interface NoteDraftFacts {
@@ -33,6 +39,8 @@ export interface AssistantSource {
   label: string;
   detail?: string;
   href: string;
+  /** The record's full id for clients and staff, so a later turn can name it again (re-checked). */
+  id?: string;
 }
 
 export type DraftKind = "progress_review" | "progress_summary" | "incident_report" | "message" | "other";
@@ -65,9 +73,24 @@ export interface AssistantSummary {
   primary?: SummaryLink;
 }
 
+/**
+ * Agent 2.0 action cards (Dec 12, 2026). EVVora AI proposes; a person approves on the card; the
+ * server re-checks everything and does it (`executeApprovedAction`). Ids only, never a PMI in a
+ * payload. None of these signs or approves a note, submits a claim, or clocks anyone out.
+ */
+export interface CoverCandidateCard { staffId: string; name: string; weekHours: number; projected: number; nearOt: boolean; away: number | null; tight: string | null }
+export type AssistantActionProposal =
+  | { kind: "cover_shift"; id: string; shiftId: string; client: string; service: string; when: string; place: string | null; candidates: CoverCandidateCard[]; eligible: number }
+  | { kind: "stage_corrected_claim"; id: string; claimId: string; remittanceClaimId: string | null; claimLabel: string; client: string; amount: string; codes: string[]; reason: string; matched: string | null; appealHref: string | null }
+  | { kind: "return_held_note"; id: string; visitId: string; client: string; caregiver: string; caregiverFirst: string; when: string; problems: string[]; message: string }
+  | { kind: "send_signing_codes"; id: string; clients: { personId: string; name: string; phone: string | null; textable: boolean }[] }
+  | { kind: "send_message"; id: string; recipientUserId: string; recipient: string; body: string };
+export type AssistantActionKind = AssistantActionProposal["kind"];
+
 export type AssistantEvent =
   | { type: "text"; delta: string }
-  | { type: "status"; label: string }
+  | { type: "status"; label: string; /** Short name of the record kind the lookup reads, for the trace chips. */ chip?: string }
+  | { type: "action"; action: AssistantActionProposal }
   | { type: "sources"; sources: AssistantSource[] }
   | { type: "draft"; draft: AssistantDraft }
   | { type: "summary"; summary: AssistantSummary }
