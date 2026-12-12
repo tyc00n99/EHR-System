@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bookmark, Check, ChevronRight, Copy, Loader2, RotateCcw, TriangleAlert } from "lucide-react";
+import { ArrowDown, Bookmark, Check, ChevronRight, Copy, Loader2, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -65,19 +65,48 @@ export function EditorialChat({ first, directory, workflows, canSave }: { first:
   }, []);
 
   const count = turns.length;
+  const scroller = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(false);
+  const measure = () => {
+    const el = scroller.current;
+    if (el) setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 28);
+  };
+  const toBottom = () => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [count]);
+  // A streaming answer grows without a scroll event, so the ↓ button also listens for size.
+  useEffect(() => {
+    const el = scroller.current;
+    const inner = el?.firstElementChild;
+    if (!el || !inner) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(inner);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const pairs = asked.map((q, i) => ({ q, answer: turns[i * 2 + 1] })).filter((p) => p.answer);
+  // A viewport-locked column (Dec 12, 2026): the answers scroll in their own pane, which ends
+  // above the composer, so no text can ever sit under or below it. The dock is solid white with a
+  // short feather on top; `main:has([data-ai-chat])` in globals.css drops the shell's bottom padding.
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
-      <div className="flex-1 space-y-14 pb-36 pt-4 md:pt-6">
-        {pairs.map(({ q, answer }) => <Exchange key={q.id} q={q} turn={answer} sources={sources} canSave={canSave} busy={busy} onRetry={() => submit({ ...q, id: crypto.randomUUID() })} />)}
-        <div ref={end} />
+    <div data-ai-chat className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
+      <div ref={scroller} onScroll={measure} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-10">
+        <div className="mx-auto w-full max-w-[720px] space-y-14 pt-4 md:pt-6">
+          {pairs.map(({ q, answer }) => <Exchange key={q.id} q={q} turn={answer} sources={sources} canSave={canSave} busy={busy} onRetry={() => submit({ ...q, id: crypto.randomUUID() })} />)}
+          <div ref={end} />
+        </div>
       </div>
-      {/* Docked on a white fade, so the last answer's Copy and Retry are never under it. */}
-      <div className="sticky bottom-0 z-20 -mb-24 bg-gradient-to-t from-white from-60% to-white/0 pb-6 pt-10">
-        <Composer variant="pill" dock placeholder="Reply to EVVora AI…" directory={directory} workflows={workflows} busy={busy} onStop={stop}
-          onSubmit={(text, chips) => submit({ id: crypto.randomUUID(), text, chips })} />
+      <div className="relative shrink-0 bg-white">
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 -top-11 h-11 bg-gradient-to-t from-white via-white/85 to-transparent" />
+        <button type="button" onClick={toBottom} aria-label="Scroll to the latest message" tabIndex={away ? 0 : -1} aria-hidden={!away}
+          className={cx("absolute -top-11 left-1/2 z-10 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-[#E7E5E1] bg-white text-[#68625A] shadow-[0_1px_2px_rgba(17,24,39,0.06),0_6px_16px_-6px_rgba(17,24,39,0.18)] transition-[opacity,transform] duration-200 [transition-timing-function:var(--ease-out)] hover:text-[#1A1816] active:scale-95",
+            away ? "opacity-100" : "pointer-events-none translate-y-1 opacity-0")}>
+          <ArrowDown className="size-4" strokeWidth={1.75} />
+        </button>
+        <div className="mx-auto w-full max-w-[720px] pb-5 pt-1 md:pb-6">
+          <Composer variant="pill" dock placeholder="Reply to EVVora AI…" directory={directory} workflows={workflows} busy={busy} onStop={stop}
+            onSubmit={(text, chips) => submit({ id: crypto.randomUUID(), text, chips })} />
+        </div>
       </div>
     </div>
   );

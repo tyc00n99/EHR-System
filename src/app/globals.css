@@ -526,6 +526,9 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   border-color: transparent;
   background: #FFFFFF;
 }
+/* EVVora AI conversation: the chat column scrolls itself and docks the composer, so the shell's
+   main pane neither scrolls nor pads below it. */
+main:has([data-ai-chat]) { overflow: hidden; padding-bottom: 0 !important; }
 
 /* ---- Option 1W surfaces and interaction craft (Dec 11, 2026) ----
    Unlayered so they win over component utilities. */
