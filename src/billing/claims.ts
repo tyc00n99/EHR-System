@@ -109,7 +109,8 @@ async function loadRows(db: Executor, where: { from?: Date; to?: Date; visitIds?
       visitId: visits.id, staffId: visits.staffId, returnedAt: visits.returnedAt, clockOutAt: visits.clockOutAt, personId: people.id, personFirst: people.firstName, personLast: people.lastName, dob: people.dob, sex: people.sexAtBirth, pmi: visits.pmi,
       address1: people.address1, address2: people.address2, city: people.city, state: people.state, zip: people.zip,
       agreementId: serviceAgreements.id, agreementNumber: serviceAgreements.agreementNumber, agStatus: serviceAgreements.status, agStart: serviceAgreements.startDate, agEnd: serviceAgreements.endDate,
-      agCode: serviceAgreements.serviceCode, agModifiers: serviceAgreements.modifiers, agUnits: serviceAgreements.authorizedUnits, agArchivedAt: serviceAgreements.archivedAt, unitRate: serviceAgreements.unitRate,
+      agCode: serviceAgreements.serviceCode, agModifiers: serviceAgreements.modifiers, // Units used before EVVora come off the top, so an imported authorization keeps its real balance.
+      agUnits: sql<number>`(${serviceAgreements.authorizedUnits} - ${serviceAgreements.priorUnitsUsed})::int`, agArchivedAt: serviceAgreements.archivedAt, unitRate: serviceAgreements.unitRate,
       serviceCode: visits.serviceCode, modifiers: visits.modifiers, units: visits.units,
       placeOfService: visits.placeOfService, renderingIdType: visits.renderingIdType, renderingId: visits.renderingId, staffFirst: staff.firstName, staffLast: staff.lastName,
       clockInAt: visits.clockInAt, clientSignedAt: visits.clientSignedAt, staffSignedAt: visits.staffSignedAt, manualEntry: visits.manualEntry, manualEvidenceAt: visits.manualEvidenceAt, lockedAt: visits.lockedAt,

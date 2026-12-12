@@ -285,7 +285,9 @@ async function unitsUsed(agreementId: string) {
   const db = await getDb();
   const [r] = await db.select({ used: sql<number>`coalesce(sum(${schema.visits.units}), 0)::int` }).from(schema.visits)
     .where(and(eq(schema.visits.serviceAgreementId, agreementId), eq(schema.visits.status, "completed")));
-  return Number(r?.used ?? 0);
+  // Units used before EVVora, on an authorization imported mid-year.
+  const [a] = await db.select({ prior: schema.serviceAgreements.priorUnitsUsed }).from(schema.serviceAgreements).where(eq(schema.serviceAgreements.id, agreementId)).limit(1);
+  return Number(r?.used ?? 0) + (a?.prior ?? 0);
 }
 
 type SwapPlan = { checks: PrecheckItem[]; blocked: boolean; agreementId: string | null; switchTo: string | null; canFindCover: boolean };

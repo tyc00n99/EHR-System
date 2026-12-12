@@ -24,7 +24,7 @@ export async function checkAuthorization(ctx: EvvCtx, visit: EvvVisit): Promise<
     .select({ units: sum(schema.evvVisits.units) })
     .from(schema.evvVisits)
     .where(and(eq(schema.evvVisits.organizationId, ctx.orgId), eq(schema.evvVisits.serviceAgreementId, a.id), ne(schema.evvVisits.id, visit.id), ne(schema.evvVisits.status, "voided")));
-  const unitsUsedBefore = Number(used?.units ?? 0);
+  const unitsUsedBefore = Number(used?.units ?? 0) + (a.priorUnitsUsed ?? 0);
   const unitsWithinAuthorized = unitsUsedBefore + (visit.units ?? 0) <= a.authorizedUnits;
   return { found: true, activeOnDate, serviceMatches, modifiersMatch, unitsWithinAuthorized, unitsUsedBefore, authorizedUnits: a.authorizedUnits };
 }

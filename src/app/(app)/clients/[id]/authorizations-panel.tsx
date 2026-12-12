@@ -125,7 +125,7 @@ function PaceChip({ left, authorized, hot }: { left: number; authorized: number;
  * Authorizations cards and its Add link — so managing an authorization never leaves the record
  * (user, Sept 29, 2026).
  */
-function AgreementDialog({ personId, item: current, defaultCounty, aiReady, onClose, onSaved }: { personId: string; item?: AuthorizationItem; defaultCounty: string; aiReady: boolean; onClose: () => void; onSaved: () => void }) {
+export function AgreementDialog({ personId, item: current, defaultCounty, aiReady, onClose, onSaved }: { personId: string; item?: AuthorizationItem; defaultCounty: string; aiReady: boolean; onClose: () => void; onSaved: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent showCloseButton={false} overlayClassName="bg-black/20 supports-backdrop-filter:backdrop-blur-sm" className="block max-h-[calc(100vh-3rem)] w-[calc(100%-2rem)] overflow-y-auto p-0 sm:max-w-[880px]">

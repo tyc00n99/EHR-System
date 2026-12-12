@@ -139,6 +139,12 @@ export const organizations = pgTable("organizations", {
    * cannot be scheduled with that client; when false the check shows as Pending and publishing goes on.
    */
   orientationBlocksScheduling: boolean("orientation_blocks_scheduling").notNull().default(true),
+  /**
+   * Agency migration (Dec 12, 2026): the system the agency is moving from (caretap, hhaexchange,
+   * csv) and the day the switch happens. Both are only labels for /clients/migrate.
+   */
+  migrationSource: text("migration_source"),
+  migrationCutover: date("migration_cutover"),
   ...timestamps,
 });
 
@@ -423,6 +429,9 @@ export const people = pgTable(
     phone: text("phone"),
     email: text("email"),
     status: personStatus("status").notNull().default("intake"),
+    /** The system this client was imported from on /clients/migrate (caretap, hhaexchange, csv), and when. */
+    importSource: text("import_source"),
+    importedAt: timestamp("imported_at", { withTimezone: true }),
     serviceStartDate: date("service_start_date"),
     /** Staff administer or assist with medications for this person (245D.05). Shows the Medical tab. */
     medicationSupport: boolean("medication_support").notNull().default(false),
@@ -494,6 +503,11 @@ export const serviceAgreements = pgTable(
     startDate: date("start_date").notNull(),
     endDate: date("end_date").notNull(),
     authorizingCounty: text("authorizing_county").notNull(),
+    /**
+     * Units already used before EVVora (Dec 12, 2026): an authorization imported from another system
+     * mid-year keeps its remaining balance. Every units-used count adds this to the completed notes.
+     */
+    priorUnitsUsed: integer("prior_units_used").notNull().default(0),
     status: agreementStatus("status").notNull().default("active"),
     /** Uploaded service agreement PDF, relative to the uploads directory. */
     documentPath: text("document_path"),
@@ -1000,6 +1014,30 @@ export const shifts = pgTable(
     ...timestamps,
   },
   (t) => [index("shifts_staff_start_idx").on(t.staffId, t.startAt), index("shifts_person_start_idx").on(t.personId, t.startAt), check("shifts_time_order", sql`${t.endAt} > ${t.startAt}`)],
+);
+
+/**
+ * A weekly visit carried over from the old system (Dec 12, 2026), waiting for its client to go live.
+ * Activating a ready client on /clients/migrate turns each template into scheduled shifts; until
+ * then nothing reaches the schedule, so an unbillable visit cannot be booked for a client in intake.
+ */
+export const migrationShiftTemplates = pgTable(
+  "migration_shift_templates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    staffId: uuid("staff_id").notNull().references(() => staff.id),
+    /** 0 = Sunday. */
+    weekday: integer("weekday").notNull(),
+    /** Central wall-clock times, "HH:MM". An end at or before the start runs past midnight. */
+    startTime: text("start_time").notNull(),
+    endTime: text("end_time").notNull(),
+    /** Set once the template has been turned into shifts. */
+    stagedAt: timestamp("staged_at", { withTimezone: true }),
+    seriesId: uuid("series_id"),
+    ...timestamps,
+  },
+  (t) => [index("migration_shift_templates_person_idx").on(t.personId), check("migration_shift_templates_weekday", sql`${t.weekday} between 0 and 6`)],
 );
 
 /** A first-to-claim offer of an open shift to every eligible caregiver (Dec 12, 2026). */

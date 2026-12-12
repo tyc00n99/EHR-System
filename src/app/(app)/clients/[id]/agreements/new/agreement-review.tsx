@@ -45,14 +45,16 @@ function fromRead(ex: ExtractState): Values {
  * disagrees with the client's record, turns amber with a Confirm. Accept all & save writes one
  * authorization per kept service line and files the letter under Documents.
  */
-export function AgreementReview({ file: initial, extract, save, onClose, onSaved, onSkip }: {
+export function AgreementReview({ file: initial, extract, save, onClose, onSaved, onSkip, preread }: {
   file: File; extract: Extract; save: Save; onClose: () => void; onSaved: (message?: string) => void; onSkip: (ex: ExtractState) => void;
+  /** A read already done for this file (the migration's bulk drop matches letters by PMI first), so it is not read twice. */
+  preread?: ExtractState;
 }) {
   const [file, setFile] = useState(initial);
-  const [ex, run, reading] = useActionState(extract, {} as ExtractState);
+  const [ex, run, reading] = useActionState(extract, preread ?? ({} as ExtractState));
   const read = (f: File) => { const fd = new FormData(); fd.append("document", f); startTransition(() => run(fd)); };
   // Read each chosen file once, as soon as it is chosen.
-  const started = useRef<File | null>(null);
+  const started = useRef<File | null>(preread ? initial : null);
   useEffect(() => { if (started.current === file) return; started.current = file; read(file); });
 
   // A read fills the values once; edits after that are the reviewer's.

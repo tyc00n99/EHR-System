@@ -97,6 +97,11 @@ export function ClientsTable({ title, rows: initialRows, canAdd, canSchedule = f
             className="own-focus h-9 w-full rounded-[10px] bg-[#FAFAFA] pl-9 pr-3 text-[13.5px] text-[#1A1816] ring-1 ring-[#181615]/8 placeholder:text-[#8C857D] focus:bg-white focus:outline-none focus:ring-[#181615]/20 max-sm:text-[16px]" />
         </label>
         {canAdd && (
+          <Link href="/clients/migrate" className="inline-flex h-9 items-center rounded-[10px] bg-white px-3.5 text-[13.5px] font-medium text-[#1A1816] ring-1 ring-[#181615]/12 transition-[background-color,transform] duration-150 hover:bg-[#F6F5F3] active:scale-[0.97]">
+            Switch to EVVora
+          </Link>
+        )}
+        {canAdd && (
           <Link href="/clients/new" className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-[#231F1D] px-4 text-[13.5px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#352F2C] active:scale-[0.97]">
             <Plus className="size-4" strokeWidth={2} />Add client
           </Link>
