@@ -14,6 +14,11 @@
  * - A refused refresh (401 or `invalid_grant`) marks the connection `needs_reauth` and throws
  *   `PayrollReconnectError`, a message safe to show.
  *
+ * - QuickBooks endpoints are read from Intuit's OpenID discovery document and cached for a day
+ *   (`discoveredPayrollConfig`); the published URLs below are the fallback when it cannot be read.
+ * - Every QuickBooks response's `intuit_tid` header is captured. A failed token or API call writes it
+ *   into `last_error` through `audited`, so it lands in `audit_log` too, for Intuit support to trace.
+ *
  * Every function takes optional `deps` (database, fetch, clock) so the tests drive it on PGlite with
  * a fake provider; in the app they default to the real ones.
  */
@@ -77,6 +82,52 @@ export function payrollProviderConfig(provider: PayrollOAuthProvider): PayrollPr
 export const callbackPath = (provider: PayrollOAuthProvider) => `/api/integrations/${provider}/callback`;
 export const cookieName = (provider: PayrollOAuthProvider) => `payroll_oauth_${provider}`;
 
+// Intuit's OpenID discovery documents, one per environment. Read once a day; on failure the published
+// URLs in `payrollProviderConfig` are used and the read is retried after five minutes.
+export const INTUIT_DISCOVERY_URL: Record<"sandbox" | "production", string> = {
+  production: "https://developer.api.intuit.com/.well-known/openid_configuration",
+  sandbox: "https://developer.api.intuit.com/.well-known/openid_sandbox_configuration",
+};
+const DISCOVERY_TTL = 24 * 60 * 60_000, DISCOVERY_RETRY = 5 * 60_000;
+type IntuitEndpoints = { authorizeUrl: string; tokenUrl: string; revokeUrl: string; source: "discovery" | "fallback" };
+const discoveryCache = new Map<string, { until: number; endpoints: IntuitEndpoints }>();
+export function resetIntuitDiscoveryCache() { discoveryCache.clear(); }
+
+/** Only an https URL on an intuit.com host is accepted from the document. */
+function intuitUrl(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" && (u.hostname === "intuit.com" || u.hostname.endsWith(".intuit.com")) ? u.toString() : null;
+  } catch { return null; }
+}
+
+export async function intuitEndpoints(environment: "sandbox" | "production", f: typeof fetch = fetch, now = Date.now()): Promise<IntuitEndpoints> {
+  const hit = discoveryCache.get(environment);
+  if (hit && hit.until > now) return hit.endpoints;
+  const fb = payrollProviderConfig("quickbooks");
+  const fallback: IntuitEndpoints = { authorizeUrl: fb.authorizeUrl, tokenUrl: fb.tokenUrl, revokeUrl: fb.revokeUrl, source: "fallback" };
+  let endpoints = fallback;
+  try {
+    const res = await f(INTUIT_DISCOVERY_URL[environment], { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (res.ok) {
+      const d = (await res.json()) as Record<string, unknown>;
+      const a = intuitUrl(d.authorization_endpoint), t = intuitUrl(d.token_endpoint), r = intuitUrl(d.revocation_endpoint);
+      if (a && t && r) endpoints = { authorizeUrl: a, tokenUrl: t, revokeUrl: r, source: "discovery" };
+    }
+  } catch { /* network failure: fall back */ }
+  discoveryCache.set(environment, { until: now + (endpoints.source === "discovery" ? DISCOVERY_TTL : DISCOVERY_RETRY), endpoints });
+  return endpoints;
+}
+
+/** The provider's configuration with QuickBooks' endpoints taken from Intuit's discovery document. */
+export async function discoveredPayrollConfig(provider: PayrollOAuthProvider, f: typeof fetch = fetch): Promise<PayrollProviderConfig> {
+  const cfg = payrollProviderConfig(provider);
+  if (provider !== "quickbooks") return cfg;
+  const e = await intuitEndpoints(cfg.environment === "production" ? "production" : "sandbox", f);
+  return { ...cfg, authorizeUrl: e.authorizeUrl, tokenUrl: e.tokenUrl, revokeUrl: e.revokeUrl };
+}
+
 const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 /** State (32 random bytes, hex) and a PKCE pair. The cookie holds `state.verifier`. */
@@ -109,13 +160,14 @@ export interface PayrollDeps { db?: Executor; fetch?: typeof fetch; now?: () => 
 
 async function resolve(deps: PayrollDeps = {}, provider: PayrollOAuthProvider) {
   const db = deps.db ?? ((await (await import("@/db")).getDb()) as Db);
-  return { db, fetch: deps.fetch ?? fetch, now: deps.now ?? (() => new Date()), cfg: deps.config ?? payrollProviderConfig(provider) };
+  const f = deps.fetch ?? fetch;
+  return { db, fetch: f, now: deps.now ?? (() => new Date()), cfg: deps.config ?? (await discoveredPayrollConfig(provider, f)) };
 }
 
 interface TokenResponse { access_token: string; refresh_token?: string; expires_in?: number; x_refresh_token_expires_in?: number; scope?: string }
 
 /** The token endpoints: Intuit takes HTTP Basic client credentials, Gusto takes them in the body. */
-async function tokenRequest(cfg: PayrollProviderConfig, f: typeof fetch, params: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> }> {
+async function tokenRequest(cfg: PayrollProviderConfig, f: typeof fetch, params: Record<string, string>): Promise<{ status: number; body: Record<string, unknown>; tid: string | null }> {
   const body = new URLSearchParams(params);
   const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" };
   if (cfg.provider === "quickbooks") headers.Authorization = `Basic ${Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString("base64")}`;
@@ -123,23 +175,45 @@ async function tokenRequest(cfg: PayrollProviderConfig, f: typeof fetch, params:
   const res = await f(cfg.tokenUrl, { method: "POST", headers, body: body.toString(), cache: "no-store" });
   let json: Record<string, unknown> = {};
   try { json = (await res.json()) as Record<string, unknown>; } catch { /* not JSON */ }
-  return { status: res.status, body: json };
+  return { status: res.status, body: json, tid: cfg.provider === "quickbooks" ? intuitTid(res) : null };
+}
+
+/** Intuit's transaction id for a response, kept only if it looks like one (it goes into `last_error`). */
+export function intuitTid(res: Response): string | null {
+  const v = res.headers.get("intuit_tid")?.trim();
+  return v && /^[A-Za-z0-9-]{1,80}$/.test(v) ? v : null;
 }
 
 /** Only an OAuth error code (letters and underscores) ever reaches `last_error`; bodies can echo tokens. */
-export function sanitizeOAuthError(status: number, body: Record<string, unknown>): string {
+export function sanitizeOAuthError(status: number, body: Record<string, unknown>, tid?: string | null): string {
   const code = typeof body.error === "string" && /^[a-z_]{1,40}$/i.test(body.error) ? body.error : "request_failed";
-  return `Token request refused (HTTP ${status}, ${code}).`;
+  return `Token request refused (HTTP ${status}, ${code}${tid ? `, intuit_tid ${tid}` : ""}).`;
 }
 
 function expiry(now: Date, seconds: unknown): Date | null {
   return typeof seconds === "number" && seconds > 0 ? new Date(now.getTime() + seconds * 1000) : null;
 }
 
-export async function exchangePayrollCode(provider: PayrollOAuthProvider, input: { code: string; verifier: string; redirectUri: string }, deps: PayrollDeps = {}): Promise<{ ok: true; tokens: TokenResponse } | { ok: false; error: string }> {
-  const { fetch: f, cfg } = await resolve(deps, provider);
+/**
+ * Writes a sanitized failure into `last_error` through `audited` (so it is in `audit_log` too). With no
+ * connection row yet (a first connect that failed), a disconnected row is created to hold it.
+ */
+async function recordPayrollFailure(db: Executor, provider: PayrollOAuthProvider, environment: PayrollEnvironment, actorUserId: string | null, message: string) {
+  const c = schema.payrollConnections;
+  const w = audited(db, { userId: actorUserId });
+  const [row] = await db.select({ id: c.id }).from(c).where(eq(c.provider, provider)).limit(1);
+  if (row) await w.update(c, row.id, { lastError: message });
+  else await w.insert(c, { provider, environment, status: "disconnected", lastError: message });
+}
+
+export async function exchangePayrollCode(provider: PayrollOAuthProvider, input: { code: string; verifier: string; redirectUri: string; actorUserId?: string | null }, deps: PayrollDeps = {}): Promise<{ ok: true; tokens: TokenResponse } | { ok: false; error: string }> {
+  const { db, fetch: f, cfg } = await resolve(deps, provider);
   const r = await tokenRequest(cfg, f, { grant_type: "authorization_code", code: input.code, redirect_uri: input.redirectUri, code_verifier: input.verifier });
-  if (r.status !== 200 || typeof r.body.access_token !== "string") return { ok: false, error: sanitizeOAuthError(r.status, r.body) };
+  if (r.status !== 200 || typeof r.body.access_token !== "string") {
+    const error = sanitizeOAuthError(r.status, r.body, r.tid);
+    await recordPayrollFailure(db, provider, cfg.environment, input.actorUserId ?? null, error);
+    return { ok: false, error };
+  }
   return { ok: true, tokens: r.body as unknown as TokenResponse };
 }
 
@@ -195,10 +269,10 @@ export async function getValidPayrollToken(provider: PayrollOAuthProvider, actor
 
     const w = audited(tx, { userId: actorUserId });
     const refreshToken = row.refreshTokenEncrypted ? decryptField(row.refreshTokenEncrypted) : null;
-    const r = refreshToken ? await tokenRequest(cfg, f, { grant_type: "refresh_token", refresh_token: refreshToken }) : { status: 401, body: { error: "invalid_grant" } as Record<string, unknown> };
+    const r = refreshToken ? await tokenRequest(cfg, f, { grant_type: "refresh_token", refresh_token: refreshToken }) : { status: 401, body: { error: "invalid_grant" } as Record<string, unknown>, tid: null };
     if (r.status !== 200 || typeof r.body.access_token !== "string") {
       const refused = r.status === 401 || r.status === 400 || r.body.error === "invalid_grant";
-      await w.update(c, row.id, { lastError: sanitizeOAuthError(r.status, r.body), ...(refused ? { status: "needs_reauth" } : {}) });
+      await w.update(c, row.id, { lastError: sanitizeOAuthError(r.status, r.body, r.tid), ...(refused ? { status: "needs_reauth" } : {}) });
       return { ok: false, refused };
     }
     const t = now();
@@ -227,7 +301,7 @@ export async function revokeAndDisconnectPayroll(provider: PayrollOAuthProvider,
   const c = schema.payrollConnections;
   const [row] = await db.select().from(c).where(eq(c.provider, provider)).limit(1);
   if (!row) return { revoked: false };
-  let revoked = false;
+  let revoked = false, revokeTid: string | null = null;
   const token = row.refreshTokenEncrypted ? decryptField(row.refreshTokenEncrypted) : row.accessTokenEncrypted ? decryptField(row.accessTokenEncrypted) : null;
   if (token && cfg.configured) {
     try {
@@ -235,11 +309,51 @@ export async function revokeAndDisconnectPayroll(provider: PayrollOAuthProvider,
         ? await f(cfg.revokeUrl, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Basic ${Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString("base64")}` }, body: JSON.stringify({ token }), cache: "no-store" })
         : await f(cfg.revokeUrl, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.clientSecret, token }).toString(), cache: "no-store" });
       revoked = res.ok;
+      if (!revoked && provider === "quickbooks") revokeTid = intuitTid(res);
     } catch { /* the network failed; the local wipe below still happens */ }
   }
   await audited(db, { userId: actorUserId }).update(c, row.id, {
     accessTokenEncrypted: null, refreshTokenEncrypted: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null,
-    status: "disconnected", disconnectedBy: actorUserId, disconnectedAt: now(), lastError: revoked || !token ? null : "Revocation at the provider could not be confirmed; local tokens were deleted.",
+    status: "disconnected", disconnectedBy: actorUserId, disconnectedAt: now(), lastError: revoked || !token ? null : `Revocation at the provider could not be confirmed${revokeTid ? ` (intuit_tid ${revokeTid})` : ""}; local tokens were deleted.`,
   });
   return { revoked };
+}
+
+export interface QuickBooksApiResult { ok: boolean; status: number; intuitTid: string | null; body: unknown }
+
+/**
+ * One QuickBooks Online accounting API call for the connected company
+ * (`{apiBase}/v3/company/{realmId}/{path}`). Every response's `intuit_tid` is returned; a failure
+ * (non-2xx or no response) writes it into `last_error` through `audited`, so it is in `audit_log`
+ * as well. A 401 marks the connection `needs_reauth`. Bodies are never written anywhere.
+ */
+export async function quickBooksApiRequest(path: string, init: { method?: string; body?: unknown } = {}, actorUserId: string | null = null, deps: PayrollDeps = {}): Promise<QuickBooksApiResult> {
+  const r = await resolve(deps, "quickbooks");
+  const token = await getValidPayrollToken("quickbooks", actorUserId, { ...deps, db: r.db, fetch: r.fetch, now: r.now, config: r.cfg });
+  if (!token.companyId || !/^\d{1,20}$/.test(token.companyId)) throw new PayrollReconnectError("quickbooks");
+  const url = `${token.apiBase}/v3/company/${token.companyId}/${path.replace(/^\/+/, "")}`;
+  let res: Response | null = null;
+  try {
+    res = await r.fetch(url, {
+      method: init.method ?? "GET",
+      headers: { Authorization: `Bearer ${token.accessToken}`, Accept: "application/json", ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      cache: "no-store",
+    });
+  } catch { /* no response; recorded below */ }
+  const tid = res ? intuitTid(res) : null;
+  let body: unknown = null;
+  if (res) { try { body = await res.json(); } catch { /* not JSON */ } }
+  if (res?.ok) return { ok: true, status: res.status, intuitTid: tid, body };
+
+  const status = res?.status ?? 0;
+  const c = schema.payrollConnections;
+  const message = `QuickBooks API request failed (${status ? `HTTP ${status}` : "no response"}${tid ? `, intuit_tid ${tid}` : ""}).`;
+  await recordPayrollFailure(r.db, "quickbooks", r.cfg.environment, actorUserId, message);
+  if (status === 401) {
+    const [row] = await r.db.select({ id: c.id }).from(c).where(eq(c.provider, "quickbooks")).limit(1);
+    if (row) await audited(r.db, { userId: actorUserId }).update(c, row.id, { status: "needs_reauth" });
+  }
+  console.warn("[payroll] QuickBooks API request failed", { status, intuitTid: tid });
+  return { ok: false, status, intuitTid: tid, body };
 }

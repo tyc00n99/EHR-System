@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { buildPayrollAuthorizeUrl, callbackPath, cookieName, isPayrollOAuthProvider, payrollProviderConfig } from "@/lib/payroll-oauth";
+import { buildPayrollAuthorizeUrl, callbackPath, cookieName, discoveredPayrollConfig, isPayrollOAuthProvider } from "@/lib/payroll-oauth";
 import { payrollIntegrationUser } from "../guard";
 
 export const runtime = "nodejs";
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
   if (!gate.ok) return gate.res;
   const { provider } = await ctx.params;
   if (!isPayrollOAuthProvider(provider)) return new NextResponse("Unknown payroll provider.", { status: 404 });
-  const cfg = payrollProviderConfig(provider);
+  const cfg = await discoveredPayrollConfig(provider);
   if (!cfg.configured) {
     return NextResponse.redirect(new URL("/settings?tab=pay&payrollError=" + encodeURIComponent("That payroll connection is not set up yet."), req.url));
   }

@@ -35,7 +35,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
   if (!checked.ok || !code) return fail("The connection could not be verified. Start again from Settings.");
 
   const redirectUri = new URL(callbackPath(provider), req.url).toString();
-  const exchanged = await exchangePayrollCode(provider, { code, verifier: checked.verifier, redirectUri });
+  const exchanged = await exchangePayrollCode(provider, { code, verifier: checked.verifier, redirectUri, actorUserId: gate.user.id });
   if (!exchanged.ok) return fail("The provider refused the connection. Start again from Settings.");
 
   let companyId: string | null = null;

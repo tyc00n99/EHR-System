@@ -75,6 +75,8 @@ export interface PayrollConnectionCard {
   companyName: string | null;
   connectedAt: Date | null;
   lastSyncedAt: Date | null;
+  /** Sanitized: an HTTP status, an OAuth error code and Intuit's `intuit_tid`, never a token or body. */
+  lastError: string | null;
 }
 
 /** What the Settings cards show. Tokens are never selected. */
@@ -83,7 +85,7 @@ export async function payrollConnectionCards(): Promise<PayrollConnectionCard[]>
   const db = await getDb();
   const c = schema.payrollConnections;
   const rows = await db
-    .select({ provider: c.provider, environment: c.environment, status: c.status, name: c.externalCompanyName, id: c.externalCompanyId, connectedAt: c.connectedAt, lastSyncedAt: c.lastSyncedAt })
+    .select({ provider: c.provider, environment: c.environment, status: c.status, name: c.externalCompanyName, id: c.externalCompanyId, connectedAt: c.connectedAt, lastSyncedAt: c.lastSyncedAt, lastError: c.lastError })
     .from(c);
   return PAYROLL_OAUTH_PROVIDERS.map((p) => {
     const cfg = payrollProviderConfig(p);
@@ -105,6 +107,7 @@ export async function payrollConnectionCards(): Promise<PayrollConnectionCard[]>
       companyName: live ? (row.name ?? (p === "quickbooks" && row.id ? `Company ${row.id}` : null)) : null,
       connectedAt: live ? row.connectedAt : null,
       lastSyncedAt: live ? row.lastSyncedAt : null,
+      lastError: cfg.configured ? (row?.lastError ?? null) : null,
     };
   });
 }
