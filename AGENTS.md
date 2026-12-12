@@ -707,6 +707,15 @@ Built to Tycoon's reference in `docs/design-refs/sidebar/` (the HTML is the sour
 - Every QuickBooks API call goes through `quickBooksApiRequest(path)` (`/v3/company/{realmId}/{path}`), which returns `intuit_tid`. Any failed token request, API call or revoke writes the tid into `payroll_connections.last_error` through `audited` (so it is in `audit_log`). A 401 sets needs_reauth. A failed first connect inserts a disconnected row to hold it. Bodies are never stored.
 - The Connected payroll accounts card shows the sanitized last error and links to support@evvorahealth.com.
 
+## QuickBooks 1-click payroll push (December 12, 2026)
+Built to Tycoon's bundle (`docs/design-refs/qb-payroll/`). `src/lib/quickbooks-payroll.ts` holds it; the page is `/reports/payroll` with provider `quickbooks` once QuickBooks is connected (it becomes the default format then).
+- **Roster sync** (`syncQuickBooksEmployees`, Settings "Sync employees" and the page's "Sync QuickBooks roster"): QBO query for active employees, JSON, minorversion 75. `matchQuickBooksEmployees` (pure) skips caregivers who already carry a payroll ID, matches email first, then a full name only when it is unique on both sides. The roster (id and display name only, no email) is kept on `payroll_connections.employee_roster` for the inline matching menu; a caregiver counts as matched only when their payroll ID is on that roster, so an ADP File # is never pushed as a QuickBooks id.
+- **Push** (`pushBatchToQuickBooks`): locks or reuses the `quickbooks` batch, then one TimeActivity per caregiver for regular hours and a second for overtime, TxnDate = period end, description "EVVora Regular Hours PB-2026-1129" built from the period start only (`batchLabel`). Each returned id is saved on the line at once (`external_line_id` / `external_overtime_line_id`, migration 0061); a line with an id is skipped, so a double click or Retry never sends hours twice. Each POST also carries `requestid` (sha256 of line id and part), QuickBooks' own idempotency key. A failed line keeps `sync_error` with the HTTP status and intuit_tid; the batch turns `pushed` (and `external_batch_id` = last intuit_tid) only when every entry is in.
+- `quickBooksApiRequest` runs `assertZeroPhiPayload` on every body before a token is fetched. `buildQuickBooksTimeActivityBody` takes `span: "period"` (744 h cap) and converts hours by rounding total minutes (`hoursToHoursMinutes`), so 7.9999 h is 8 h 0 m.
+- Sync, match and push need both `settings` and `view_pay` (`canPushPayroll`). Void on a pushed batch warns that QuickBooks entries are not removed.
+- Not done: no overtime pay item (`PayrollItemRef`) is set, so QuickBooks receives overtime as its own TimeActivity described as overtime; voiding does not delete QuickBooks entries.
+- Sidebar: Payroll under 03 Revenue cycle (`view_pay`), and the Pay period card opens `/reports/payroll` with "Close & push" (users with only `billing` still reach `/pay-period`).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

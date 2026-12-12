@@ -8,7 +8,7 @@ import { SIDEBAR_COOKIE, type DockPref } from "@/lib/sidebar-pref";
 import { Avatar, cx } from "@/components/kit";
 import { Icon } from "@/components/icons";
 import { LoonaMark } from "@/components/assistant/loona-mark";
-import { ClientsIcon, DenialsIcon, EvvIcon, NotesIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
+import { ClientsIcon, DenialsIcon, EvvIcon, NotesIcon, PayrollIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { GearGroup } from "@/lib/nav";
@@ -95,6 +95,7 @@ function stages(abilities: readonly string[], c: PipelineCounts): { stage: Stage
     { key: "waystar", href: "/billing?tab=queue", label: "Waystar Queue", title: "Waystar Queue", icon: WaystarIcon, value: c.readyToBill ? <span className="font-medium text-[#24573F] [font-variant-numeric:tabular-nums]">{c.readyToBill}</span> : null, active: (p, t) => p.startsWith("/billing") && t !== "denials" },
     { key: "denials", href: "/billing?tab=denials", label: "Denials", title: "Denials", icon: DenialsIcon, iconColor: "#A62B2B", value: c.denials ? <span className="font-medium text-[#A62B2B] [font-variant-numeric:tabular-nums]">{c.denials}</span> : null, active: (p, t) => p.startsWith("/billing") && t === "denials" },
   ] : [];
+  if (has("view_pay")) revenue.push({ key: "payroll", href: "/reports/payroll", label: "Payroll", title: "Payroll", icon: PayrollIcon, active: (p) => p.startsWith("/reports/payroll") });
   return [{ stage: 1 as Stage, items: care }, { stage: 2 as Stage, items: docs }, { stage: 3 as Stage, items: revenue }].filter((s) => s.items.length > 0);
 }
 
@@ -305,8 +306,10 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
   const path = usePathname();
   const tab = useSearchParams().get("tab");
   const onHome = path === "/";
-  const onPay = path.startsWith("/pay-period");
-  const canPay = abilities.includes("billing");
+  // The card opens payroll close for anyone who may see pay; otherwise the payroll-to-billing bridge.
+  const payHref = abilities.includes("view_pay") ? "/reports/payroll" : abilities.includes("billing") ? "/pay-period" : null;
+  const onPay = path.startsWith("/pay-period") || (payHref === "/reports/payroll" && path.startsWith("/reports/payroll"));
+  const canPay = payHref !== null;
   const pct = Math.min(100, Math.round((pay.day / Math.max(1, pay.days)) * 100));
   const groups = stages(abilities, counts);
   const peeking = mode === "peeking";
@@ -441,9 +444,10 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
                   <div className={cx("h-full rounded-full", onPay ? "bg-[#B85A3F]" : "bg-[#231F1D]")} style={{ width: `${pct}%` }} />
                 </div>
                 <div className="mt-2 text-[12px] text-[#68625A] [font-variant-numeric:tabular-nums]">{pay.label}</div>
+                {payHref === "/reports/payroll" && <div className="mt-1 text-[12px] font-semibold text-[#156B45]">Close &amp; push &rarr;</div>}
               </div>
             );
-            return canPay ? <Link href="/pay-period" onClick={onNavigate} aria-current={onPay ? "page" : undefined} className="block">{card}</Link> : card;
+            return canPay ? <Link href={payHref} onClick={onNavigate} aria-current={onPay ? "page" : undefined} className="block">{card}</Link> : card;
           })()}
         </div>
 

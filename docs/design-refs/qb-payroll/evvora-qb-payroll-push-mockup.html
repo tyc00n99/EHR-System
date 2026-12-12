@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1440, initial-scale=1" />
+<title>EVVora — QuickBooks 1-Click Payroll Push</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --cream: #FAF9F7;
+    --card: #FFFFFF;
+    --card-soft: #F5F2EE;
+    --espresso: #231F1D;
+    --terracotta: #B85A3F;
+    --line: #EAE6E1;
+    --line-soft: #F1EDE8;
+    --muted: #68625A;
+    --subtle: #8C857C;
+    --ok: #156B45;
+    --ok-soft: #ECF7F1;
+    --ok-border: #B9E1CE;
+    --warn: #B45309;
+    --warn-soft: #FEF7EC;
+    --warn-border: #F5D7A6;
+    --qb-green: #2CA01C;
+    --care: #B85A3F;
+    --doc: #2563EB;
+    --rev: #156B45;
+    --font-serif: "Newsreader", Georgia, serif;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--cream);
+    color: var(--espresso);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app-shell {
+    display: flex;
+    min-height: 900px;
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    background: var(--cream);
+  }
+
+  /* LEFT SIDEBAR (248px EVVora Shell) */
+  .sidebar {
+    width: 248px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--line);
+    background: var(--cream);
+    display: flex;
+    flex-direction: column;
+    padding: 16px 14px 14px;
+    justify-content: space-between;
+  }
+
+  .sb-top { display: flex; flex-direction: column; gap: 12px; }
+
+  .brand-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 2px 4px;
+  }
+  .agency-name {
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--espresso);
+  }
+  .evvora-sub {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .sb-collapse-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .sb-collapse-icon:hover { background: var(--card-soft); color: var(--espresso); }
+
+  .ai-btn {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--espresso);
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(35,31,29,0.03);
+  }
+
+  .nav-group { margin-top: 6px; }
+  .nav-group-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--subtle);
+    padding: 6px 8px 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .nav-group-label .sec-num { font-variant-numeric: tabular-nums; }
+  .nav-group-label.care { color: var(--care); }
+  .nav-group-label.doc { color: var(--doc); }
+  .nav-group-label.rev { color: var(--rev); }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--espresso);
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 150ms ease;
+    position: relative;
+  }
+  .nav-item:hover { background: #EFECE7; }
+  .nav-item.is-active {
+    background: var(--card);
+    box-shadow: 0 1px 2px rgba(35,31,29,0.05);
+    border: 1px solid var(--line);
+  }
+  .nav-item.is-active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--rev);
+  }
+  .nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .nav-badge {
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .nav-badge.live { color: var(--terracotta); }
+  .nav-badge.hold { color: var(--warn); }
+  .nav-badge.ok { color: var(--ok); }
+  .nav-badge.danger { color: #B91C1C; }
+
+  .sb-bottom { display: flex; flex-direction: column; gap: 10px; }
+
+  .pay-period-card {
+    display: block;
+    text-decoration: none;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 11px 12px;
+    color: var(--espresso);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+    cursor: pointer;
+  }
+  .pay-period-card.is-highlighted {
+    border-color: rgba(21,107,69,0.45);
+    box-shadow: 0 2px 8px rgba(21,107,69,0.08);
+  }
+  .pp-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+  .pp-title { font-weight: 600; color: var(--espresso); }
+  .pp-day { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pp-bar {
+    height: 4px;
+    border-radius: 99px;
+    background: var(--espresso);
+    margin: 7px 0;
+  }
+  .pp-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .pp-cta {
+    color: var(--ok);
+    font-weight: 600;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .user-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 4px 0;
+  }
+  .user-left { display: flex; align-items: center; gap: 9px; }
+  .avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background: var(--espresso);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 600;
+    display: grid;
+    place-items: center;
+  }
+  .user-name { font-size: 13px; font-weight: 600; line-height: 1.2; }
+  .user-role { font-size: 11.5px; color: var(--muted); }
+
+  /* MAIN WORKSPACE */
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--cream);
+  }
+
+  .topbar {
+    height: 52px;
+    border-bottom: 1px solid var(--line);
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(250,249,247,0.92);
+  }
+  .breadcrumb {
+    font-size: 13px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .breadcrumb b { color: var(--espresso); font-weight: 600; }
+
+  /* INTERACTIVE MOCKUP SWITCHER PILL */
+  .view-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--card-soft);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 3px;
+  }
+  .view-tab {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .view-tab.is-active {
+    background: var(--espresso);
+    color: #FFFFFF;
+  }
+
+  .content {
+    flex: 1;
+    padding: 20px 28px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .page-h1 {
+    font-family: var(--font-serif);
+    font-size: 27px;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    margin: 0;
+    color: var(--espresso);
+  }
+  .page-sub {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+
+  .controls-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .period-picker {
+    display: inline-flex;
+    align-items: center;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    height: 34px;
+    padding: 0 4px;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .period-arrow {
+    width: 26px;
+    height: 26px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .period-arrow:hover { background: var(--card-soft); color: var(--espresso); }
+  .period-label { padding: 0 8px; }
+
+  .provider-pills {
+    display: inline-flex;
+    align-items: center;
+    background: var(--card-soft);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .prov-pill {
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    height: 28px;
+    padding: 0 10px;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .prov-pill.is-active {
+    background: var(--card);
+    color: var(--espresso);
+    box-shadow: 0 1px 2px rgba(35,31,29,0.06);
+  }
+  .dot-live {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--qb-green);
+  }
+
+  /* KPI ROW */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .kpi-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 13px 16px;
+  }
+  .kpi-card.is-warn {
+    background: var(--warn-soft);
+    border-color: var(--warn-border);
+  }
+  .kpi-card.is-ok {
+    background: var(--ok-soft);
+    border-color: var(--ok-border);
+  }
+  .kpi-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .kpi-card.is-warn .kpi-label { color: var(--warn); }
+  .kpi-card.is-ok .kpi-label { color: var(--ok); }
+  .kpi-val {
+    font-size: 25px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    margin-top: 3px;
+    color: var(--espresso);
+  }
+  .kpi-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .link-inline {
+    color: var(--terracotta);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .link-inline:hover { text-decoration: underline; }
+
+  /* PRE-FLIGHT GUARDRAILS STRIP */
+  .preflight-bar {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .preflight-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .badge-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); }
+  .badge-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+  .badge-neutral { background: var(--card-soft); color: var(--muted); border: 1px solid var(--line); }
+
+  .toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--espresso);
+    font-weight: 500;
+  }
+  .switch-track {
+    width: 30px;
+    height: 17px;
+    border-radius: 999px;
+    background: var(--espresso);
+    position: relative;
+  }
+  .switch-thumb {
+    position: absolute;
+    right: 2px;
+    top: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 999px;
+    background: #FFFFFF;
+  }
+
+  /* CAREGIVER TABLE */
+  .table-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  thead th {
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: #FCFBFA;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  thead th.num, tbody td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr { border-bottom: 1px solid var(--line-soft); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: #FDFCFB; }
+  tbody td { padding: 10px 14px; vertical-align: middle; }
+
+  .staff-cell { display: flex; align-items: center; gap: 10px; }
+  .staff-init {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--card-soft);
+    border: 1px solid var(--line);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--espresso);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .staff-nm { font-weight: 500; color: var(--espresso); }
+  .staff-role { font-size: 12px; color: var(--muted); }
+
+  .qbo-match {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--ok-soft);
+    border: 1px solid var(--ok-border);
+    color: var(--ok);
+    border-radius: 7px;
+    padding: 3px 9px;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .qbo-select {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--warn);
+    background: var(--warn-soft);
+    border: 1px solid var(--warn-border);
+    border-radius: 7px;
+    padding: 4px 8px;
+    height: 28px;
+    cursor: pointer;
+  }
+  .qbo-select.is-mapped {
+    color: var(--ok);
+    background: var(--ok-soft);
+    border-color: var(--ok-border);
+  }
+
+  .held-chip {
+    display: inline-block;
+    background: var(--warn-soft);
+    color: var(--warn);
+    border: 1px solid var(--warn-border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* FOOTER ACTION BAR */
+  .action-footer {
+    margin-top: auto;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .footer-note { font-size: 12.5px; color: var(--muted); }
+  .btn-group { display: flex; align-items: center; gap: 10px; }
+
+  .btn {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 9px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--espresso);
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 140ms ease, opacity 140ms ease;
+  }
+  .btn:hover { background: var(--card-soft); }
+  .btn-primary {
+    background: var(--espresso);
+    border-color: var(--espresso);
+    color: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(35,31,29,0.14);
+  }
+  .btn-primary:hover { background: #36302D; }
+  .btn-danger-ghost {
+    color: #B91C1C;
+    border-color: #FECACA;
+    background: #FEF2F2;
+  }
+  .btn-danger-ghost:hover { background: #FEE2E2; }
+
+  /* PUSHED BANNER */
+  .receipt-banner {
+    background: var(--ok-soft);
+    border: 1px solid var(--ok-border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .receipt-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ok);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .receipt-meta {
+    font-size: 12.5px;
+    color: #1F5138;
+    margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  .mono-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+    background: rgba(255,255,255,0.75);
+    border: 1px solid var(--ok-border);
+    border-radius: 6px;
+    padding: 2px 6px;
+    color: var(--espresso);
+  }
+
+  /* SETTINGS VIEW */
+  .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .provider-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .provider-card.is-connected {
+    border-color: var(--ok-border);
+    box-shadow: 0 2px 10px rgba(21,107,69,0.05);
+  }
+  .prov-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .prov-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    font-weight: 600;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .logo-qb { background: #E9F8E6; color: var(--qb-green); border: 1px solid #BFE9B8; }
+  .logo-gusto { background: #FEF0ED; color: #F45D48; border: 1px solid #FBCAC3; }
+  .logo-adp { background: #FEECEC; color: #D0271D; border: 1px solid #F8C5C2; }
+
+  .prov-name { font-size: 15.5px; font-weight: 600; color: var(--espresso); }
+  .prov-desc { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+  .kv-list {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    background: var(--cream);
+    border: 1px solid var(--line-soft);
+    border-radius: 9px;
+    font-size: 12.5px;
+  }
+  .kv-row { display: flex; justify-content: space-between; gap: 8px; }
+  .kv-k { color: var(--muted); }
+  .kv-v { font-weight: 500; color: var(--espresso); font-variant-numeric: tabular-nums; }
+  .prov-actions { margin-top: auto; display: flex; gap: 6px; flex-wrap: nowrap; }
+  .prov-actions .btn { height: 33px; padding: 0 11px; font-size: 12.5px; }
+
+  .compliance-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="brand-row">
+        <div>
+          <div class="agency-name">Sonder Homecare</div>
+          <div class="evvora-sub">EVVora</div>
+        </div>
+        <button class="sb-collapse-icon" title="Collapse sidebar" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        </button>
+      </div>
+
+      <div class="ai-btn">
+        <!-- Simplified Loona SVG icon -->
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M5 17C7.5 19.5 16.5 19.5 19 17" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M7.5 15.5C8 11.2 10.6 9.5 13 9.5C14.8 9.5 16 10.3 16.6 11.2L19 10.4L17 12.4C17.2 13.7 16.7 14.8 15.8 15.5H7.5Z" fill="#231F1D"/>
+          <circle cx="15" cy="11.2" r="0.9" fill="#FAF9F7"/>
+          <path d="M12 4L12.6 5.6L14.2 6.2L12.6 6.8L12 8.4L11.4 6.8L9.8 6.2L11.4 5.6Z" fill="#E2A246"/>
+        </svg>
+        <span>EVVora AI</span>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label care"><span class="sec-num">01</span><span>CARE DELIVERY</span></div>
+        <div class="nav-item"><span class="nav-left">Clients</span><span class="nav-badge">3</span></div>
+        <div class="nav-item"><span class="nav-left">Team</span><span class="nav-badge">6</span></div>
+        <div class="nav-item"><span class="nav-left">Schedule</span><span class="nav-badge live">1 live</span></div>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label doc"><span class="sec-num">02</span><span>DOCUMENTATION</span></div>
+        <div class="nav-item"><span class="nav-left">Notes</span><span class="nav-badge hold">2 hold</span></div>
+        <div class="nav-item"><span class="nav-left">Electronic Visit Verification</span><span class="nav-badge">91.7%</span></div>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label rev"><span class="sec-num">03</span><span>REVENUE CYCLE</span></div>
+        <div class="nav-item"><span class="nav-left">Waystar Queue</span><span class="nav-badge ok">$724.62</span></div>
+        <div class="nav-item"><span class="nav-left">Denials</span><span class="nav-badge danger">1</span></div>
+        <div class="nav-item is-active" id="nav-payroll" onclick="setView('review')">
+          <span class="nav-left">Payroll</span>
+          <span class="nav-badge ok" id="nav-payroll-badge">Ready</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sb-bottom">
+      <div class="pay-period-card is-highlighted" onclick="setView('review')" title="Open Pay Period Payroll">
+        <div class="pp-top">
+          <span class="pp-title">Pay period</span>
+          <span class="pp-day">Day 14 of 14</span>
+        </div>
+        <div class="pp-bar"></div>
+        <div class="pp-bottom">
+          <span>Nov 29–Dec 12</span>
+          <span class="pp-cta">Close &amp; push &rarr;</span>
+        </div>
+      </div>
+
+      <div class="user-row">
+        <div class="user-left">
+          <div class="avatar">MA</div>
+          <div>
+            <div class="user-name">Mustafa</div>
+            <div class="user-role">Admin</div>
+          </div>
+        </div>
+        <button class="sb-collapse-icon" onclick="setView('settings')" title="Pay &amp; Payroll Settings" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="main">
+    <header class="topbar">
+      <div class="breadcrumb" id="breadcrumb">
+        <span>Sonder Homecare</span><span>/</span><span>Reports</span><span>/</span><b>Payroll</b>
+      </div>
+      <div class="view-switcher">
+        <button class="view-tab is-active" data-tab="review" onclick="setView('review')" type="button">01 Review &amp; Push</button>
+        <button class="view-tab" data-tab="pushed" onclick="setView('pushed')" type="button">02 Synced Receipt</button>
+        <button class="view-tab" data-tab="settings" onclick="setView('settings')" type="button">03 Settings Connection</button>
+      </div>
+    </header>
+
+    <!-- VIEW 1 & VIEW 2: /reports/payroll -->
+    <section class="content" id="view-payroll">
+      <div class="page-head">
+        <div>
+          <h1 class="page-h1">Pay period payroll</h1>
+          <div class="page-sub">Verified visit hours aggregated per caregiver. Only ready signed notes are included.</div>
+        </div>
+        <div class="controls-right">
+          <div class="period-picker">
+            <button class="period-arrow" type="button" title="Previous pay period">&lsaquo;</button>
+            <span class="period-label">Nov 29 – Dec 12, 2026</span>
+            <button class="period-arrow" type="button" title="Next pay period">&rsaquo;</button>
+          </div>
+          <div class="provider-pills">
+            <button class="prov-pill is-active" type="button"><span class="dot-live"></span>QuickBooks Online</button>
+            <button class="prov-pill" type="button">ADP EPI</button>
+            <button class="prov-pill" type="button">Gusto</button>
+            <button class="prov-pill" type="button">Standard CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- POST-PUSH RECEIPT BANNER (VIEW 2 ONLY) -->
+      <div class="receipt-banner hidden" id="pushed-banner">
+        <div>
+          <div class="receipt-title">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span>Pushed to QuickBooks Online</span>
+          </div>
+          <div class="receipt-meta">
+            12 TimeActivity entries synced for 6 caregivers (214.5 h regular, 8.5 h overtime)
+            &nbsp;|&nbsp; Batch <span class="mono-tag">PB-2026-1129</span>
+            &nbsp;|&nbsp; <span class="mono-tag">intuit_tid: 1-693b8a2f-4c9e</span>
+          </div>
+        </div>
+        <div class="btn-group">
+          <a class="btn btn-primary" href="#qbo" onclick="return false;">Open Approve Time in QuickBooks &nearr;</a>
+          <button class="btn" type="button">Re-download Snapshot CSV</button>
+          <button class="btn btn-danger-ghost" type="button" onclick="setView('review')">Void &amp; re-run</button>
+        </div>
+      </div>
+
+      <!-- KPI GRID -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Ready regular hours</div>
+          <div class="kpi-val">214.5 h</div>
+          <div class="kpi-sub"><span>Across 6 active caregivers</span></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Ready overtime</div>
+          <div class="kpi-val">8.5 h</div>
+          <div class="kpi-sub"><span>Past 40h weekly threshold</span></div>
+        </div>
+        <div class="kpi-card is-ok">
+          <div class="kpi-label">Estimated ready pay</div>
+          <div class="kpi-val">$5,148.25</div>
+          <div class="kpi-sub"><span>106 verified signed visits</span></div>
+        </div>
+        <div class="kpi-card is-warn">
+          <div class="kpi-label">Held visits</div>
+          <div class="kpi-val">2 held</div>
+          <div class="kpi-sub">
+            <span>Excluded until signed</span>
+            <a class="link-inline" href="#notes" onclick="return false;">Fix notes &rarr;</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- PRE-FLIGHT GUARDRAILS -->
+      <div class="preflight-bar" id="preflight-bar">
+        <div class="preflight-left">
+          <div class="toggle-pill">
+            <div class="switch-track"><div class="switch-thumb"></div></div>
+            <span>Ready visits only (recommended)</span>
+          </div>
+          <span class="badge badge-ok">Zero PHI verified (hours &amp; IDs only)</span>
+          <span class="badge badge-warn" id="match-pill">5 of 6 caregivers matched to QuickBooks</span>
+        </div>
+        <button class="btn" style="height:30px;font-size:12.5px;padding:0 11px;" type="button" onclick="setView('settings')">Sync QuickBooks roster</button>
+      </div>
+
+      <!-- CAREGIVER TABLE -->
+      <div class="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th>Caregiver</th>
+              <th id="col-qb-head">QuickBooks Employee</th>
+              <th class="num">Ready Visits</th>
+              <th class="num">Held</th>
+              <th class="num">Regular</th>
+              <th class="num">Overtime</th>
+              <th class="num">Rate</th>
+              <th class="num">Ready Pay</th>
+            </tr>
+          </thead>
+          <tbody id="payroll-tbody">
+            <tr>
+              <td><div class="staff-cell"><div class="staff-init">MA</div><div><div class="staff-nm">Mustafa Ali</div><div class="staff-role">Direct Support Professional</div></div></div></td>
+              <td class="qb-cell"><span class="qbo-match">QBO #104 Matched</span></td>
+              <td class="num">20</td>
+              <td class="num">—</td>
+              <td class="num">40.0 h</td>
+              <td class="num">4.5 h</td>
+              <td class="num">$22.50</td>
+              <td class="num"><b>$1,051.88</b></td>
+            </tr>
+            <tr>
+              <td><div class="staff-cell"><div class="staff-init">AH</div><div><div class="staff-nm">Amina Hassan</div><div class="staff-role">Direct Support Professional</div></div></div></td>
+              <td class="qb-cell"><span class="qbo-match">QBO #108 Matched</span></td>
+              <td class="num">19</td>
+              <td class="num"><span class="held-chip">1</span></td>
+              <td class="num">38.5 h</td>
+              <td class="num">0.0 h</td>
+              <td class="num">$23.00</td>
+              <td class="num"><b>$885.50</b></td>
+            </tr>
+            <tr>
+              <td><div class="staff-cell"><div class="staff-init">NO</div><div><div class="staff-nm">Nadia Okafor</div><div class="staff-role">Direct Support Professional</div></div></div></td>
+              <td class="qb-cell"><span class="qbo-match">QBO #112 Matched</span></td>
+              <td class="num">18</td>
+              <td class="num">—</td>
+              <td class="num">40.0 h</td>
+              <td class="num">4.0 h</td>
+              <td class="num">$24.00</td>
+              <td class="num"><b>$1,104.00</b></td>
+            </tr>
+            <tr>
+              <td><div class="staff-cell"><div class="staff-init">DC</div><div><div class="staff-nm">David Chen</div><div class="staff-role">Direct Support Professional</div></div></div></td>
+              <td class="qb-cell"><span class="qbo-match">QBO #115 Matched</span></td>
+              <td class="num">17</td>
+              <td class="num">—</td>
+              <td class="num">35.0 h</td>
+              <td class="num">0.0 h</td>
+              <td class="num">$22.00</td>
+              <td class="num"><b>$770.00</b></td>
+            </tr>
+            <tr>
+              <td><div class="staff-cell"><div class="staff-init">FW</div><div><div class="staff-nm">Fatima Warsame</div><div class="staff-role">Direct Support Professional</div></div></div></td>
+              <td class="qb-cell"><span class="qbo-match">QBO #117 Matched</span></td>
+              <td class="num">16</td>
+              <td class="num"><span class="held-chip">1</span></td>
+              <td class="num">32.0 h</td>
+              <td class="num">0.0 h</td>
+              <td class="num">$22.50</td>
+              <td class="num"><b>$720.00</b></td>
+            </tr>
+            <tr>
+              <td><div class="staff-cell"><div class="staff-init">SN</div><div><div class="staff-nm">Sam Nguyen</div><div class="staff-role">Direct Support Professional</div></div></div></td>
+              <td class="qb-cell" id="sam-cell">
+                <select class="qbo-select" id="sam-select" onchange="handleMatchChange(this)">
+                  <option value="">Select QuickBooks employee...</option>
+                  <option value="119">Sam Nguyen (QBO #119)</option>
+                  <option value="121">Samuel T. (QBO #121)</option>
+                </select>
+              </td>
+              <td class="num">16</td>
+              <td class="num">—</td>
+              <td class="num">29.0 h</td>
+              <td class="num">0.0 h</td>
+              <td class="num">$21.27</td>
+              <td class="num"><b>$616.87</b></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- ACTION FOOTER (VIEW 1 & VIEW 2 LOCKED NOTICE) -->
+      <div class="action-footer" id="review-footer">
+        <div class="footer-note" id="footer-note-text">
+          Approving locks this pay period snapshot and creates idempotent QuickBooks <b>TimeActivity</b> entries. Client names and clinical notes are never sent.
+        </div>
+        <div class="btn-group" id="footer-btn-group">
+          <button class="btn" type="button">Download CSV</button>
+          <button class="btn btn-primary" type="button" onclick="setView('pushed')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Approve, Lock &amp; Push to QuickBooks</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: /settings?tab=pay -->
+    <section class="content hidden" id="view-settings">
+      <div class="page-head">
+        <div>
+          <h1 class="page-h1">Connected payroll accounts</h1>
+          <div class="page-sub">Connect your payroll provider to match caregiver IDs and push approved hours directly after pay period close.</div>
+        </div>
+        <div class="controls-right">
+          <button class="btn" type="button" onclick="setView('review')">Go to Pay Period Close &rarr;</button>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <!-- QUICKBOOKS -->
+        <div class="provider-card is-connected">
+          <div class="prov-head">
+            <div style="display:flex;align-items:center;gap:11px;">
+              <div class="prov-logo logo-qb">qb</div>
+              <div>
+                <div class="prov-name">QuickBooks Online</div>
+                <div style="font-size:12px;color:var(--muted);">OAuth 2.0 TimeActivity API</div>
+              </div>
+            </div>
+            <span class="badge badge-ok">Connected</span>
+          </div>
+          <div class="prov-desc">Pushes locked regular and overtime shift hours straight to QuickBooks Approve Time for Payroll.</div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-k">Company</span><span class="kv-v">Sonder Homecare LLC</span></div>
+            <div class="kv-row"><span class="kv-k">Roster matched</span><span class="kv-v">6 of 6 caregivers</span></div>
+            <div class="kv-row"><span class="kv-k">Environment</span><span class="kv-v">Production</span></div>
+            <div class="kv-row"><span class="kv-k">Last synced</span><span class="kv-v">Dec 12, 4:40 PM</span></div>
+          </div>
+          <div class="prov-actions">
+            <button class="btn btn-primary" type="button" onclick="setView('review')">Push hours</button>
+            <button class="btn" type="button">Sync employees</button>
+            <button class="btn btn-danger-ghost" type="button">Disconnect</button>
+          </div>
+        </div>
+
+        <!-- GUSTO -->
+        <div class="provider-card">
+          <div class="prov-head">
+            <div style="display:flex;align-items:center;gap:11px;">
+              <div class="prov-logo logo-gusto">g</div>
+              <div>
+                <div class="prov-name">Gusto</div>
+                <div style="font-size:12px;color:var(--muted);">Time Tracking API</div>
+              </div>
+            </div>
+            <span class="badge badge-neutral">Pending approval</span>
+          </div>
+          <div class="prov-desc">Submit Production Pre-Approval in the Gusto Developer Portal, then connect to push directly to Gusto payroll runs.</div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-k">CSV Export</span><span class="kv-v">Active (Phase 1)</span></div>
+            <div class="kv-row"><span class="kv-k">Callback URI</span><span class="kv-v">/api/integrations/gusto/callback</span></div>
+            <div class="kv-row"><span class="kv-k">Token encryption</span><span class="kv-v">AES-256-GCM ready</span></div>
+            <div class="kv-row"><span class="kv-k">OAuth keys</span><span class="kv-v">Awaiting Gusto review</span></div>
+          </div>
+          <div class="prov-actions">
+            <button class="btn" style="opacity:0.55;cursor:not-allowed;" type="button" disabled>Connect Gusto</button>
+            <button class="btn" type="button" onclick="setView('review')">Export Gusto CSV</button>
+          </div>
+        </div>
+
+        <!-- ADP -->
+        <div class="provider-card">
+          <div class="prov-head">
+            <div style="display:flex;align-items:center;gap:11px;">
+              <div class="prov-logo logo-adp">ADP</div>
+              <div>
+                <div class="prov-name">ADP RUN &amp; Workforce Now</div>
+                <div style="font-size:12px;color:var(--muted);">EPI Batch Import</div>
+              </div>
+            </div>
+            <span class="badge badge-ok">EPI Active</span>
+          </div>
+          <div class="prov-desc">Generates exact ADP EPI batch import files mapped to your Company Code and staff ADP File numbers.</div>
+          <div class="kv-list">
+            <div class="kv-row"><span class="kv-k">Company Code</span><span class="kv-v">SHC</span></div>
+            <div class="kv-row"><span class="kv-k">Default Batch ID</span><span class="kv-v">EVV</span></div>
+            <div class="kv-row"><span class="kv-k">Format</span><span class="kv-v">EPISHC&lt;YYYYMMDD&gt;.csv</span></div>
+            <div class="kv-row"><span class="kv-k">Marketplace API</span><span class="kv-v">Planned Phase 3</span></div>
+          </div>
+          <div class="prov-actions">
+            <button class="btn" type="button">Edit ADP codes</button>
+            <button class="btn" type="button" onclick="setView('review')">Export EPI CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="compliance-card">
+        <div>
+          <b style="color:var(--espresso);font-weight:600;">Zero PHI Payroll Boundary:</b> Only verified caregiver employee IDs, dates, regular hours, and overtime hours are transmitted. Client names, Medicaid IDs, and clinical notes never leave EVVora. OAuth tokens are encrypted at rest with AES-256-GCM and redacted from audit logs.
+        </div>
+        <div style="white-space:nowrap;">
+          Need help? <a class="link-inline" href="mailto:support@evvorahealth.com">support@evvorahealth.com</a>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const rowIds = ["TA-8841", "TA-8842", "TA-8843", "TA-8844", "TA-8845", "TA-8846"];
+const qboNums = ["104", "108", "112", "115", "117", "119"];
+
+function handleMatchChange(sel) {
+  const pill = document.getElementById("match-pill");
+  if (sel.value) {
+    sel.classList.add("is-mapped");
+    pill.className = "badge badge-ok";
+    pill.textContent = "6 of 6 caregivers matched to QuickBooks";
+  } else {
+    sel.classList.remove("is-mapped");
+    pill.className = "badge badge-warn";
+    pill.textContent = "5 of 6 caregivers matched to QuickBooks";
+  }
+}
+
+function setView(view) {
+  const payrollSec = document.getElementById("view-payroll");
+  const settingsSec = document.getElementById("view-settings");
+  const pushedBanner = document.getElementById("pushed-banner");
+  const preflight = document.getElementById("preflight-bar");
+  const footer = document.getElementById("review-footer");
+  const breadcrumb = document.getElementById("breadcrumb");
+  const badge = document.getElementById("nav-payroll-badge");
+  const colHead = document.getElementById("col-qb-head");
+  const qbCells = document.querySelectorAll(".qb-cell");
+
+  document.querySelectorAll(".view-tab").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.tab === view);
+  });
+
+  if (view === "settings") {
+    payrollSec.classList.add("hidden");
+    settingsSec.classList.remove("hidden");
+    breadcrumb.innerHTML = '<span>Sonder Homecare</span><span>/</span><span>Settings</span><span>/</span><b>Pay &amp; Payroll</b>';
+    return;
+  }
+
+  settingsSec.classList.add("hidden");
+  payrollSec.classList.remove("hidden");
+  breadcrumb.innerHTML = '<span>Sonder Homecare</span><span>/</span><span>Reports</span><span>/</span><b>Payroll</b>';
+
+  if (view === "pushed") {
+    pushedBanner.classList.remove("hidden");
+    preflight.classList.add("hidden");
+    footer.classList.remove("hidden");
+    document.getElementById("footer-note-text").innerHTML = "<b>Locked snapshot:</b> Retroactive edits to notes will not alter this synced QuickBooks batch. Retry is idempotent per employee line.";
+    document.getElementById("footer-btn-group").innerHTML = '<span class="badge badge-ok">Immutable Payroll Record</span>';
+    badge.textContent = "Synced";
+    colHead.textContent = "QuickBooks Sync Status";
+    qbCells.forEach((cell, i) => {
+      cell.innerHTML = `<span class="qbo-match">Synced ${rowIds[i]} (QBO #${qboNums[i]})</span>`;
+    });
+  } else {
+    pushedBanner.classList.add("hidden");
+    preflight.classList.remove("hidden");
+    footer.classList.remove("hidden");
+    document.getElementById("footer-note-text").innerHTML = "Approving locks this pay period snapshot and creates idempotent QuickBooks <b>TimeActivity</b> entries. Client names and clinical notes are never sent.";
+    document.getElementById("footer-btn-group").innerHTML = '<button class="btn" type="button">Download CSV</button><button class="btn btn-primary" type="button" onclick="setView(\'pushed\')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>Approve, Lock &amp; Push to QuickBooks</span></button>';
+    badge.textContent = "Ready";
+    colHead.textContent = "QuickBooks Employee";
+    qbCells.forEach((cell, i) => {
+      if (i < 5) {
+        cell.innerHTML = `<span class="qbo-match">QBO #${qboNums[i]} Matched</span>`;
+      } else {
+        cell.innerHTML = `
+          <select class="qbo-select" id="sam-select" onchange="handleMatchChange(this)">
+            <option value="">Select QuickBooks employee...</option>
+            <option value="119">Sam Nguyen (QBO #119)</option>
+            <option value="121">Samuel T. (QBO #121)</option>
+          </select>`;
+      }
+    });
+    const pill = document.getElementById("match-pill");
+    pill.className = "badge badge-warn";
+    pill.textContent = "5 of 6 caregivers matched to QuickBooks";
+  }
+}
+
+const params = new URLSearchParams(window.location.search);
+const initialView = params.get("view") || "review";
+setView(["review", "pushed", "settings"].includes(initialView) ? initialView : "review");
+</script>
+</body>
+</html>

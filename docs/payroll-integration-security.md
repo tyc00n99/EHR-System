@@ -93,3 +93,9 @@ leave EVVora today only as a file a person downloads from Reports, Payroll.
   an OAuth error code and the tid are recorded; response bodies never are. The Settings card shows the
   last error.
 - **Support.** The Connected payroll accounts card links to support@evvorahealth.com.
+
+## QuickBooks payroll push (Dec 12, 2026)
+- Only TimeActivity bodies built by `buildQuickBooksTimeActivityBody` are sent: employee id, period-end date, hours, minutes, `NotBillable`, and "EVVora Regular|Overtime Hours PB-YYYY-MMDD". The label is validated against that exact shape, so no free text can ride along.
+- `quickBooksApiRequest` runs `assertZeroPhiPayload` on every outbound body before it fetches a token.
+- The stored employee roster holds QuickBooks ids and display names only.
+- Duplicate pay is prevented twice: each TimeActivity id is saved on the batch line before the next is sent, and each POST carries a stable `requestid`.

@@ -428,6 +428,13 @@
       "when": 1797116416805,
       "tag": "0060_payroll_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797118004803,
+      "tag": "0061_qbo_push",
+      "breakpoints": true
     }
   ]
 }

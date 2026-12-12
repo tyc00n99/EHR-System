@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { eq } from "drizzle-orm";
+import { createWorld, type World } from "./harness";
+import * as schema from "../../db/schema";
+import { savePayrollConnection, type PayrollProviderConfig } from "../../lib/payroll-oauth";
+import { assertZeroPhiPayload, buildQuickBooksTimeActivityBody, hoursToHoursMinutes, PayrollPhiError } from "../../lib/payroll-phi-guard";
+import type { PayrollLine } from "../../lib/payroll-export";
+import {
+  assignQuickBooksEmployee, canPushPayroll, matchQuickBooksEmployees, pushBatchToQuickBooks, requestIdFor, syncQuickBooksEmployees,
+  type MatchableStaff, type QboEmployee,
+} from "../../lib/quickbooks-payroll";
+
+// QuickBooks 1-click payroll push (Dec 12, 2026). node:test, like every other suite `npm test` runs.
+
+const qbo: PayrollProviderConfig = {
+  provider: "quickbooks", environment: "sandbox", configured: true, clientId: "cid", clientSecret: "secret",
+  authorizeUrl: "https://appcenter.intuit.com/connect/oauth2", tokenUrl: "https://oauth.test/token", revokeUrl: "https://oauth.test/revoke",
+  apiBase: "https://sandbox-quickbooks.api.intuit.com", scope: "com.intuit.quickbooks.accounting",
+};
+
+interface Call { url: string; init: RequestInit }
+function fakeFetch(respond: (url: string, init: RequestInit, n: number) => { status: number; body?: unknown; headers?: Record<string, string> }) {
+  const calls: Call[] = [];
+  const f = (async (url: string | URL, init: RequestInit = {}) => {
+    calls.push({ url: String(url), init });
+    const r = respond(String(url), init, calls.length);
+    return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json", ...(r.headers ?? {}) } });
+  }) as unknown as typeof fetch;
+  return { f, calls };
+}
+
+async function connected(w: World) {
+  await savePayrollConnection("quickbooks", w.a.adminUserId, {
+    tokens: { access_token: "access-1", refresh_token: "refresh-1", expires_in: 3600, x_refresh_token_expires_in: 8_640_000 },
+    companyId: "9130354", companyName: "Sample Co",
+  }, { db: w.db, now: w.now, config: qbo });
+}
+
+const staff = (id: string, first: string, last: string, email: string | null = null, ext: string | null = null): MatchableStaff => ({ id, firstName: first, lastName: last, email, payrollExternalId: ext });
+const emp = (Id: string, GivenName: string, FamilyName: string, email?: string): QboEmployee => ({ Id, GivenName, FamilyName, DisplayName: `${GivenName} ${FamilyName}`, Active: true, ...(email ? { PrimaryEmailAddr: { Address: email } } : {}) });
+
+test("matching: email first, then a unique full name; duplicates and already-mapped staff are left alone", () => {
+  const rows = [
+    staff("s1", "Mustafa", "Ali", "Mustafa.Ali@Example.com"),
+    staff("s2", "Amina", "Hassan"),
+    staff("s3", "Sam", "Nguyen"),
+    staff("s4", "Sam", "Nguyen"),
+    staff("s5", "David", "Chen", null, "115"),
+    staff("s6", "Nadia", "Okafor"),
+  ];
+  const qboRows = [
+    emp("104", "Mustafa", "Ali Jr", "mustafa.ali@example.com"),
+    emp("108", "Amina", "Hassan"),
+    emp("119", "Sam", "Nguyen"),
+    emp("115", "David", "Chen"),
+    emp("112", "Nadia", "Okafor"), emp("113", "Nadia", "Okafor"),
+  ];
+  const m = matchQuickBooksEmployees(rows, qboRows);
+  assert.deepEqual(m.map((x) => [x.staffId, x.qboId, x.by]).sort(), [["s1", "104", "email"], ["s2", "108", "name"]]);
+});
+
+test("decimal hours become QuickBooks hours and minutes without a 60-minute remainder", () => {
+  assert.deepEqual(hoursToHoursMinutes(8.5), { Hours: 8, Minutes: 30 });
+  assert.deepEqual(hoursToHoursMinutes(39.99), { Hours: 39, Minutes: 59 });
+  assert.deepEqual(hoursToHoursMinutes(39.995), { Hours: 40, Minutes: 0 });
+  assert.deepEqual(hoursToHoursMinutes(7.9999), { Hours: 8, Minutes: 0 });
+  assert.deepEqual(hoursToHoursMinutes(0.25), { Hours: 0, Minutes: 15 });
+  const body = buildQuickBooksTimeActivityBody({ timesheet: { externalEmployeeId: "104", workDate: "2026-12-12", regularHours: 80.5, overtimeHours: 0, idempotencyKey: "k1" }, part: "regular", span: "period", batch: "PB-2026-1129" });
+  assert.deepEqual(body, { NameOf: "Employee", EmployeeRef: { value: "104" }, TxnDate: "2026-12-12", Hours: 80, Minutes: 30, BillableStatus: "NotBillable", Description: "EVVora Regular Hours PB-2026-1129" });
+  assert.throws(() => buildQuickBooksTimeActivityBody({ timesheet: { externalEmployeeId: "104", workDate: "2026-12-12", regularHours: 30, overtimeHours: 0, idempotencyKey: "k1" }, part: "regular" }), PayrollPhiError, "a single day stays capped at 24 hours");
+  assert.throws(() => buildQuickBooksTimeActivityBody({ timesheet: { externalEmployeeId: "104", workDate: "2026-12-12", regularHours: 3, overtimeHours: 0, idempotencyKey: "k1" }, part: "regular", span: "period", batch: "Harold Lindqvist" }), PayrollPhiError);
+});
+
+test("the zero-PHI guard stops a client field before anything is fetched", async () => {
+  assert.throws(() => assertZeroPhiPayload({ NameOf: "Employee", Description: "Visit with client", clientName: "Harold Lindqvist" }), PayrollPhiError);
+  assert.throws(() => assertZeroPhiPayload({ Description: "PMI 02345678" }), PayrollPhiError);
+  const w = await createWorld();
+  await connected(w);
+  const { f, calls } = fakeFetch(() => ({ status: 200, body: {} }));
+  const { quickBooksApiRequest } = await import("../../lib/payroll-oauth");
+  await assert.rejects(quickBooksApiRequest("timeactivity", { method: "POST", body: { EmployeeRef: { value: "104" }, pmi: "02345678" } }, w.a.adminUserId, { db: w.db, fetch: f, now: w.now, config: qbo }), PayrollPhiError);
+  assert.equal(calls.length, 0, "nothing left the building");
+});
+
+test("only Settings and View pay together may sync or push", () => {
+  assert.equal(canPushPayroll(["settings", "view_pay"]), true);
+  assert.equal(canPushPayroll(["settings"]), false);
+  assert.equal(canPushPayroll(["view_pay", "billing"]), false);
+  assert.equal(canPushPayroll([]), false);
+});
+
+test("roster sync reads JSON with minorversion 75, saves matches and the roster, and keeps the intuit_tid", async () => {
+  const w = await createWorld();
+  await connected(w);
+  const { f, calls } = fakeFetch((url) => url.includes("/query?") ? {
+    status: 200, headers: { intuit_tid: "1-sync-tid" },
+    body: { QueryResponse: { Employee: [emp("104", "Care", "GiverA"), emp("108", "Other", "GiverA"), emp("200", "Care", "GiverB"), emp("201", "Care", "GiverB")] } },
+  } : { status: 404 });
+  const r = await syncQuickBooksEmployees(w.a.adminUserId, { db: w.db, fetch: f, now: w.now, config: qbo });
+  assert.equal(r.intuitTid, "1-sync-tid");
+  assert.match(calls[0].url, /\/v3\/company\/9130354\/query\?query=SELECT%20Id.*Employee%20WHERE%20Active%20%3D%20true%20MAXRESULTS%20500&minorversion=75$/);
+  assert.equal((calls[0].init.headers as Record<string, string>).Accept, "application/json");
+  const [a] = await w.db.select().from(schema.staff).where(eq(schema.staff.id, w.a.staffId));
+  const [b] = await w.db.select().from(schema.staff).where(eq(schema.staff.id, w.b.staffId));
+  assert.equal(a.payrollExternalId, "104");
+  assert.equal(b.payrollExternalId, null, "two QuickBooks employees named Care GiverB: not guessed");
+  const [conn] = await w.db.select().from(schema.payrollConnections).where(eq(schema.payrollConnections.provider, "quickbooks"));
+  assert.equal(conn.employeeRoster?.length, 4);
+  assert.deepEqual(Object.keys(conn.employeeRoster![0]).sort(), ["id", "name"], "no email kept");
+  assert.ok(conn.lastSyncedAt);
+  const logs = await w.db.select().from(schema.auditLog).where(eq(schema.auditLog.tableName, "staff"));
+  assert.ok(logs.some((l) => (l.after as Record<string, unknown>)?.payrollExternalId === "104"), "the match is audited");
+
+  await assignQuickBooksEmployee(w.a.adminUserId, w.b.staffId, "201", { db: w.db });
+  await assert.rejects(assignQuickBooksEmployee(w.a.adminUserId, w.b.secondStaffId, "201", { db: w.db }), /already matched/);
+  await assert.rejects(assignQuickBooksEmployee(w.a.adminUserId, w.b.secondStaffId, "999", { db: w.db }), /not on the synced roster/);
+});
+
+test("a failed roster read records the intuit_tid on lastError", async () => {
+  const w = await createWorld();
+  await connected(w);
+  const { f } = fakeFetch(() => ({ status: 500, headers: { intuit_tid: "1-err-tid" }, body: { Fault: { Error: [{ Detail: "boom" }] } } }));
+  await assert.rejects(syncQuickBooksEmployees(w.a.adminUserId, { db: w.db, fetch: f, now: w.now, config: qbo }), /intuit_tid 1-err-tid/);
+  const [conn] = await w.db.select().from(schema.payrollConnections).where(eq(schema.payrollConnections.provider, "quickbooks"));
+  assert.match(conn.lastError!, /HTTP 500, intuit_tid 1-err-tid/);
+});
+
+async function pushWorld() {
+  const w = await createWorld();
+  await connected(w);
+  const [conn] = await w.db.select().from(schema.payrollConnections).where(eq(schema.payrollConnections.provider, "quickbooks"));
+  await w.db.update(schema.payrollConnections).set({ employeeRoster: [{ id: "104", name: "A" }, { id: "108", name: "B" }, { id: "112", name: "C" }] }).where(eq(schema.payrollConnections.id, conn.id));
+  const ids = [w.a.staffId, w.a.secondStaffId, w.b.staffId];
+  const ext = ["104", "108", "112"];
+  for (let i = 0; i < 3; i++) await w.db.update(schema.staff).set({ payrollExternalId: ext[i] }).where(eq(schema.staff.id, ids[i]));
+  const line = (i: number, regular: number, overtime: number): PayrollLine => ({
+    staffId: ids[i], staffName: `Staff ${i}`, firstName: "Staff", lastName: `${i}`, title: "DSP", payrollExternalId: ext[i],
+    regularHours: regular, overtimeHours: overtime, hourlyRate: 20, grossPay: regular * 20 + overtime * 30, readyVisitCount: 3, heldVisitCount: 0, heldHours: 0, heldPay: 0,
+  });
+  const input = { periodStart: "2026-11-29", periodEnd: "2026-12-12", includeHeld: false, actorUserId: w.a.adminUserId, lines: [line(0, 40, 4.5), line(1, 38.5, 0), line(2, 29, 0)] };
+  return { w, input };
+}
+
+test("push: partial failure keeps what succeeded, retry sends only the rest, and a double click sends nothing", async () => {
+  const { w, input } = await pushWorld();
+  let failEmployee: string | null = "108", seq = 8840;
+  const { f, calls } = fakeFetch((url, init) => {
+    if (!url.includes("/timeactivity?")) return { status: 404 };
+    const body = JSON.parse(String(init.body));
+    if (body.EmployeeRef.value === failEmployee) return { status: 429, headers: { intuit_tid: "1-rate-limited" }, body: { Fault: {} } };
+    return { status: 200, headers: { intuit_tid: `1-ok-${seq + 1}` }, body: { TimeActivity: { Id: String(++seq) } } };
+  });
+  const deps = { db: w.db, fetch: f, now: w.now, config: qbo };
+
+  const first = await pushBatchToQuickBooks(input, deps);
+  assert.ok(first.ok);
+  assert.equal(first.complete, false);
+  assert.equal(first.sent, 3, "regular and overtime for 104, regular for 112");
+  assert.equal(first.failed, 1);
+  const posts = calls.filter((c) => c.url.includes("/timeactivity?"));
+  assert.equal(posts.length, 4);
+  for (const p of posts) {
+    assert.match(p.url, /timeactivity\?minorversion=75&requestid=[0-9a-f]{36}$/);
+    const b = JSON.parse(String(p.init.body));
+    assert.equal(b.NameOf, "Employee");
+    assert.equal(b.TxnDate, "2026-12-12");
+    assert.equal(b.BillableStatus, "NotBillable");
+    assert.match(b.Description, /^EVVora (Regular|Overtime) Hours PB-2026-1129$/);
+    assert.ok(!JSON.stringify(b).includes("Staff"), "no names in the body");
+  }
+  const ot = JSON.parse(String(posts.find((p) => JSON.parse(String(p.init.body)).Description.includes("Overtime"))!.init.body));
+  assert.deepEqual([ot.Hours, ot.Minutes], [4, 30]);
+
+  const L = schema.payrollBatchLines;
+  let rows = await w.db.select().from(L);
+  const failed = rows.find((r) => r.payrollExternalId === "108")!;
+  assert.equal(failed.externalLineId, null);
+  assert.match(failed.syncError!, /HTTP 429, intuit_tid 1-rate-limited/);
+  const ok = rows.find((r) => r.payrollExternalId === "104")!;
+  assert.ok(ok.externalLineId && ok.externalOvertimeLineId);
+  let [batch] = await w.db.select().from(schema.payrollBatches).where(eq(schema.payrollBatches.id, first.batchId));
+  assert.notEqual(batch.status, "pushed");
+
+  failEmployee = null;
+  const before = calls.length;
+  const retry = await pushBatchToQuickBooks(input, deps);
+  assert.ok(retry.ok && retry.complete);
+  assert.equal(retry.sent, 1);
+  assert.equal(retry.skipped, 3);
+  assert.equal(calls.length - before, 1, "only the failed line went again");
+  assert.equal(JSON.parse(String(calls.at(-1)!.init.body)).EmployeeRef.value, "108");
+  assert.equal(calls.at(-1)!.url.split("requestid=")[1], requestIdFor(failed.id, "regular"), "QuickBooks sees the same requestid as the failed try");
+  rows = await w.db.select().from(L);
+  assert.ok(rows.every((r) => r.syncError === null));
+  [batch] = await w.db.select().from(schema.payrollBatches).where(eq(schema.payrollBatches.id, first.batchId));
+  assert.equal(batch.status, "pushed");
+  assert.equal(batch.externalBatchId, retry.intuitTid);
+  assert.match(batch.externalBatchId!, /^1-ok-/);
+  const [conn] = await w.db.select().from(schema.payrollConnections).where(eq(schema.payrollConnections.provider, "quickbooks"));
+  assert.ok(conn.lastSyncedAt);
+
+  const again = calls.length;
+  const dbl = await pushBatchToQuickBooks(input, deps);
+  assert.ok(dbl.ok && dbl.complete);
+  assert.equal(dbl.sent, 0);
+  assert.equal(calls.length, again, "a double click never reaches QuickBooks");
+});
+
+test("push refuses while a caregiver with hours is not matched to a roster employee", async () => {
+  const { w, input } = await pushWorld();
+  const { f, calls } = fakeFetch(() => ({ status: 200, body: {} }));
+  const r = await pushBatchToQuickBooks({ ...input, lines: input.lines.map((l, i) => i === 2 ? { ...l, payrollExternalId: "ADP-77" } : l) }, { db: w.db, fetch: f, now: w.now, config: qbo });
+  assert.equal(r.ok, false);
+  assert.match(!r.ok ? r.error : "", /Staff 2/);
+  assert.equal(calls.length, 0);
+  const batches = await w.db.select().from(schema.payrollBatches);
+  assert.equal(batches.length, 0, "nothing is locked either");
+});
