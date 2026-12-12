@@ -13,19 +13,64 @@ import { requireAbility } from "@/lib/auth";
 import { issueClientCode } from "@/lib/client-code";
 import { decryptField } from "@/lib/crypto";
 import { putFile } from "@/lib/storage";
+import { textLayerFrom } from "@/lib/document-text";
+import { parseMedication } from "@/lib/intake-bundle";
+import { z } from "zod";
 import { ensureClientChannels } from "@/db/message-queries";
 import { agreementSchema, fieldErrors, formToObject, personSchema, type ActionState, activityLibrarySchema } from "@/lib/validation";
+
+const intakeBundleSchema = z.object({
+  diagnoses: z.array(z.object({ code: z.string().max(20).nullable(), description: z.string().min(1).max(300) })).max(30),
+  medications: z.array(z.string().min(1).max(300)).max(40),
+});
 
 export async function createPerson(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAbility("manage_people");
   const parsed = personSchema.safeParse({ ...formToObject(fd), medicationSupport: fd.get("medicationSupport") === "true", smsConsent: fd.get("smsConsent") === "true" });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+
+  // What the referral reader found, saved with the client when its box is ticked (Dec 12, 2026).
+  const bundle = intakeBundleSchema.safeParse(JSON.parse(String(fd.get("intakeBundle") ?? "") || '{"diagnoses":[],"medications":[]}'));
+  if (!bundle.success) return { message: "The extracted records could not be read. Read the packet again." };
+  const saveDx = fd.get("saveDiagnoses") === "true" ? bundle.data.diagnoses : [];
+  const saveMeds = fd.get("saveMedications") === "true" ? bundle.data.medications : [];
+  const packetPath = fd.get("savePacket") === "true" ? String(fd.get("intakePacket") ?? "") : "";
+  if (packetPath && !packetPath.startsWith(pendingPrefix(user.id))) return { message: "That packet belongs to another upload. Read it again." };
+  const packetName = String(fd.get("intakePacketName") ?? "Referral packet").slice(0, 200);
+  const layer = textLayerFrom(String(fd.get("intakeText") ?? "").slice(0, 60_000), String(fd.get("intakeSummary") ?? ""));
+
   const db = await getDb();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date());
   let id: string;
   try {
-    const row = await audited(db, { userId: user.id }).insert(schema.people, parsed.data);
-    id = row.id;
+    // One transaction: the client, their diagnoses, their medications and the packet are saved together or not at all.
+    id = await db.transaction(async (tx) => {
+      const log = audited(tx, { userId: user.id });
+      const person = await log.insert(schema.people, { ...parsed.data, medicationSupport: parsed.data.medicationSupport || saveMeds.length > 0 });
+      for (const [i, d] of saveDx.entries()) {
+        await log.insert(schema.clientDiagnoses, { personId: person.id, icdCode: d.code?.trim() ?? "", description: d.description.trim(), isPrimary: i === 0 });
+      }
+      for (const m of saveMeds) {
+        const med = parseMedication(m);
+        await log.insert(schema.medications, { personId: person.id, ...med, times: [], startDate: today, instructions: "From the referral packet. Confirm against the prescriber's order and set the times." });
+      }
+      if (packetPath) {
+        const [type] = await tx.select({ id: schema.documentTypes.id }).from(schema.documentTypes).where(eq(schema.documentTypes.key, "other")).limit(1);
+        const ext = packetPath.match(/\.[a-z]+$/i)?.[0] ?? "";
+        const rel = `clients/${person.id}/${randomUUID()}${ext}`;
+        const [moved] = await tx.update(schema.storedFiles).set({ path: rel }).where(eq(schema.storedFiles.path, packetPath)).returning({ size: schema.storedFiles.sizeBytes, type: schema.storedFiles.contentType });
+        if (!moved) throw new IntakeError("The packet is no longer waiting to be filed. Untick it, or read the packet again.");
+        await log.insert(schema.clientDocuments, {
+          ...(layer ?? {}),
+          personId: person.id, documentTypeId: type?.id ?? null, category: "other", title: "Referral packet",
+          fileName: packetName, filePath: rel, mimeType: moved.type, sizeBytes: moved.size, effectiveOn: today,
+          note: "Filed from the referral intake.", uploadedBy: user.id,
+        });
+      }
+      return person.id;
+    });
   } catch (e) {
+    if (e instanceof IntakeError) return { message: e.message };
     if (String(e).includes("people_pmi_idx")) return { errors: { pmi: "A client with this PMI number already exists" } };
     throw e;
   }
@@ -36,6 +81,8 @@ export async function createPerson(_prev: ActionState, fd: FormData): Promise<Ac
   revalidatePath("/clients");
   redirect(`/clients/${id}?code=${issued.texted ? "texted" : issued.code}`);
 }
+
+class IntakeError extends Error {}
 
 export async function updatePerson(id: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAbility("manage_people");
@@ -196,18 +243,25 @@ export async function updateAgreement(agreementId: string, personId: string, _pr
   await audited(db, { userId: user.id }).update(schema.serviceAgreements, agreementId, { ...rest, unitRate: unitRate.toFixed(2), status: status as "active" | "exhausted" | "expired" | "cancelled" });
   revalidatePath(`/clients/${personId}`);
   if (fd.get("stay")) return { ok: true };
-  redirect(`/clients/${personId}?tab=authorizations`);
+  redirect(`/clients/${personId}?tab=overview#authorizations`);
 }
 
-export interface IntakeReadState { read?: IntakeRead; fileName?: string; message?: string; readId?: number }
+export interface IntakeReadState {
+  read?: IntakeRead; fileName?: string; message?: string; readId?: number;
+  /** Where the packet waits until the client is created, so it can be filed without a second upload. */
+  pendingPath?: string;
+}
+
+/** Packets read before a client exists wait here, under the reader's own user id. */
+const pendingPrefix = (userId: string) => `intake/pending/${userId}/`;
 
 /**
  * Reads a referral packet, CSSP or prior record before a client exists, so the new-client form
- * fills in from it. Nothing is stored: the person reviews the draft and saves, and the packet is
- * filed under Documents once the record exists.
+ * fills in from it. The person reviews the draft and saves; the packet waits under a pending path
+ * and is filed under Documents with the client when "File the packet" is ticked.
  */
 export async function readIntakeFile(_prev: IntakeReadState, fd: FormData): Promise<IntakeReadState> {
-  await requireAbility("manage_people");
+  const user = await requireAbility("manage_people");
   const readId = Date.now();
   if (!aiConfigured()) return { readId, message: "Document reading is off. An admin can turn it on by adding ANTHROPIC_API_KEY to the app's environment settings and redeploying. You can still type the client in by hand." };
   const file = fd.get("file");
@@ -215,9 +269,33 @@ export async function readIntakeFile(_prev: IntakeReadState, fd: FormData): Prom
   if (file.size > 25 * 1024 * 1024) return { readId, message: "Files must be under 25 MB" };
   if (!readable(file.type, file.name)) return { readId, message: "Use a PDF or a photo. Word documents and HEIC images cannot be read." };
   try {
-    const read = await readIntakeDocument(new Uint8Array(await file.arrayBuffer()), file.type || "application/pdf", file.name);
-    return { readId, read, fileName: file.name };
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const read = await readIntakeDocument(bytes, file.type || "application/pdf", file.name);
+    // Keep the packet so "File it under Documents" can move it onto the record when it is created.
+    const ext = file.name.toLowerCase().match(/\.(pdf|png|jpe?g|webp|gif)$/)?.[0] ?? (file.type === "application/pdf" ? ".pdf" : "");
+    const pendingPath = `${pendingPrefix(user.id)}${randomUUID()}${ext}`;
+    await putFile(pendingPath, bytes, file.type || "application/pdf");
+    return { readId, read, fileName: file.name, pendingPath };
   } catch (e) {
     return { readId, fileName: file.name, message: explainAiError(e) };
   }
+}
+
+/**
+ * Records that a caregiver was oriented to this client today (Chicago date), from the chart's Needs
+ * attention list. The assignment must belong to the client named, because the id comes from the page.
+ */
+export async function markClientOriented(assignmentId: string, personId: string): Promise<ActionState> {
+  const user = await requireAbility("manage_people");
+  const db = await getDb();
+  const [a] = await db.select({ id: schema.assignments.id, personId: schema.assignments.personId, staffId: schema.assignments.staffId, orientedOn: schema.assignments.orientedOn, active: schema.assignments.active }).from(schema.assignments).where(eq(schema.assignments.id, assignmentId)).limit(1);
+  if (!a || a.personId !== personId || !a.active) return { message: "That assignment was not found." };
+  if (a.orientedOn) return { ok: true, message: "Already oriented." };
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date());
+  await audited(db, { userId: user.id }).update(schema.assignments, assignmentId, { orientedOn: today });
+  revalidatePath(`/clients/${personId}`);
+  revalidatePath(`/staff/${a.staffId}`);
+  revalidatePath("/clients");
+  revalidatePath("/clock");
+  return { ok: true, message: "Orientation recorded for today." };
 }

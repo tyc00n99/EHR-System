@@ -775,6 +775,21 @@ export async function listActiveAssignmentPairs() {
 }
 
 /**
+ * The chart's tab badges in one round trip, so a tab's own lists load only when that tab is open
+ * (Dec 12, 2026): active outcomes, active medications, and documents not archived.
+ */
+export async function chartTabCounts(personId: string): Promise<{ goals: number; meds: number; docs: number }> {
+  const db = await getDb();
+  const n = sql<number>`count(*)::int`;
+  const [[g], [m], [d]] = await Promise.all([
+    db.select({ n }).from(goals).where(and(eq(goals.personId, personId), eq(goals.status, "active"))),
+    db.select({ n }).from(medications).where(and(eq(medications.personId, personId), eq(medications.active, true))),
+    db.select({ n }).from(clientDocuments).where(and(eq(clientDocuments.personId, personId), isNull(clientDocuments.archivedAt))),
+  ]);
+  return { goals: g?.n ?? 0, meds: m?.n ?? 0, docs: d?.n ?? 0 };
+}
+
+/**
  * Login readiness for every staff record in one read (Team list, Dec 12, 2026): whether a login
  * exists, whether it is turned on, and when it last signed in (the audit log's `login` events).
  * A staff record with several logins reports the active one, then the most recent sign-in.

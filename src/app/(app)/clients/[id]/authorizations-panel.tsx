@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, cx } from "@/components/kit";
 import Link from "next/link";
@@ -40,16 +40,36 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
   const done = () => { setOpen(null); router.refresh(); };
   const current = items.find((a) => a.id === open);
   const ends = [...new Set(items.map((a) => a.endDate))];
+  // Arriving on `#authorizations` (a Needs attention link, or a redirect after saving) scrolls here and
+  // rings the card briefly. A client-side navigation does not update `:target`, so the class is set here.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const mark = () => {
+      if (window.location.hash !== "#authorizations" || !box.current) return;
+      box.current.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      box.current.classList.add("is-target");
+      clearTimeout(timer);
+      timer = setTimeout(() => box.current?.classList.remove("is-target"), 1800);
+    };
+    mark();
+    window.addEventListener("hashchange", mark);
+    return () => { window.removeEventListener("hashchange", mark); clearTimeout(timer); };
+  }, []);
 
   const cols = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(200px,320px)_170px]";
   const row = (a: AuthorizationItem) => {
     const pace = authorizationPace(a, today);
-    const fill = pace.tone === "hot" ? "bg-danger" : "bg-primary";
+    const fill = pace.tone === "hot" || isLow(pace.unitsLeft, a.authorizedUnits) ? "bg-danger" : "bg-[#231F1D]";
     return (
       <>
         <span className="min-w-0">
-          <span className="block truncate text-[14px] font-medium text-text-strong">{labelForCode(a.serviceCode, a.modifiers)}</span>
-          <span className="ident block text-[12.5px] text-muted-foreground">{a.serviceCode}{a.modifiers.length ? " " + a.modifiers.join(" ") : ""}{ends.length > 1 ? `, through ${fmtDateNum(a.endDate)}` : ""}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="truncate text-[14px] font-medium text-text-strong">{labelForCode(a.serviceCode, a.modifiers)}</span>
+            <span className="ident text-[12px] text-muted-foreground">{a.serviceCode}{a.modifiers.length ? " " + a.modifiers.join(" ") : ""}</span>
+            <PaceChip left={pace.unitsLeft} authorized={a.authorizedUnits} hot={pace.tone === "hot"} />
+          </span>
+          <span className="block text-[12.5px] text-muted-foreground">{/^sa\b/i.test(a.agreementNumber) ? "" : "SA "}<span className="ident">{/^sa\b/i.test(a.agreementNumber) ? a.agreementNumber : `#${a.agreementNumber}`}</span>{a.authorizingCounty ? `, ${a.authorizingCounty} County` : ""}{ends.length > 1 ? `, thru ${fmtDateNum(a.endDate)}` : ""}</span>
         </span>
         <span className="col-span-2 row-start-2 md:col-span-1 md:row-start-auto">
           <span className="relative block h-1.5 rounded-full bg-panel" aria-label={`${Math.round(pace.used * 100)}% of units used, ${Math.round(pace.elapsed * 100)}% of the time passed`}>
@@ -66,7 +86,9 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
 
   return (
     <>
-      <MarginSection label="Authorizations" action={manage && <span className="flex gap-4"><button type="button" onClick={() => setOpen("new")} className="hover:underline">+ Add</button><Link href={`/clients/${personId}?tab=profile&section=authorizations`} className="hover:underline">Manage →</Link></span>}>
+      {/* `#authorizations` is where Needs attention's "View authorization" lands; the ring marks it on arrival. */}
+      <div ref={box} id="authorizations" tabIndex={-1} className="hash-target mb-3">
+      <MarginSection label="Authorizations" action={<span className="flex gap-4">{manage && <button type="button" onClick={() => setOpen("new")} className="hover:underline">+ Add authorization</button>}<Link href={`/clients/${personId}?tab=authorizations`} className="hover:underline">All agreements →</Link></span>}>
         {items.length === 0 ? (
           <p className="py-2 text-[14px] text-muted-foreground">No active authorization. Notes cannot be recorded until one exists.</p>
         ) : (
@@ -78,11 +100,23 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
           </div>
         )}
       </MarginSection>
+      </div>
 
       {/* A centred window (user, Sept 22, 2026), the service record's shape, rather than a right-hand sheet. */}
       {open && <AgreementDialog personId={personId} item={current} defaultCounty={defaultCounty} aiReady={aiReady} onClose={() => setOpen(null)} onSaved={done} />}
     </>
   );
+}
+
+/** Low at 15% left or under 4 units (one hour of service). */
+const isLow = (left: number, authorized: number) => left > 0 && (left < 4 || left / Math.max(1, authorized) <= 0.15);
+
+/** The one word that says how an authorization is doing: low, running out early, or on pace. */
+function PaceChip({ left, authorized, hot }: { left: number; authorized: number; hot: boolean }) {
+  if (left <= 0) return <span className="rounded-[6px] bg-danger-soft px-1.5 py-px text-[12px] font-medium text-danger">No units left</span>;
+  if (isLow(left, authorized)) return <span className="rounded-[6px] bg-danger-soft px-1.5 py-px text-[12px] font-medium text-danger">Low, {left.toLocaleString()}u left</span>;
+  if (hot) return <span className="rounded-[6px] bg-warn-soft px-1.5 py-px text-[12px] font-medium text-warn">Runs out early</span>;
+  return <span className="text-[12px] text-muted-foreground">On pace</span>;
 }
 
 /**

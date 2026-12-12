@@ -12,7 +12,7 @@ import { getClientProfile, listProfileHistory } from "@/db/profile-queries";
 import { ActivityLibrary } from "./activity-library";
 import { DEFAULT_ACTIVITIES } from "@/lib/templates";
 import { getOrganization } from "@/db/queries";
-import { canViewPerson, getPerson, listAgreementsForPerson, listAssignmentsForPerson, listClientDocuments, listDocumentTypes, listGoalsWithStats, listMedAdmins, listMedications, listStaff, countNotes } from "@/db/queries";
+import { canViewPerson, getPerson, listAgreementsForPerson, listAssignmentsForPerson, listClientDocuments, listDocumentTypes, listGoalsWithStats, listMedAdmins, listMedications, listStaff, countNotes, chartTabCounts } from "@/db/queries";
 import { LifePlan } from "./life-plan";
 import { buildSessionTable } from "@/lib/session-table";
 import { SessionsTab } from "./sessions-tab";
@@ -85,6 +85,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   // Care team and authorizations left Profile for Overview (Dec 9, 2026); old `?tab=profile&section=…` links follow them.
   const movedSection = rawTab === "profile" && (sp.section === "authorizations" || sp.section === "careteam");
   const tab = (rawTab === "notes" && !seesNotes) || movedSection ? "overview" : rawTab;
+  // `?tab=authorizations` is the full agreement list (archived ones included); it sits under Overview.
+  const navTab = tab === "authorizations" ? "overview" : tab;
   const aiReady = aiConfigured();
   const passkeys = await listClientPasskeys(id);
   // The MAR shows one week at a time (Sept 22, 2026, user's pick "D"): `?week=` is the Monday. Month
@@ -102,25 +104,29 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const monthEnd = `${month}-${String(new Date(Date.UTC(my0, mm0, 0)).getUTCDate()).padStart(2, "0")}`;
   let vtError: string | undefined;
   const vt = tab === "notes" && seesNotes ? await buildSessionTable(sp, id).catch((e) => { console.error("sessions tab", e instanceof Error ? e.message : e); vtError = "Something went wrong reading this client's notes. Try again in a moment."; return null; }) : null;
-  const [agreements, documents, team, goals, meds, admins, docTypes, staffList] = await Promise.all([
+  // Each tab's own lists load only when that tab is open; the badges come from one count query
+  // (Dec 12, 2026: the chart used to read every tab's data on every visit).
+  const needsDocs = tab === "overview" || tab === "files";
+  const [agreements, documents, team, goals, meds, admins, docTypes, staffList, counts, noteCount, profile, org, history] = await Promise.all([
     listAgreementsForPerson(id),
-    listClientDocuments(id),
+    needsDocs ? listClientDocuments(id) : Promise.resolve([]),
     listAssignmentsForPerson(id),
-    listGoalsWithStats(id, goalFrom, new Date()),
-    listMedications(id),
-    listMedAdmins(id, `${month}-01` < week ? `${month}-01` : week, monthEnd > weekEnd ? monthEnd : weekEnd),
-    listDocumentTypes(),
-    manage && user.abilities.includes("view_team") ? listStaff(true) : Promise.resolve([]),
+    tab === "lifeplan" ? listGoalsWithStats(id, goalFrom, new Date()) : Promise.resolve([]),
+    tab === "medical" ? listMedications(id) : Promise.resolve([]),
+    tab === "medical" ? listMedAdmins(id, `${month}-01` < week ? `${month}-01` : week, monthEnd > weekEnd ? monthEnd : weekEnd) : Promise.resolve([]),
+    needsDocs ? listDocumentTypes() : Promise.resolve([]),
+    tab === "overview" && manage && user.abilities.includes("view_team") ? listStaff(true) : Promise.resolve([]),
+    chartTabCounts(id),
+    countNotes(id),
+    getClientProfile(id),
+    tab === "files" ? getOrganization() : Promise.resolve(null),
+    tab === "profile" ? listProfileHistory(id, 500) : Promise.resolve([]),
   ]);
   const liveDocuments = documents.map((d) => d.doc).filter((d) => !d.archivedAt);
   const checklist = buildDocumentChecklist(liveDocuments, docTypes);
   const requiredTypeIds = new Set(checklist.map((i) => i.type.id));
-  const noteCount = await countNotes(id);
-  const profile = await getClientProfile(id);
-  const org = await getOrganization();
   // The query string busts the browser cache when the photo is replaced.
   const photoSrc = person.photoPath ? `/clients/${id}/photo?v=${person.photoUpdatedAt?.getTime() ?? 0}` : null;
-  const history = tab === "profile" ? await listProfileHistory(id, 500) : [];
   const [my, mm] = month.split("-").map(Number);
   const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(my, mm - 1, 1)));
   const fmtShort = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
@@ -144,10 +150,10 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const callName = person.preferredName || person.firstName;
   const tabs = [
     { key: "overview", label: "Overview", icon: <LayoutGrid className="size-[18px]" /> },
-    { key: "lifeplan", label: "Programming", icon: <ListChecks className="size-[18px]" />, count: goals.filter((g) => g.goal.status === "active").length },
+    { key: "lifeplan", label: "Programming", icon: <ListChecks className="size-[18px]" />, count: counts.goals },
     ...(seesNotes ? [{ key: "notes", label: "Sessions", icon: <NotebookPen className="size-[18px]" />, count: noteCount }] : []),
-    { key: "files", label: "Documents", icon: <FileText className="size-[18px]" />, count: liveDocuments.length },
-    { key: "medical", label: "Medication", icon: <Pill className="size-[18px]" />, count: person.medicationSupport ? meds.filter((m) => m.active).length || undefined : undefined },
+    { key: "files", label: "Documents", icon: <FileText className="size-[18px]" />, count: counts.docs },
+    { key: "medical", label: "Medication", icon: <Pill className="size-[18px]" />, count: person.medicationSupport ? counts.meds || undefined : undefined },
     { key: "profile", label: "Profile", icon: <UserRound className="size-[18px]" />, count: profileOutstanding || undefined },
   ];
 
@@ -180,29 +186,35 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
         crumbs={<><Crumb href="/clients">Clients</Crumb><CrumbSep /><Crumb>{fullName(person)}</Crumb></>}
         avatar={<ClientPhoto personId={id} name={fullName(person)} initials={`${person.firstName[0]}${person.lastName[0]}`} src={photoSrc} manage={manage} size={40} />}
         name={fullName(person)}
+        titleClassName="font-display !text-[25px] !leading-[1.15]"
         badges={<>
           {manage ? <StatusControl personId={id} status={person.status} /> : <StatusPill tone={statusTone[person.status]} dot>{person.status}</StatusPill>}
-          {missingCode && <StatusPill tone="danger" dot>No signing code</StatusPill>}
-          {missingAuth && <StatusPill tone="danger" dot>No active auth</StatusPill>}
+          {/* On Overview these two sit in Needs attention with their fix; elsewhere the header keeps them. */}
+          {missingCode && navTab !== "overview" && <StatusPill tone="danger" dot>No signing code</StatusPill>}
+          {missingAuth && navTab !== "overview" && <StatusPill tone="danger" dot>No active auth</StatusPill>}
         </>}
         facts={<>
-          <span>PMI <span className="font-mono font-medium text-[#1A1816] tabular-nums">{person.pmi}</span></span>
-          <span aria-hidden="true">|</span>
-          <span>{person.waiverProgram}</span>
-          <span aria-hidden="true">|</span>
-          <span>{person.county} County</span>
-          {person.serviceStartDate && <><span aria-hidden="true">|</span><span>Client since {fmtDate(person.serviceStartDate)}</span></>}
+          <span>
+            PMI <span className="font-[family-name:var(--font-plex-mono)] font-medium text-[#1A1816] [font-variant-numeric:tabular-nums]">{person.pmi}</span>
+            {[person.waiverProgram && `, ${person.waiverProgram} Waiver`, person.county && `, ${person.county} County`, person.city && `, ${person.city} ${person.state ?? ""}`.trimEnd(), person.serviceStartDate && `, client since ${fmtDate(person.serviceStartDate)}`].filter(Boolean).join("")}
+          </span>
         </>}
         actions={<>
+          {user.abilities.includes("schedule") && person.status !== "discharged" && (
+            <Link href={`/scheduling/new?personId=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13px] font-medium text-[#1A1816] ring-1 ring-[#181615]/12 transition-[background-color,transform] duration-150 hover:bg-[#F6F6F7] active:scale-[0.97]">
+              <Plus className="size-3.5" aria-hidden="true" />
+              <span>Schedule visit</span>
+            </Link>
+          )}
           {manage && (
-            <Link href={`/clients/${id}/edit`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <Link href={`/clients/${id}/edit`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[#231F1D] px-3 text-[13px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#352F2C] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <SquarePen className="size-3.5" aria-hidden="true" />
-              <span>Edit</span>
+              <span>Edit client</span>
             </Link>
           )}
         </>}
         tabs={tabs}
-        currentTab={tab}
+        currentTab={navTab}
         tabBase={`/clients/${id}`}
       />
       <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
@@ -219,7 +231,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               <CareTeamManager personId={id} personName={fullName(person)} team={teamMembers} candidates={candidates} triggerClassName="hover:underline">Manage →</CareTeamManager>
             ) : undefined}
           />
-          {manage && !person.medicationSupport && meds.length === 0 && <div className="mt-4"><MedicationSupportToggle personId={id} on={false} manage /></div>}
+          {manage && !person.medicationSupport && counts.meds === 0 && <div className="mt-4"><MedicationSupportToggle personId={id} on={false} manage /></div>}
         </div>
       )}
 
@@ -265,7 +277,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       {tab === "files" && (
         // No tab heading and no rail here (user, Dec 9, 2026): the toolbar carries Upload, and the
         // preview sheet needs the width the rail would take.
-        <DocumentsTab personId={id} items={checklist} types={docTypes} others={liveDocuments.filter((d) => !requiredTypeIds.has(typeIdOf(d, docTypes) ?? ""))} archived={documents.map((d) => d.doc).filter((d) => Boolean(d.archivedAt))} uploaders={Object.fromEntries(documents.map((d) => [d.doc.id, d.uploaderFirst ? `${d.uploaderFirst} ${d.uploaderLast ?? ""}`.trim() : d.uploaderEmail]))} manage={manage} canEditTypes={user.abilities.includes("settings")} orgName={org.name} today={todayIso} />
+        <DocumentsTab personId={id} items={checklist} types={docTypes} others={liveDocuments.filter((d) => !requiredTypeIds.has(typeIdOf(d, docTypes) ?? ""))} archived={documents.map((d) => d.doc).filter((d) => Boolean(d.archivedAt))} uploaders={Object.fromEntries(documents.map((d) => [d.doc.id, d.uploaderFirst ? `${d.uploaderFirst} ${d.uploaderLast ?? ""}`.trim() : d.uploaderEmail]))} manage={manage} canEditTypes={user.abilities.includes("settings")} orgName={org?.name ?? ""} today={todayIso} />
       )}
 
 
@@ -315,7 +327,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
         <InspectorSection title="Quick actions">
           <div className="space-y-0.5">
             {user.abilities.includes("schedule") && (
-              <InspectorAction href={`/scheduling/new?client=${id}`} icon={<CalendarDays className="size-4" aria-hidden="true" />} label="Schedule a visit" />
+              <InspectorAction href={`/scheduling/new?personId=${id}`} icon={<CalendarDays className="size-4" aria-hidden="true" />} label="Schedule a visit" />
             )}
             {manage && (
               <AuthorizationOpener personId={id} defaultCounty={person.county} aiReady={aiReady} className={QUICK}>

@@ -7,13 +7,13 @@ import type { Person } from "@/db/schema";
 import type { ActionState } from "@/lib/validation";
 import { readIntakeFile, type IntakeReadState } from "../actions";
 import { PersonForm } from "../person-form";
+import { CheckCircle } from "@/components/check-circle";
 
 /**
  * "Start from a referral packet": choose the county's referral, the CSSP or a prior provider's
- * record and the new-client form below fills in from it. The packet is not stored here — the
- * record does not exist yet — so the band reminds the person to file it under Documents after
- * saving. Everything the reader found that has no field on this form (diagnoses, medications)
- * is listed so it is not lost.
+ * record and the new-client form below fills in from it. Since Dec 12, 2026 the packet, its
+ * diagnoses and its medications are offered as three ticked boxes and saved with the client in one
+ * transaction, so nothing is retyped on the Profile or Medication tabs.
  */
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
@@ -38,6 +38,27 @@ export function IntakeReader({ action, aiReady }: { action: Action; aiReady: boo
   }
   const read = (f: File) => { const fd = new FormData(); fd.append("file", f); startTransition(() => runRead(fd)); };
   const filled = (Object.keys(defaults) as (keyof typeof LABELS)[]).map((k) => LABELS[k]).filter(Boolean);
+  const dx = r?.diagnoses.filter((d) => d.description?.trim()) ?? [];
+  const meds = r?.medications.filter((m) => m.trim()) ?? [];
+  // Saved with the client in one step (Dec 12, 2026): the packet itself, its diagnoses and its medications.
+  const bundle = r && (rs.pendingPath || dx.length || meds.length) ? (
+    <div className="rounded-[14px] bg-[#FAFAF9] px-4 py-3.5 ring-1 ring-[#181615]/8">
+      <div className="text-[13.5px] font-semibold text-[#1A1816]">Save extracted records in one step</div>
+      <div className="mt-2 grid gap-1.5">
+        {rs.pendingPath && <>
+          <input type="hidden" name="intakePacket" value={rs.pendingPath} />
+          <input type="hidden" name="intakePacketName" value={rs.fileName ?? "Referral packet"} />
+          <input type="hidden" name="intakeText" value={r.text ?? ""} />
+          <input type="hidden" name="intakeSummary" value={r.summary ?? ""} />
+          <Bundle name="savePacket">File <b>{rs.fileName}</b> under <b>Documents</b></Bundle>
+        </>}
+        <input type="hidden" name="intakeBundle" value={JSON.stringify({ diagnoses: dx.map((d) => ({ code: d.code, description: d.description })), medications: meds })} />
+        {dx.length > 0 && <Bundle name="saveDiagnoses">Add {dx.length} diagnos{dx.length === 1 ? "is" : "es"} to <b>Medical information</b> <span className="text-[#68625A]">({dx.map((d) => [d.code, d.description].filter(Boolean).join(" ")).join(", ")})</span></Bundle>}
+        {meds.length > 0 && <Bundle name="saveMedications">Add {meds.length} medication{meds.length === 1 ? "" : "s"} to <b>Medication</b> <span className="text-[#68625A]">({meds.join(", ")})</span></Bundle>}
+      </div>
+      {meds.length > 0 && <p className="mt-2 text-[12.5px] text-[#68625A]">Medications arrive with no times set and turn on medication support. Confirm each against the prescriber&apos;s order.</p>}
+    </div>
+  ) : null;
 
   return (
     <div>
@@ -62,23 +83,26 @@ export function IntakeReader({ action, aiReady }: { action: Action; aiReady: boo
       </label>
       <div className="mb-5">
         {reading && <p className="mt-2 flex items-center gap-2 text-[13.5px] text-primary"><span className="inline-block size-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" /> Reading {rs.fileName ?? "the document"}…</p>}
-        {!reading && rs.readId && (
-          <div className={cx("mt-3 rounded-lg px-3 py-2.5 text-[13.5px]", r ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn")}>
-            {r ? (
-              <>
-                <div className="font-medium">Read {rs.fileName}. Check every field below before saving.</div>
-                {r.summary && <div className="mt-0.5">{r.summary}</div>}
-                <div className="mt-1">{filled.length ? `Filled in: ${filled.join(", ")}.` : "Nothing on the page matched a field on this form."}</div>
-                {r.diagnoses.length > 0 && <div className="mt-1">Diagnoses on the page — add them under Profile → Medical information after saving: {r.diagnoses.map((d) => (d.code ? `${d.code} ${d.description}` : d.description)).join("; ")}.</div>}
-                {r.medications.length > 0 && <div className="mt-1">Medications on the page — add them under Medication after saving: {r.medications.join("; ")}.</div>}
-                {r.notes && <div className="mt-1">Reviewer note: {r.notes}</div>}
-                <div className="mt-1">After saving, file the packet itself under Documents so it stays with the record.</div>
-              </>
-            ) : <div>{rs.message}</div>}
+        {!reading && rs.readId && (r ? (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[12px] bg-ok-soft px-3.5 py-2.5 text-[13.5px] text-[#1A1816] ring-1 ring-[#2F6B4F]/15">
+            <CheckCircle />
+            <span><span className="font-semibold">Read {rs.fileName}</span><span className="text-[#46413C]">, {filled.length} field{filled.length === 1 ? "" : "s"} matched automatically</span></span>
+            <span className="ml-auto text-[12.5px] font-medium text-ok">Check the fields, then save</span>
+            {r.summary && <span className="basis-full text-[13px] text-[#46413C]">{r.summary}</span>}
+            {r.notes && <span className="basis-full text-[13px] text-[#9A5B13]">Reviewer note: {r.notes}</span>}
           </div>
-        )}
+        ) : <div className="mt-3 rounded-lg bg-warn-soft px-3 py-2.5 text-[13.5px] text-warn">{rs.message}</div>)}
       </div>
-      <PersonForm key={rs.readId ?? 0} action={action} defaults={defaults} cancelHref="/clients" />
+      <PersonForm key={rs.readId ?? 0} action={action} defaults={defaults} cancelHref="/clients" top={bundle} submitLabel={bundle ? "Create client & save all records" : "Save client"} />
     </div>
+  );
+}
+
+function Bundle({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 text-[13.5px] leading-snug text-[#1A1816]">
+      <input type="checkbox" name={name} value="true" defaultChecked className="mt-[3px] size-4 shrink-0 accent-[#231F1D]" />
+      <span className="[&_b]:font-semibold">{children}</span>
+    </label>
   );
 }
