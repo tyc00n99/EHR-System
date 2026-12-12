@@ -69,7 +69,7 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
   const role = user.abilities.includes("edit_visits") ? "a supervisor or manager who reviews notes" : "a caregiver (direct support professional)";
   const where = await describeContext(scope);
   const situation = [
-    `The user is ${user.staffName ?? user.email}, ${role}, at ${org.name}. Today is ${new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "long", year: "numeric", month: "long", day: "numeric" })}.`,
+    `The user is ${user.staffName ?? user.email}, ${role}, at ${org.name}. It is now ${new Date().toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })} (Central time).`,
     user.abilities.includes("edit_visits") ? null : "Caregivers cannot open past notes through you; help them with the note they have open and with what they need to know about the people they support.",
     where,
   ].filter(Boolean).join("\n");
