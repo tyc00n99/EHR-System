@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { EvvoraAiMark } from "@/components/assistant/evvora-ai-mark";
+import { LoonaMark } from "@/components/assistant/loona-mark";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
 import { prefetchNoteBytes } from "@/components/note-bytes";
@@ -194,7 +194,7 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
     >
       <div className="flex shrink-0 items-center justify-between border-b border-[#181615]/[0.07] px-3 py-2.5">
         <button type="button" onClick={close} aria-label="Close" className={cx(s.btn, "flex size-7 items-center justify-center rounded-full")}>✕</button>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f3f0ff] px-2.5 py-1 text-[12.5px] font-semibold text-[#3b2f7a]"><EvvoraAiMark size={13} />EVVora AI</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f3f0ff] px-2.5 py-1 text-[12.5px] font-semibold text-[#3b2f7a]"><LoonaMark size={16} />EVVora AI</span>
         <Link href={`/scheduling?shift=${shift.id}`} scroll={false} onClick={close} className={cx(s.btn, "rounded-full px-3 py-1 text-[12.5px] font-semibold")}>Quick Edit</Link>
       </div>
 

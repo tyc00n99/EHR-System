@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { EvvoraAiMark } from "@/components/assistant/evvora-ai-mark";
+import { LoonaMark } from "@/components/assistant/loona-mark";
 
 /**
  * The 52px bar each office page draws at its top (Dec 12, 2026), now the spine carries the
@@ -39,7 +39,7 @@ export function Crumbs({ items }: { items: { label: ReactNode; href?: string }[]
 export function AskAiPill({ label, question }: { label: string; question: string }) {
   return (
     <Link href={`/?q=${encodeURIComponent(question)}`} aria-label={label} className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 max-sm:px-2 text-[13px] font-medium text-[#46413C] ring-1 ring-[#181615]/8 transition-colors hover:bg-[#FAFAFA] hover:text-[#1A1816]">
-      <EvvoraAiMark size={16} /><span className="max-sm:sr-only">{label}</span>
+      <LoonaMark size={18} /><span className="max-sm:sr-only">{label}</span>
     </Link>
   );
 }

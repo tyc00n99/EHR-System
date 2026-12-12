@@ -840,3 +840,22 @@ html, body { overscroll-behavior-x: none; }
   .nr-lift:hover { transform: none; }
   [data-slot="popover-content"].nr-pop, [data-slot="popover-content"].nr-pop[data-starting-style], [data-slot="popover-content"].nr-pop[data-ending-style] { transform: none; transition: opacity 120ms linear; }
 }
+
+/* Loona, the EVVora AI mark (Dec 12, 2026). Layers move by transform and opacity only; the WAAPI
+   loops live in loona-mark.tsx. Idle is still. Listening is a steady tilt, never per keystroke. */
+.loona-svg { display: block; overflow: visible; }
+.loona-hull-x, .loona-hull-y, .loona-star, .loona-ripple { transform-box: fill-box; transform-origin: center; }
+.loona-head { transform-box: fill-box; transform-origin: 45% 82%; transition: transform 180ms var(--ease-out); }
+.loona-star { opacity: 0.88; transition: transform 180ms var(--ease-out), opacity 180ms ease; }
+.loona-ripple { opacity: 0.9; }
+.loona-listening .loona-head { transform: rotate(-5deg) translateY(0.8px); }
+.loona-listening .loona-star { transform: scale(1.14); opacity: 1; }
+/* A clickable trigger holding the mark: a 100ms press, and the star brightens on a real pointer. */
+.loona-press .loona-svg { transition: transform 100ms ease-out; }
+.loona-press:active .loona-svg { transform: scale(0.95); }
+@media (hover: hover) and (pointer: fine) {
+  .loona-press:hover .loona-idle .loona-star { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loona-svg, .loona-hull-x, .loona-hull-y, .loona-head, .loona-star, .loona-ripple { transform: none !important; transition: opacity 160ms ease !important; }
+}

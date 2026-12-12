@@ -6,7 +6,7 @@ import { Suspense, useState, type ComponentType, type CSSProperties, type ReactN
 import { Compass, FileText, LogOut, Menu, PanelLeft, Settings, User } from "lucide-react";
 import { Avatar, cx } from "@/components/kit";
 import { Icon } from "@/components/icons";
-import { EvvoraAiMark } from "@/components/assistant/evvora-ai-mark";
+import { LoonaMark } from "@/components/assistant/loona-mark";
 import { ClientsIcon, DenialsIcon, EvvIcon, NotesIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -154,9 +154,9 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
 
       <div className={cx("shrink-0", collapsed ? "px-2" : "px-3")}>
         <Link href="/" onClick={onNavigate} aria-current={onHome ? "page" : undefined} title="EVVora AI"
-          className={cx("flex h-10 items-center gap-2.5 rounded-[10px] text-[14px] transition-colors", collapsed ? "justify-center" : "px-3",
+          className={cx("loona-press flex h-10 items-center gap-2.5 rounded-[10px] text-[14px] transition-colors", collapsed ? "justify-center" : "px-3",
             onHome ? "bg-white font-semibold text-[#1A1816] shadow-xs ring-1 ring-[#181615]/8" : "font-medium text-[#68625A] ring-1 ring-[#181615]/6 hover:bg-white hover:text-[#1A1816]")}>
-          <EvvoraAiMark size={20} />
+          <LoonaMark size={22} />
           {!collapsed && <span>EVVora AI</span>}
         </Link>
       </div>
