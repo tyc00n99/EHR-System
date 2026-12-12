@@ -27,7 +27,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <div className="relative min-h-[100dvh] bg-white">
       <WebglDitherBg />
       <main className="relative z-10 flex min-h-[100dvh] items-center justify-center px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))]">
-        <div data-login-card className={`${s.card} w-[400px] max-w-full rounded-[20px] px-7 py-[30px]`}>
+        <div data-login-card className={`${s.card} w-[400px] max-w-[calc(100vw-32px)] rounded-[20px] p-[30px_28px_28px]`}>
           <div className={`${s.stagger} ${s.d1} flex flex-col items-center text-center`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- static brand asset */}
             <img src="/evvora-wordmark.svg" alt="EVVora" width={84} height={22} className="h-[22px] w-auto" />

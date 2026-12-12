@@ -136,7 +136,7 @@ export function LoginForm({ next }: { next?: string | null }) {
         <button
           type="submit"
           disabled={pending}
-          className={`${s.cta} mt-2 h-11 w-full rounded-[10px] text-[14px] font-medium text-white`}
+          className={`${s.cta} mt-2 h-[44px] w-full rounded-[10px] border border-transparent text-[14px] font-medium text-white`}
         >
           <span className={s.swap}>
             <span className={pending ? s.off : ""}>Sign in</span>
