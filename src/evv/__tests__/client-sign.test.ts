@@ -175,6 +175,25 @@ test("Face ID signs the note and records method, credential and the hash it sign
   assert.equal(replay.ok, false);
 });
 
+test("the client's chosen signature style is saved as their preference and frozen onto the note", async () => {
+  const v = await completedNote();
+  const req = await createSignRequest(w.db, { orgId: w.a.orgId, visitId: v.id, actorUserId: w.a.staffUserId, now: T0 });
+  assert.ok(req.ok);
+  const opts = await authenticationOptions(w.db, req.token, RP, at(1));
+  assert.ok(opts.ok && !opts.needsEnrollment);
+  assert.ok(["classic", "bold", "natural"].includes(opts.summary.signatureStyle));
+  const r = await verifySignature(w.db, req.token, phoneA.get(opts.options.challenge), RP, at(2), undefined, "natural");
+  assert.ok(r.ok, JSON.stringify(r));
+  const [after] = await w.db.select().from(schema.visits).where(eq(schema.visits.id, v.id));
+  assert.equal(after.clientSignatureStyle, "natural");
+  const [person] = await w.db.select().from(schema.people).where(eq(schema.people.id, v.personId));
+  assert.equal(person.signatureStyle, "natural");
+  // A later preference change never rewrites a signed note.
+  await w.db.update(schema.people).set({ signatureStyle: "bold" }).where(eq(schema.people.id, v.personId));
+  const [still] = await w.db.select().from(schema.visits).where(eq(schema.visits.id, v.id));
+  assert.equal(still.clientSignatureStyle, "natural");
+});
+
 test("changing the note after the client was asked to sign makes the signature fail", async () => {
   const v = await completedNote();
   const req = await createSignRequest(w.db, { orgId: w.a.orgId, visitId: v.id, actorUserId: w.a.staffUserId, now: T0 });

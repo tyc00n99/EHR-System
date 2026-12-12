@@ -7,6 +7,7 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import type { Organization } from "@/db/schema";
 import { NotesPdf, SummaryPdf, type PdfNote } from "./notes-pdf";
 import { notesDocName } from "@/lib/pdf-names";
+import { signatureStyleOf } from "@/lib/signature-styles";
 import type { TimesheetGroup } from "./timesheet-pdf";
 
 const chicagoDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
@@ -51,6 +52,8 @@ async function toPdfNotes(personId: string, rows: VisitRow[]): Promise<PdfNote[]
     ...r.visit,
     staff: `${r.staffFirst} ${r.staffLast}`,
     staffTitle: r.staffTitle ?? null,
+    // The style frozen at signing wins; notes signed before styles existed fall back to today's choice.
+    staffSignatureStyle: signatureStyleOf(r.visit.staffSignatureStyle, r.staffSignatureStyle),
     agreementNumber: r.agreementNumber,
     agreementStart: r.agreementStart,
     agreementEnd: r.agreementEnd,
@@ -97,17 +100,19 @@ export async function buildNotesPdfForVisits(rows: VisitRow[], span?: { from: st
 async function renderNumbered(org: Organization, person: Person, notes: PdfNote[], range: { from: string | null; to: string | null; code: string }, title: string, summary?: { groups: TimesheetGroup[]; from: Date; to: Date }) {
   if (notes.length === 0 && !summary) return renderToBuffer(NotesPdf({ org, person, rows: notes, range, title }));
   const out = await PDFDocument.create();
-  const font = await out.embedFont(StandardFonts.TimesRoman);
+  // Helvetica in #444444 sits with the Public Sans running header and footer.
+  const font = await out.embedFont(StandardFonts.Helvetica);
+  const ink = rgb(0.267, 0.267, 0.267);
   for (const n of notes) {
     const part = await PDFDocument.load(await renderToBuffer(NotesPdf({ org, person, rows: [n], range, title })));
     const pages = await out.copyPages(part, part.getPageIndices());
     pages.forEach((pg, i) => {
       const label = `Page ${i + 1} of ${pages.length}`;
       const size = 7.5;
-      // The footer rule sits 26pt above the bottom edge with a 46pt margin; the number sits under it, right-aligned.
-      pg.drawText(label, { x: pg.getWidth() - 46 - font.widthOfTextAtSize(label, size), y: 31.8, size, font, color: rgb(0, 0, 0) });
+      // The footer is a bare hairline 26pt above the bottom edge (46pt margins); the number sits just under it, right-aligned.
+      pg.drawText(label, { x: pg.getWidth() - 46 - font.widthOfTextAtSize(label, size), y: 26 - 4 - size, size, font, color: ink });
       // And in the running header's right-hand space, level with RECIPIENT and DOS (top 24pt, 7.5pt type).
-      pg.drawText(label, { x: pg.getWidth() - 46 - font.widthOfTextAtSize(label, size), y: pg.getHeight() - 24 - 7, size, font, color: rgb(0, 0, 0) });
+      pg.drawText(label, { x: pg.getWidth() - 46 - font.widthOfTextAtSize(label, size), y: pg.getHeight() - 24 - 7, size, font, color: ink });
       out.addPage(pg);
     });
   }

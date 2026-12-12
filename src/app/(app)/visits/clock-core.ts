@@ -1,4 +1,5 @@
 import "server-only";
+import { signatureStyleOf } from "@/lib/signature-styles";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
@@ -243,6 +244,7 @@ export async function performClockOut(user: CurrentUser, raw: unknown, opts: { f
       const row = await w.update(visits, v.id, {
         clockOutAt: at,
         clientSignedAt,
+        clientSignatureStyle: clientSignedAt ? signatureStyleOf(person?.signatureStyle) : null,
         clientUnsignedReason,
         clientSignMethod: method,
         clockOutLat: hasFix ? d.lat! : null,

@@ -3,7 +3,7 @@ import { Font } from "@react-pdf/renderer";
 
 /**
  * The app's own faces for printed documents: Charter for the Daily Service Note and its summary,
- * Public Sans / Fraunces / Inconsolata / EB Garamond for the other reports, Great Vibes for signatures. Files live in src/fonts and are traced into the serverless
+ * Public Sans / Fraunces / Inconsolata / EB Garamond for the other reports, Great Vibes, Dancing Script and Caveat for signatures. Files live in src/fonts and are traced into the serverless
  * bundle by next.config (outputFileTracingIncludes). Registration is idempotent.
  */
 const dir = path.join(process.cwd(), "src", "fonts");
@@ -58,7 +58,10 @@ export function registerPdfFonts() {
       { src: path.join(dir, "Charter-bold-italic.ttf"), fontWeight: 700, fontStyle: "italic" },
     ],
   });
+  // Handwritten signature styles (src/lib/signature-styles.ts): classic, bold, natural.
   Font.register({ family: "Great Vibes", src: path.join(dir, "GreatVibes-Regular.ttf") });
+  Font.register({ family: "Dancing Script", src: path.join(dir, "DancingScript-SemiBold.ttf") });
+  Font.register({ family: "Caveat", src: path.join(dir, "Caveat-SemiBold.ttf") });
   // Keep words whole; the defaults hyphenate aggressively in narrow cells.
   Font.registerHyphenationCallback((word) => [word]);
 }

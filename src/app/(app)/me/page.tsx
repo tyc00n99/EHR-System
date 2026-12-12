@@ -11,6 +11,8 @@ import { chicagoDate, currentPayPeriod } from "@/lib/pay-period";
 import { fmtDate, fmtMoney, fromLocalInput } from "@/lib/format";
 import { shortService } from "@/lib/short-service";
 import { PasswordForm } from "./password-form";
+import { SignatureStyleCard } from "./signature-style-card";
+import { signatureStyleOf } from "@/lib/signature-styles";
 
 export const metadata = { title: "My Hub" };
 
@@ -214,6 +216,7 @@ export default async function MePage() {
         <div className="grid gap-4">{payCard}{shiftsCard}</div>
         <div className="grid gap-4">{complianceCard}{profileCard}</div>
       </div>
+      <div className="mt-4 lg:mt-6"><SignatureStyleCard name={`${s.firstName} ${s.lastName}`} initial={signatureStyleOf(s.signatureStyle)} /></div>
       <p className="mt-6 text-center text-[13px] text-[#8C857D]">Pay is an estimate before taxes and deductions.</p>
     </div>
   );
