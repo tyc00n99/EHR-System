@@ -304,6 +304,7 @@ export function SortableTable<T>({
   emptyHint,
   emptyAction,
   searchFilterFn,
+  onRowClick,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -319,6 +320,8 @@ export function SortableTable<T>({
   emptyHint?: string;
   emptyAction?: ReactNode;
   searchFilterFn?: (row: T, query: string) => boolean;
+  /** Called when a row is clicked outside its own links, buttons and inputs. */
+  onRowClick?: (row: T) => void;
 }) {
   const [internalSearch, setInternalSearch] = useState("");
   const query = searchValue !== undefined ? searchValue : internalSearch;
@@ -504,8 +507,17 @@ export function SortableTable<T>({
                 return (
                   <TableRow
                     key={row.id}
+                    onClick={
+                      onRowClick
+                        ? (e) => {
+                            if ((e.target as HTMLElement).closest("a,button,input,select,textarea,label")) return;
+                            onRowClick(row.original);
+                          }
+                        : undefined
+                    }
                     className={cn(
                       "group border-b border-[#F2F1F0]",
+                      onRowClick && "cursor-pointer",
                       tone === "danger"
                         ? "ux-row-flagged"
                         : tone === "warn"
