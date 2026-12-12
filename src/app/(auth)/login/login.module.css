@@ -115,3 +115,12 @@
   .spin { animation-duration: 2.4s; }
 }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* With Face ID leading the card, the password button steps back to an outline (Dec 12, 2026). */
+[data-login-card]:has([data-passkey-ready]) .pwCta {
+  background: #fff;
+  color: #17131d;
+  border-color: rgba(23, 19, 29, 0.14);
+  box-shadow: none;
+}
+[data-login-card]:has([data-passkey-ready]) .pwCta::after { display: none; }

@@ -251,6 +251,13 @@ export const users = pgTable(
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     /** When this login finished (or skipped) the first-run onboarding. Null shows it on next page load. */
     onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+    /** Two-step verification (Dec 12, 2026): the authenticator secret, AES-256-GCM via crypto.ts. Never select into a page. */
+    totpSecretEncrypted: text("totp_secret_encrypted"),
+    totpEnabledAt: timestamp("totp_enabled_at", { withTimezone: true }),
+    /** The last 30-second step a code was accepted for, so one code cannot be used twice. */
+    totpLastStep: integer("totp_last_step"),
+    /** SHA-256 of each unused recovery code; a used one is removed. */
+    totpRecoveryHashes: text("totp_recovery_hashes").array(),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_idx").on(sql`lower(${t.email})`), uniqueIndex("users_username_idx").on(sql`lower(${t.username})`)],
@@ -267,6 +274,74 @@ export const sessions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+/**
+ * Staff passkeys (Dec 12, 2026): Face ID / Touch ID sign-in. Only the public key is stored; the
+ * private key never leaves the device. Revoked rows are kept so the audit trail still reads.
+ */
+export const userPasskeys = pgTable(
+  "user_passkeys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    credentialId: text("credential_id").notNull(),
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull().default(0),
+    transports: text("transports").array(),
+    deviceLabel: text("device_label"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: uuid("revoked_by").references(() => users.id),
+  },
+  (t) => [uniqueIndex("user_passkeys_credential_idx").on(t.credentialId), index("user_passkeys_user_idx").on(t.userId)],
+);
+
+/**
+ * Short-lived sign-in state (Dec 12, 2026): a WebAuthn challenge, or a password that was right
+ * and now waits for its two-step code. The browser holds a random token in an httpOnly cookie;
+ * only its SHA-256 is stored. Single use, minutes long.
+ */
+export const authChallenges = pgTable(
+  "auth_challenges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    challenge: text("challenge"),
+    /** A new authenticator secret during setup, encrypted, until the first code proves it. */
+    pendingSecretEncrypted: text("pending_secret_encrypted"),
+    keepLoggedIn: boolean("keep_logged_in").notNull().default(true),
+    method: text("method"),
+    next: text("next"),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("auth_challenges_token_idx").on(t.tokenHash),
+    check("auth_challenges_kind_chk", sql`${t.kind} in ('passkey_login', 'passkey_register', 'mfa')`),
+  ],
+);
+
+/** Computers that skip the two-step code for 30 days ("Don't ask again on this computer"). */
+export const trustedDevices = pgTable(
+  "trusted_devices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    label: text("label"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("trusted_devices_token_idx").on(t.tokenHash), index("trusted_devices_user_idx").on(t.userId)],
 );
 
 // One-time password-reset tokens (Sept 30, 2026). Only the SHA-256 of the token is stored; the
