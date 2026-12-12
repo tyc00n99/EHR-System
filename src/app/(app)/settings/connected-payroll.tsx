@@ -36,6 +36,7 @@ function ProviderCard({ card }: { card: PayrollConnectionCard }) {
       </div>
       <div className="mt-2 space-y-0.5 text-[13px] text-muted-foreground">
         {live && card.companyName && <div>Company: <span className="text-text">{card.companyName}</span></div>}
+        {card.lastError && <div className="text-warn">Last error: {card.lastError}</div>}
         {live && <div>Last sync: <span className="text-text">{card.lastSyncedAt ? fmtDateTime(card.lastSyncedAt) : "Not synced yet"}</span></div>}
         {card.status === "needs_reauth" && <div className="text-warn">The connection expired or was revoked. Connect it again to keep syncing.</div>}
         {card.status === "not_configured" && <div>{card.envHint}</div>}
@@ -65,6 +66,9 @@ export function ConnectedPayrollAccounts({ cards }: { cards: PayrollConnectionCa
         {cards.map((c) => <ProviderCard key={c.provider} card={c} />)}
       </div>
       <p className="mt-3 text-[13px] text-muted-foreground">Only verified staff hours and employee IDs are synced. Client names, Medicaid IDs, and service notes never leave EVVora.</p>
+      <p className="mt-1.5 text-[13px] text-muted-foreground">
+        Trouble connecting or syncing? Email <a href="mailto:support@evvorahealth.com" className="font-medium text-clay-text underline-offset-2 hover:underline">support@evvorahealth.com</a>.
+      </p>
     </div>
   );
 }

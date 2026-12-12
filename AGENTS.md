@@ -702,6 +702,11 @@ Built to Tycoon's reference in `docs/design-refs/sidebar/` (the HTML is the sour
 - One hover pill, one white active pill and a stage-coloured bead on the rail (#B85A3F, #2563EB, #156B45) glide between rows; they are positioned by writing styles from refs, never state. Keyboard focus moves the hover pill too.
 - While collapsed, `PageTopBar` shows a "Sidebar" button; pages without one get `SidebarReopenRow` at the top of `main` (hidden by `:has([data-page-top-bar])`). Phones keep the drawer.
 
+## QuickBooks assessment details (December 12, 2026)
+- Intuit's OAuth endpoints come from its OpenID discovery document, cached 24 h per environment (`discoveredPayrollConfig`); only https intuit.com URLs are accepted, and the published URLs are the fallback (retry after 5 min). Call `discoveredPayrollConfig`, not `payrollProviderConfig`, wherever a QuickBooks endpoint is used.
+- Every QuickBooks API call goes through `quickBooksApiRequest(path)` (`/v3/company/{realmId}/{path}`), which returns `intuit_tid`. Any failed token request, API call or revoke writes the tid into `payroll_connections.last_error` through `audited` (so it is in `audit_log`). A 401 sets needs_reauth. A failed first connect inserts a disconnected row to hold it. Bodies are never stored.
+- The Connected payroll accounts card shows the sanitized last error and links to support@evvorahealth.com.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

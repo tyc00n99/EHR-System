@@ -77,3 +77,19 @@ leave EVVora today only as a file a person downloads from Reports, Payroll.
   follows the published Time Tracking API but has not been exercised.
 - Map QuickBooks overtime to the agency's payroll item (`PayrollItemRef`).
 - Record `last_synced_at` once pushing exists (Phase 2 proper).
+
+## QuickBooks assessment details (Dec 12, 2026)
+
+- **Discovery document.** Intuit's OAuth endpoints are read from its OpenID discovery document
+  (`https://developer.api.intuit.com/.well-known/openid_configuration` in production,
+  `.../openid_sandbox_configuration` in sandbox) and cached in memory for 24 hours
+  (`intuitEndpoints` / `discoveredPayrollConfig` in `src/lib/payroll-oauth.ts`). Only `https` URLs on an
+  `intuit.com` host are accepted from it. If it cannot be read, the published URLs are used and the
+  read is retried after five minutes.
+- **intuit_tid.** Every QuickBooks response's `intuit_tid` header is read. Every QuickBooks API call
+  goes through `quickBooksApiRequest`, which returns it. A failed token request, API call or revoke writes it into
+  `payroll_connections.last_error` through `audited`, so it is also in `audit_log`, ready to quote to
+  Intuit support. A failed first connect creates a disconnected row to hold it. Only the HTTP status,
+  an OAuth error code and the tid are recorded; response bodies never are. The Settings card shows the
+  last error.
+- **Support.** The Connected payroll accounts card links to support@evvorahealth.com.

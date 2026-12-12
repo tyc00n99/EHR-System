@@ -5,8 +5,9 @@ import { createWorld, type World } from "./harness";
 import * as schema from "../../db/schema";
 import { decryptField, encryptField } from "../../lib/crypto";
 import {
-  buildPayrollAuthorizeUrl, checkState, getValidPayrollToken, PayrollReconnectError, revokeAndDisconnectPayroll,
-  savePayrollConnection, type PayrollProviderConfig,
+  buildPayrollAuthorizeUrl, checkState, discoveredPayrollConfig, exchangePayrollCode, getValidPayrollToken, INTUIT_DISCOVERY_URL,
+  PayrollReconnectError, quickBooksApiRequest, resetIntuitDiscoveryCache, revokeAndDisconnectPayroll, savePayrollConnection,
+  type PayrollProviderConfig,
 } from "../../lib/payroll-oauth";
 import { assertZeroPhiPayload, buildGustoTimeSheetBody, buildQuickBooksTimeActivityBody, PayrollPhiError, sanitizePayrollTimesheetPayload } from "../../lib/payroll-phi-guard";
 
@@ -20,12 +21,12 @@ const qbo: PayrollProviderConfig = {
 const gusto: PayrollProviderConfig = { ...qbo, provider: "gusto", environment: "demo", tokenUrl: "https://gusto.test/oauth/token", revokeUrl: "https://gusto.test/oauth/revoke", apiBase: "https://gusto.test", scope: "" };
 
 interface Call { url: string; init: RequestInit }
-function fakeFetch(respond: (url: string, init: RequestInit) => { status: number; body?: unknown }) {
+function fakeFetch(respond: (url: string, init: RequestInit) => { status: number; body?: unknown; headers?: Record<string, string> }) {
   const calls: Call[] = [];
   const f = (async (url: string | URL, init: RequestInit = {}) => {
     calls.push({ url: String(url), init });
     const r = respond(String(url), init);
-    return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } });
+    return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json", ...(r.headers ?? {}) } });
   }) as unknown as typeof fetch;
   return { f, calls };
 }
@@ -160,4 +161,65 @@ test("the PHI guard throws on PHI keys and SSN or PMI shaped values", () => {
   assert.throws(() => sanitizePayrollTimesheetPayload({ ...sheet, externalEmployeeId: "123-45-6789" }), PayrollPhiError);
   assert.throws(() => sanitizePayrollTimesheetPayload({ ...sheet, regularHours: 30 }), PayrollPhiError);
   assert.throws(() => sanitizePayrollTimesheetPayload({ ...sheet, workDate: "12/07/2026" }), PayrollPhiError);
+});
+
+test("QuickBooks endpoints come from Intuit's discovery document, cached, with the published URLs as fallback", async () => {
+  resetIntuitDiscoveryCache();
+  const doc = {
+    authorization_endpoint: "https://appcenter.intuit.com/connect/oauth2",
+    token_endpoint: "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer-from-discovery",
+    revocation_endpoint: "https://developer.api.intuit.com/v2/oauth2/tokens/revoke",
+  };
+  const net = fakeFetch(() => ({ status: 200, body: doc }));
+  const cfg = await discoveredPayrollConfig("quickbooks", net.f);
+  assert.equal(net.calls[0].url, INTUIT_DISCOVERY_URL.sandbox);
+  assert.equal(cfg.tokenUrl, doc.token_endpoint);
+  await discoveredPayrollConfig("quickbooks", net.f);
+  assert.equal(net.calls.length, 1, "the document is cached");
+
+  resetIntuitDiscoveryCache();
+  const hostile = fakeFetch(() => ({ status: 200, body: { ...doc, token_endpoint: "https://evil.example/token" } }));
+  const fb = await discoveredPayrollConfig("quickbooks", hostile.f);
+  assert.equal(fb.tokenUrl, "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer", "a non-Intuit host is refused");
+
+  resetIntuitDiscoveryCache();
+  const down = fakeFetch(() => ({ status: 503 }));
+  assert.equal((await discoveredPayrollConfig("quickbooks", down.f)).revokeUrl, "https://developer.api.intuit.com/v2/oauth2/tokens/revoke");
+  assert.equal((await discoveredPayrollConfig("gusto", down.f)).provider, "gusto");
+  resetIntuitDiscoveryCache();
+});
+
+test("intuit_tid is captured on every QuickBooks call and recorded in last_error and the audit log on failure", async () => {
+  const w = await createWorld();
+  await connect(w, qbo);
+  const ok = fakeFetch(() => ({ status: 200, body: { CompanyInfo: {} }, headers: { intuit_tid: "1-abc-123" } }));
+  const good = await quickBooksApiRequest("companyinfo/9130354", {}, w.a.adminUserId, { db: w.db, fetch: ok.f, now: w.now, config: qbo });
+  assert.equal(good.ok, true);
+  assert.equal(good.intuitTid, "1-abc-123");
+  assert.equal(ok.calls[0].url, "https://sandbox-quickbooks.api.intuit.com/v3/company/9130354/companyinfo/9130354");
+
+  const bad = fakeFetch(() => ({ status: 400, body: { Fault: { Error: [{ Message: "access-1 leaked?" }] } }, headers: { intuit_tid: "9-xyz-789" } }));
+  const fail = await quickBooksApiRequest("timeactivity", { method: "POST", body: {} }, w.a.adminUserId, { db: w.db, fetch: bad.f, now: w.now, config: qbo });
+  assert.equal(fail.ok, false);
+  assert.equal(fail.intuitTid, "9-xyz-789");
+  const [row] = await w.db.select().from(schema.payrollConnections).where(eq(schema.payrollConnections.provider, "quickbooks"));
+  assert.equal(row.lastError, "QuickBooks API request failed (HTTP 400, intuit_tid 9-xyz-789).");
+  assert.equal(row.status, "connected");
+  const logs = await w.db.select().from(schema.auditLog).where(eq(schema.auditLog.tableName, "payroll_connections"));
+  assert.ok(logs.some((l) => JSON.stringify(l.after).includes("intuit_tid 9-xyz-789")), "the tid is in the audit log");
+  assert.ok(!logs.some((l) => JSON.stringify(l.after).includes("leaked")), "response bodies never reach the log");
+
+  const unauth = fakeFetch(() => ({ status: 401, headers: { intuit_tid: "5-q" } }));
+  await quickBooksApiRequest("companyinfo/9130354", {}, w.a.adminUserId, { db: w.db, fetch: unauth.f, now: w.now, config: qbo });
+  const [after] = await w.db.select().from(schema.payrollConnections).where(eq(schema.payrollConnections.provider, "quickbooks"));
+  assert.equal(after.status, "needs_reauth");
+
+  // A failed first connect keeps the tid too, on a disconnected row.
+  const w2 = await createWorld();
+  const refused = fakeFetch(() => ({ status: 400, body: { error: "invalid_grant" }, headers: { intuit_tid: "7-first" } }));
+  const r = await exchangePayrollCode("quickbooks", { code: "c", verifier: "v", redirectUri: "https://app.test/cb", actorUserId: w2.a.adminUserId }, { db: w2.db, fetch: refused.f, now: w2.now, config: qbo });
+  assert.equal(r.ok, false);
+  const [first] = await w2.db.select().from(schema.payrollConnections).where(eq(schema.payrollConnections.provider, "quickbooks"));
+  assert.equal(first.status, "disconnected");
+  assert.equal(first.lastError, "Token request refused (HTTP 400, invalid_grant, intuit_tid 7-first).");
 });
