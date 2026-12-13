@@ -860,50 +860,28 @@ html, body { overscroll-behavior-x: none; }
   .loona-svg, .loona-hull-x, .loona-hull-y, .loona-head, .loona-star, .loona-ripple { transform: none !important; transition: opacity 160ms ease !important; }
 }
 
-/* Office sidebar: docked / collapsed / peeking (Dec 12, 2026; docs/design-refs/sidebar/).
+/* Office sidebar: docked spine and collapsed 64px rail (Dec 13, 2026).
    The slot pushes the workspace; the 248px panel never changes width, so labels never wrap
-   mid-motion. A peek floats the panel over the page as a frosted sheet and moves nothing. */
+   mid-motion. Collapsed, the panel slides off under the rail and the slot narrows to 64px. */
 .psb-slot { width: 248px; flex-shrink: 0; transition: width 250ms cubic-bezier(0.32, 0.72, 0, 1); }
-.psb-slot[data-state="collapsed"], .psb-slot[data-state="peeking"] { width: 0; }
+.psb-slot[data-state="collapsed"] { width: 64px; }
 .psb-panel {
   position: fixed; top: 0; left: 0; bottom: 0; width: 248px; z-index: 30;
-  flex-direction: column; background: #FAF9F7; border-right: 1px solid #ECEAE6; border-radius: 0;
+  flex-direction: column; background: #FAF9F7; border-right: 1px solid #ECEAE6;
   transform: translateX(0); opacity: 1;
-  transition:
-    transform 250ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 190ms cubic-bezier(0.23, 1, 0.32, 1),
-    top 220ms cubic-bezier(0.23, 1, 0.32, 1),
-    bottom 220ms cubic-bezier(0.23, 1, 0.32, 1),
-    left 220ms cubic-bezier(0.23, 1, 0.32, 1),
-    width 220ms cubic-bezier(0.23, 1, 0.32, 1),
-    border-radius 220ms cubic-bezier(0.23, 1, 0.32, 1),
-    box-shadow 240ms cubic-bezier(0.23, 1, 0.32, 1),
-    background-color 220ms ease;
+  transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1), opacity 190ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .psb-panel[data-state="collapsed"] { transform: translateX(-100%); opacity: 0; pointer-events: none; }
-.psb-panel[data-float] {
-  top: 10px; bottom: 10px; left: 10px; width: 252px; border-radius: 16px; z-index: 45; overflow: hidden;
-  background: rgba(250, 249, 247, 0.9);
-  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(35, 31, 29, 0.12);
-  box-shadow: 0 24px 56px -14px rgba(35, 31, 29, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+.psb-rail {
+  position: fixed; top: 0; left: 0; bottom: 0; width: 64px; z-index: 29;
+  flex-direction: column; background: #FAF9F7; border-right: 1px solid #ECEAE6;
+  opacity: 0; pointer-events: none; transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.psb-panel[data-float][data-state="collapsed"] { transform: translateX(calc(-100% - 14px)); }
-.psb-slot[data-instant], .psb-panel[data-instant] { transition: none !important; }
+.psb-rail[data-state="collapsed"] { opacity: 1; pointer-events: auto; transition-delay: 90ms; }
+.psb-slot[data-instant], .psb-panel[data-instant], .psb-rail[data-instant] { transition: none !important; }
 
-/* The 24px left-edge hotzone and its grab lip: fine pointers only; touch uses the Sidebar button. */
-.psb-edge { display: none; }
-@media (hover: hover) and (pointer: fine) and (min-width: 768px) {
-  .psb-edge { display: flex; align-items: center; position: fixed; top: 0; left: 0; bottom: 0; width: 24px; z-index: 40; padding-left: 4px; }
-}
-.psb-lip {
-  width: 3px; height: 36px; border-radius: 999px; background: rgba(35, 31, 29, 0.10);
-  transition: height 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease;
-}
-.psb-edge:hover .psb-lip { height: 56px; background: rgba(184, 90, 63, 0.55); }
-.psb-edge[data-state="peeking"] .psb-lip { opacity: 0; }
-
-/* Gliding hover pill, active pill and the stage-coloured spine bead. */
+/* Gliding hover pill, active pill and the stage-coloured spine bead. The active pill and the
+   bead move on transform only (GPU), 200ms ease-in-out, since they travel on screen. */
 .psb-glide {
   position: absolute; top: 0; left: 0; pointer-events: none; border-radius: 9px; opacity: 0;
   transition:
@@ -914,20 +892,73 @@ html, body { overscroll-behavior-x: none; }
 }
 .psb-glide[data-on="true"] { opacity: 1; }
 .psb-hover { background: rgba(35, 31, 29, 0.048); z-index: 0; }
+.psb-active, .psb-bead {
+  transition:
+    transform 200ms cubic-bezier(0.77, 0, 0.175, 1),
+    height 200ms cubic-bezier(0.77, 0, 0.175, 1),
+    opacity 120ms ease,
+    background-color 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
 .psb-active { background: #FFFFFF; z-index: 0; box-shadow: 0 1px 3px rgba(35, 31, 29, 0.08), 0 0 0 1px rgba(35, 31, 29, 0.06); }
-.psb-bead { width: 3.5px; border-radius: 999px; z-index: 2; }
+/* Billing rows: a Forest Green wash, no card shadow. */
+.psb-active[data-tone="rev"] { background: #EBF4EF; box-shadow: none; }
+.psb-bead { width: 3px; border-radius: 999px; z-index: 2; }
+/* Keyboard stage switches land with no glide. */
+nav[data-instant="true"] .psb-glide { transition-duration: 0ms !important; }
 
-.psb-press { transition: transform 100ms ease-out, background-color 120ms ease, color 120ms ease; }
+/* Dollar figures stay neutral; only the denied count carries colour. */
+.psb-amt { color: #8C857D; transition: color 150ms ease; }
+.psb-on .psb-amt { color: #1A1816; }
+.psb-denied {
+  display: inline-flex; min-width: 20px; height: 20px; align-items: center; justify-content: center; padding: 0 6px;
+  border-radius: 6px; background: #FBF1F1; color: #A62B2B; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.psb-rail-badge {
+  position: absolute; top: -4px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 999px;
+  background: #A62B2B; color: #FFFFFF; font-size: 10.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px #FAF9F7;
+}
+
+/* The Waystar quick-jump flyout: grows from the icon it belongs to, never from nothing. */
+.psb-fly {
+  position: fixed; z-index: 60; width: 232px; padding: 0 6px 6px; border-radius: 14px;
+  background: #FFFFFF; box-shadow: 0 0 0 1px rgba(35, 31, 29, 0.08), 0 14px 36px -10px rgba(35, 31, 29, 0.22);
+  transform-origin: left center; transform: translateX(-4px) scale(0.96); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s linear 160ms;
+}
+.psb-fly[data-open="true"] {
+  transform: translateX(0) scale(1); opacity: 1; visibility: visible; pointer-events: auto;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s;
+}
+
+/* Hover belongs to fine pointers only, so a tap on a phone never leaves a row lit. */
+@media (hover: hover) and (pointer: fine) {
+  .psb-hoverable:hover { color: #1A1816; background-color: rgba(35, 31, 29, 0.048); }
+  nav .psb-hoverable[data-row]:hover { background-color: transparent; }
+}
+
+.psb-press { transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1), background-color 120ms ease, color 120ms ease; }
 .psb-press:active { transform: scale(0.97); }
+/* Tactile press on nav rows, rail icons and billing stage cards. */
+.psb-tap { transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, color 150ms ease; }
+.psb-tap:active { transform: scale(0.975); }
+
+/* Billing stage cards: the stretched link carries the press; hover lifts only on fine pointers. */
+.bill-stage { transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms ease; }
+.bill-stage:has(.bill-stage-link:active) { transform: scale(0.975); }
+@media (hover: hover) and (pointer: fine) {
+  .bill-stage-hover:hover { box-shadow: 0 0 0 1px rgba(35, 31, 29, 0.06), 0 2px 8px rgba(15, 23, 42, 0.06); }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .psb-slot, .psb-glide, .psb-lip { transition: none; }
+  .bill-stage:has(.bill-stage-link:active) { transform: none; }
+  .psb-slot { transition: none; }
+  .psb-glide, .psb-active, .psb-bead { transition: opacity 120ms ease, background-color 120ms ease; }
   .psb-panel { transition: opacity 120ms ease; }
-  .psb-panel[data-state="collapsed"], .psb-panel[data-float][data-state="collapsed"] { transform: none; }
-  .psb-press:active { transform: none; }
+  .psb-panel[data-state="collapsed"] { transform: none; }
+  .psb-fly, .psb-fly[data-open="true"] { transform: none; transition: opacity 120ms ease, visibility 0s linear 120ms; }
+  .psb-fly[data-open="true"] { transition: opacity 120ms ease, visibility 0s; }
+  .psb-press:active, .psb-tap:active { transform: none; }
 }
-@media (prefers-reduced-transparency: reduce) {
-  .psb-panel[data-float] { background: #FAF9F7; -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
-/* Pages with their own top bar carry the reopen button there. */
-.app-frame:has([data-page-top-bar]) [data-sidebar-reopen-row] { display: none; }

@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Compass, FileText, LogOut, Menu, PanelLeft, Settings, User } from "lucide-react";
 import { SIDEBAR_COOKIE, type DockPref } from "@/lib/sidebar-pref";
+import { billingTabOf, INSTANT_NAV_EVENT, isPlainClick, switchBillingTab, type BillingTab } from "@/lib/billing-nav";
 import { Avatar, cx } from "@/components/kit";
 import { Icon } from "@/components/icons";
 import { LoonaMark } from "@/components/assistant/loona-mark";
-import { ClientsIcon, DenialsIcon, EvvIcon, NotesIcon, PayrollIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
+import { ClientsIcon, EvvIcon, NotesIcon, PayrollIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { GearGroup } from "@/lib/nav";
@@ -35,6 +37,10 @@ export interface PipelineCounts {
   /** Ready-to-bill total, preformatted; null without billing. */
   readyToBill: string | null;
   denials: number | null;
+  /** In-flight total at Waystar, compact ($1.9k); null when nothing is out or without billing. */
+  sentBill: string | null;
+  /** Paid in the last 30 days, compact ($3.8k); null when none or without billing. */
+  paidBill: string | null;
 }
 
 export interface PayPeriodCard { day: number; days: number; label: string }
@@ -91,32 +97,26 @@ function stages(abilities: readonly string[], c: PipelineCounts): { stage: Stage
       active: (p: string) => p.startsWith("/evv"),
     } as Item] : []),
   ];
+  // Waystar Queue is the parent row; SidebarBody draws Sent, Denied and Paid beneath it.
   const revenue: Item[] = has("billing") ? [
-    { key: "waystar", href: "/billing?tab=queue", label: "Waystar Queue", title: "Waystar Queue", icon: WaystarIcon, value: c.readyToBill ? <span className="font-medium text-[#24573F] [font-variant-numeric:tabular-nums]">{c.readyToBill}</span> : null, active: (p, t) => p.startsWith("/billing") && t !== "denials" },
-    { key: "denials", href: "/billing?tab=denials", label: "Denials", title: "Denials", icon: DenialsIcon, iconColor: "#A62B2B", value: c.denials ? <span className="font-medium text-[#A62B2B] [font-variant-numeric:tabular-nums]">{c.denials}</span> : null, active: (p, t) => p.startsWith("/billing") && t === "denials" },
+    { key: "waystar", href: "/billing?tab=queue", label: "Waystar Queue", title: "Waystar Queue", icon: WaystarIcon, active: (p) => p.startsWith("/billing") },
   ] : [];
   if (has("view_pay")) revenue.push({ key: "payroll", href: "/reports/payroll", label: "Payroll", title: "Payroll", icon: PayrollIcon, active: (p) => p.startsWith("/reports/payroll") });
   return [{ stage: 1 as Stage, items: care }, { stage: 2 as Stage, items: docs }, { stage: 3 as Stage, items: revenue }].filter((s) => s.items.length > 0);
 }
 
 /**
- * Three states (Dec 12, 2026, Tycoon's fluid-peek reference in docs/design-refs/sidebar/):
- * docked reserves a 248px slot; collapsed shrinks the slot to 0 while the panel, still 248px wide,
- * slides off to the left, so no label ever wraps mid-motion; peeking floats the panel back over the
- * workspace as a frosted sheet when the pointer rests on the left edge, without moving the page.
- * Docked or collapsed is remembered in a cookie that the server layout reads, so a reload while
- * collapsed never flashes the sidebar open.
+ * Two states (Dec 13, 2026, Tycoon's billing sidebar references): docked is the 248px spine;
+ * collapsed is a 64px icon rail that keeps every area one click away, with the Waystar icon
+ * opening a quick-jump flyout of the four billing stages. The panel never changes width while it
+ * slides, so no label wraps mid-motion. ⌘\ / Ctrl+\ toggles with no animation. Docked or collapsed
+ * is remembered in a cookie the server layout reads, so a reload never flashes the wrong state.
+ * (The Dec 12 left-edge peek retired with the rail: the rail now sits on that edge.)
  */
-type Mode = "docked" | "collapsed" | "peeking";
+type Mode = DockPref;
 
-interface SidebarCtx { mode: Mode; dock: () => void }
+interface SidebarCtx { mode: Mode; instant: boolean; dock: () => void; collapse: () => void }
 const Ctx = createContext<SidebarCtx | null>(null);
-
-const ENTER_DELAY = 65;
-const LEAVE_GRACE = 180;
-/** After Collapse, the edge stays quiet this long, or until the pointer has moved right of REARM_X. */
-const REARM_MS = 350;
-const REARM_X = 48;
 
 function savePref(p: DockPref) {
   document.cookie = `${SIDEBAR_COOKIE}=${p}; path=/; max-age=31536000; samesite=lax`;
@@ -124,160 +124,56 @@ function savePref(p: DockPref) {
 
 export function PipelineSidebarProvider({ initial, children }: { initial: DockPref; children: ReactNode }) {
   const [mode, setModeState] = useState<Mode>(initial);
-  /** The panel keeps its floating shape while it slides out after a peek, so only the transform moves. */
-  const [float, setFloat] = useState(false);
   const [instant, setInstant] = useState(false);
   const modeRef = useRef(mode);
-  const enterT = useRef<number | undefined>(undefined);
-  const leaveT = useRef<number | undefined>(undefined);
-  const armedAt = useRef(0);
-  const armed = useRef(true);
-  const dragging = useRef(false);
-  const panelRef = useRef<HTMLElement | null>(null);
 
   const setMode = useCallback((next: Mode, opts: { instant?: boolean } = {}) => {
-    window.clearTimeout(enterT.current);
-    window.clearTimeout(leaveT.current);
-    const prev = modeRef.current;
     modeRef.current = next;
     if (opts.instant) {
       setInstant(true);
       requestAnimationFrame(() => requestAnimationFrame(() => setInstant(false)));
     }
-    if (next === "peeking") setFloat(true);
-    else if (next === "docked") setFloat(false);
-    else if (prev === "docked") setFloat(false);
-    if (next === "collapsed" && prev === "docked") { armed.current = false; armedAt.current = performance.now(); }
-    if (next !== "peeking") savePref(next === "docked" ? "docked" : "collapsed");
+    savePref(next);
     setModeState(next);
   }, []);
 
   const dock = useCallback(() => setMode("docked"), [setMode]);
   const collapse = useCallback(() => setMode("collapsed"), [setMode]);
 
-  // ⌘\ / Ctrl+\ toggles docked and collapsed with no animation; Escape dismisses a peek.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
         setMode(modeRef.current === "docked" ? "collapsed" : "docked", { instant: true });
-      } else if (e.key === "Escape" && modeRef.current === "peeking" && !panelRef.current?.querySelector('[aria-expanded="true"]')) {
-        setMode("collapsed");
       }
     };
-    // The edge re-arms once the pointer has left it after a collapse.
-    const onMove = (e: PointerEvent) => { if (!armed.current && e.clientX > REARM_X) armed.current = true; };
-    const onDragStart = () => { dragging.current = true; window.clearTimeout(enterT.current); };
-    const onDragEnd = () => { dragging.current = false; };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("dragstart", onDragStart);
-    window.addEventListener("dragend", onDragEnd);
-    window.addEventListener("drop", onDragEnd);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("dragstart", onDragStart);
-      window.removeEventListener("dragend", onDragEnd);
-      window.removeEventListener("drop", onDragEnd);
-      window.clearTimeout(enterT.current);
-      window.clearTimeout(leaveT.current);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [setMode]);
 
-  const edge = {
-    enter: (e: React.PointerEvent) => {
-      window.clearTimeout(leaveT.current);
-      if (modeRef.current !== "collapsed" || e.pointerType !== "mouse" || e.buttons !== 0 || dragging.current) return;
-      if (!armed.current && performance.now() - armedAt.current < REARM_MS) return;
-      armed.current = true;
-      enterT.current = window.setTimeout(() => { if (modeRef.current === "collapsed" && !dragging.current) setMode("peeking"); }, ENTER_DELAY);
-    },
-    move: (e: React.PointerEvent) => {
-      // A held button means a drag (a shift card heading for the edge): never peek under it.
-      if (e.buttons !== 0) window.clearTimeout(enterT.current);
-    },
-    leave: () => { window.clearTimeout(enterT.current); if (modeRef.current === "peeking") panel.leave(); },
-  };
-  const panel = {
-    enter: () => window.clearTimeout(leaveT.current),
-    leave: () => {
-      if (modeRef.current !== "peeking") return;
-      window.clearTimeout(leaveT.current);
-      leaveT.current = window.setTimeout(() => {
-        // An open menu (account, setup) is portaled outside the panel; stay out while it is open.
-        if (panelRef.current?.querySelector('[aria-expanded="true"]')) return;
-        if (modeRef.current === "peeking") setMode("collapsed");
-      }, LEAVE_GRACE);
-    },
-  };
-
-  return (
-    <Ctx.Provider value={{ mode, dock }}>
-      <InternalCtx.Provider value={{ mode, float, instant, dock, collapse, edge, panel, panelRef }}>
-        {children}
-      </InternalCtx.Provider>
-    </Ctx.Provider>
-  );
+  return <Ctx.Provider value={{ mode, instant, dock, collapse }}>{children}</Ctx.Provider>;
 }
-
-interface Internal {
-  mode: Mode; float: boolean; instant: boolean; dock: () => void; collapse: () => void;
-  edge: { enter: (e: React.PointerEvent) => void; move: (e: React.PointerEvent) => void; leave: () => void };
-  panel: { enter: () => void; leave: () => void };
-  panelRef: React.RefObject<HTMLElement | null>;
-}
-const InternalCtx = createContext<Internal | null>(null);
 
 /** The desktop spine. Hidden below `md`, where `PipelineDrawer` carries the same body. */
 export function PipelineSidebar(props: SidebarProps) {
-  const c = useContext(InternalCtx);
+  const c = useContext(Ctx);
   if (!c) throw new Error("PipelineSidebar needs PipelineSidebarProvider");
-  const { mode, float, instant, dock, collapse, edge, panel, panelRef } = c;
+  const { mode, instant, dock, collapse } = c;
   return (
     <>
       <div aria-hidden className="psb-slot hidden md:block" data-state={mode} data-instant={instant ? "" : undefined} />
-      {mode !== "docked" && (
-        <div aria-hidden className="psb-edge" data-state={mode} onPointerEnter={edge.enter} onPointerMove={edge.move} onPointerLeave={edge.leave}>
-          <span className="psb-lip" />
-        </div>
-      )}
-      <aside
-        ref={panelRef}
-        aria-label="Agency navigation"
-        className="psb-panel hidden md:flex"
-        data-state={mode}
-        data-float={float ? "" : undefined}
-        data-instant={instant ? "" : undefined}
-        inert={mode === "collapsed"}
-        onPointerEnter={panel.enter}
-        onPointerLeave={panel.leave}
-      >
+      <aside aria-label="Agency navigation" className="psb-panel hidden md:flex" data-state={mode} data-instant={instant ? "" : undefined} inert={mode === "collapsed"}>
         <Suspense fallback={<div className="flex-1" />}>
-          <SidebarBody {...props} mode={mode} onToggle={mode === "peeking" ? dock : collapse} onNavigate={mode === "peeking" ? collapse : undefined} />
+          <SidebarBody {...props} onToggle={collapse} />
+        </Suspense>
+      </aside>
+      <aside aria-label="Agency navigation" className="psb-rail hidden md:flex" data-state={mode} data-instant={instant ? "" : undefined} inert={mode !== "collapsed"}>
+        <Suspense fallback={<div className="flex-1" />}>
+          <SidebarRail {...props} onExpand={dock} />
         </Suspense>
       </aside>
     </>
   );
-}
-
-/** The quiet "Sidebar" button a page's top bar carries while the sidebar is collapsed. */
-export function SidebarReopen({ className }: { className?: string }) {
-  const c = useContext(Ctx);
-  if (!c || c.mode === "docked") return null;
-  return (
-    <button type="button" onClick={c.dock} aria-label="Show sidebar" title="Show sidebar (⌘\)"
-      className={cx("psb-press hidden h-8 shrink-0 items-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium text-[#68625A] ring-1 ring-[#181615]/8 hover:bg-[#F6F6F7] hover:text-[#1A1816] md:inline-flex", className)}>
-      <PanelLeft className="size-[15px]" strokeWidth={1.65} aria-hidden /> Sidebar
-    </button>
-  );
-}
-
-/** For pages without a top bar: a slim row holding the reopen button, hidden where a top bar exists. */
-export function SidebarReopenRow() {
-  const c = useContext(Ctx);
-  if (!c || c.mode === "docked") return null;
-  return <div data-sidebar-reopen-row className="-mt-2 mb-2 hidden shrink-0 md:flex"><SidebarReopen /></div>;
 }
 
 /** Phones: a top bar with the drawer trigger, and the spine sliding over from the left. */
@@ -291,7 +187,7 @@ export function PipelineDrawer(props: SidebarProps) {
         <SheetContent side="left" showCloseButton={false} className="w-[280px] gap-0 border-[#ECEAE6] bg-[#FAFAFA] p-0 data-[side=left]:sm:max-w-[280px]">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <Suspense fallback={null}>
-            <SidebarBody {...props} mode="docked" onToggle={() => setOpen(false)} onNavigate={() => setOpen(false)} drawer />
+            <SidebarBody {...props} onToggle={() => setOpen(false)} onNavigate={() => setOpen(false)} drawer />
           </Suspense>
         </SheetContent>
       </Sheet>
@@ -299,12 +195,33 @@ export function PipelineDrawer(props: SidebarProps) {
   );
 }
 
-/** Spine bead colours, one per stage, matching the reference. */
-const BEAD: Record<Stage, string> = { 1: "#B85A3F", 2: "#2563EB", 3: "#156B45" };
+/** Spine bead colours, one per stage. Revenue cycle is Forest Green, the billing indicator. */
+const BEAD: Record<Stage, string> = { 1: "#B85A3F", 2: "#2563EB", 3: "#2F6B4F" };
 
-function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, gear, openAccess, logout, mode, onToggle, onNavigate, drawer = false }: SidebarProps & { mode: Mode; onToggle: () => void; onNavigate?: () => void; drawer?: boolean }) {
+/** The four billing stages under Waystar Queue, with the figure each one carries. */
+interface BillingStage { tab: BillingTab; label: string; value: ReactNode; flyValue: ReactNode }
+function billingStages(c: PipelineCounts): BillingStage[] {
+  const amount = (v: string | null) => v ? <span className="psb-amt [font-variant-numeric:tabular-nums]">{v}</span> : null;
+  const denied = c.denials ? <span className="psb-denied" aria-label={`${c.denials} denied`}>{c.denials}</span> : null;
+  return [
+    { tab: "queue", label: "Waystar Queue", value: amount(c.readyToBill), flyValue: amount(c.readyToBill) },
+    { tab: "sent", label: "Sent", value: amount(c.sentBill), flyValue: amount(c.sentBill) },
+    { tab: "denials", label: "Denied", value: denied, flyValue: c.denials ? <span className="font-semibold text-[#A62B2B] [font-variant-numeric:tabular-nums]">{c.denials}</span> : null },
+    { tab: "paid", label: "Paid", value: amount(c.paidBill), flyValue: amount(c.paidBill) },
+  ];
+}
+const billingHref = (t: BillingTab) => `/billing?tab=${t}`;
+
+/** On /billing a stage link switches in place (every stage is already loaded); elsewhere it navigates. */
+function onStageClick(e: React.MouseEvent, t: BillingTab, after?: () => void) {
+  if (isPlainClick(e) && switchBillingTab(t)) e.preventDefault();
+  after?.();
+}
+
+function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, gear, openAccess, logout, onToggle, onNavigate, drawer = false }: SidebarProps & { onToggle: () => void; onNavigate?: () => void; drawer?: boolean }) {
   const path = usePathname();
   const tab = useSearchParams().get("tab");
+  const billTab = billingTabOf(path, tab);
   const onHome = path === "/";
   // The card opens payroll close for anyone who may see pay; otherwise the payroll-to-billing bridge.
   const payHref = abilities.includes("view_pay") ? "/reports/payroll" : abilities.includes("billing") ? "/pay-period" : null;
@@ -312,7 +229,6 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
   const canPay = payHref !== null;
   const pct = Math.min(100, Math.round((pay.day / Math.max(1, pay.days)) * 100));
   const groups = stages(abilities, counts);
-  const peeking = mode === "peeking";
 
   // One hover pill, one active pill and the bead glide between rows; they are placed by writing
   // their style from refs, so hovering never re-renders the spine.
@@ -340,6 +256,7 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
     const nav = navRef.current;
     if (!nav) return;
     const row = nav.querySelector<HTMLElement>('a[data-row][aria-current="page"]');
+    if (activeRef.current) activeRef.current.dataset.tone = row?.dataset.tone ?? "";
     place(activeRef.current, row);
     const bead = beadRef.current;
     if (!bead) return;
@@ -351,15 +268,39 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
     place(bead, row, 5);
   }, [place]);
 
+  // A keyboard stage switch (1 to 4 on Billing) moves the indicator with no glide: the nav carries
+  // data-instant until the move has landed.
+  useEffect(() => {
+    let t: number | undefined;
+    const on = () => {
+      const nav = navRef.current;
+      if (!nav) return;
+      nav.dataset.instant = "true";
+      // Fallback for a key that changed nothing: the flag never outlives a moment.
+      window.clearTimeout(t);
+      t = window.setTimeout(() => { delete nav.dataset.instant; }, 600);
+    };
+    window.addEventListener(INSTANT_NAV_EVENT, on);
+    return () => { window.removeEventListener(INSTANT_NAV_EVENT, on); window.clearTimeout(t); };
+  }, []);
+
   useLayoutEffect(() => {
     placeActive();
+    const nav = navRef.current;
+    let raf = 0;
+    if (nav?.dataset.instant === "true") {
+      raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { delete nav.dataset.instant; }); });
+    }
     const ro = new ResizeObserver(() => placeActive());
-    if (navRef.current) ro.observe(navRef.current);
-    return () => ro.disconnect();
-  }, [placeActive, path, tab, mode]);
+    if (nav) ro.observe(nav);
+    return () => { ro.disconnect(); cancelAnimationFrame(raf); };
+  }, [placeActive, path, tab]);
 
   const hoverTo = (row: HTMLElement) => place(hoverRef.current, row);
   const hoverOff = () => { if (hoverRef.current) hoverRef.current.dataset.on = "false"; };
+
+  const rowClass = (on: boolean) => cx("psb-tap relative z-[1] flex min-h-9 items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-[13.5px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#B85A3F]/35",
+    on ? "font-semibold text-[#1A1816]" : "text-[#46413C] psb-hoverable");
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
@@ -369,17 +310,10 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
           <span className="block truncate text-[19px] font-medium leading-[1.2] tracking-[-0.02em] text-[#1A1816]" style={SERIF}>{orgName}</span>
           <span className="mt-0.5 block text-[11.5px] font-medium text-[#8C857D]">EVVora</span>
         </Link>
-        {peeking ? (
-          <button type="button" onClick={onToggle} aria-label="Pin sidebar open" title="Pin open (⌘\)"
-            className="psb-press mt-0.5 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] bg-white px-2.5 text-[12.5px] font-semibold text-[#1A1816] shadow-xs ring-1 ring-[#181615]/12 hover:bg-[#FAFAFA]">
-            <PanelLeft className="size-[14px]" strokeWidth={1.75} aria-hidden /> Pin
-          </button>
-        ) : (
-          <button type="button" onClick={onToggle} aria-label={drawer ? "Close navigation" : "Collapse sidebar"} title={drawer ? "Close" : "Collapse (⌘\)"}
-            className="psb-press mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#8C857D] hover:bg-[#F0EEEA] hover:text-[#1A1816]">
-            <PanelLeft className="size-[17px]" strokeWidth={1.65} />
-          </button>
-        )}
+        <button type="button" onClick={onToggle} aria-label={drawer ? "Close navigation" : "Collapse sidebar"} title={drawer ? "Close" : "Collapse (⌘\\)"}
+          className="psb-press mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#8C857D] hover:bg-[#F0EEEA] hover:text-[#1A1816]">
+          <PanelLeft className="size-[17px]" strokeWidth={1.65} />
+        </button>
       </div>
 
       <div className="shrink-0 px-3">
@@ -408,15 +342,41 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
               </div>
               <ul data-rail data-bead={BEAD[stage]} className="ml-[13px] space-y-0.5 border-l-2 pl-2" style={{ borderColor: s.rail }}>
                 {items.map((it) => {
-                  const on = it.active(path, tab);
                   const Ic = it.icon;
+                  if (it.key === "waystar") {
+                    const [head, ...subs] = billingStages(counts);
+                    const on = billTab === "queue";
+                    return (
+                      <li key={it.key}>
+                        <Link href={billingHref("queue")} onClick={(e) => onStageClick(e, "queue", onNavigate)} aria-current={on ? "page" : undefined} data-row data-tone="rev"
+                          onPointerEnter={(e) => hoverTo(e.currentTarget)} className={rowClass(on)}>
+                          <span className="flex shrink-0" style={{ color: on ? FULL[stage] : s.icon }}><Ic size={16} /></span>
+                          <span className="min-w-0 flex-1">{head.label}</span>
+                          {head.value && <span className={cx("shrink-0 text-[12.5px]", on && "psb-on")}>{head.value}</span>}
+                        </Link>
+                        <ul aria-label="Waystar stages" className="ml-3.5 mt-0.5 space-y-0.5 border-l border-[#E9E8E6] pl-3">
+                          {subs.map((b) => {
+                            const bon = billTab === b.tab;
+                            return (
+                              <li key={b.tab}>
+                                <Link href={billingHref(b.tab)} onClick={(e) => onStageClick(e, b.tab, onNavigate)} aria-current={bon ? "page" : undefined} data-row data-tone="rev"
+                                  onPointerEnter={(e) => hoverTo(e.currentTarget)} className={cx(rowClass(bon), "min-h-8 py-1 text-[13px]")}>
+                                  <span className="min-w-0 flex-1">{b.label}</span>
+                                  {b.value && <span className={cx("shrink-0 text-[12px]", bon && "psb-on")}>{b.value}</span>}
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </li>
+                    );
+                  }
+                  const on = it.active(path, tab);
                   const iconColor = on ? (it.iconColor ?? FULL[stage]) : (it.iconColor ?? s.icon);
                   return (
                     <li key={it.key}>
                       <Link href={it.href} onClick={onNavigate} aria-current={on ? "page" : undefined} data-row
-                        onPointerEnter={(e) => hoverTo(e.currentTarget)}
-                        className={cx("relative z-[1] flex min-h-9 items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-[13.5px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#B85A3F]/35",
-                          on ? "font-semibold text-[#1A1816]" : "text-[#46413C] hover:text-[#1A1816]")}>
+                        onPointerEnter={(e) => hoverTo(e.currentTarget)} className={rowClass(on)}>
                         <span className="flex shrink-0" style={{ color: iconColor }}><Ic size={16} /></span>
                         <span className="min-w-0 flex-1">{it.label}</span>
                         {it.value && <span className="shrink-0 text-[12.5px]">{it.value}</span>}
@@ -452,49 +412,213 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
         </div>
 
       <div className="flex shrink-0 items-center gap-1 px-3 pb-3 pt-1">
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<button type="button" aria-label="Account" className="psb-press flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] p-1.5 text-left hover:bg-[#F0EEEA]" />}>
-            <Avatar name={userName} size={30} />
-            <span className="min-w-0 flex-1 leading-[1.2]">
-              <span className="block truncate text-[13.5px] font-semibold text-[#1A1816]">{userName.split(" ")[0]}</span>
-              <span className="block text-[12px] text-[#8C857D]">{ROLE_LABEL[role]}</span>
-            </span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="top" className="w-60">
-            <DropdownMenuGroup><DropdownMenuLabel><div className="truncate text-[13px] font-medium text-text-strong">{userName}</div><div className="truncate text-[13px] font-normal text-muted-foreground">{email}</div></DropdownMenuLabel></DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href="/me" onClick={onNavigate} />}><User className="size-4" /> My profile</DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/services" onClick={onNavigate} />}><FileText className="size-4" /> 245D service types</DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/?tour=1" onClick={onNavigate} />}><Compass className="size-4" /> Take the tour</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            {logout
-              ? <form action={logout}><DropdownMenuItem render={<button type="submit" className="w-full" />}><LogOut className="size-4" /> Log out</DropdownMenuItem></form>
-              : <DropdownMenuItem render={<Link href="/login" />}><LogOut className="size-4" /> Sign in as someone else</DropdownMenuItem>}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {openAccess && (
-          <span title="This link opens without a password, so anyone who has it can read every record. Set REQUIRE_LOGIN=1 to turn the login back on." aria-label="No password set on this deployment" className="flex size-8 items-center justify-center">
-            <span className="size-2.5 rounded-full bg-warn" />
-          </span>
-        )}
-        {gear.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<button type="button" aria-label="Agency setup and reports" title="Setup & reports" className="psb-press flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#68625A] hover:bg-[#F0EEEA] hover:text-[#1A1816]" />}><Settings className="size-[17px]" strokeWidth={1.65} /></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" className="w-60">
-              {gear.map((g, i) => (
-                <DropdownMenuGroup key={g.label}>
-                  {i > 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuLabel className="text-[12px] font-medium uppercase tracking-[0.11em] text-hint">{g.label}</DropdownMenuLabel>
-                  {g.items.map((it) => {
-                    const Ic = Icon[it.icon];
-                    return <DropdownMenuItem key={it.href} render={<Link href={it.href} onClick={onNavigate} />}><Ic size={16} /> {it.label}</DropdownMenuItem>;
-                  })}
-                </DropdownMenuGroup>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        <AccountMenu userName={userName} email={email} role={role} logout={logout} onNavigate={onNavigate} />
+        {openAccess && <OpenAccessDot />}
+        <GearMenu gear={gear} onNavigate={onNavigate} />
       </div>
     </div>
+  );
+}
+
+function OpenAccessDot() {
+  return (
+    <span title="This link opens without a password, so anyone who has it can read every record. Set REQUIRE_LOGIN=1 to turn the login back on." aria-label="No password set on this deployment" className="flex size-8 shrink-0 items-center justify-center">
+      <span className="size-2.5 rounded-full bg-warn" />
+    </span>
+  );
+}
+
+function AccountMenu({ userName, email, role, logout, onNavigate, compact = false }: Pick<SidebarProps, "userName" | "email" | "role" | "logout"> & { onNavigate?: () => void; compact?: boolean }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<button type="button" aria-label="Account" title={compact ? userName : undefined}
+        className={cx("psb-press flex items-center rounded-[10px] text-left hover:bg-[#F0EEEA]", compact ? "size-11 justify-center" : "min-w-0 flex-1 gap-2.5 p-1.5")} />}>
+        <Avatar name={userName} size={compact ? 34 : 30} />
+        {!compact && (
+          <span className="min-w-0 flex-1 leading-[1.2]">
+            <span className="block truncate text-[13.5px] font-semibold text-[#1A1816]">{userName.split(" ")[0]}</span>
+            <span className="block text-[12px] text-[#8C857D]">{ROLE_LABEL[role]}</span>
+          </span>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side={compact ? "right" : "top"} className="w-60">
+        <DropdownMenuGroup><DropdownMenuLabel><div className="truncate text-[13px] font-medium text-text-strong">{userName}</div><div className="truncate text-[13px] font-normal text-muted-foreground">{email}</div></DropdownMenuLabel></DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem render={<Link href="/me" onClick={onNavigate} />}><User className="size-4" /> My profile</DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/services" onClick={onNavigate} />}><FileText className="size-4" /> 245D service types</DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/?tour=1" onClick={onNavigate} />}><Compass className="size-4" /> Take the tour</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {logout
+          ? <form action={logout}><DropdownMenuItem render={<button type="submit" className="w-full" />}><LogOut className="size-4" /> Log out</DropdownMenuItem></form>
+          : <DropdownMenuItem render={<Link href="/login" />}><LogOut className="size-4" /> Sign in as someone else</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function GearMenu({ gear, onNavigate, compact = false }: { gear: GearGroup[]; onNavigate?: () => void; compact?: boolean }) {
+  if (!gear.length) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<button type="button" aria-label="Agency setup and reports" title="Setup & reports" className="psb-press flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#68625A] hover:bg-[#F0EEEA] hover:text-[#1A1816]" />}><Settings className="size-[17px]" strokeWidth={1.65} /></DropdownMenuTrigger>
+      <DropdownMenuContent align={compact ? "start" : "end"} side={compact ? "right" : "top"} className="w-60">
+        {gear.map((g, i) => (
+          <DropdownMenuGroup key={g.label}>
+            {i > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel className="text-[12px] font-medium uppercase tracking-[0.11em] text-hint">{g.label}</DropdownMenuLabel>
+            {g.items.map((it) => {
+              const Ic = Icon[it.icon];
+              return <DropdownMenuItem key={it.href} render={<Link href={it.href} onClick={onNavigate} />}><Ic size={16} /> {it.label}</DropdownMenuItem>;
+            })}
+          </DropdownMenuGroup>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The collapsed sidebar: a 64px icon rail. Every area keeps its icon and its exception marks (a
+ * live dot on Schedule, a hold dot on Notes, the denied count on Waystar); the Waystar icon opens
+ * the billing quick-jump flyout.
+ */
+function SidebarRail({ abilities, counts, userName, email, role, gear, openAccess, logout, onExpand }: SidebarProps & { onExpand: () => void }) {
+  const path = usePathname();
+  const tab = useSearchParams().get("tab");
+  const groups = stages(abilities, counts);
+  const onHome = path === "/";
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col items-center">
+      <div className="flex shrink-0 flex-col items-center gap-2 pb-3 pt-4">
+        <button type="button" onClick={onExpand} aria-label="Expand sidebar" title="Expand (⌘\)"
+          className="psb-press flex size-9 items-center justify-center rounded-[9px] text-[#8C857D] hover:bg-[#F0EEEA] hover:text-[#1A1816]">
+          <PanelLeft className="size-[17px]" strokeWidth={1.65} />
+        </button>
+        <Link href="/" aria-label="EVVora AI" title="EVVora AI" aria-current={onHome ? "page" : undefined}
+          className={cx("loona-press psb-tap flex size-10 items-center justify-center rounded-[10px]", onHome ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "bg-[#FDF2EE]/70 ring-1 ring-[#181615]/6 hover:bg-white")}>
+          <LoonaMark size={22} />
+        </Link>
+      </div>
+      <nav aria-label="Areas" className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overflow-x-hidden pb-3">
+        {groups.map(({ stage, items }) => (
+          <div key={stage} className="flex w-full flex-col items-center">
+            <span aria-hidden className="my-2 h-px w-8 bg-[#E6E3DE]" />
+            <ul className="flex flex-col items-center gap-1" aria-label={STAGE[stage].name}>
+              {items.map((it) => {
+                if (it.key === "waystar") return <li key={it.key}><WaystarRailItem counts={counts} path={path} tab={tab} /></li>;
+                const on = it.active(path, tab);
+                const Ic = it.icon;
+                const mark = it.key === "schedule" && counts.live > 0 ? "#B85A3F" : it.key === "notes" && counts.noteHolds ? "#B45309" : null;
+                return (
+                  <li key={it.key}>
+                    <Link href={it.href} aria-label={it.title} title={it.title} aria-current={on ? "page" : undefined}
+                      className={cx("psb-tap relative flex size-10 items-center justify-center rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-[#B85A3F]/35",
+                        on ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "psb-hoverable")}
+                      style={{ color: on ? (it.iconColor ?? FULL[stage]) : (it.iconColor ?? STAGE[stage].icon) }}>
+                      <Ic size={18} />
+                      {mark && <span aria-hidden className="absolute right-[7px] top-[7px] size-[7px] rounded-full ring-2 ring-[#FAF9F7]" style={{ backgroundColor: mark }} />}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+      <div className="flex shrink-0 flex-col items-center gap-1.5 pb-3 pt-2">
+        {openAccess && <OpenAccessDot />}
+        <GearMenu gear={gear} compact />
+        <AccountMenu userName={userName} email={email} role={role} logout={logout} compact />
+      </div>
+    </div>
+  );
+}
+
+const FLY_CLOSE_GRACE = 110;
+const finePointer = () => typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+/**
+ * The Waystar icon on the rail and its quick-jump flyout: hover (fine pointers, with a short close
+ * grace so the pointer can cross the gap), click or keyboard focus opens it beside the icon. It is
+ * portaled to the body with fixed coordinates, so nothing in the rail can clip it.
+ */
+function WaystarRailItem({ counts, path, tab }: { counts: PipelineCounts; path: string; tab: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const flyRef = useRef<HTMLDivElement | null>(null);
+  const closeT = useRef<number | undefined>(undefined);
+  const billTab = billingTabOf(path, tab);
+  const items = billingStages(counts);
+  const id = "psb-waystar-flyout";
+
+  const measure = useCallback(() => {
+    const b = btnRef.current?.getBoundingClientRect();
+    if (!b) return;
+    const h = flyRef.current?.offsetHeight ?? 220;
+    setPos({ left: b.right + 10, top: Math.max(8, Math.min(window.innerHeight - h - 8, b.top - 14)) });
+  }, []);
+  const show = useCallback(() => {
+    window.clearTimeout(closeT.current);
+    measure();
+    // First open mounts the flyout closed, then opens it a frame later so it grows in.
+    if (flyRef.current) setOpen(true);
+    else requestAnimationFrame(() => requestAnimationFrame(() => setOpen(true)));
+  }, [measure]);
+  const hide = useCallback(() => { window.clearTimeout(closeT.current); setOpen(false); }, []);
+  const hideSoon = useCallback(() => { window.clearTimeout(closeT.current); closeT.current = window.setTimeout(() => setOpen(false), FLY_CLOSE_GRACE); }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { hide(); btnRef.current?.focus(); } };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!btnRef.current?.contains(t) && !flyRef.current?.contains(t)) hide();
+    };
+    const onResize = () => measure();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("resize", onResize);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onDown); window.removeEventListener("resize", onResize); };
+  }, [open, hide, measure]);
+  useEffect(() => () => window.clearTimeout(closeT.current), []);
+
+  const on = billTab !== null;
+  return (
+    <>
+      <button ref={btnRef} type="button" aria-label={`Waystar${counts.denials ? `, ${counts.denials} denied` : ""}`} aria-haspopup="menu" aria-expanded={open} aria-controls={id}
+        onClick={() => (open ? hide() : show())}
+        onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) show(); }}
+        onPointerEnter={() => { if (finePointer()) show(); }}
+        onPointerLeave={() => { if (finePointer()) hideSoon(); }}
+        className={cx("psb-tap relative flex size-10 items-center justify-center rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]/35",
+          on ? "bg-[#EBF4EF]" : "psb-hoverable")}
+        style={{ color: on ? FULL[3] : STAGE[3].icon }}>
+        <WaystarIcon size={18} />
+        {counts.denials ? <span aria-hidden className="psb-rail-badge">{counts.denials > 99 ? "99+" : counts.denials}</span> : null}
+      </button>
+      {/* Portaled only once it has been asked for, so the server and first client render agree. */}
+      {pos && createPortal(
+        <div ref={flyRef} id={id} role="menu" aria-label="Waystar stages" data-open={open ? "true" : "false"} className="psb-fly"
+          style={{ top: pos.top, left: pos.left }}
+          onPointerEnter={() => window.clearTimeout(closeT.current)}
+          onPointerLeave={() => { if (finePointer()) hideSoon(); }}>
+          <div className="px-3 pb-1.5 pt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#8C857D]">03 Revenue cycle, Waystar</div>
+          {items.map((b) => {
+            const bon = billTab === b.tab;
+            return (
+              <Link key={b.tab} role="menuitem" href={billingHref(b.tab)} tabIndex={open ? 0 : -1} aria-current={bon ? "page" : undefined}
+                onClick={(e) => onStageClick(e, b.tab, hide)}
+                className={cx("psb-tap flex h-9 items-center justify-between gap-4 rounded-[8px] px-3 text-[13.5px] outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]/35",
+                  bon ? "bg-[#EBF4EF] font-semibold text-[#1A1816]" : "text-[#46413C] psb-hoverable")}>
+                <span>{b.label}</span>
+                {b.flyValue && <span className={cx("text-[12.5px]", bon && "psb-on")}>{b.flyValue}</span>}
+              </Link>
+            );
+          })}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
