@@ -513,7 +513,7 @@ function SidebarRail({ abilities, counts, userName, email, role, gear, openAcces
           className="psb-press flex size-9 items-center justify-center rounded-[9px] text-[#8C857D] hover:bg-[#F0EEEA] hover:text-[#1A1816]">
           <PanelLeft className="size-[17px]" strokeWidth={1.65} />
         </button>
-        <RailTip label="EVVora AI" detail={<kbd className="inline-flex h-5 items-center rounded-[5px] bg-white/15 px-1.5 font-mono text-[11.5px] font-medium text-white/90">⌘K</kbd>}>
+        <RailTip label="EVVora AI">
           <Link href="/" aria-label="EVVora AI" aria-current={onHome ? "page" : undefined}
             className={cx("loona-press psb-tap flex size-10 items-center justify-center rounded-[10px]", onHome ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "bg-[#FDF2EE]/70 ring-1 ring-[#181615]/6 hover:bg-white data-[popup-open]:bg-white")}>
             <LoonaMark size={22} />
