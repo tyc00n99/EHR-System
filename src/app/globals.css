@@ -972,10 +972,13 @@ nav[data-instant="true"] .psb-glide { transition-duration: 0ms !important; }
   transform-origin: var(--transform-origin);
   transition: opacity 125ms cubic-bezier(0.23, 1, 0.32, 1), transform 125ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.psb-tip[data-starting-style], .psb-tip[data-ending-style] { opacity: 0; transform: scale(0.97); }
-.psb-tip[data-instant] { transition: none !important; }
+.psb-tip[data-starting-style], .psb-tip[data-ending-style] { opacity: 0; transform: translateX(-4px) scale(0.96); }
+.psb-tip[data-instant], .psb-tip[data-snap] { transition: none !important; }
 @media not ((hover: hover) and (pointer: fine)) { .psb-tip { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .psb-tip { transition: opacity 100ms ease; }
   .psb-tip[data-starting-style], .psb-tip[data-ending-style] { transform: none; }
 }
+/* A 14px invisible bridge on the flyout's left edge, so a diagonal move from the Waystar icon
+   into a lower row never crosses dead space and closes the menu. */
+.psb-fly::before { content: ""; position: absolute; top: 0; bottom: 0; left: -14px; width: 14px; }
