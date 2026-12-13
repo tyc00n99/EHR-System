@@ -130,6 +130,15 @@ ALTER TABLE "visit_edits" ADD COLUMN "organization_id" uuid;
 --> statement-breakpoint
 ALTER TABLE "visits" ADD COLUMN "organization_id" uuid;
 --> statement-breakpoint
+-- The backfill only stamps the agency on existing rows. The insert-only and signed-note guards
+-- (0041) would refuse that UPDATE, so they are paused for the backfill and restored right after,
+-- inside the same migration transaction.
+ALTER TABLE "visits" DISABLE TRIGGER "visits_guard_locked";
+--> statement-breakpoint
+ALTER TABLE "note_versions" DISABLE TRIGGER "note_versions_insert_only";
+--> statement-breakpoint
+ALTER TABLE "note_addenda" DISABLE TRIGGER "note_addenda_insert_only";
+--> statement-breakpoint
 UPDATE "admin_tasks" SET "organization_id" = (SELECT id FROM organizations ORDER BY created_at LIMIT 1) WHERE "organization_id" IS NULL;
 --> statement-breakpoint
 UPDATE "assignments" SET "organization_id" = (SELECT id FROM organizations ORDER BY created_at LIMIT 1) WHERE "organization_id" IS NULL;
@@ -239,6 +248,12 @@ UPDATE "users" SET "organization_id" = (SELECT id FROM organizations ORDER BY cr
 UPDATE "visit_edits" SET "organization_id" = (SELECT id FROM organizations ORDER BY created_at LIMIT 1) WHERE "organization_id" IS NULL;
 --> statement-breakpoint
 UPDATE "visits" SET "organization_id" = (SELECT id FROM organizations ORDER BY created_at LIMIT 1) WHERE "organization_id" IS NULL;
+--> statement-breakpoint
+ALTER TABLE "visits" ENABLE TRIGGER "visits_guard_locked";
+--> statement-breakpoint
+ALTER TABLE "note_versions" ENABLE TRIGGER "note_versions_insert_only";
+--> statement-breakpoint
+ALTER TABLE "note_addenda" ENABLE TRIGGER "note_addenda_insert_only";
 --> statement-breakpoint
 -- A brand-new database (no organisation yet) still holds the defaults earlier migrations seeded.
 -- They belong to no agency, so they go; ensureOrganizationDefaults() (src/db/org-defaults.ts) gives
