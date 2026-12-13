@@ -15,7 +15,7 @@ export const metadata = { title: "Log in" };
 // Bayer dither behind a frosted card. The hexes are the reference's own, not app theme tokens: this
 // page is the doorway, and it keeps one look whatever the app theme does.
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string; next?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; reset?: string; next?: string; reason?: string }> }) {
   const sp = await searchParams;
   const native = isNativeApp(await headers());
   const next = safeNext(sp.next);
@@ -41,6 +41,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             {sp.reset === "1" && (
               <p role="status" className="mb-4 rounded-full bg-[#E9F5EE] px-3.5 py-1.5 text-center text-[13px] font-medium text-[#2F6B4F]">
                 Your password is updated. Sign in with it here.
+              </p>
+            )}
+            {(sp.reason === "timeout" || sp.reason === "locked") && (
+              <p role="status" className="mb-4 rounded-[14px] bg-[#FCF6EC] px-3.5 py-2 text-center text-[13px] font-medium leading-[18px] text-[#9A5B13]">
+                {sp.reason === "locked"
+                  ? "Your shift session locked after 2 hours idle. Sign in to pick up where you left off; an open visit keeps running."
+                  : "You were signed out after 30 minutes with no activity, to keep client records private."}
               </p>
             )}
             {sp.error && (

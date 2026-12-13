@@ -4,7 +4,9 @@ import "server-only";
  * Text messages, currently through Twilio. Unconfigured, every send is a no-op that reports why,
  * so the app works without an account and nothing silently pretends a message went out.
  *
- * Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_FROM to turn it on.
+ * Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_FROM to turn it on. A text carries a
+ * client's first name and signing code, which is PHI, so texting also stays off until
+ * TWILIO_BAA_SIGNED=1 says a Business Associate Agreement with Twilio is in place (Dec 13, 2026).
  */
 
 export interface SmsResult {
@@ -15,7 +17,12 @@ export interface SmsResult {
 }
 
 export function smsConfigured(): boolean {
-  return Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM);
+  return twilioBaaSigned() && Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM);
+}
+
+/** Texting carries PHI; it needs a signed BAA with Twilio, recorded as TWILIO_BAA_SIGNED=1. */
+export function twilioBaaSigned(): boolean {
+  return process.env.TWILIO_BAA_SIGNED === "1";
 }
 
 /** Digits only, with a leading +1 for the ten-digit US numbers this app collects. */
@@ -31,7 +38,11 @@ export function toE164(raw: string | null | undefined): string | null {
 export async function sendSms(to: string, body: string): Promise<SmsResult> {
   const number = toE164(to);
   if (!number) return { sent: false, reason: "The phone number is not a number we can text." };
-  if (!smsConfigured()) return { sent: false, reason: "Texting is off. An admin can turn it on by adding the Twilio settings to the app's environment." };
+  if (!smsConfigured()) {
+    return { sent: false, reason: process.env.TWILIO_ACCOUNT_SID && !twilioBaaSigned()
+      ? "Texting is off until a Business Associate Agreement with Twilio is signed (TWILIO_BAA_SIGNED=1)."
+      : "Texting is off. An admin can turn it on by adding the Twilio settings to the app's environment." };
+  }
 
   const sid = process.env.TWILIO_ACCOUNT_SID!;
   const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN!}`).toString("base64");

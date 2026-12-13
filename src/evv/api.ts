@@ -4,9 +4,10 @@
  * carrying the same session token, so the caregiver app can use the login endpoint's token
  * without a cookie jar. Nothing here touches `next/headers`, so it is testable and reusable.
  */
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, runAsSystem, schema } from "@/db";
+import { checkSessionToken } from "@/db/session-store";
 import { SESSION_COOKIE, abilitiesFor, loginRequired, type CurrentUser, type Role } from "@/lib/auth";
 import { makeCtx, type EvvCtx } from "./context";
 import { hasEvvPermission, type EvvPermission } from "./permissions";
@@ -24,11 +25,11 @@ function tokenFrom(req: Request): string | null {
 
 async function userFromToken(token: string): Promise<CurrentUser | null> {
   const db = await getDb();
-  // Read as the system: the token is what tells us the agency.
-  const [r] = await runAsSystem(() => db.select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName, organizationId: schema.users.organizationId, organizationName: schema.organizations.name })
-    .from(schema.sessions).innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id)).innerJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id)).leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id))
-    .where(and(eq(schema.sessions.id, token), gt(schema.sessions.expiresAt, new Date()), eq(schema.users.active, true))).limit(1));
-  return r ? { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, abilities: await abilitiesFor(r.role, r.organizationId) } : null;
+  // Read as the system: the token is what tells us the agency. Same automatic-logoff rules as the cookie.
+  const check = await runAsSystem(() => checkSessionToken(db, token));
+  if (!check.ok) return null;
+  const r = check.row;
+  return { id: r.userId, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, abilities: await abilitiesFor(r.role, r.organizationId) };
 }
 
 /** Same open-access fallback the pages use when REQUIRE_LOGIN is off: the first active admin. */

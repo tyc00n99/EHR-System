@@ -10,6 +10,7 @@ import type { Db } from "./index";
 /** A database or an open transaction. Nested calls become savepoints. */
 export type Executor = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 import { auditLog, users } from "./schema";
+import { sanitizePhiMeta, type PhiAccessAction, type PhiMeta } from "@/lib/phi-audit";
 
 type TableWithId = PgTable & { id: PgTable["_"]["columns"][string] };
 
@@ -125,6 +126,27 @@ export function audited(db: Executor, actor: Actor) {
         recordId,
         after: after ?? null,
       });
+    },
+
+    /**
+     * Record that PHI was read ("view": a chart, a note, a file) or left the app ("export": a PDF
+     * or CSV download). Only ids, counts and short codes reach the log (src/lib/phi-audit.ts).
+     * Never throws: an audit write that fails is logged without PHI and the read goes on.
+     */
+    async phiAccess(input: { action: PhiAccessAction; resource: string; recordId: string | null; meta?: PhiMeta }): Promise<void> {
+      try {
+        const org = await orgFor(db, actor, undefined);
+        await db.insert(auditLog).values({
+          actorUserId: actor.userId,
+          ...orgField(org),
+          action: input.action,
+          tableName: input.resource,
+          recordId: input.recordId,
+          after: sanitizePhiMeta(input.meta),
+        });
+      } catch (err) {
+        console.error("[audit] phi access not recorded", input.action, input.resource, err instanceof Error ? err.message : "error");
+      }
     },
   };
 }

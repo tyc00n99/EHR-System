@@ -1,3 +1,4 @@
+import { logPhiAccess } from "@/lib/phi-log";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { getOrganization, periodLines } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
@@ -45,5 +46,6 @@ export async function GET(req: Request) {
     rows: by.map((r) => ({ name: r.name, visits: r.visits, hours: hours(r.minutes), units: r.units, rate: money(r.rate), cost: money((r.minutes / 60) * r.rate), unsigned: r.unsigned })),
     totals: { name: "Total", visits: by.reduce((n, r) => n + r.visits, 0), hours: hours(totalMinutes), units: by.reduce((n, r) => n + r.units, 0), rate: "", cost: money(totalCost), unsigned: by.reduce((n, r) => n + r.unsigned, 0) },
   }));
-  return new Response(new Uint8Array(buffer), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="payroll-${period.startDate}.pdf"` } });
+  await logPhiAccess(user.id, "export", "payroll", null, { report: "payroll", format: "pdf", from: period.startDate, caregivers: by.length });
+  return new Response(new Uint8Array(buffer), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="payroll-${period.startDate}.pdf"`, "Cache-Control": "private, no-store" } });
 }

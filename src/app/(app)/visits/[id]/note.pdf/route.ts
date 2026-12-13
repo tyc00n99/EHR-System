@@ -1,3 +1,4 @@
+import { logPhiAccess } from "@/lib/phi-log";
 import { notFound } from "next/navigation";
 import { canViewPerson, getPerson, getVisit } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
@@ -18,6 +19,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const key = contentKey([id, record.visit, person.firstName, person.lastName, person.signatureStyle, "named", "forest-dec2026-2"]);
   let buffer = await cachedPdfAnywhere(key);
   if (!buffer) { buffer = (await buildNotesPdf(person, { visitId: id })).buffer; rememberPdfEverywhere(key, buffer); }
+  // Opened in the note reader (inline) is a view of one note; the same bytes saved are still that view.
+  await logPhiAccess(user.id, "view", "visits", id, { personId: record.visit.personId, format: "pdf" });
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(record.visit.clockInAt);
   const name = notesDocName({ clients: [`${person.firstName} ${person.lastName}`], from: day, to: day, count: 1 });
   return new Response(new Uint8Array(buffer), {

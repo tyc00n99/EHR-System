@@ -7,6 +7,8 @@ import type { CurrentUser } from "@/lib/auth";
 import { explainAiError } from "@/lib/ai/extract-agreement";
 import { describeContext, runTool, seedKnownRefs, toolsFor, type ToolScope } from "./tools";
 import { routeModel } from "./models";
+import { getAnthropicClient, providerModelId, supportsServerFallback } from "../client";
+import { firstPartyModelId } from "../provider";
 import type { AssistantContext, AssistantEvent, ChatTurn } from "./types";
 
 /**
@@ -66,10 +68,6 @@ export function centralNow(d: Date): string {
   return d.toLocaleString("en-US", { timeZone: "America/Chicago", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 }
 
-function client() {
-  const workspace = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
-  return new Anthropic({ defaultHeaders: workspace ? { "anthropic-workspace-id": workspace } : undefined });
-}
 
 export async function runAssistant(user: CurrentUser, history: ChatTurn[], context: AssistantContext, emit: (e: AssistantEvent) => void, debugModel?: string | null): Promise<void> {
   const question = history[history.length - 1]?.text ?? "";
@@ -107,18 +105,18 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
     emit({ type: "sources", sources: fresh });
   };
   const used = new Set<string>();
-  const ai = client();
+  const ai = await getAnthropicClient();
   let wroteText = false;
   let answeredBy = "";
   // Server-side refusal fallbacks are a beta. If the API refuses the request because of them, the
   // question is retried once without them rather than failing.
-  let useFallback = model.fallback;
+  let useFallback = model.fallback && supportsServerFallback();
 
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       const open = (fallback: boolean) => {
         const stream = ai.beta.messages.stream({
-          model: model.id,
+          model: providerModelId(model.id),
           max_tokens: 16000,
           // Thinking is omitted: the fast models run at low effort, Opus and Fable at medium
           // (`effortFor` in models.ts).
@@ -151,7 +149,7 @@ export async function runAssistant(user: CurrentUser, history: ChatTurn[], conte
         useFallback = false;
         message = await open(false);
       }
-      if (message.model) answeredBy = message.model;
+      if (message.model) answeredBy = firstPartyModelId(message.model);
 
       if (message.stop_reason === "refusal") {
         emit({ type: "error", message: "The assistant declined this request. Try rephrasing it, or write this part by hand." });

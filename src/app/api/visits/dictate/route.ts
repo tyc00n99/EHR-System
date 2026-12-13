@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { getAnthropicClient, providerModelId } from "@/lib/ai/client";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
@@ -53,11 +53,11 @@ export async function POST(req: Request) {
   ]);
   const name = person?.preferredName || person?.firstName || "the client";
   try {
-    const client = new Anthropic({ defaultHeaders: process.env.ANTHROPIC_WORKSPACE_ID ? { "anthropic-workspace-id": process.env.ANTHROPIC_WORKSPACE_ID } : undefined });
+    const client = await getAnthropicClient();
     const res = await client.messages.create({
-      model: "claude-sonnet-5-5",
+      model: providerModelId("claude-sonnet-5-5"),
       max_tokens: 1500,
-      thinking: { type: "disabled" },
+      output_config: { effort: "low" },
       system: [
         `You turn a direct support professional's spoken shift update into the narrative of a Minnesota 245D daily service note about ${name}.`,
         "Write in the third person, past tense, plain and objective: what the person did, the support given (prompts, hand-over-hand, set-up, supervision), how the person responded, and anything the next shift needs. Use the person's first name.",

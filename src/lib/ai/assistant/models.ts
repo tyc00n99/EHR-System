@@ -55,3 +55,9 @@ export function routeModel(question: string, opts: { mode?: string | null; debug
   if (isClinicalIntent(question)) return { id: CLINICAL_MODEL, route: "clinical", effort: effortFor(CLINICAL_MODEL), fallback: true };
   return { id: FAST_MODEL, route: "fast", effort: effortFor(FAST_MODEL), fallback: true };
 }
+
+/**
+ * Model ids per cloud (Dec 13, 2026): routing above always names the first-party id; the provider
+ * mapping (Bedrock `anthropic.` prefix, Vertex bare, `AI_MODEL_OVERRIDES`) lives in `../provider.ts`.
+ */
+export { providerModelId, supportsServerFallback, firstPartyModelId } from "../provider";

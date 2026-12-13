@@ -199,6 +199,7 @@ export async function revealSsn(staffId: string): Promise<{ ssn?: string; messag
   const [row] = await db.select({ ssnEncrypted: schema.staff.ssnEncrypted }).from(schema.staff).where(eq(schema.staff.id, staffId)).limit(1);
   if (!row) return { message: "Staff member not found." };
   await audited(db, { userId: user.id }).event("reveal", staffId, "staff", { field: "ssn" });
+  await audited(db, { userId: user.id }).phiAccess({ action: "view", resource: "staff", recordId: staffId, meta: { field: "ssn" } });
   return { ssn: formatSsn(decryptField(row.ssnEncrypted)) };
 }
 
