@@ -34,10 +34,18 @@ export default async function ReportsPage() {
   ].filter(() => viewPay);
   return (
     <div>
-      <PageHeader title="Reports" meta={<span>Progress notes for the county, payroll by pay period. Claim-line exports live under Billing.</span>} />
+      <PageHeader title="Reports" meta={<span>Progress notes for the county, the team roster, payroll by pay period. Claim-line exports live under Billing.</span>} />
       <Card title="Progress notes" description="Every note for one client, filtered by service type and date range. The same document the client's Notes tab downloads." className="mb-4">
         <NotesReport clients={clients} defaultFrom={quarterStart} defaultTo={todayLocal} />
       </Card>
+      {user.abilities.includes("view_team") && (
+        <Card title="Team roster" description="Every team member with their compliance count, the next item due and their caseload, as a CSV. The same rows the Team list shows." className="mb-4">
+          <div className="flex flex-wrap items-center gap-2 px-5 py-3">
+            <Link href="/staff/export.csv" className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-btn)] border border-line px-2.5 text-[13px] font-medium text-text hover:bg-hover"><Icon.download size={13} />Active staff CSV</Link>
+            <Link href="/staff/export.csv?filter=all" className="inline-flex h-7 items-center gap-1 rounded-[var(--radius-btn)] border border-line px-2.5 text-[13px] font-medium text-text hover:bg-hover"><Icon.download size={13} />Everyone CSV</Link>
+          </div>
+        </Card>
+      )}
       <div className="grid gap-4">
         {reports.map((r) => (
           <Card key={r.key} title={r.title} description={r.desc}>

@@ -75,7 +75,7 @@ export default async function StaffPage({ params, searchParams }: PageProps<"/st
     <div className="ux-scope ux-canvas">
       <StickyDetailHeader
         crumbs={<><Crumb href="/staff">Team</Crumb><CrumbSep /><Crumb>{name}</Crumb></>}
-        avatar={<PersonAvatar name={name} size={40} />}
+        avatar={<PersonAvatar name={name} toneKey={id} size={40} />}
         name={name}
         badges={<StatusPill tone={s.active ? "ok" : "neutral"} dot>{s.active ? "Active" : "Inactive"}</StatusPill>}
         facts={<span className="flex flex-wrap items-center gap-x-4 gap-y-0.5">

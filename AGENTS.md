@@ -725,6 +725,14 @@ Built to Tycoon's three billing-sidebar PNGs. Supersedes the separate Waystar Qu
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Clients and Team directories, one kit (December 13, 2026)
+Built to Tycoon's directory bundle (`docs/design-refs/directory/`). `/clients` and `/staff` render the same pieces from `src/components/directory/directory-ui.tsx`, styled by the "Clients & Team directory" block in `directory.css` (plain CSS, so `.ux-dir-title` beats the global `h1` rule).
+- Toolbar is one row: `DirectoryToolbar` (Newsreader 30px title, `InlineFilters` segmented capsule with a sliding white indicator, `DirectorySearch` rounded pill with "/" to focus, outline + espresso `DirectoryButton`s). `PageTopBar glass` is the sticky translucent 52px bar; it sits at `-top-5 md:-top-6` because Chrome insets sticky by the scroll container's padding. `SortableTable` takes the toolbar and draws uppercase 0.06em headers and hover-reveal `RowActions` (chevron at rest; shown on hover, focus-within, and always on touch).
+- `src/lib/person-palette.ts`: six soft tints keyed by staff or person id (FNV-1a). The same caregiver wears the same colour on Clients care-team chips (`PersonChips`, two named chips plus "+n" with a tooltip), the Team avatar, the staff record header and caseload stacks (`MonogramStack`).
+- Team is three columns, Team member (40%, role and email joined by a comma), Caseload, Compliance (`SignalBar`: green run, 3px notch, a striped amber or red segment never under 34px), plus Actions. No Access & login column. Rules live in `src/lib/team-directory.ts` (tested): `inviteState` is "pending" when a login exists and was never used (amber "Invite pending" with Resend, which sends the existing password-reset link) and "none" when there is no login ("No login yet", Set up). Filters are Active, Needs attention (overdue, due soon, an invite or no login, or a client not yet oriented), Inactive, All.
+- "Import team" opens the Switch to EVVora playbook (`/clients/migrate`), where the export's caregiver column comes in; there is no separate staff importer. The roster CSV moved to Reports ("Team roster") and is named `team-roster-*.csv`. No "245D" in Team labels.
+- UI text is Geist, not Inter; PMI on the list is Geist tabular figures, as the mockup draws it.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
