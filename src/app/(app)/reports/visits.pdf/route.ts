@@ -1,3 +1,4 @@
+import { logPhiAccess } from "@/lib/phi-log";
 import { listVisits } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
 import { resolveVisitRange } from "@/lib/visit-range";
@@ -15,7 +16,7 @@ export const maxDuration = 60;
  * the table for anyone who wants one.
  */
 export async function GET(req: Request) {
-  await requireAbility("review");
+  const user = await requireAbility("review");
   const sp = new URL(req.url).searchParams;
   const range = resolveVisitRange(sp, await getPayRules());
   const ids = new Set((sp.get("ids") ?? "").split(",").filter((s) => /^[0-9a-f-]{36}$/.test(s)));
@@ -30,5 +31,6 @@ export async function GET(req: Request) {
   // Ticked rows are named by the notes they hold; a whole range by the range that was chosen.
   const built = await buildNotesPdfForVisits(picked, ids.size ? undefined : { from: range.from, to: range.to });
   if (!built) return new Response("No finished notes in this selection.", { status: 404 });
+  await logPhiAccess(user.id, "export", "visits", null, { report: "visits", format: "pdf", from: range.from, to: range.to, notes: picked.length, visitIds: picked.map((r) => r.visit.id) });
   return new Response(new Uint8Array(built.buffer), { headers: { "Content-Type": "application/pdf", "Content-Disposition": pdfDisposition("attachment", built.name), "Cache-Control": "no-store" } });
 }

@@ -21,6 +21,7 @@ import { StatusControl } from "./status-control";
 import { MedicationSupportToggle } from "./med-toggle";
 import { Medical } from "./medical";
 import { can, requireUser } from "@/lib/auth";
+import { logPhiAccess } from "@/lib/phi-log";
 import { buildDocumentChecklist, typeIdOf } from "@/lib/client-documents";
 import { fmtDate, fmtHistoryAt, fmtMoney, fullName, isoDay, nowMs } from "@/lib/format";
 import { labelForCode } from "@/lib/hcpcs";
@@ -80,6 +81,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const newCode = typeof sp.code === "string" ? sp.code : null;
   const person = await getPerson(id);
   if (!person || !(await canViewPerson(user, id))) notFound();
+  // Opening a chart is a PHI read; the tab is recorded, never anything on it.
+  await logPhiAccess(user.id, "view", "people", id, { tab: rawTab.replace(/[^a-z_]/g, "").slice(0, 24) || "overview" });
   const manage = can(user, "manage_people");
   // Caregivers do not get the Sessions tab: a past note is exactly what could be pasted into a new one (user, Oct 8, 2026).
   const seesNotes = can(user, "edit_visits");

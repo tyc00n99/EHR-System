@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { aiProviderConfigured, getAnthropicClient, providerModelId } from "./client";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 
@@ -74,14 +75,12 @@ Return every line. Convert dates like 07/01/26 to 2026-07-01. Quantity is an int
 ${HIGHLIGHT_RULES}
 Field keys for this letter: recipientName, pmi, agreementNumber, county, period (the agreement effective date), caseManager, and line:0, line:1, … for each service line in printed order (point at that line's procedure code and modifiers, e.g. "S5130 TG").`;
 
-function client() {
-  const workspace = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
-  return new Anthropic({ defaultHeaders: workspace ? { "anthropic-workspace-id": workspace } : undefined });
-}
+/** The shared client: Claude API, Bedrock or Vertex by AI_PROVIDER (src/lib/ai/client.ts). */
+const client = getAnthropicClient;
 
 export async function extractAgreementFromPdf(pdf: Buffer): Promise<ExtractedAgreement> {
-  const response = await client().messages.parse({
-    model: "claude-opus-5",
+  const response = await (await client()).messages.parse({
+    model: providerModelId("claude-opus-5"),
     max_tokens: 4096,
     system: SYSTEM,
     messages: [{ role: "user", content: [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf.toString("base64") } }, { type: "text", text: "Extract the service agreement header and every service line from this notice." }] }],
@@ -100,6 +99,7 @@ export function explainAiError(e: unknown): string {
   return e instanceof Error ? e.message : "Extraction failed.";
 }
 
+/** Whether reading and drafting can run: the chosen provider (AI_PROVIDER) has its credentials. */
 export function aiConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+  return aiProviderConfigured();
 }

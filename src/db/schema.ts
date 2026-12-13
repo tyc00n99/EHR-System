@@ -51,7 +51,7 @@ export const visitStatus = pgEnum("visit_status", ["in_progress", "completed", "
 
 export const evvStatus = pgEnum("evv_status", ["pending", "exported", "accepted", "rejected"]);
 
-export const auditAction = pgEnum("audit_action", ["insert", "update", "delete", "login", "logout", "reveal", "approve"]);
+export const auditAction = pgEnum("audit_action", ["insert", "update", "delete", "login", "logout", "reveal", "approve", "view", "export"]);
 
 export const gender = pgEnum("gender", ["female", "male", "nonbinary", "other", "undisclosed"]);
 
@@ -411,6 +411,10 @@ export const sessions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Last page load or idle-banner ping (src/lib/session-policy.ts). Written at most every 2 minutes by page loads. */
+    lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set when a caregiver's shift session locks after 2 hours idle. A locked session signs nobody in. */
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
 );

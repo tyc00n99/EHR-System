@@ -1,7 +1,8 @@
 /**
- * Build-time password recovery for a hosted database nobody can sign in to.
- * Runs after migrations on every build, and does nothing unless both
- * ADMIN_RESET_EMAIL and ADMIN_RESET_PASSWORD are set. Each password is applied
+ * Password recovery for a hosted database nobody can sign in to. Not part of the production
+ * build: run it with `npm run db:reset-admin` against DATABASE_URL, or deploy once with the build
+ * command `npm run build:recover`. Either way it does nothing unless ALLOW_ADMIN_RESET=1 and both
+ * ADMIN_RESET_EMAIL and ADMIN_RESET_PASSWORD are set (src/lib/build-guards.ts). Each password is applied
  * once: the audit log keeps a fingerprint of it, so later builds with the same
  * variables leave a password the person has since changed alone. Delete the two
  * variables once you are signed in.
@@ -11,6 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "../src/db/index";
 import { hashPassword } from "../src/lib/password";
+import { adminResetAllowed } from "../src/lib/build-guards";
 
 if (existsSync(".env.local")) {
   for (const line of readFileSync(".env.local", "utf8").split("\n")) {
@@ -20,6 +22,8 @@ if (existsSync(".env.local")) {
 }
 
 async function main() {
+  const allowed = adminResetAllowed(process.env);
+  if (!allowed.ok) { if (process.env.ADMIN_RESET_EMAIL || process.env.ALLOW_ADMIN_RESET) console.log(`[reset-admin] skipped: ${allowed.reason}.`); return; }
   const email = process.env.ADMIN_RESET_EMAIL?.trim().toLowerCase();
   const password = process.env.ADMIN_RESET_PASSWORD?.trim();
   if (!email || !password) return;

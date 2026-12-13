@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { getAnthropicClient, providerModelId } from "./client";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { CREDENTIAL_TYPE_VALUES, WAIVERS } from "@/lib/validation";
@@ -34,10 +35,8 @@ function source(bytes: Uint8Array, mimeType: string, fileName: string): Anthropi
   return { type: "image", source: { type: "base64", media_type: mimeType as ImageType, data } };
 }
 
-function client() {
-  const workspace = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
-  return new Anthropic({ defaultHeaders: workspace ? { "anthropic-workspace-id": workspace } : undefined });
-}
+/** The shared client: Claude API, Bedrock or Vertex by AI_PROVIDER (src/lib/ai/client.ts). */
+const client = getAnthropicClient;
 
 const TRANSCRIPTION = `You transcribe documents for a Minnesota 245D home-care agency's records. Reproduce the text of the document faithfully, in reading order, keeping headings and table rows on their own lines. Include handwritten text where it is legible and mark anything you cannot read as [illegible]. Do not summarise inside the transcription and do not add anything that is not on the page.`;
 
@@ -51,8 +50,8 @@ const Transcription = z.object({
 export type Transcription = z.infer<typeof Transcription>;
 
 export async function transcribeDocument(bytes: Uint8Array, mimeType: string, fileName: string): Promise<Transcription> {
-  const response = await client().messages.parse({
-    model: MODEL,
+  const response = await (await client()).messages.parse({
+    model: providerModelId(MODEL),
     max_tokens: 16_000,
     system: TRANSCRIPTION,
     messages: [{ role: "user", content: [source(bytes, mimeType, fileName), { type: "text", text: "Transcribe this document and say in one sentence what it is." }] }],
@@ -89,8 +88,8 @@ Dates must be YYYY-MM-DD. Use null for anything that is not printed. Never infer
 
 export async function readCredentialDocument(bytes: Uint8Array, mimeType: string, fileName: string, expectedType?: string | null): Promise<CredentialRead> {
   const hint = expectedType ? ` The agency is recording it as "${expectedType}"; say in documentType what it actually appears to be.` : "";
-  const response = await client().messages.parse({
-    model: MODEL,
+  const response = await (await client()).messages.parse({
+    model: providerModelId(MODEL),
     max_tokens: 16_000,
     system: CREDENTIAL_SYSTEM,
     messages: [{ role: "user", content: [source(bytes, mimeType, fileName), { type: "text", text: `Transcribe this document and extract the personnel-file fields.${hint}` }] }],
@@ -168,8 +167,8 @@ ${HIGHLIGHT_RULES}
 Field keys for this packet: name (the person's name), pmi, dob, waiver, county, address, phone, caseManager, guardian, emergencyContact, diagnoses (the diagnosis list), medications (the medication list).`;
 
 export async function readIntakeDocument(bytes: Uint8Array, mimeType: string, fileName: string): Promise<IntakeRead> {
-  const response = await client().messages.parse({
-    model: MODEL,
+  const response = await (await client()).messages.parse({
+    model: providerModelId(MODEL),
     max_tokens: 16_000,
     system: INTAKE_SYSTEM,
     messages: [{ role: "user", content: [source(bytes, mimeType, fileName), { type: "text", text: "Transcribe this document and extract the intake fields." }] }],

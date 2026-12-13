@@ -1,12 +1,14 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, eq, gt, or, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb, runAsSystem, runWithTenant, schema } from "@/db";
 import { forgetSessionOrg } from "@/db/tenant";
 import { audited } from "@/db/audited";
+import { checkSessionToken } from "@/db/session-store";
+import { sessionHoursFor } from "./session-policy";
 import { type Ability, resolveAbilities } from "./abilities";
 import { lockDurationMs } from "./lockout";
 import { verifyPassword } from "./password";
@@ -21,8 +23,10 @@ export const TRUST_COOKIE = "ehr_trust";
 export const PASSKEY_OFFER_COOKIE = "ehr_pk_offer";
 
 export type SignInResult = { ok: true; twoStep?: "verify" | "setup" } | { ok: false; message: string };
-const SESSION_HOURS = 24 * 30; // 30 days ("Keep me logged in"); sessions are revocable server-side (users.active, sessions table)
-const SHIFT_SESSION_HOURS = 12; // one shift, when "Keep me logged in" is unticked
+// Requested lengths. A session never outlives its role's limit (src/lib/session-policy.ts): 12 hours,
+// with a 30-minute idle logoff for office logins and a 2-hour idle lock for caregivers.
+const SESSION_HOURS = 12;
+const SHIFT_SESSION_HOURS = 12;
 
 /**
  * Whether this deployment asks for a password.
@@ -68,33 +72,30 @@ export const abilitiesFor = cache(async (role: Role, organizationId: string): Pr
   return resolveAbilities(role, rows);
 });
 
-/** The user a real session cookie names, with no open-access fallback. */
+/** Why the last cookie in this request stopped working, so `requireUser` can say so on /login. */
+const sessionEnd = cache((): { reason: "timeout" | "locked" | null } => ({ reason: null }));
+
+/**
+ * The user a real session cookie names, with no open-access fallback. Applies automatic logoff
+ * (src/lib/session-policy.ts): an idle office session ends, an idle caregiver session locks, and an
+ * active one has its activity time refreshed at most every two minutes.
+ */
 export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const db = await getDb();
-  const rows = await db
-    .select({
-      id: schema.users.id,
-      email: schema.users.email,
-      role: schema.users.role,
-      staffId: schema.users.staffId,
-      firstName: schema.staff.firstName,
-      lastName: schema.staff.lastName,
-      organizationId: schema.users.organizationId,
-      organizationName: schema.organizations.name,
-    })
-    .from(schema.sessions)
-    .innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id))
-    .innerJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id))
-    .leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id))
-    .where(and(eq(schema.sessions.id, token), gt(schema.sessions.expiresAt, new Date()), eq(schema.users.active, true)))
-    .limit(1);
-  const r = rows[0];
-  if (!r) return null;
+  const check = await checkSessionToken(db, token);
+  if (!check.ok) {
+    if (check.reason !== "missing") {
+      forgetSessionOrg(token);
+      sessionEnd().reason = check.reason === "locked" ? "locked" : "timeout";
+    }
+    return null;
+  }
+  const r = check.row;
   return {
-    id: r.id,
+    id: r.userId,
     email: r.email,
     role: r.role,
     staffId: r.staffId,
@@ -104,6 +105,12 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
     abilities: await abilitiesFor(r.role, r.organizationId),
   };
 });
+
+/** "timeout" or "locked" when this request's session just ended on its own; null otherwise. */
+export async function sessionEndReason(): Promise<"timeout" | "locked" | null> {
+  await getSessionUser();
+  return sessionEnd().reason;
+}
 
 /** The account an open-access visitor arrives as: the first active admin on the org. */
 const firstAdmin = cache(async (): Promise<CurrentUser | null> => {
@@ -131,7 +138,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 /** Redirects to /login when signed out. */
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) {
+    const reason = sessionEnd().reason;
+    redirect(reason ? `/login?reason=${reason}` : "/login");
+  }
   return user;
 }
 
@@ -270,7 +280,9 @@ async function establishSession(userId: string, extra?: Record<string, unknown>,
 async function establishSessionIn(userId: string, extra?: Record<string, unknown>, hours = SESSION_HOURS): Promise<void> {
   const db = await getDb();
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000);
+  const [u] = await db.select({ role: schema.users.role }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);
+  const limit = sessionHoursFor(u?.role ?? "admin");
+  const expiresAt = new Date(Date.now() + Math.min(hours, limit) * 60 * 60 * 1000);
   await db.insert(schema.sessions).values({ id: token, userId, expiresAt });
   await audited(db, { userId }).event("login", userId, undefined, extra);
 

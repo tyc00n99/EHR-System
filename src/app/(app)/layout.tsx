@@ -7,7 +7,9 @@ import { needsOnboarding } from "@/db/onboarding-queries";
 import { Onboarding } from "@/components/onboarding/onboarding";
 import { PasskeyOffer } from "@/components/passkey-offer";
 import { attentionItems } from "@/lib/attention";
-import { requireUser } from "@/lib/auth";
+import { getSessionUser, requireUser } from "@/lib/auth";
+import { IdleGuard } from "@/components/idle-guard";
+import { sessionPolicy, WARN_BEFORE_MS } from "@/lib/session-policy";
 import { NO_COUNTS, type NavCounts } from "@/lib/nav";
 import { pipelineCounts } from "@/db/pipeline-queries";
 import { getPayRules } from "@/db/pay-queries";
@@ -74,6 +76,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     ...staff.map((s) => ({ id: s.id, label: `${s.firstName} ${s.lastName}`, hint: s.title, href: `/staff/${s.id}`, group: "Staff" as const })),
   ];
   const caregiver = !!user.staffId && !user.abilities.includes("edit_visits");
+  // Automatic logoff runs only for a real signed-in session (not the local open-access fallback).
+  const signedIn = (await getSessionUser()) !== null;
+  const policy = sessionPolicy(user.role);
   const firstName = user.staffName?.split(" ")[0] ?? null;
   return (
     <AppShell user={user} orgName={org.name} counts={counts} unread={unread} palette={palette} pipeline={pipeline}>
@@ -82,6 +87,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         <Onboarding firstRun={firstRun} kind={caregiver ? "caregiver" : "office"} firstName={firstName} abilities={user.abilities} />
       </Suspense>
       <PasskeyOffer suppress={firstRun} />
+      {signedIn && <IdleGuard idleMs={policy.idleMs} warnBeforeMs={WARN_BEFORE_MS} onIdle={policy.onIdle} />}
     </AppShell>
   );
 }

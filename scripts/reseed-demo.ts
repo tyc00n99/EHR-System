@@ -1,6 +1,7 @@
 /**
- * Build-time demo reseed for the hosted database. Runs after migrations on every
- * build and does nothing unless DEMO_RESEED is set. Each DEMO_RESEED value is
+ * Demo reseed for a hosted demo database. Only `npm run build:demo` runs it, never the production
+ * build, and it does nothing unless ALLOW_DEMO_RESEED=1 and DEMO_RESEED are set and the deployment
+ * is not production (src/lib/build-guards.ts). Each DEMO_RESEED value is
  * applied once: the audit log keeps a fingerprint of it, so later builds with the
  * same value leave the data alone. Delete the variable once the reseed has run.
  *
@@ -14,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { getDb, schema } from "../src/db/index";
+import { demoReseedAllowed } from "../src/lib/build-guards";
 
 if (existsSync(".env.local")) {
   for (const line of readFileSync(".env.local", "utf8").split("\n")) {
@@ -34,8 +36,9 @@ type Row = Record<string, unknown>;
 const rows = (r: unknown): Row[] => ((r as { rows?: Row[] }).rows ?? (r as Row[]));
 
 async function main() {
-  const token = process.env.DEMO_RESEED?.trim();
-  if (!token) return;
+  const allowed = demoReseedAllowed(process.env);
+  if (!allowed.ok) { if (process.env.DEMO_RESEED || process.env.ALLOW_DEMO_RESEED) console.log(`[reseed-demo] skipped: ${allowed.reason}.`); return; }
+  const token = process.env.DEMO_RESEED!.trim();
   const fingerprint = createHash("sha256").update(`demo-reseed:${token}`).digest("hex").slice(0, 16);
   const db = await getDb();
 

@@ -115,16 +115,7 @@ export function LoginForm({ next }: { next?: string | null }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 pt-0.5">
-          <label className="flex cursor-pointer select-none items-center gap-2 text-[13px] text-[#4A4651]">
-            <input type="checkbox" name="keepLoggedIn" defaultChecked className={`${s.check} sr-only`} />
-            <span className={`${s.box} grid size-4 place-items-center rounded-[5px] border border-[#17131D]/[0.22] bg-white`}>
-              <svg className={s.tick} width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M2.5 6.3l2.3 2.2 4.7-5" />
-              </svg>
-            </span>
-            Keep me logged in
-          </label>
+        <div className="flex items-center justify-end gap-3 pt-0.5">
           <a href="/forgot" className={`${s.forgot} text-[13px] font-[450] text-[#6E6A75]`}>Forgot password?</a>
         </div>
       </div>

@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 import { NATIVE_HOME, NATIVE_UA_PATTERN } from "./src/lib/native-app";
 
 const nextConfig: NextConfig = {
+  // Container builds (Dockerfile sets BUILD_STANDALONE=1) emit a self-contained server in
+  // .next/standalone. Vercel and local dev keep the default output.
+  ...(process.env.BUILD_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   serverExternalPackages: ["@electric-sql/pglite", "ssh2", "ssh2-sftp-client"],
   // Server actions refuse a request body over 1 MB by default, which silently failed every upload
   // form (client documents, personnel file, photos) past that. 4 MB is just under Vercel's hard cap

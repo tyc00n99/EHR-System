@@ -1,7 +1,7 @@
 "use server";
 
 import { noteHash } from "@/lib/client-sign/note-hash";
-import Anthropic from "@anthropic-ai/sdk";
+import { getAnthropicClient, providerModelId } from "@/lib/ai/client";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
@@ -218,9 +218,9 @@ export async function draftProgressReview(visitId: string, input: { interactionL
     input.notes ? `Caregiver's rough notes: ${input.notes}` : null,
   ].filter(Boolean).join("\n");
   try {
-    const client = new Anthropic({ defaultHeaders: process.env.ANTHROPIC_WORKSPACE_ID ? { "anthropic-workspace-id": process.env.ANTHROPIC_WORKSPACE_ID } : undefined });
+    const client = await getAnthropicClient();
     const res = await client.messages.create({
-      model: "claude-opus-5",
+      model: providerModelId("claude-opus-5"),
       max_tokens: 600,
       system: "You write progress notes for a Minnesota 245D home and community-based services provider. Write in plain, objective, past-tense prose from the caregiver's point of view, 3 to 6 sentences, one paragraph. Describe what the person did, what support was provided, and progress toward the goals mentioned. Use only the facts given. Do not invent events, quotes, times, or clinical judgments. Refer to the person by first name.",
       messages: [{ role: "user", content: `Person: ${record.person.firstName}\n${facts}\n\nWrite the progress review.` }],
@@ -268,11 +268,11 @@ export async function cleanDictation(visitId: string, spoken: string): Promise<{
   if (!record) return { message: "Note not found." };
   if (!user.abilities.includes("edit_visits") && record.visit.staffId !== user.staffId) return { message: "This is not your visit." };
   try {
-    const client = new Anthropic({ defaultHeaders: process.env.ANTHROPIC_WORKSPACE_ID ? { "anthropic-workspace-id": process.env.ANTHROPIC_WORKSPACE_ID } : undefined });
+    const client = await getAnthropicClient();
     const res = await client.messages.create({
-      model: "claude-sonnet-5-5",
+      model: providerModelId("claude-sonnet-5-5"),
       max_tokens: 3000,
-      thinking: { type: "disabled" },
+      output_config: { effort: "low" },
       system: `You clean up speech-to-text dictation from a caregiver writing a progress note about ${record.person.firstName}. Add punctuation, sentence breaks and capitals; remove filler words (um, uh, like, you know), false starts and repeated words; spell out spoken punctuation ("period", "comma", "new paragraph"); fix a word only when the speech engine clearly misheard it. Keep the caregiver's own words, meaning and order. Never add, remove or change a fact, and never add anything that was not said. Return only the cleaned text.`,
       messages: [{ role: "user", content: raw }],
     });

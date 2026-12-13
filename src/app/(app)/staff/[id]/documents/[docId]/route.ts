@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getDb, schema } from "@/db";
 import { requireUser } from "@/lib/auth";
 import { getFile } from "@/lib/storage";
+import { logPhiAccess } from "@/lib/phi-log";
 
 /**
  * Serves one staff document. Office roles can open any; a caregiver can open only their own file.
@@ -17,6 +18,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!doc) notFound();
   const file = await getFile(doc.filePath);
   if (!file) notFound();
+  await logPhiAccess(user.id, "view", "staff_documents", doc.id, { staffId: id, format: doc.mimeType === "application/pdf" ? "pdf" : "file" });
   const inline = doc.mimeType === "application/pdf" || doc.mimeType.startsWith("image/");
   return new Response(new Uint8Array(file.bytes) as unknown as BodyInit, {
     headers: {

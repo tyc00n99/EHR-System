@@ -107,9 +107,13 @@ export async function listProfileHistory(personId: string, limit = 50): Promise<
     .leftJoin(schema.users, eq(schema.auditLog.actorUserId, schema.users.id))
     .leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id))
     .where(
-      or(
-        and(eq(schema.auditLog.tableName, "people"), eq(schema.auditLog.recordId, personId)),
-        and(inArray(schema.auditLog.tableName, Object.keys(OWNED)), sql`${owner} = ${personId}`),
+      and(
+        // Chart views and exports are in the audit log, not the profile's change history.
+        sql`${schema.auditLog.action} not in ('view', 'export')`,
+        or(
+          and(eq(schema.auditLog.tableName, "people"), eq(schema.auditLog.recordId, personId)),
+          and(inArray(schema.auditLog.tableName, Object.keys(OWNED)), sql`${owner} = ${personId}`),
+        ),
       ),
     )
     .orderBy(desc(schema.auditLog.at))

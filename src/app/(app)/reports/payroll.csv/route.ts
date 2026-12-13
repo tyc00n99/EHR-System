@@ -37,6 +37,6 @@ export async function GET(req: Request) {
     logged = { provider, periodStart: period.startDate, snapshot: false };
   }
   if (!out.ok) return new Response(out.problems.map((p) => p.message).join("\n"), { status: 422, headers: { "Content-Type": "text/plain; charset=utf-8" } });
-  await audited(await getDb(), { userId: user.id }).event("reveal", (logged.batchId as string) ?? null, "payroll_batches", { ...logged, export: "payroll" }).catch(() => {});
+  await audited(await getDb(), { userId: user.id }).phiAccess({ action: "export", resource: "payroll_batches", recordId: (logged.batchId as string) ?? null, meta: { ...(logged as Record<string, string | boolean>), report: "payroll", format: "csv" } });
   return new Response(out.csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${out.filename}"`, "Cache-Control": "private, no-store" } });
 }
