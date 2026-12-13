@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Compass, FileText, LogOut, Menu, PanelLeft, Settings, User } from "lucide-react";
 import { SIDEBAR_COOKIE, type DockPref } from "@/lib/sidebar-pref";
@@ -13,6 +13,7 @@ import { LoonaMark } from "@/components/assistant/loona-mark";
 import { ClientsIcon, EvvIcon, NotesIcon, PayrollIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { GearGroup } from "@/lib/nav";
 
 /**
@@ -122,6 +123,12 @@ function savePref(p: DockPref) {
   document.cookie = `${SIDEBAR_COOKIE}=${p}; path=/; max-age=31536000; samesite=lax`;
 }
 
+function typingTarget(t: EventTarget | null) {
+  const el = t as HTMLElement | null;
+  if (!el || !el.closest) return false;
+  return el.isContentEditable || !!el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='textbox'], [role='combobox']");
+}
+
 export function PipelineSidebarProvider({ initial, children }: { initial: DockPref; children: ReactNode }) {
   const [mode, setModeState] = useState<Mode>(initial);
   const [instant, setInstant] = useState(false);
@@ -143,6 +150,13 @@ export function PipelineSidebarProvider({ initial, children }: { initial: DockPr
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        setMode(modeRef.current === "docked" ? "collapsed" : "docked", { instant: true });
+        return;
+      }
+      // "[" alone toggles too, as in Linear; never while typing or with a dialog or menu open.
+      if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.repeat && !typingTarget(e.target)) {
+        if (document.querySelector('[role="dialog"], [role="menu"][data-open]:not([data-open="false"])')) return;
         e.preventDefault();
         setMode(modeRef.current === "docked" ? "collapsed" : "docked", { instant: true });
       }
@@ -420,19 +434,23 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
   );
 }
 
-function OpenAccessDot() {
-  return (
-    <span title="This link opens without a password, so anyone who has it can read every record. Set REQUIRE_LOGIN=1 to turn the login back on." aria-label="No password set on this deployment" className="flex size-8 shrink-0 items-center justify-center">
+const OPEN_ACCESS = "This link opens without a password, so anyone who has it can read every record. Set REQUIRE_LOGIN=1 to turn the login back on.";
+
+function OpenAccessDot({ compact = false }: { compact?: boolean }) {
+  const dot = (
+    <span title={compact ? undefined : OPEN_ACCESS} aria-label="No password set on this deployment" className="flex size-8 shrink-0 items-center justify-center">
       <span className="size-2.5 rounded-full bg-warn" />
     </span>
   );
+  if (!compact) return dot;
+  return <RailTip label="No password" detail={<span className="block max-w-[15rem] whitespace-normal text-[12.5px] leading-[1.4] text-[#68625A]">{OPEN_ACCESS}</span>} stack>{dot}</RailTip>;
 }
 
 function AccountMenu({ userName, email, role, logout, onNavigate, compact = false }: Pick<SidebarProps, "userName" | "email" | "role" | "logout"> & { onNavigate?: () => void; compact?: boolean }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<button type="button" aria-label="Account" title={compact ? userName : undefined}
-        className={cx("psb-press flex items-center rounded-[10px] text-left hover:bg-[#F0EEEA]", compact ? "size-11 justify-center" : "min-w-0 flex-1 gap-2.5 p-1.5")} />}>
+      <DropdownMenuTrigger render={railTrigger(compact, <button type="button" aria-label="Account"
+        className={cx("psb-press flex items-center rounded-[10px] text-left hover:bg-[#F0EEEA]", compact ? "size-11 justify-center" : "min-w-0 flex-1 gap-2.5 p-1.5")} />, userName, ROLE_LABEL[role] ? <TipBadge>{ROLE_LABEL[role]}</TipBadge> : null)}>
         <Avatar name={userName} size={compact ? 34 : 30} />
         {!compact && (
           <span className="min-w-0 flex-1 leading-[1.2]">
@@ -460,7 +478,7 @@ function GearMenu({ gear, onNavigate, compact = false }: { gear: GearGroup[]; on
   if (!gear.length) return null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<button type="button" aria-label="Agency setup and reports" title="Setup & reports" className="psb-press flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#68625A] hover:bg-[#F0EEEA] hover:text-[#1A1816]" />}><Settings className="size-[17px]" strokeWidth={1.65} /></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={railTrigger(compact, <button type="button" aria-label="Agency setup and reports" title={compact ? undefined : "Setup & reports"} className="psb-press flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#68625A] hover:bg-[#F0EEEA] hover:text-[#1A1816]" />, "Settings", <span className="text-[12.5px] text-[#8C857D]">Setup &amp; reports</span>)}><Settings className="size-[17px]" strokeWidth={1.65} /></DropdownMenuTrigger>
       <DropdownMenuContent align={compact ? "start" : "end"} side={compact ? "right" : "top"} className="w-60">
         {gear.map((g, i) => (
           <DropdownMenuGroup key={g.label}>
@@ -488,16 +506,21 @@ function SidebarRail({ abilities, counts, userName, email, role, gear, openAcces
   const groups = stages(abilities, counts);
   const onHome = path === "/";
   return (
+    <TooltipProvider delay={180} closeDelay={100}>
     <div className="flex h-full min-h-0 w-full flex-col items-center">
       <div className="flex shrink-0 flex-col items-center gap-2 pb-3 pt-4">
-        <button type="button" onClick={onExpand} aria-label="Expand sidebar" title="Expand (⌘\)"
-          className="psb-press flex size-9 items-center justify-center rounded-[9px] text-[#8C857D] hover:bg-[#F0EEEA] hover:text-[#1A1816]">
-          <PanelLeft className="size-[17px]" strokeWidth={1.65} />
-        </button>
-        <Link href="/" aria-label="EVVora AI" title="EVVora AI" aria-current={onHome ? "page" : undefined}
-          className={cx("loona-press psb-tap flex size-10 items-center justify-center rounded-[10px]", onHome ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "bg-[#FDF2EE]/70 ring-1 ring-[#181615]/6 hover:bg-white")}>
-          <LoonaMark size={22} />
-        </Link>
+        <RailTip label="Expand sidebar" detail={<kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-[#E3E1DE] bg-[#F6F6F7] px-1 text-[11.5px] font-medium text-[#68625A]">[</kbd>}>
+          <button type="button" onClick={onExpand} aria-label="Expand sidebar" aria-keyshortcuts="["
+            className="psb-press flex size-9 items-center justify-center rounded-[9px] text-[#8C857D] hover:bg-[#F0EEEA] hover:text-[#1A1816]">
+            <PanelLeft className="size-[17px]" strokeWidth={1.65} />
+          </button>
+        </RailTip>
+        <RailTip label="EVVora AI">
+          <Link href="/" aria-label="EVVora AI" aria-current={onHome ? "page" : undefined}
+            className={cx("loona-press psb-tap flex size-10 items-center justify-center rounded-[10px]", onHome ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "bg-[#FDF2EE]/70 ring-1 ring-[#181615]/6 hover:bg-white")}>
+            <LoonaMark size={22} />
+          </Link>
+        </RailTip>
       </div>
       <nav aria-label="Areas" className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overflow-x-hidden pb-3">
         {groups.map(({ stage, items }) => (
@@ -511,13 +534,15 @@ function SidebarRail({ abilities, counts, userName, email, role, gear, openAcces
                 const mark = it.key === "schedule" && counts.live > 0 ? "#B85A3F" : it.key === "notes" && counts.noteHolds ? "#B45309" : null;
                 return (
                   <li key={it.key}>
-                    <Link href={it.href} aria-label={it.title} title={it.title} aria-current={on ? "page" : undefined}
+                    <RailTip label={it.title} detail={railDetail(it.key, counts)}>
+                    <Link href={it.href} aria-label={it.title} aria-current={on ? "page" : undefined}
                       className={cx("psb-tap relative flex size-10 items-center justify-center rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-[#B85A3F]/35",
                         on ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "psb-hoverable")}
                       style={{ color: on ? (it.iconColor ?? FULL[stage]) : (it.iconColor ?? STAGE[stage].icon) }}>
                       <Ic size={18} />
                       {mark && <span aria-hidden className="absolute right-[7px] top-[7px] size-[7px] rounded-full ring-2 ring-[#FAF9F7]" style={{ backgroundColor: mark }} />}
                     </Link>
+                    </RailTip>
                   </li>
                 );
               })}
@@ -526,12 +551,71 @@ function SidebarRail({ abilities, counts, userName, email, role, gear, openAcces
         ))}
       </nav>
       <div className="flex shrink-0 flex-col items-center gap-1.5 pb-3 pt-2">
-        {openAccess && <OpenAccessDot />}
+        {openAccess && <OpenAccessDot compact />}
         <GearMenu gear={gear} compact />
         <AccountMenu userName={userName} email={email} role={role} logout={logout} compact />
       </div>
     </div>
+    </TooltipProvider>
   );
+}
+
+/**
+ * Rail tooltips (Dec 13, 2026): Base UI, not the native title box, so Safari never draws its OS
+ * tooltip. The first hover waits 180ms and grows from 97%; moving to the next icon within the
+ * provider's window opens with data-instant set, which drops the transition so gliding down the
+ * rail swaps labels in 0ms with no replay. Motion is in `.psb-tip` (globals.css).
+ */
+const RAIL_TIP = "psb-tip gap-2.5 rounded-[9px] border border-[#E3E1DE] bg-white px-2.5 py-1.5 text-[13px] font-medium text-[#1A1816] shadow-[0_8px_24px_-4px_rgba(24,22,21,0.12)] data-[instant]:transition-none data-[instant]:animate-none";
+
+function RailTip({ label, detail, stack = false, children }: { label: ReactNode; detail?: ReactNode; stack?: boolean; children: ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent side="right" sideOffset={10} arrow={false} className={cx(RAIL_TIP, stack && "flex-col items-start gap-1")}>
+        <span>{label}</span>
+        {detail}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A menu trigger that also carries a rail tooltip when the sidebar is collapsed. */
+function railTrigger(compact: boolean, el: ReactElement, label: ReactNode, detail?: ReactNode): ReactElement {
+  if (!compact) return el;
+  return <TooltipTriggerWithTip el={el} label={label} detail={detail} />;
+}
+
+function TooltipTriggerWithTip({ el, label, detail, ...rest }: { el: ReactElement; label: ReactNode; detail?: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={el} {...rest} />
+      <TooltipContent side="right" sideOffset={10} arrow={false} className={RAIL_TIP}>
+        <span>{label}</span>
+        {detail}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function TipBadge({ color, bg, children }: { color?: string; bg?: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex h-5 items-center rounded-full px-1.5 text-[12px] font-medium [font-variant-numeric:tabular-nums]"
+      style={{ color: color ?? "#68625A", backgroundColor: bg ?? "#F6F6F7" }}>{children}</span>
+  );
+}
+
+function railDetail(key: string, c: PipelineCounts): ReactNode {
+  switch (key) {
+    case "clients": return <TipBadge>{c.clients}</TipBadge>;
+    case "team": return c.team !== null ? <TipBadge>{c.team}</TipBadge> : null;
+    case "schedule":
+      if (c.live > 0) return <TipBadge color="#B85A3F" bg="#FDF2EE">{c.live} live</TipBadge>;
+      return c.scheduledToday > 0 ? <TipBadge>{c.scheduledToday} today</TipBadge> : null;
+    case "notes": return c.noteHolds ? <TipBadge color="#9A5B13" bg="#FCF6EC">{c.noteHolds} hold</TipBadge> : null;
+    case "evv": return c.evvPercent !== null ? <TipBadge color="#2F6B4F" bg="#EBF4EF">{c.evvPercent.toFixed(1)}%</TipBadge> : null;
+    default: return null;
+  }
 }
 
 const FLY_CLOSE_GRACE = 110;
