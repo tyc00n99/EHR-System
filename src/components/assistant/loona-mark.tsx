@@ -12,10 +12,11 @@ import { cx } from "@/components/kit";
  * catchlight. Motion only ever touches transform and opacity:
  * - idle: still.
  * - listening: a steady 5° head tilt and a slightly larger star (CSS, 180ms), never per keystroke.
- * - thinking: four coprime WAAPI loops (the "lake glide"); reduced motion gets a star opacity pulse.
+ * - thinking: the whole mark drifts around its spot, over four coprime WAAPI loops (the "lake glide");
+ *   reduced motion gets a star opacity pulse.
  * - approved: one nod and one star pop, then still.
  * Leaving any running animation settles from the live matrix over 240ms, so nothing snaps.
- * Only one mark on screen should ever be "thinking": the inline status pill.
+ * Only one mark on screen should ever be "thinking": the answer's byline.
  */
 export type LoonaState = "idle" | "listening" | "thinking" | "approved";
 
@@ -23,7 +24,7 @@ const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 const EASE_IO = "cubic-bezier(0.77, 0, 0.175, 1)";
 const SETTLE_MS = 240;
 
-type Layers = { hullX: SVGGElement | null; hullY: SVGGElement | null; head: SVGGElement | null; star: SVGPathElement | null; ripple: SVGPathElement | null };
+type Layers = { root: SVGSVGElement | null; hullX: SVGGElement | null; hullY: SVGGElement | null; head: SVGGElement | null; star: SVGPathElement | null; ripple: SVGPathElement | null };
 
 export function LoonaMark({ size = 20, state = "idle", optical, dark = false, className }: {
   size?: number;
@@ -35,6 +36,7 @@ export function LoonaMark({ size = 20, state = "idle", optical, dark = false, cl
   const o = optical ?? (size <= 24 ? "sm" : "lg");
   const sm = o === "sm";
 
+  const root = useRef<SVGSVGElement>(null);
   const hullX = useRef<SVGGElement>(null);
   const hullY = useRef<SVGGElement>(null);
   const head = useRef<SVGGElement>(null);
@@ -43,7 +45,7 @@ export function LoonaMark({ size = 20, state = "idle", optical, dark = false, cl
   const running = useRef(new Map<Element, Animation[]>());
 
   useLayoutEffect(() => {
-    const layers: Layers = { hullX: hullX.current, hullY: hullY.current, head: head.current, star: star.current, ripple: ripple.current };
+    const layers: Layers = { root: root.current, hullX: hullX.current, hullY: hullY.current, head: head.current, star: star.current, ripple: ripple.current };
     const map = running.current;
     for (const el of Object.values(layers)) if (el) settle(el, map);
     if (typeof Element === "undefined" || !layers.star || typeof layers.star.animate !== "function") return;
@@ -65,7 +67,7 @@ export function LoonaMark({ size = 20, state = "idle", optical, dark = false, cl
   const rippleInk = dark ? "#7BA89C" : "#6E998D";
 
   return (
-    <svg aria-hidden data-optical={o} data-state={state} width={size} height={size} viewBox="0 0 120 120"
+    <svg ref={root} aria-hidden data-optical={o} data-state={state} width={size} height={size} viewBox="0 0 120 120"
       className={cx("loona-svg shrink-0", `loona-${state}`, className)}>
       <path ref={ripple} className="loona-ripple" d="M18 99 Q56 106 94 99" fill="none" stroke={rippleInk} strokeWidth={sm ? 5.2 : 4.5} strokeLinecap="round" />
       <path ref={star} className="loona-star" fill="#E2A246"
@@ -131,12 +133,22 @@ function track(map: Map<Element, Animation[]>, el: Element, a: Animation) {
   if (a.effect?.getTiming().iterations !== Infinity) a.onfinish = () => { a.cancel(); map.delete(el); };
 }
 
-function play(state: LoonaState, { hullX, hullY, head, star, ripple }: Layers, map: Map<Element, Animation[]>, reduced: boolean) {
+function play(state: LoonaState, { root, hullX, hullY, head, star, ripple }: Layers, map: Map<Element, Animation[]>, reduced: boolean) {
   if (state === "thinking") {
     if (reduced) {
       if (star) track(map, star, star.animate([{ opacity: 0.45 }, { opacity: 1 }], { duration: 1300, iterations: Infinity, direction: "alternate", easing: "ease-in-out" }));
       return;
     }
+    // The whole bird drifts around its spot (Dec 13, 2026, Tycoon: no pill, "the icon itself
+    // floats around"): an uneven loop so it wanders rather than swings, settled on exit.
+    if (root) track(map, root, root.animate([
+      { transform: "translate(0px, 0px) rotate(0deg)" },
+      { transform: "translate(5px, -4px) rotate(5deg)" },
+      { transform: "translate(1px, -7px) rotate(-2deg)" },
+      { transform: "translate(-5px, -3px) rotate(-6deg)" },
+      { transform: "translate(-3px, 2px) rotate(2deg)" },
+      { transform: "translate(0px, 0px) rotate(0deg)" },
+    ], { duration: 3400, iterations: Infinity, easing: "ease-in-out" }));
     if (hullX) track(map, hullX, hullX.animate([{ transform: "translateX(-3px)" }, { transform: "translateX(3px)" }], { duration: 2400, iterations: Infinity, direction: "alternate", easing: EASE_IO }));
     if (hullY) track(map, hullY, hullY.animate([{ transform: "translateY(0px) rotate(-1.4deg)" }, { transform: "translateY(-3px) rotate(1.4deg)" }], { duration: 1600, iterations: Infinity, direction: "alternate", easing: EASE_IO }));
     if (star) track(map, star, star.animate([

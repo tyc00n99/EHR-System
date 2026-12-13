@@ -174,9 +174,8 @@ function Trace({ turn, approved }: { turn: Turn; approved: boolean }) {
   const chip = "inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full border border-[#E7E5E1] bg-white px-2.5 text-[12.5px] text-[#46413C]";
   return (
     <div className="mt-4">
-      <div className={cx("flex max-w-full items-center gap-2 text-[13.5px] text-[#68625A] transition-[padding,background-color,box-shadow] duration-200 ease-[var(--ease-out)]",
-        running ? "w-fit rounded-full bg-white py-1 pl-1.5 pr-3.5 shadow-[0_0_0_1px_rgba(24,22,21,0.08),0_1px_2px_rgba(24,22,21,0.04)]" : "py-0 pl-0 pr-0")}>
-        <LoonaMark size={running ? 30 : 28} state={markState} />
+      <div className="flex max-w-full items-center gap-2.5 text-[13.5px] text-[#68625A]">
+        <LoonaMark size={30} state={markState} />
         {!running && chips.length > 0 ? (
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cx(chip, "font-medium text-[#1A1816] transition-colors hover:bg-[#F6F6F7]")}>
