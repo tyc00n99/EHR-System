@@ -21,6 +21,8 @@ export interface SessionRow {
   lastName: string | null;
   organizationId: string;
   organizationName: string;
+  organizationStatus: (typeof schema.organizationStatus.enumValues)[number];
+  isPlatformAdmin: boolean;
 }
 
 export type SessionCheck =
@@ -39,6 +41,8 @@ export async function checkSessionToken(db: Db, token: string, opts: { now?: Dat
       lastName: schema.staff.lastName,
       organizationId: schema.users.organizationId,
       organizationName: schema.organizations.name,
+      organizationStatus: schema.organizations.status,
+      isPlatformAdmin: schema.users.isPlatformAdmin,
       createdAt: schema.sessions.createdAt,
       lastActivityAt: schema.sessions.lastActivityAt,
       lockedAt: schema.sessions.lockedAt,
@@ -53,7 +57,7 @@ export async function checkSessionToken(db: Db, token: string, opts: { now?: Dat
   if (!r) return { ok: false, reason: "missing" };
 
   const state = evaluateSession({ role: r.role, createdAt: r.createdAt, lastActivityAt: r.lastActivityAt, lockedAt: r.lockedAt, expiresAt: r.expiresAt }, now);
-  const row: SessionRow = { userId: r.userId, email: r.email, role: r.role, staffId: r.staffId, firstName: r.firstName, lastName: r.lastName, organizationId: r.organizationId, organizationName: r.organizationName };
+  const row: SessionRow = { userId: r.userId, email: r.email, role: r.role, staffId: r.staffId, firstName: r.firstName, lastName: r.lastName, organizationId: r.organizationId, organizationName: r.organizationName, organizationStatus: r.organizationStatus, isPlatformAdmin: r.isPlatformAdmin };
 
   if (state.state === "expired") {
     await db.delete(schema.sessions).where(eq(schema.sessions.id, token));

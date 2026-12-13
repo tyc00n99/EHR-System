@@ -11,6 +11,7 @@ import { checkSessionToken } from "@/db/session-store";
 import { sessionHoursFor } from "./session-policy";
 import { type Ability, resolveAbilities } from "./abilities";
 import { lockDurationMs } from "./lockout";
+import { mayUseApp, SUSPENDED_MESSAGE, type OrganizationStatus } from "./platform/org-status";
 import { verifyPassword } from "./password";
 import { forgetTrustedDevices, isTrusted, startTwoStep, trustDevice, TRUST_DAYS, usesTwoStep } from "./staff-auth/service";
 
@@ -58,6 +59,10 @@ export interface CurrentUser {
   /** The agency this login belongs to. Every query in the request is scoped to it (src/db/tenant.ts). */
   organizationId: string;
   organizationName: string;
+  /** The agency's billing status; "suspended" sends every page to /suspended. */
+  organizationStatus?: OrganizationStatus;
+  /** EVVora founder / platform staff: may open /admin/agencies. Never granted from agency Settings. */
+  isPlatformAdmin?: boolean;
   /** What this role may do, from `src/lib/abilities.ts` defaults plus the agency's overrides (Settings → Roles). */
   abilities: Ability[];
 }
@@ -102,6 +107,8 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
     staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null,
     organizationId: r.organizationId,
     organizationName: r.organizationName,
+    organizationStatus: r.organizationStatus,
+    isPlatformAdmin: r.isPlatformAdmin,
     abilities: await abilitiesFor(r.role, r.organizationId),
   };
 });
@@ -116,7 +123,7 @@ export async function sessionEndReason(): Promise<"timeout" | "locked" | null> {
 const firstAdmin = cache(async (): Promise<CurrentUser | null> => {
   const db = await getDb();
   const rows = await db
-    .select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName, organizationId: schema.users.organizationId, organizationName: schema.organizations.name })
+    .select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName, organizationId: schema.users.organizationId, organizationName: schema.organizations.name, organizationStatus: schema.organizations.status, isPlatformAdmin: schema.users.isPlatformAdmin })
     .from(schema.users)
     .innerJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id))
     .leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id))
@@ -125,7 +132,7 @@ const firstAdmin = cache(async (): Promise<CurrentUser | null> => {
     .limit(1);
   const r = rows[0];
   if (!r) return null;
-  return { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, abilities: await abilitiesFor(r.role, r.organizationId) };
+  return { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, organizationStatus: r.organizationStatus, isPlatformAdmin: r.isPlatformAdmin, abilities: await abilitiesFor(r.role, r.organizationId) };
 });
 
 /** Who this request counts as. Falls back to the admin when the login is turned off. */
@@ -142,6 +149,7 @@ export async function requireUser(): Promise<CurrentUser> {
     const reason = sessionEnd().reason;
     redirect(reason ? `/login?reason=${reason}` : "/login");
   }
+  if (!mayUseApp(user.organizationStatus, user.isPlatformAdmin)) redirect("/suspended");
   return user;
 }
 
@@ -212,6 +220,7 @@ async function afterFirstFactor(
   const db = await getDb();
   const jar = await cookies();
   const now = new Date();
+  if (!(await loginMayEnter(user.id))) return { ok: false, message: SUSPENDED_MESSAGE };
   if (usesTwoStep(user)) {
     if (!(user.totpEnabledAt && (await isTrusted(db, user.id, jar.get(TRUST_COOKIE)?.value, now)))) {
       const { token } = await startTwoStep(db, { userId: user.id, keepLoggedIn: o.keepLoggedIn, method: o.method, next: o.next, now });
@@ -246,8 +255,24 @@ async function completeTwoStepIn(userId: string, o: { keepLoggedIn: boolean; met
 }
 
 /** Face ID / Touch ID proved the device and the person: no two-step code. */
-export async function signInWithPasskey(userId: string): Promise<void> {
+export async function signInWithPasskey(userId: string): Promise<SignInResult> {
+  if (!(await loginMayEnter(userId))) return { ok: false, message: SUSPENDED_MESSAGE };
   await establishSession(userId, { method: "passkey" });
+  return { ok: true };
+}
+
+/** False when the login's agency is suspended (and the login is not EVVora platform staff). */
+export async function loginMayEnter(userId: string): Promise<boolean> {
+  const db = await getDb();
+  const [r] = await runAsSystem(() =>
+    db
+      .select({ status: schema.organizations.status, isPlatformAdmin: schema.users.isPlatformAdmin })
+      .from(schema.users)
+      .innerJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id))
+      .where(eq(schema.users.id, userId))
+      .limit(1),
+  );
+  return r ? mayUseApp(r.status, r.isPlatformAdmin) : false;
 }
 
 /** A login's agency, read as the system: for sign-in steps that start before anyone is signed in. */
