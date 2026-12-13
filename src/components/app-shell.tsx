@@ -17,7 +17,7 @@ import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { NotePreview } from "@/components/note-preview";
 import { Toaster } from "@/components/ui/sonner";
 import { gearGroups, type NavCounts } from "@/lib/nav";
-import { PipelineDrawer, PipelineSidebar, PipelineSidebarProvider, SidebarReopenRow, type PayPeriodCard, type PipelineCounts } from "@/components/pipeline-sidebar";
+import { PipelineDrawer, PipelineSidebar, PipelineSidebarProvider, type PayPeriodCard, type PipelineCounts } from "@/components/pipeline-sidebar";
 import { cookies } from "next/headers";
 import { SIDEBAR_COOKIE, readDockPref } from "@/lib/sidebar-pref";
 import { loginRequired, signOut, type CurrentUser } from "@/lib/auth";
@@ -152,7 +152,6 @@ async function OfficeShell({ user, orgName, unread, palette, pipeline, gear, chi
         {/* ⌘K still opens the palette; nothing on screen advertises it. */}
         <div className="sr-only"><CommandPalette entries={palette} office /></div>
         <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white px-4 pb-24 pt-5 md:px-8 md:pt-6">
-          <SidebarReopenRow />
           <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
         </main>
       </div>

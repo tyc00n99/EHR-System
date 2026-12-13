@@ -716,6 +716,13 @@ Built to Tycoon's bundle (`docs/design-refs/qb-payroll/`). `src/lib/quickbooks-p
 - Not done: no overtime pay item (`PayrollItemRef`) is set, so QuickBooks receives overtime as its own TimeActivity described as overtime; voiding does not delete QuickBooks entries.
 - Sidebar: Payroll under 03 Revenue cycle (`view_pay`), and the Pay period card opens `/reports/payroll` with "Close & push" (users with only `billing` still reach `/pay-period`).
 
+## Billing sidebar: one Waystar hierarchy, rail flyout (December 13, 2026)
+Built to Tycoon's three billing-sidebar PNGs. Supersedes the separate Waystar Queue / Denials rows, the Billing page's Queue | Sent | Denials | Paid segmented tabs and the Dec 12 left-edge peek.
+- **The sidebar owns billing stages.** Under 03 Revenue cycle, `Waystar Queue` (ready total) is the parent row and an always-open sub-rail lists Sent (in-flight, compact `$1.9k`), Denied (red count badge) and Paid (30-day, compact). Dollar figures are neutral `#8C857D`, ink when active; only the denied count is coloured. The active row gets a `#EBF4EF` wash (`.psb-active[data-tone="rev"]`) and the Forest Green `#2F6B4F` bead, both gliding on transform, 200ms `cubic-bezier(0.77,0,0.175,1)`. Figures come from `billingSnapshot` in `(app)/layout.tsx` (`sentBill`, `paidBill`, `compactMoney`).
+- `src/lib/billing-nav.ts` is the one stage helper: `billingTabOf`, `switchBillingTab`, `compactMoney`. On `/billing` every stage is already loaded, so sidebar rows, stage cards, the flyout and the 1 to 4 keys switch with `history.pushState` (no server round trip); the workspace reads the stage from `useSearchParams`. A key switch fires `evvora:nav-instant` first, which sets `data-instant="true"` on the nav so the indicator jumps with 0ms.
+- **Collapsed is a 64px icon rail** (`.psb-rail`, `SidebarRail`), not 0px: area icons with exception dots (live schedule, note holds), the Waystar icon with a red denied badge, gear and account at the foot. Hover (fine pointers, 110ms close grace), click or focus opens the portaled quick-jump flyout (`.psb-fly`, grows from `scale(.96) translateX(-4px)`, 160ms). It mounts on first open only, to keep hydration clean. `SidebarReopen` / `SidebarReopenRow` are gone; the rail's own button expands.
+- **Workspace header** names the stage (Waystar Queue, Sent Claims, Denied & Rejected, Paid Remittances) over one line of live counts, separated by commas, not middots. Stage cards are stretched links; card 03 opens Paid and its `✕ N Denied` pill is its own link to Denied (ring when active).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

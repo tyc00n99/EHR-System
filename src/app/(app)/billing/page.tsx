@@ -7,7 +7,7 @@ import { requireAbility } from "@/lib/auth";
 import { chicagoDate, currentPayPeriod, shiftPayPeriod } from "@/lib/pay-period";
 import { getPayRules } from "@/db/pay-queries";
 import { resolveVisitRange } from "@/lib/visit-range";
-import { BillingWorkspaceView, type BillingTab } from "./workspace-view";
+import { BillingWorkspaceView } from "./workspace-view";
 
 export const metadata = { title: "Billing" };
 
@@ -22,7 +22,6 @@ const monthEnd = (ym: string) => { const [y, m] = ym.split("-").map(Number); ret
 export default async function BillingPage({ searchParams }: PageProps<"/billing">) {
   const user = await requireAbility("billing");
   const sp = await searchParams;
-  const tab: BillingTab = sp.tab === "sent" || sp.tab === "denials" || sp.tab === "paid" ? sp.tab : "queue";
   const rules = await getPayRules();
   const today = chicagoDate(new Date());
   const cur = currentPayPeriod(rules);
@@ -46,7 +45,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
   ];
 
   return (
-    <BillingWorkspaceView tab={tab} ws={ws}
+    <BillingWorkspaceView ws={ws}
       range={{ from: range.from, to: range.to, param: `from=${range.from}&to=${range.to}` }}
       presets={presets}
       waystar={{ ok: health.ok, mock: adapter.key === "mock", problem: health.problems[0] ?? null }} />

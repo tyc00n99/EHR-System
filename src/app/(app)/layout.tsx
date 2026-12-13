@@ -12,6 +12,7 @@ import { NO_COUNTS, type NavCounts } from "@/lib/nav";
 import { pipelineCounts } from "@/db/pipeline-queries";
 import { getPayRules } from "@/db/pay-queries";
 import { billingSnapshot, evvSnapshot } from "@/lib/ai/assistant/briefing";
+import { compactMoney } from "@/lib/billing-nav";
 import { chicagoDate, currentPayPeriod } from "@/lib/pay-period";
 import { fmtMoney, fromLocalInput } from "@/lib/format";
 import type { PayPeriodCard, PipelineCounts } from "@/components/pipeline-sidebar";
@@ -61,6 +62,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         evvPercent: evv?.summary.estimatedCompliancePercent ?? null,
         readyToBill: billing ? fmtMoney(billing.ws.pipeline.readyCents / 100) : null,
         denials: billing ? billing.ws.pipeline.deniedCount : null,
+        sentBill: billing && billing.ws.pipeline.inflightCents > 0 ? compactMoney(billing.ws.pipeline.inflightCents) : null,
+        paidBill: billing && billing.ws.pipeline.paid30Cents > 0 ? compactMoney(billing.ws.pipeline.paid30Cents) : null,
       },
       pay: { day, days, label: period.label },
     };
