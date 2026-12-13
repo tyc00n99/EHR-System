@@ -2,10 +2,10 @@ import "server-only";
 import { listActiveAssignmentsSummary, listAllCredentials, listAllStaffDocuments, listStaff, listStaffLoginSummary } from "@/db/queries";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { buildPersonnelFile, personnelSummary } from "@/lib/personnel-file";
-import type { TeamRow } from "./team-table";
+import { inviteState, type TeamRow } from "@/lib/team-directory";
 
 /**
- * Every Team row, built once for the list and the 245D roster export so the two can never
+ * Every Team row, built once for the list and the roster export so the two can never
  * disagree. Five batched reads for the whole roster; nothing is queried per person. Compliance
  * comes from the same `buildPersonnelFile` / `personnelSummary` the staff record uses.
  */
@@ -45,6 +45,10 @@ export async function buildTeamRows(): Promise<TeamRow[]> {
     const firstIssue = openItems[0] ?? dueSoonItems[0] ?? null;
     const caseload = caseloadByStaff.get(s.id) ?? { clients: [], unoriented: 0 };
     const login = logins.get(s.id) ?? null;
+    const nextRenewal = personnel
+      .filter((i) => i.status === "ok" && i.due && i.due >= todayIso)
+      .map((i) => i.due as string)
+      .sort()[0] ?? null;
 
     return {
       id: s.id,
@@ -61,9 +65,11 @@ export async function buildTeamRows(): Promise<TeamRow[]> {
         ? {
             label: firstIssue.label,
             due: firstIssue.due ? fmtDate(firstIssue.due) : null,
+            dueIso: firstIssue.due,
             status: firstIssue.status,
           }
         : null,
+      nextRenewal,
       issues: [...openItems, ...dueSoonItems].map((i) => ({
         label: i.label,
         due: i.due ? fmtDate(i.due) : null,
@@ -77,6 +83,7 @@ export async function buildTeamRows(): Promise<TeamRow[]> {
             lastLogin: login.lastLoginAt ? fmtDateTime(login.lastLoginAt) : null,
           }
         : null,
+      invite: inviteState(s.active, login),
     };
   });
 }
