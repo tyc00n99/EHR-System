@@ -4,7 +4,7 @@ import { buildTeamRows } from "../team-rows";
 const esc = (s: string | number) => { const v = String(s); return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
 
 /**
- * The 245D roster as CSV (Dec 12, 2026): active staff by default, everyone with `?filter=all`.
+ * The team roster as CSV (Dec 12, 2026): active staff by default, everyone with `?filter=all`.
  * Same rows as the Team list, so the counts match what is on screen. Never cached.
  */
 export async function GET(req: Request) {
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
   return new Response([header, ...lines].join("\r\n"), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="245d-roster-${everyone ? "all" : "active"}-${today}.csv"`,
+      "Content-Disposition": `attachment; filename="team-roster-${everyone ? "all" : "active"}-${today}.csv"`,
       "Cache-Control": "private, no-store",
     },
   });

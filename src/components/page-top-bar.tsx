@@ -7,9 +7,9 @@ import { LoonaMark } from "@/components/assistant/loona-mark";
  * navigation: where you are on the left, one quiet action on the right. It reaches the edges of
  * the workspace by undoing `main`'s padding.
  */
-export function PageTopBar({ children, right }: { children: ReactNode; right?: ReactNode }) {
+export function PageTopBar({ children, right, glass }: { children: ReactNode; right?: ReactNode; /** Sticky and translucent over the scrolling list (Clients, Team). */ glass?: boolean }) {
   return (
-    <div data-page-top-bar className="-mx-4 -mt-5 mb-2 flex h-[52px] shrink-0 items-center gap-3 px-4 md:-mx-8 md:-mt-6 md:px-8">
+    <div data-page-top-bar className={`-mx-4 -mt-5 flex h-[52px] shrink-0 items-center gap-3 px-4 md:-mx-8 md:-mt-6 md:px-8 ${glass ? "sticky -top-5 md:-top-6 z-20 mb-6 border-b border-[#EAE6E1] bg-white/85 backdrop-blur-md backdrop-saturate-150" : "mb-2"}`}>
       <div className="flex min-w-0 flex-1 items-center gap-2 text-[13.5px]">{children}</div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
     </div>

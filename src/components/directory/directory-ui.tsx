@@ -2,13 +2,12 @@
 
 import "./directory.css";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   type ColumnDef,
   type SortingState,
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
@@ -30,8 +29,15 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { personTone, initialsOf } from "@/lib/person-palette";
 import { cn } from "@/lib/utils";
+
+/*
+ * The shared directory kit for Clients and Team (Dec 13, 2026). Both pages draw the same toolbar
+ * (Newsreader title, segmented filters, rounded search, outline + espresso buttons on one row),
+ * the same uppercase table header and the same hover-reveal row actions, so the two screens line up
+ * to the pixel. People carry their signature colour from `person-palette.ts`.
+ */
 
 /* ---------- status pills ---------- */
 
@@ -74,51 +80,45 @@ export function StatusPill({
   );
 }
 
-/* ---------- deterministic named avatar & facepile ---------- */
-
-const AVATAR_TONES = [
-  "bg-[#F6F6F7] text-[#46413C]",
-  "bg-[#FDF2EE] text-[#8F3F29]",
-  "bg-[#EEEEEF] text-[#1A1816]",
-  "bg-[#F4EEE9] text-[#68625A]",
-] as const;
-
-function avatarToneFor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i += 1) {
-    h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  }
-  return AVATAR_TONES[h % AVATAR_TONES.length];
+/** A small bordered pill on a soft tint: "Invite pending", "1 hold ($216.00)", "All current". */
+export function SoftPill({ tone, dot, children, className }: { tone: "ok" | "warn" | "danger"; dot?: boolean; children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("ux-soft-pill", `ux-soft-${tone}`, className)}>
+      {dot && <span aria-hidden="true" className="ux-soft-dot" />}
+      {children}
+    </span>
+  );
 }
 
-function initialsOf(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-}
+/* ---------- people: signature-colour monograms, chips and stacks ---------- */
 
+/** A round monogram in the person's signature colour (or their photo). Key it by staff or person id. */
 export function PersonAvatar({
   name,
+  toneKey,
   photo,
   size = 34,
   className,
 }: {
   name: string;
+  /** The staff or person id the colour is keyed on; the name is the fallback. */
+  toneKey?: string | null;
   photo?: string | null;
   size?: number;
   className?: string;
 }) {
-  const tone = avatarToneFor(name);
+  const t = personTone(toneKey, name);
   return (
     <span
-      style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.36)) }}
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(11, Math.round(size * 0.35)),
+        ...(photo ? {} : { background: t.bg, color: t.ink, borderColor: t.border }),
+      }}
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold tracking-tight",
-        !photo && tone,
+        !photo && "border",
         className,
       )}
     >
@@ -132,40 +132,84 @@ export function PersonAvatar({
   );
 }
 
-export function Facepile({
+/** "[AO] Amara": a named pill in the caregiver's signature colour. */
+export function PersonChip({ id, name, warning }: { id: string; name: string; warning?: boolean }) {
+  const t = personTone(id, name);
+  const first = name.trim().split(/\s+/)[0] ?? name;
+  return (
+    <span
+      title={warning ? `${name}, orientation pending` : name}
+      style={{ background: t.bg, color: t.ink, borderColor: t.border }}
+      className="ux-chip"
+    >
+      <span aria-hidden="true" className="ux-chip-badge">{initialsOf(name)}</span>
+      <span>{first}</span>
+      {warning && <span aria-label="orientation pending" className="ux-chip-warn" />}
+    </span>
+  );
+}
+
+/** Up to `max` named chips, then a neutral "+n" whose tooltip names everyone left. */
+export function PersonChips({
   people,
-  max = 3,
+  max = 2,
+  empty = "Unassigned",
 }: {
   people: { id: string; name: string; warning?: boolean }[];
   max?: number;
+  empty?: string;
 }) {
+  if (people.length === 0) return <span className="text-[13px] text-[#8C857D]">{empty}</span>;
   const shown = people.slice(0, max);
-  const extra = Math.max(0, people.length - max);
-  if (people.length === 0) {
-    return <span className="ux-subtle text-[13px]">Unassigned</span>;
-  }
+  const rest = people.slice(max);
+  const restWarn = rest.filter((p) => p.warning).length;
   return (
-    <div className="flex items-center -space-x-1" title={people.map((p) => p.name).join(", ")}>
-      {shown.map((p) => (
+    <div className="flex flex-nowrap items-center gap-[5px]">
+      {shown.map((p) => <PersonChip key={p.id} {...p} />)}
+      {rest.length > 0 && (
         <span
-          key={p.id}
-          title={p.name}
-          className={cn(
-            "inline-flex size-[28px] items-center justify-center rounded-full text-[11px] font-semibold ring-2 ring-white",
-            avatarToneFor(p.name),
-            p.warning && "ring-[#f59e0b]",
-          )}
+          className="ux-chip-more"
+          title={`${rest.map((p) => (p.warning ? `${p.name} (orientation pending)` : p.name)).join(", ")}${restWarn ? `. ${restWarn} not yet oriented.` : ""}`}
         >
-          {initialsOf(p.name)}
-        </span>
-      ))}
-      {extra > 0 && (
-        <span className="inline-flex size-[28px] items-center justify-center rounded-full bg-[#F2F1F0] text-[11px] font-semibold text-[#46413C] ring-2 ring-white tabular-nums">
-          +{extra}
+          +{rest.length}
         </span>
       )}
     </div>
   );
+}
+
+/** Overlapping 24px monograms in each person's colour, then "First person +n" in full. */
+export function MonogramStack({
+  people,
+  max = 3,
+  empty = "Unassigned",
+}: {
+  people: { id: string; name: string; warning?: boolean }[];
+  max?: number;
+  empty?: string;
+}) {
+  if (people.length === 0) return <span className="text-[13px] text-[#8C857D]">{empty}</span>;
+  const label = `${people[0].name}${people.length > 1 ? ` +${people.length - 1}` : ""}`;
+  return (
+    <div className="flex min-w-0 items-center gap-[9px]" title={people.map((p) => (p.warning ? `${p.name} (orientation pending)` : p.name)).join(", ")}>
+      <span className="inline-flex shrink-0 items-center">
+        {people.slice(0, max).map((p) => {
+          const t = personTone(p.id, p.name);
+          return (
+            <span key={p.id} className="ux-stack-av" style={{ background: t.bg, color: t.ink }}>
+              {initialsOf(p.name)}
+            </span>
+          );
+        })}
+      </span>
+      <span className="truncate text-[13px] text-[#68625A] [font-variant-numeric:tabular-nums]">{label}</span>
+    </div>
+  );
+}
+
+/** Kept for older callers: a stack with no label. */
+export function Facepile({ people, max = 3 }: { people: { id: string; name: string; warning?: boolean }[]; max?: number }) {
+  return <MonogramStack people={people} max={max} />;
 }
 
 /* ---------- mini progress bar ---------- */
@@ -193,36 +237,127 @@ export function MiniProgressBar({
   );
 }
 
-/* ---------- sleek directory page header (no KPI stat-card strips) ---------- */
-
-export function DirectoryHeader({
-  title,
-  summary,
-  alertPill,
-  actions,
-}: {
-  title: string;
-  summary: ReactNode;
-  alertPill?: ReactNode;
-  actions?: ReactNode;
-}) {
+/**
+ * The 6px split signal track: a calm green run for what is current, a 3px notch, then a striped
+ * amber or red segment that never shrinks below 34px, so "12/13" never hides as a sliver.
+ */
+export function SignalBar({ ok, total, tone }: { ok: number; total: number; tone: "ok" | "warn" | "danger" }) {
+  const issueShare = total > 0 ? (total - ok) / total : 0;
   return (
-    <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="ux-page-title [text-wrap:balance]">{title}</h1>
-          {alertPill}
-        </div>
-        <div className="ux-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px]">
-          {summary}
-        </div>
-      </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
-    </header>
+    <div className="ux-signal" role="img" aria-label={`${ok} of ${total} current`}>
+      {(tone === "ok" || ok > 0) && <span className="ux-signal-ok" />}
+      {tone !== "ok" && (
+        <span
+          className={cn("ux-signal-gap", tone === "danger" ? "ux-signal-danger" : "ux-signal-warn")}
+          style={ok > 0 ? { width: `max(34px, ${Math.round(issueShare * 100)}%)` } : { flex: 1 }}
+        />
+      )}
+    </div>
   );
 }
 
-/* ---------- sleek underline filter tabs ---------- */
+/* ---------- the shared one-row toolbar ---------- */
+
+/** Title + filters on the left, search and actions on the right, one row, both pages identical. */
+export function DirectoryToolbar({
+  title,
+  filters,
+  search,
+  actions,
+}: {
+  title: string;
+  filters?: ReactNode;
+  search?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="ux-toolbar">
+      <div className="flex min-w-0 flex-wrap items-center gap-4">
+        <h1 className="ux-dir-title">{title}</h1>
+        {filters}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+        {search}
+        {actions}
+      </div>
+    </div>
+  );
+}
+
+/** Rounded search pill. "/" focuses it from anywhere on the page; Esc clears, then leaves. */
+export function DirectorySearch({
+  value,
+  onChange,
+  placeholder,
+  count,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  count?: number;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      const tag = t?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable) return;
+      e.preventDefault();
+      ref.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+  return (
+    <label className="ux-search">
+      <span className="sr-only">{placeholder}</span>
+      <Search aria-hidden="true" className="ux-search-ico size-3.5" />
+      <input
+        ref={ref}
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          if (value) {
+            e.preventDefault();
+            onChange("");
+          } else ref.current?.blur();
+        }}
+        placeholder={placeholder}
+        className="own-focus"
+      />
+      {value && (
+        <span className="ux-search-end">
+          {count != null && <span aria-live="polite" className="text-[12px] text-[#8C857D] [font-variant-numeric:tabular-nums]">{count}</span>}
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => {
+              onChange("");
+              ref.current?.focus();
+            }}
+            className="flex size-5 items-center justify-center rounded-full text-[#68625A] hover:bg-[#F2F1F0] hover:text-[#1A1816]"
+          >
+            <X className="size-3" />
+          </button>
+        </span>
+      )}
+    </label>
+  );
+}
+
+/** Outline secondary button and the espresso primary, as links. */
+export function DirectoryButton({ href, primary, children }: { href: string; primary?: boolean; children: ReactNode }) {
+  return (
+    <Link href={href} className={cn("ux-btn", primary && "ux-btn-primary")}>
+      {children}
+    </Link>
+  );
+}
+
+/* ---------- segmented filter capsule with a sliding white indicator ---------- */
 
 export interface FilterOption<K extends string> {
   key: K;
@@ -230,6 +365,8 @@ export interface FilterOption<K extends string> {
   count: number;
   tone?: "neutral" | "warn" | "danger";
 }
+
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export function InlineFilters<K extends string>({
   options,
@@ -242,36 +379,45 @@ export function InlineFilters<K extends string>({
   onChange: (key: K) => void;
   label?: string;
 }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
+  // The indicator is placed by writing its style from refs: measuring a segment is a layout read, not state.
+  useIsoLayoutEffect(() => {
+    const place = () => {
+      const el = wrap.current?.querySelector<HTMLButtonElement>(`[data-seg="${value}"]`);
+      if (!el || !thumb.current) return;
+      thumb.current.style.width = `${el.offsetWidth}px`;
+      thumb.current.style.transform = `translateX(${el.offsetLeft}px)`;
+      thumb.current.style.opacity = "1";
+    };
+    place();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    if (wrap.current) ro?.observe(wrap.current);
+    window.addEventListener("resize", place);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [value, options.length]);
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
+    <div ref={wrap} role="tablist" aria-label={label} className="ux-seg">
+      <span ref={thumb} aria-hidden="true" className="ux-seg-thumb" />
       {options.map((o) => {
         const active = o.key === value;
         const hot = o.count > 0 && (o.tone === "danger" || o.tone === "warn");
         return (
           <button
             key={o.key}
+            data-seg={o.key}
             type="button"
+            role="tab"
+            aria-selected={active}
             onClick={() => onChange(o.key)}
-            aria-pressed={active}
-            className={cn(
-              "-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 px-2.5 text-[13.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-              active
-                ? "border-[#1A1816] font-medium text-[#1A1816]"
-                : "ux-muted border-transparent hover:border-[#D9D6D2] hover:text-[#1A1816]",
-            )}
+            className="ux-seg-btn"
           >
-            {hot && (
-              <span
-                aria-hidden="true"
-                className={cn("size-1.5 rounded-full", o.tone === "danger" ? "bg-[#A62B2B]" : "bg-[#9A5B13]")}
-              />
-            )}
+            {hot && <span aria-hidden="true" className={cn("size-1.5 rounded-full", o.tone === "danger" ? "bg-[#B91C1C]" : "bg-[#D97706]")} />}
             <span>{o.label}</span>
-            {o.count > 0 && (
-              <span className={cn("text-[12px] tabular-nums", active ? "text-[#1A1816]" : "ux-subtle")}>
-                {o.count}
-              </span>
-            )}
+            <span className="ux-seg-count">{o.count}</span>
           </button>
         );
       })}
@@ -279,12 +425,30 @@ export function InlineFilters<K extends string>({
   );
 }
 
-/* ---------- unboxed Linear/Attio-style table ---------- */
+/* ---------- hover-reveal row actions ---------- */
+
+/** A quiet chevron at rest; on row hover, keyboard focus or touch, the buttons slide in over it. */
+export function RowActions({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <div className="ux-row-actions" onClick={(e) => e.stopPropagation()}>
+      <span aria-hidden="true" className="ux-row-chevron">
+        <ChevronRight className="size-4" />
+      </span>
+      <div className="ux-row-bar" aria-label={label}>{children}</div>
+    </div>
+  );
+}
+
+/** Small buttons for the hover bar: outline, or espresso with `primary`. */
+export const rowButton = (primary?: boolean) => cn("ux-btn ux-btn-sm", primary && "ux-btn-primary");
+
+/* ---------- the shared table ---------- */
 
 export interface DirectoryColumnMeta {
   align?: "left" | "right";
   hideBelow?: "sm" | "md" | "lg";
-  width?: number;
+  /** A pixel number or any CSS width ("40%"). */
+  width?: number | string;
 }
 
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -293,56 +457,37 @@ export function SortableTable<T>({
   columns,
   data,
   getRowId,
-  searchPlaceholder = "Search…",
-  searchValue,
-  onSearchChange,
-  filters,
+  toolbar,
+  query = "",
+  searchFilterFn,
   initialSorting = [],
   pageSize = 25,
-  rowTone,
+  minWidth = 960,
   emptyTitle = "No records found",
   emptyHint,
   emptyAction,
-  searchFilterFn,
   onRowClick,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
   getRowId: (row: T) => string;
-  searchPlaceholder?: string;
-  searchValue?: string;
-  onSearchChange?: (value: string) => void;
-  filters?: ReactNode;
+  /** The `DirectoryToolbar` drawn above the table. */
+  toolbar?: ReactNode;
+  /** The search text, lowercased words matched by `searchFilterFn`. */
+  query?: string;
+  searchFilterFn?: (row: T, query: string) => boolean;
   initialSorting?: SortingState;
   pageSize?: number;
-  rowTone?: (row: T) => "normal" | "warn" | "danger";
+  minWidth?: number;
   emptyTitle?: string;
   emptyHint?: string;
   emptyAction?: ReactNode;
-  searchFilterFn?: (row: T, query: string) => boolean;
   /** Called when a row is clicked outside its own links, buttons and inputs. */
   onRowClick?: (row: T) => void;
 }) {
-  const [internalSearch, setInternalSearch] = useState("");
-  const query = searchValue !== undefined ? searchValue : internalSearch;
-  const setQuery = onSearchChange ?? setInternalSearch;
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
-  const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      const tag = t?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable) return;
-      e.preventDefault();
-      inputRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const filteredBySearch = useMemo(() => {
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q || !searchFilterFn) return data;
     return data.filter((r) => searchFilterFn(r, q));
@@ -351,224 +496,126 @@ export function SortableTable<T>({
   // TanStack Table returns fresh functions each render; the compiler skips this component on purpose.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
-    data: filteredBySearch,
+    data: filtered,
     columns,
-    state: {
-      sorting,
-      ...(searchFilterFn ? {} : { globalFilter: query }),
-    },
+    state: { sorting },
     onSortingChange: setSorting,
-    onGlobalFilterChange: searchFilterFn ? undefined : setQuery,
     getRowId,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize } },
+    autoResetPageIndex: true,
   });
 
   const rows = table.getRowModel().rows;
-  const total = table.getFilteredRowModel().rows.length;
+  const total = filtered.length;
   const { pageIndex, pageSize: size } = table.getState().pagination;
   const pageCount = Math.max(1, table.getPageCount());
 
   const responsiveHide = (hide?: "sm" | "md" | "lg") =>
-    hide === "sm"
-      ? "hidden sm:table-cell"
-      : hide === "md"
-        ? "hidden md:table-cell"
-        : hide === "lg"
-          ? "hidden lg:table-cell"
-          : "";
+    hide === "sm" ? "hidden sm:table-cell" : hide === "md" ? "hidden md:table-cell" : hide === "lg" ? "hidden lg:table-cell" : "";
 
   return (
-    <div>
-      {/* Clean hairline toolbar: underline filter tabs left, flush inline search right */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[#eaecf0]">
-        <div className="min-w-0 overflow-x-auto">{filters}</div>
-        <div className="group -mb-px flex h-10 w-full items-center gap-2 border-b-2 border-transparent transition-colors focus-within:border-[#1A1816] sm:w-64">
-          <Search
-            aria-hidden="true"
-            className="size-3.5 shrink-0 text-[#8C857D] transition-colors group-focus-within:text-[#1A1816]"
-          />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                if (query) {
-                  e.preventDefault();
-                  setQuery("");
-                }
-                inputRef.current?.blur();
-              }
-            }}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            className="w-full min-w-0 bg-transparent text-[13.5px] text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none"
-          />
-          {query ? (
-            <div className="flex shrink-0 items-center gap-1.5">
-              <span aria-live="polite" className="ux-subtle text-[12px] tabular-nums">
-                {total}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
-                  inputRef.current?.focus();
-                }}
-                aria-label="Clear search"
-                className="flex size-5 items-center justify-center rounded text-[#68625A] hover:bg-[#F2F1F0] hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <X className="size-3" />
-              </button>
-            </div>
-          ) : (
-            <kbd className="hidden shrink-0 rounded-[4px] border border-[#ECEBE9] px-1.5 py-0.5 text-[11px] font-medium leading-none text-[#8C857D] group-focus-within:hidden sm:inline-block">
-              /
-            </kbd>
-          )}
-        </div>
-      </div>
-
-      {/* Borderless table with crisp hairlines */}
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
+    <div className="ux-dir">
+      {toolbar}
+      <div className="mt-[18px] overflow-x-auto">
+        <table className="ux-table" style={{ minWidth }}>
+          <thead>
             {table.getHeaderGroups().map((hg) => (
-              <TableRow key={hg.id} className="border-b border-[#eaecf0] hover:bg-transparent">
+              <tr key={hg.id}>
                 {hg.headers.map((h) => {
                   const meta = h.column.columnDef.meta as DirectoryColumnMeta | undefined;
                   const canSort = h.column.getCanSort();
                   const sorted = h.column.getIsSorted();
-                  const ariaSort = !canSort
-                    ? undefined
-                    : sorted === "asc"
-                      ? "ascending"
-                      : sorted === "desc"
-                        ? "descending"
-                        : "none";
                   return (
-                    <TableHead
+                    <th
                       key={h.id}
-                      aria-sort={ariaSort}
+                      aria-sort={!canSort ? undefined : sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"}
                       style={{ width: meta?.width }}
-                      className={cn(
-                        "h-10 whitespace-nowrap px-3 text-[12px] font-medium text-[#68625A] first:pl-1 last:pr-1",
-                        meta?.align === "right" && "text-right",
-                        responsiveHide(meta?.hideBelow),
-                      )}
+                      className={cn(meta?.align === "right" && "text-right", responsiveHide(meta?.hideBelow))}
                     >
                       {h.isPlaceholder ? null : canSort ? (
-                        <button
-                          type="button"
-                          onClick={h.column.getToggleSortingHandler()}
-                          className={cn(
-                            "inline-flex items-center gap-1 rounded py-1 text-left transition-colors hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                            sorted && "font-semibold text-[#1A1816]",
-                            meta?.align === "right" && "ml-auto",
-                          )}
-                        >
+                        <button type="button" onClick={h.column.getToggleSortingHandler()} className={cn("ux-th-sort", sorted && "text-[#1A1816]")}>
                           <span>{flexRender(h.column.columnDef.header, h.getContext())}</span>
                           {sorted === "asc" ? (
-                            <ArrowUp className="size-3 text-[#1A1816]" aria-hidden="true" />
+                            <ArrowUp className="size-3" aria-hidden="true" />
                           ) : sorted === "desc" ? (
-                            <ArrowDown className="size-3 text-[#1A1816]" aria-hidden="true" />
+                            <ArrowDown className="size-3" aria-hidden="true" />
                           ) : (
-                            <ArrowUpDown className="size-3 text-[#D9D6D2]" aria-hidden="true" />
+                            <ArrowUpDown className="size-3 text-[#C9C4BD]" aria-hidden="true" />
                           )}
                         </button>
                       ) : (
                         flexRender(h.column.columnDef.header, h.getContext())
                       )}
-                    </TableHead>
+                    </th>
                   );
                 })}
-              </TableRow>
+              </tr>
             ))}
-          </TableHeader>
-          <TableBody>
+          </thead>
+          <tbody>
             {rows.length === 0 ? (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={columns.length} className="px-4 py-14 text-center">
+              <tr className="ux-empty-row">
+                <td colSpan={columns.length} className="px-4 py-14 text-center">
                   <div className="mx-auto max-w-sm space-y-2">
                     <div className="text-[14.5px] font-medium text-[#1A1816]">{emptyTitle}</div>
-                    {emptyHint && <p className="ux-muted text-[13px]">{emptyHint}</p>}
+                    {emptyHint && <p className="text-[13px] text-[#68625A]">{emptyHint}</p>}
                     {emptyAction && <div className="pt-2">{emptyAction}</div>}
                   </div>
-                </TableCell>
-              </TableRow>
+                </td>
+              </tr>
             ) : (
-              rows.map((row) => {
-                const tone = rowTone?.(row.original) ?? "normal";
-                return (
-                  <TableRow
-                    key={row.id}
-                    onClick={
-                      onRowClick
-                        ? (e) => {
-                            if ((e.target as HTMLElement).closest("a,button,input,select,textarea,label")) return;
-                            onRowClick(row.original);
-                          }
-                        : undefined
-                    }
-                    className={cn(
-                      "group border-b border-[#F2F1F0]",
-                      onRowClick && "cursor-pointer",
-                      tone === "danger"
-                        ? "ux-row-flagged"
-                        : tone === "warn"
-                          ? "ux-row-warn"
-                          : "ux-row",
-                    )}
-                  >
-                    {row.getVisibleCells().map((cell) => {
-                      const meta = cell.column.columnDef.meta as DirectoryColumnMeta | undefined;
-                      return (
-                        <TableCell
-                          key={cell.id}
-                          className={cn(
-                            "px-3 py-3.5 align-middle text-[13.5px] text-[#1A1816] first:pl-1 last:pr-1",
-                            meta?.align === "right" && "text-right tabular-nums",
-                            responsiveHide(meta?.hideBelow),
-                          )}
-                        >
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </TableCell>
-                      );
-                    })}
-                  </TableRow>
-                );
-              })
+              rows.map((row) => (
+                <tr
+                  key={row.id}
+                  onClick={
+                    onRowClick
+                      ? (e) => {
+                          if ((e.target as HTMLElement).closest("a,button,input,select,textarea,label")) return;
+                          onRowClick(row.original);
+                        }
+                      : undefined
+                  }
+                  className={cn(onRowClick && "cursor-pointer")}
+                >
+                  {row.getVisibleCells().map((cell) => {
+                    const meta = cell.column.columnDef.meta as DirectoryColumnMeta | undefined;
+                    return (
+                      <td key={cell.id} className={cn(meta?.align === "right" && "text-right", responsiveHide(meta?.hideBelow))}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))
             )}
-          </TableBody>
-        </Table>
+          </tbody>
+        </table>
       </div>
 
       {/* Whisper-quiet pager footer */}
       {(total > PAGE_SIZES[0] || pageCount > 1) && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] ux-subtle">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#8C857D]">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
                 <button
                   type="button"
                   aria-label="Rows per page"
-                  className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12.5px] text-[#526071] hover:bg-[#F2F1F0] hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[12.5px] text-[#68625A] hover:bg-[#F2F1F0] hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               }
             >
-              <span>{size} / page</span>
+              <span className="[font-variant-numeric:tabular-nums]">{size} per page</span>
               <ChevronDown className="size-3 text-[#68625A]" aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-auto min-w-28">
               <DropdownMenuRadioGroup value={String(size)} onValueChange={(v) => table.setPageSize(Number(v))}>
                 {PAGE_SIZES.map((n) => (
                   <DropdownMenuRadioItem key={n} value={String(n)} className="py-1.5 pr-8 pl-2.5 text-[13px]">
-                    {n} / page
+                    {n} per page
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
@@ -576,7 +623,7 @@ export function SortableTable<T>({
           </DropdownMenu>
 
           <div className="flex items-center gap-1.5">
-            <span className="tabular-nums">
+            <span className="[font-variant-numeric:tabular-nums]">
               Page {pageIndex + 1} of {pageCount}
             </span>
             <button

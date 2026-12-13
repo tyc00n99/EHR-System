@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1440, initial-scale=1" />
+<title>EVVora — Unified Directory (Clients &amp; 3-Column Team)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --cream: #FAF9F7;
+    --card: #FFFFFF;
+    --card-soft: #F4F1EC;
+    --espresso: #231F1D;
+    --terracotta: #B85A3F;
+    --line: #EAE6E1;
+    --line-soft: #F2EFEA;
+    --muted: #68625A;
+    --subtle: #8C857C;
+    --ok: #156B45;
+    --ok-soft: #ECF7F1;
+    --ok-border: #B9E1CE;
+    --warn: #B45309;
+    --warn-soft: #FEF7EC;
+    --warn-border: #F5D7A6;
+    --danger: #B91C1C;
+    --danger-soft: #FEF2F2;
+    --danger-border: #FECACA;
+    --care: #B85A3F;
+    --doc: #2563EB;
+    --rev: #156B45;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --font-serif: "Newsreader", Georgia, serif;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+
+    /* Caregiver Identity Palette (Consistent across Clients & Team) */
+    --ao-bg: #F6E2DC; --ao-ink: #8E3A23; --ao-bd: #E9C3B7;
+    --em-bg: #E4ECF7; --em-ink: #1E4D8C; --em-bd: #C3D5EE;
+    --ma-bg: #F8ECD6; --ma-ink: #8A530B; --ma-bd: #E9D1A5;
+    --sn-bg: #E2F0E8; --sn-ink: #165B3B; --sn-bd: #BCE0CC;
+
+    /* Client Caseload Tints */
+    --db-bg: #EFEAE6; --db-ink: #574B44;
+    --hl-bg: #E7EEF2; --hl-ink: #255066;
+    --ms-bg: #EEEAF4; --ms-ink: #4B387A;
+  }
+
+  * { box-sizing: border-box; }
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--cream);
+    color: var(--espresso);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  .app-shell {
+    display: flex;
+    min-height: 900px;
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    background: var(--cream);
+  }
+
+  /* LEFT SIDEBAR (248px EVVora Shell) */
+  .sidebar {
+    width: 248px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--line);
+    background: var(--cream);
+    display: flex;
+    flex-direction: column;
+    padding: 16px 14px 14px;
+    justify-content: space-between;
+  }
+  .sb-top { display: flex; flex-direction: column; gap: 12px; }
+  .brand-row { display: flex; align-items: flex-start; justify-content: space-between; padding: 2px 4px; }
+  .agency-name {
+    font-family: var(--font-serif);
+    font-optical-sizing: auto;
+    font-size: 1.125rem;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    color: var(--espresso);
+  }
+  .evvora-sub { font-size: 0.75rem; line-height: 1.3; color: var(--muted); margin-top: 2px; }
+
+  .icon-btn {
+    width: 28px; height: 28px; border-radius: 7px; border: 1px solid transparent;
+    background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer;
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .icon-btn:hover { background: var(--card-soft); color: var(--espresso); }
+  .icon-btn:active { transform: scale(0.97); }
+
+  .ai-btn {
+    display: flex; align-items: center; gap: 9px; padding: 8px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--espresso);
+    font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; line-height: 1.35;
+    cursor: pointer; box-shadow: 0 1px 2px rgba(35,31,29,0.03);
+    transition: background-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .ai-btn:hover { background: #FDFCFB; }
+  .ai-btn:active { transform: scale(0.97); }
+
+  .nav-group { margin-top: 4px; }
+  .nav-group-label {
+    font-size: 0.6875rem; font-weight: 600; line-height: 1.3; letter-spacing: 0.07em;
+    text-transform: uppercase; padding: 6px 8px 4px; display: flex; align-items: center; gap: 6px;
+  }
+  .nav-group-label .sec-num { font-variant-numeric: tabular-nums; }
+  .nav-group-label.care { color: var(--care); }
+  .nav-group-label.doc { color: var(--doc); }
+  .nav-group-label.rev { color: var(--rev); }
+
+  .nav-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 10px; border-radius: 8px; border: 1px solid transparent;
+    font-size: 0.84375rem; font-weight: 500; line-height: 1.35; color: var(--espresso);
+    cursor: pointer; position: relative;
+    transition: background-color 150ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .nav-item:hover { background: #EFECE7; }
+  .nav-item:active { transform: scale(0.985); }
+  .nav-item.is-active {
+    background: var(--card); border-color: var(--line); box-shadow: 0 1px 2px rgba(35,31,29,0.05);
+  }
+  .nav-item.is-active::before {
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--care);
+  }
+  .nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .nav-badge { font-size: 0.75rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .nav-badge.live { color: var(--terracotta); }
+  .nav-badge.hold { color: var(--warn); }
+  .nav-badge.ok { color: var(--ok); }
+  .nav-badge.danger { color: var(--danger); }
+
+  .sb-bottom { display: flex; flex-direction: column; gap: 10px; }
+  .pay-period-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 11px 12px; color: var(--espresso); cursor: pointer;
+    transition: border-color 150ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .pay-period-card:hover { border-color: #D7D1C9; }
+  .pp-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; line-height: 1.3; }
+  .pp-title { font-weight: 600; color: var(--espresso); }
+  .pp-day { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pp-bar { height: 4px; border-radius: 99px; background: #EAE6E1; margin: 7px 0; overflow: hidden; }
+  .pp-bar-fill { width: 50%; height: 100%; border-radius: 99px; background: var(--espresso); }
+  .pp-bottom {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    font-size: 0.6875rem; line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .pp-cta { color: var(--ok); font-weight: 600; white-space: nowrap; }
+
+  .user-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 0; }
+  .user-left { display: flex; align-items: center; gap: 9px; }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 999px; background: var(--espresso); color: #FFFFFF;
+    font-size: 0.75rem; font-weight: 600; display: grid; place-items: center;
+  }
+  .user-name { font-size: 0.8125rem; font-weight: 600; line-height: 1.25; }
+  .user-role { font-size: 0.75rem; color: var(--muted); line-height: 1.25; }
+
+  /* MAIN WORKSPACE */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--cream); position: relative; }
+
+  .topbar {
+    height: 52px; border-bottom: 1px solid var(--line); padding: 0 28px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(250, 249, 247, 0.84); backdrop-filter: blur(12px) saturate(160%);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .breadcrumb { font-size: 0.8125rem; line-height: 1.3; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .breadcrumb b { color: var(--espresso); font-weight: 600; }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+  .demo-toggle {
+    display: inline-flex; align-items: center; background: var(--card-soft);
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px; gap: 2px;
+  }
+  .demo-tab {
+    border: none; background: transparent; color: var(--muted); font-family: var(--font-sans);
+    font-size: 0.75rem; font-weight: 500; line-height: 1.2; padding: 5px 11px; border-radius: 999px;
+    cursor: pointer; text-box: trim-both cap alphabetic;
+    transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .demo-tab:active { transform: scale(0.97); }
+  .demo-tab.is-active { background: var(--espresso); color: #FFFFFF; }
+
+  .ask-ai-pill {
+    display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--espresso);
+    font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 500; line-height: 1.2;
+    text-box: trim-both cap alphabetic; cursor: pointer;
+    transition: background-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .ask-ai-pill:hover { background: var(--card-soft); }
+  .ask-ai-pill:active { transform: scale(0.97); }
+
+  /* DIRECTORY CONTENT (IDENTICAL GEOMETRY) */
+  .content { flex: 1; padding: 24px 28px 28px; display: flex; flex-direction: column; gap: 18px; }
+
+  .dir-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+  .dir-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .dir-h1 {
+    font-family: var(--font-serif); font-optical-sizing: auto; font-size: 1.875rem; font-weight: 500;
+    line-height: 1.15; letter-spacing: -0.02em; color: var(--espresso); margin: 0; white-space: nowrap;
+  }
+
+  .seg-bar {
+    position: relative; display: inline-flex; align-items: center; background: var(--card-soft);
+    border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px;
+  }
+  .seg-indicator {
+    position: absolute; top: 3px; left: 0; height: calc(100% - 6px); background: var(--card);
+    border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 1px 2px rgba(35,31,29,0.06);
+    pointer-events: none; transition: transform 200ms var(--ease-out), width 200ms var(--ease-out);
+  }
+  .seg-btn {
+    position: relative; z-index: 1; border: none; background: transparent; color: var(--muted);
+    font-family: var(--font-sans); font-size: 0.78125rem; font-weight: 500; line-height: 1.2;
+    padding: 6px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;
+    cursor: pointer; white-space: nowrap; text-box: trim-both cap alphabetic;
+    transition: color 150ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .seg-btn:active { transform: scale(0.97); }
+  .seg-btn.is-active { color: var(--espresso); font-weight: 600; }
+  .seg-count { font-variant-numeric: tabular-nums; color: var(--subtle); font-weight: 500; }
+  .seg-btn.is-active .seg-count { color: var(--muted); }
+
+  .dot-amber { width: 6px; height: 6px; border-radius: 999px; background: #D97706; flex-shrink: 0; }
+  .dot-ok { width: 6px; height: 6px; border-radius: 999px; background: var(--ok); flex-shrink: 0; }
+
+  .dir-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .search-wrap { position: relative; display: flex; align-items: center; }
+  .search-ico { position: absolute; left: 11px; color: var(--subtle); pointer-events: none; }
+  .search-input {
+    width: 205px; height: 36px; padding: 0 12px 0 32px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); color: var(--espresso);
+    font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 400; line-height: 1.3; outline: none;
+    transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+  }
+  .search-input::placeholder { color: var(--subtle); }
+  .search-input:focus { border-color: #C7BEB3; box-shadow: 0 0 0 3px rgba(35, 31, 29, 0.06); }
+
+  .btn {
+    height: 36px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--card); color: var(--espresso); font-family: var(--font-sans); font-size: 0.8125rem;
+    font-weight: 500; line-height: 1.2; display: inline-flex; align-items: center; gap: 6px;
+    white-space: nowrap; flex-shrink: 0; cursor: pointer; text-box: trim-both cap alphabetic;
+    transition: background-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .btn:hover { background: var(--card-soft); }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--espresso); border-color: var(--espresso); color: #FFFFFF; box-shadow: 0 1px 3px rgba(35,31,29,0.12); }
+  .btn-primary:hover { background: #36302D; }
+  .btn-sm { height: 30px; padding: 0 10px; border-radius: 7px; font-size: 0.78125rem; }
+
+  /* UNIFIED TABLE */
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  thead th {
+    text-align: start; font-size: 0.6875rem; font-weight: 600; line-height: 1.3;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--subtle);
+    padding: 0 12px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  }
+  thead th:first-child { padding-left: 8px; }
+  thead th:last-child { padding-right: 8px; text-align: right; }
+  .th-sort { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+  tbody tr { border-bottom: 1px solid var(--line-soft); cursor: pointer; transition: background-color 140ms var(--ease-out); }
+  tbody tr:hover, tbody tr.is-demo-hover { background: #F5F2ED; }
+  tbody td { padding: 15px 12px; vertical-align: middle; font-size: 0.875rem; line-height: 1.4; }
+  tbody td:first-child { padding-left: 8px; }
+  tbody td:last-child { padding-right: 8px; }
+
+  /* PERSON CELL */
+  .person-cell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .init-circle {
+    width: 34px; height: 34px; border-radius: 999px; background: var(--card-soft);
+    border: 1px solid var(--line); font-size: 0.75rem; font-weight: 600; color: var(--espresso);
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .av-ao { background: var(--ao-bg); color: var(--ao-ink); border-color: var(--ao-bd); }
+  .av-em { background: var(--em-bg); color: var(--em-ink); border-color: var(--em-bd); }
+  .av-ma { background: var(--ma-bg); color: var(--ma-ink); border-color: var(--ma-bd); }
+  .av-sn { background: var(--sn-bg); color: var(--sn-ink); border-color: var(--sn-bd); }
+
+  .person-meta { min-width: 0; }
+  .person-name { font-size: 0.90625rem; font-weight: 600; line-height: 1.3; color: var(--espresso); }
+  .person-sub { font-size: 0.78125rem; line-height: 1.35; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* CLIENT AUTHORIZATIONS */
+  .auth-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 0.8125rem; line-height: 1.35; }
+  .pill-soft {
+    display: inline-flex; align-items: center; border-radius: 6px; padding: 2px 7px;
+    font-size: 0.75rem; font-weight: 500; line-height: 1.2; background: var(--card-soft);
+    border: 1px solid var(--line); color: var(--espresso); white-space: nowrap; text-box: trim-both cap alphabetic;
+  }
+  .thru-text { font-weight: 600; color: var(--espresso); font-variant-numeric: tabular-nums; }
+  .auth-track { width: 186px; height: 4px; border-radius: 99px; background: #E5E0D9; margin: 7px 0 4px; overflow: hidden; }
+  .auth-fill { height: 100%; border-radius: 99px; background: var(--espresso); }
+  .auth-fill.is-zero { width: 100%; background: #FCA5A5; }
+  .auth-sub { font-size: 0.78125rem; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .auth-sub.is-zero { color: var(--danger); font-weight: 500; }
+
+  /* CONCEPT 02 NAMED COLORED CAREGIVER CHIPS (ON CLIENTS) */
+  .ct-chips-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+  .ct-person-chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 3px;
+    border-radius: 999px; font-size: 0.75rem; font-weight: 500; border: 1px solid transparent; white-space: nowrap;
+  }
+  .ct-person-chip .mini-badge {
+    width: 20px; height: 20px; border-radius: 999px; background: rgba(255,255,255,0.78);
+    font-size: 0.625rem; font-weight: 600; display: grid; place-items: center;
+  }
+  .ct-person-chip.ao { background: var(--ao-bg); color: var(--ao-ink); border-color: var(--ao-bd); }
+  .ct-person-chip.em { background: var(--em-bg); color: var(--em-ink); border-color: var(--em-bd); }
+  .ct-person-chip.ma { background: var(--ma-bg); color: var(--ma-ink); border-color: var(--ma-bd); }
+  .ct-person-chip.sn { background: var(--sn-bg); color: var(--sn-ink); border-color: var(--sn-bd); }
+  .ct-more {
+    display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px;
+    background: var(--card-soft); border: 1px solid var(--line); color: var(--muted);
+    font-size: 0.71875rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+
+  /* TEAM COLORED CASELOAD STACK */
+  .stack-cell { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .avatar-stack { display: inline-flex; align-items: center; flex-shrink: 0; }
+  .mini-av {
+    width: 24px; height: 24px; border-radius: 999px; border: 2px solid var(--cream);
+    font-size: 0.625rem; font-weight: 600; display: grid; place-items: center;
+    margin-left: -6px; font-variant-numeric: tabular-nums;
+  }
+  .mini-av:first-child { margin-left: 0; }
+  .mini-av.db { background: var(--db-bg); color: var(--db-ink); }
+  .mini-av.hl { background: var(--hl-bg); color: var(--hl-ink); }
+  .mini-av.ms { background: var(--ms-bg); color: var(--ms-ink); }
+  tbody tr:hover .mini-av, tbody tr.is-demo-hover .mini-av { border-color: #F5F2ED; }
+  .stack-label { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* NOTCHED HIGHLIGHTED-GAP COMPLIANCE BAR (V2) */
+  .comp-v2 { display: flex; flex-direction: column; gap: 5px; }
+  .comp-top-row { display: flex; align-items: center; gap: 7px; }
+  .comp-num { font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--espresso); }
+  .comp-badge {
+    padding: 2px 8px; border-radius: 999px; font-size: 0.71875rem; font-weight: 500;
+    white-space: nowrap; text-box: trim-both cap alphabetic;
+  }
+  .cb-ok { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); }
+  .cb-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+  .cb-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+
+  .comp-split-track {
+    width: 200px;
+    height: 6px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .seg-valid {
+    flex: 1;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--ok);
+  }
+  .seg-gap-warn {
+    width: 34px;
+    height: 100%;
+    border-radius: 999px;
+    background: repeating-linear-gradient(-45deg, #D97706, #D97706 4px, #F59E0B 4px, #F59E0B 8px);
+    box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.22);
+    flex-shrink: 0;
+  }
+  .seg-gap-danger {
+    width: 36px;
+    height: 100%;
+    border-radius: 999px;
+    background: repeating-linear-gradient(-45deg, #DC2626, #DC2626 4px, #EF4444 4px, #EF4444 8px);
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.22);
+    flex-shrink: 0;
+  }
+  .comp-sub {
+    font-size: 0.75rem;
+    line-height: 1.3;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .comp-sub.danger { color: var(--danger); font-weight: 500; }
+
+  /* EXCEPTION-ONLY PENDING INVITE ON TEAM MEMBER ROW */
+  .name-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .invite-pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+    background: var(--warn-soft); border: 1px solid var(--warn-border); color: var(--warn);
+    font-size: 0.6875rem; font-weight: 500; white-space: nowrap; text-box: trim-both cap alphabetic;
+  }
+  .resend-link {
+    font-family: var(--font-sans); font-size: 0.75rem; font-weight: 600; color: var(--terracotta);
+    background: transparent; border: none; padding: 0; cursor: pointer; white-space: nowrap;
+  }
+  .resend-link:hover { text-decoration: underline; }
+
+  .status-line { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 500; color: var(--espresso); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hold-chip {
+    display: inline-flex; margin-top: 5px; padding: 2px 8px; border-radius: 999px;
+    background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger);
+    font-size: 0.75rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+
+  /* HOVER-REVEAL ROW ACTIONS */
+  .row-actions-cell { position: relative; text-align: right; }
+  .row-chevron { color: var(--subtle); display: inline-flex; align-items: center; justify-content: flex-end; transition: opacity 120ms var(--ease-out); }
+  .row-action-bar {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%) translateX(6px);
+    display: inline-flex; align-items: center; gap: 6px; opacity: 0; pointer-events: none;
+    transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+  }
+  tbody tr:hover .row-chevron, tbody tr.is-demo-hover .row-chevron { opacity: 0; }
+  tbody tr:hover .row-action-bar, tbody tr.is-demo-hover .row-action-bar {
+    opacity: 1; transform: translateY(-50%) translateX(0); pointer-events: auto;
+  }
+
+  .pmi-num { font-variant-numeric: tabular-nums; color: var(--espresso); font-size: 0.875rem; }
+
+  .msg-fab {
+    position: fixed; right: 22px; bottom: 18px; height: 38px; padding: 0 15px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); color: var(--espresso);
+    font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 4px 14px rgba(35,31,29,0.08);
+    cursor: pointer; transition: transform 140ms var(--ease-out), background-color 140ms var(--ease-out);
+  }
+  .msg-fab:hover { background: #FDFCFB; }
+  .msg-fab:active { transform: scale(0.97); }
+  .hidden { display: none !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .seg-indicator, .row-action-bar, .row-chevron, .nav-item, .btn {
+      transition: opacity 160ms ease !important; transform: none !important;
+    }
+    .row-action-bar { transform: translateY(-50%) !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="brand-row">
+        <div>
+          <div class="agency-name">Sonder Homecare</div>
+          <div class="evvora-sub">EVVora</div>
+        </div>
+        <button class="icon-btn" title="Collapse sidebar" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        </button>
+      </div>
+
+      <button class="ai-btn" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M5 17C7.5 19.5 16.5 19.5 19 17" stroke="#2563EB" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M7.5 15.5C8 11.2 10.6 9.5 13 9.5C14.8 9.5 16 10.3 16.6 11.2L19 10.4L17 12.4C17.2 13.7 16.7 14.8 15.8 15.5H7.5Z" fill="#231F1D"/>
+          <circle cx="15" cy="11.2" r="0.9" fill="#FAF9F7"/>
+          <path d="M12 4L12.6 5.6L14.2 6.2L12.6 6.8L12 8.4L11.4 6.8L9.8 6.2L11.4 5.6Z" fill="#E2A246"/>
+        </svg>
+        <span>EVVora AI</span>
+      </button>
+
+      <div class="nav-group">
+        <div class="nav-group-label care"><span class="sec-num">01</span><span>CARE DELIVERY</span></div>
+        <div class="nav-item is-active" id="sb-clients" onclick="switchDirectory('clients')">
+          <span class="nav-left">Clients</span><span class="nav-badge">3</span>
+        </div>
+        <div class="nav-item" id="sb-team" onclick="switchDirectory('team')">
+          <span class="nav-left">Team</span><span class="nav-badge">4</span>
+        </div>
+        <div class="nav-item"><span class="nav-left">Schedule</span><span class="nav-badge live">1 live</span></div>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label doc"><span class="sec-num">02</span><span>DOCUMENTATION</span></div>
+        <div class="nav-item"><span class="nav-left">Notes</span><span class="nav-badge hold">2 hold</span></div>
+        <div class="nav-item"><span class="nav-left">Electronic Visit Verification</span><span class="nav-badge">100.0%</span></div>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label rev"><span class="sec-num">03</span><span>REVENUE CYCLE</span></div>
+        <div class="nav-item"><span class="nav-left">Waystar Queue</span><span class="nav-badge ok">$190.10</span></div>
+        <div class="nav-item"><span class="nav-left">Denials</span><span class="nav-badge danger">1</span></div>
+        <div class="nav-item"><span class="nav-left">Payroll</span><span class="nav-badge"></span></div>
+      </div>
+    </div>
+
+    <div class="sb-bottom">
+      <div class="pay-period-card">
+        <div class="pp-top"><span class="pp-title">Pay period</span><span class="pp-day">Day 7 of 14</span></div>
+        <div class="pp-bar"><div class="pp-bar-fill"></div></div>
+        <div class="pp-bottom"><span>Dec 6–Dec 19</span><span class="pp-cta">Close &amp; push &rarr;</span></div>
+      </div>
+
+      <div class="user-row">
+        <div class="user-left">
+          <div class="avatar">MA</div>
+          <div><div class="user-name">Mustafa</div><div class="user-role">Admin</div></div>
+        </div>
+        <button class="icon-btn" title="Settings" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="main">
+    <header class="topbar">
+      <div class="breadcrumb" id="top-breadcrumb"><span>Care Delivery</span><span>/</span><b>Clients</b></div>
+      <div class="topbar-right">
+        <div class="demo-toggle">
+          <button class="demo-tab is-active" id="pill-clients" onclick="switchDirectory('clients')" type="button">01 Clients</button>
+          <button class="demo-tab" id="pill-team" onclick="switchDirectory('team')" type="button">02 Team</button>
+        </div>
+        <button class="ask-ai-pill" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+            <path d="M5 17C7.5 19.5 16.5 19.5 19 17" stroke="#2563EB" stroke-width="1.7" stroke-linecap="round"/>
+            <path d="M7.5 15.5C8 11.2 10.6 9.5 13 9.5C14.8 9.5 16 10.3 16.6 11.2L19 10.4L17 12.4C17.2 13.7 16.7 14.8 15.8 15.5H7.5Z" fill="#231F1D"/>
+            <circle cx="15" cy="11.2" r="0.9" fill="#FAF9F7"/>
+            <path d="M12 4L12.6 5.6L14.2 6.2L12.6 6.8L12 8.4L11.4 6.8L9.8 6.2L11.4 5.6Z" fill="#E2A246"/>
+          </svg>
+          <span id="ask-ai-label">Ask AI about clients</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="content">
+      <div class="dir-toolbar">
+        <div class="dir-left">
+          <h1 class="dir-h1" id="dir-h1">Clients</h1>
+          <div class="seg-bar" id="seg-bar"><div class="seg-indicator" id="seg-indicator"></div></div>
+        </div>
+        <div class="dir-right">
+          <div class="search-wrap">
+            <svg class="search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input class="search-input" id="search-input" type="search" placeholder="Search clients, PMI…" oninput="filterRows()" />
+          </div>
+          <button class="btn" id="sec-action-btn" type="button"></button>
+          <button class="btn btn-primary" id="pri-action-btn" type="button"></button>
+        </div>
+      </div>
+
+      <!-- CLIENTS TABLE: NAMED COLORED CAREGIVER CHIPS -->
+      <div id="table-clients">
+        <table>
+          <colgroup>
+            <col style="width:20%" />
+            <col style="width:10%" />
+            <col style="width:21%" />
+            <col style="width:23%" />
+            <col style="width:13%" />
+            <col style="width:13%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th><span class="th-sort">Client <span style="opacity:0.6;">&#8597;</span></span></th>
+              <th>PMI</th>
+              <th>Authorizations</th>
+              <th>Care team</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-clients">
+            <tr class="is-demo-hover" data-status="active attention" data-search="devon brooks 44189218 dd hennepin amara elena mustafa">
+              <td>
+                <div class="person-cell">
+                  <div class="init-circle">DB</div>
+                  <div class="person-meta">
+                    <div class="person-name">Devon Brooks</div>
+                    <div class="person-sub">DD, Hennepin County</div>
+                  </div>
+                </div>
+              </td>
+              <td><span class="pmi-num">44189218</span></td>
+              <td>
+                <div class="auth-top"><span class="pill-soft">IHS w/o training, 1:1</span><span class="thru-text">Thru Mar 5</span></div>
+                <div class="auth-track"><div class="auth-fill is-zero"></div></div>
+                <div class="auth-sub is-zero">0 / 192u left (0%)</div>
+              </td>
+              <td>
+                <div class="ct-chips-row">
+                  <span class="ct-person-chip ao" title="Amara Okafor"><span class="mini-badge">AO</span><span>Amara</span></span>
+                  <span class="ct-person-chip em" title="Elena Morales"><span class="mini-badge">EM</span><span>Elena</span></span>
+                  <span class="ct-more" title="Mustafa Ali">+1</span>
+                </div>
+              </td>
+              <td>
+                <div class="status-line"><span class="dot-ok"></span><span>Active</span></div>
+                <div><span class="hold-chip">1 hold ($216.00)</span></div>
+              </td>
+              <td class="row-actions-cell">
+                <span class="row-chevron"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                <div class="row-action-bar">
+                  <button class="btn btn-sm" type="button">Schedule</button>
+                  <button class="btn btn-sm btn-primary" type="button">Open &rarr;</button>
+                </div>
+              </td>
+            </tr>
+
+            <tr data-status="active" data-search="hal lindqvist 12345678 cadi hennepin sam amara mustafa">
+              <td>
+                <div class="person-cell">
+                  <div class="init-circle">HL</div>
+                  <div class="person-meta">
+                    <div class="person-name">Hal Lindqvist</div>
+                    <div class="person-sub">CADI, Hennepin County</div>
+                  </div>
+                </div>
+              </td>
+              <td><span class="pmi-num">12345678</span></td>
+              <td>
+                <div class="auth-top"><span class="pill-soft">IHS w/o training, 1:1</span><span class="thru-text">Thru Mar 5</span></div>
+                <div class="auth-track"><div class="auth-fill" style="width:43%;"></div></div>
+                <div class="auth-sub">276 / 640u left (43%)</div>
+              </td>
+              <td>
+                <div class="ct-chips-row">
+                  <span class="ct-person-chip sn" title="Sam Nguyen"><span class="mini-badge">SN</span><span>Sam</span></span>
+                  <span class="ct-person-chip ao" title="Amara Okafor"><span class="mini-badge">AO</span><span>Amara</span></span>
+                  <span class="ct-more" title="Mustafa Ali">+1</span>
+                </div>
+              </td>
+              <td>
+                <div class="status-line"><span class="dot-ok"></span><span>Active</span></div>
+                <div><span class="hold-chip">1 hold ($39.60)</span></div>
+              </td>
+              <td class="row-actions-cell">
+                <span class="row-chevron"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                <div class="row-action-bar">
+                  <button class="btn btn-sm" type="button">Schedule</button>
+                  <button class="btn btn-sm btn-primary" type="button">Open &rarr;</button>
+                </div>
+              </td>
+            </tr>
+
+            <tr data-status="active" data-search="maren solberg 88412093 bi ramsey sam elena mustafa">
+              <td>
+                <div class="person-cell">
+                  <div class="init-circle">MS</div>
+                  <div class="person-meta">
+                    <div class="person-name">Maren Solberg</div>
+                    <div class="person-sub">BI, Ramsey County</div>
+                  </div>
+                </div>
+              </td>
+              <td><span class="pmi-num">88412093</span></td>
+              <td>
+                <div class="auth-top"><span class="pill-soft">IHS w/ training, 1:1</span><span class="thru-text">Thru Mar 5</span></div>
+                <div class="auth-track"><div class="auth-fill" style="width:28%;"></div></div>
+                <div class="auth-sub">134 / 480u left (28%)</div>
+              </td>
+              <td>
+                <div class="ct-chips-row">
+                  <span class="ct-person-chip sn" title="Sam Nguyen"><span class="mini-badge">SN</span><span>Sam</span></span>
+                  <span class="ct-person-chip em" title="Elena Morales"><span class="mini-badge">EM</span><span>Elena</span></span>
+                  <span class="ct-more" title="Mustafa Ali">+1</span>
+                </div>
+              </td>
+              <td>
+                <div class="status-line"><span class="dot-ok"></span><span>Active</span></div>
+              </td>
+              <td class="row-actions-cell">
+                <span class="row-chevron"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                <div class="row-action-bar">
+                  <button class="btn btn-sm" type="button">Schedule</button>
+                  <button class="btn btn-sm btn-primary" type="button">Open &rarr;</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- TEAM TABLE: 3 ULTRA-CLEAN COLUMNS (TEAM MEMBER, CASELOAD, COMPLIANCE + HOVER ACTIONS) -->
+      <div class="hidden" id="table-team">
+        <table>
+          <colgroup>
+            <col style="width:40%" />
+            <col style="width:22%" />
+            <col style="width:25%" />
+            <col style="width:13%" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th><span class="th-sort">Team member <span style="opacity:0.6;">&#8597;</span></span></th>
+              <th><span class="th-sort">Caseload <span style="opacity:0.6;">&#8597;</span></span></th>
+              <th><span class="th-sort">Compliance <span style="opacity:0.6;">&#8597;</span></span></th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-team">
+            <tr class="is-demo-hover" data-status="active attention" data-search="amara okafor overnight direct support amara@example.com">
+              <td>
+                <div class="person-cell">
+                  <div class="init-circle av-ao">AO</div>
+                  <div class="person-meta">
+                    <div class="person-name">Amara Okafor</div>
+                    <div class="person-sub" title="Overnight Direct Support Professional, amara@example.com">Overnight Direct Support Professional, amara@example.com</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="stack-cell">
+                  <div class="avatar-stack"><span class="mini-av hl">HL</span><span class="mini-av db">DB</span></div>
+                  <span class="stack-label">Hal Lindqvist +1</span>
+                </div>
+              </td>
+              <td>
+                <div class="comp-v2" title="Other training or certificate, due Dec 22, 2026">
+                  <div class="comp-top-row"><span class="comp-num">13/13</span><span class="comp-badge cb-warn">Due in 10d</span></div>
+                  <div class="comp-split-track"><span class="seg-valid"></span><span class="seg-gap-warn" title="1 item expiring soon"></span></div>
+                  <div class="comp-sub" title="Other training or certificate, due Dec 22">Other training or certificate, due Dec 22</div>
+                </div>
+              </td>
+              <td class="row-actions-cell">
+                <span class="row-chevron"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                <div class="row-action-bar">
+                  <button class="btn btn-sm" type="button">Trainings</button>
+                  <button class="btn btn-sm btn-primary" type="button">Open &rarr;</button>
+                </div>
+              </td>
+            </tr>
+
+            <tr data-status="active attention" data-search="elena morales bilingual ihs training specialist elena@example.com">
+              <td>
+                <div class="person-cell">
+                  <div class="init-circle av-em">EM</div>
+                  <div class="person-meta">
+                    <div class="person-name">Elena Morales</div>
+                    <div class="person-sub" title="Bilingual IHS Training Specialist, elena@example.com">Bilingual IHS Training Specialist, elena@example.com</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="stack-cell">
+                  <div class="avatar-stack"><span class="mini-av ms">MS</span><span class="mini-av db">DB</span></div>
+                  <span class="stack-label">Maren Solberg +1</span>
+                </div>
+              </td>
+              <td>
+                <div class="comp-v2" title="Annual training, due Dec 3, 2026">
+                  <div class="comp-top-row"><span class="comp-num">12/13</span><span class="comp-badge cb-danger">1 overdue</span></div>
+                  <div class="comp-split-track"><span class="seg-valid"></span><span class="seg-gap-danger" title="1 item missing or overdue"></span></div>
+                  <div class="comp-sub danger" title="Annual training, due Dec 3, 2026">Annual training, due Dec 3, 2026</div>
+                </div>
+              </td>
+              <td class="row-actions-cell">
+                <span class="row-chevron"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                <div class="row-action-bar">
+                  <button class="btn btn-sm" type="button">Trainings</button>
+                  <button class="btn btn-sm btn-primary" type="button">Open &rarr;</button>
+                </div>
+              </td>
+            </tr>
+
+            <tr data-status="active" data-search="mustafa ali program director admin@example.com">
+              <td>
+                <div class="person-cell">
+                  <div class="init-circle av-ma">MA</div>
+                  <div class="person-meta">
+                    <div class="person-name">Mustafa Ali</div>
+                    <div class="person-sub" title="Program director, admin@example.com">Program director, admin@example.com</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="stack-cell">
+                  <div class="avatar-stack"><span class="mini-av hl">HL</span><span class="mini-av ms">MS</span><span class="mini-av db">DB</span></div>
+                  <span class="stack-label">Hal Lindqvist +2</span>
+                </div>
+              </td>
+              <td>
+                <div class="comp-v2" title="All 13 requirements current">
+                  <div class="comp-top-row"><span class="comp-num">13/13</span><span class="comp-badge cb-ok">All current</span></div>
+                  <div class="comp-split-track"><span class="seg-valid"></span></div>
+                  <div class="comp-sub">Next renewal Mar 2027</div>
+                </div>
+              </td>
+              <td class="row-actions-cell">
+                <span class="row-chevron"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                <div class="row-action-bar">
+                  <button class="btn btn-sm" type="button">Trainings</button>
+                  <button class="btn btn-sm btn-primary" type="button">Open &rarr;</button>
+                </div>
+              </td>
+            </tr>
+
+            <tr data-status="active attention" data-search="sam nguyen senior direct support dsp@example.com">
+              <td>
+                <div class="person-cell">
+                  <div class="init-circle av-sn">SN</div>
+                  <div class="person-meta">
+                    <div class="name-row">
+                      <span class="person-name">Sam Nguyen</span>
+                      <span class="invite-pill"><span class="dot-amber"></span><span>Invite pending</span></span>
+                      <button class="resend-link" type="button">Resend &rarr;</button>
+                    </div>
+                    <div class="person-sub" title="Senior Direct Support Professional, dsp@example.com">Senior Direct Support Professional, dsp@example.com</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="stack-cell">
+                  <div class="avatar-stack"><span class="mini-av hl">HL</span><span class="mini-av ms">MS</span></div>
+                  <span class="stack-label">Hal Lindqvist +1</span>
+                </div>
+              </td>
+              <td>
+                <div class="comp-v2" title="All 13 requirements current">
+                  <div class="comp-top-row"><span class="comp-num">13/13</span><span class="comp-badge cb-ok">All current</span></div>
+                  <div class="comp-split-track"><span class="seg-valid"></span></div>
+                  <div class="comp-sub">Next renewal Apr 2027</div>
+                </div>
+              </td>
+              <td class="row-actions-cell">
+                <span class="row-chevron"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg></span>
+                <div class="row-action-bar">
+                  <button class="btn btn-sm" type="button">Trainings</button>
+                  <button class="btn btn-sm btn-primary" type="button">Open &rarr;</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <button class="msg-fab" type="button">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Messages</span>
+  </button>
+</div>
+
+<script>
+
+const CONFIG = {
+  clients: {
+    breadcrumb: '<span>Care Delivery</span><span>/</span><b>Clients</b>',
+    askAi: "Ask AI about clients",
+    h1: "Clients",
+    placeholder: "Search clients, PMI…",
+    secBtn: "Switch to EVVora",
+    priBtn: "+ Add client",
+    tabs: [
+      { key: "active", label: "Active", count: 3 },
+      { key: "intake", label: "Intake", count: 0 },
+      { key: "attention", label: "Needs attention", count: 1, dot: "amber" },
+      { key: "discharged", label: "Discharged", count: 0 },
+      { key: "all", label: "All", count: 3 }
+    ]
+  },
+  team: {
+    breadcrumb: '<span>Care Delivery</span><span>/</span><b>Team</b>',
+    askAi: "Ask AI about team",
+    h1: "Team",
+    placeholder: "Search team, email…",
+    secBtn: "Import team",
+    priBtn: "+ Add team member",
+    tabs: [
+      { key: "active", label: "Active", count: 4 },
+      { key: "attention", label: "Needs attention", count: 3, dot: "amber" },
+      { key: "inactive", label: "Inactive", count: 0 },
+      { key: "all", label: "All", count: 4 }
+    ]
+  }
+};
+
+let currentView = "clients";
+let currentFilter = "active";
+
+function moveSegIndicator() {
+  const bar = document.getElementById("seg-bar");
+  const ind = document.getElementById("seg-indicator");
+  const active = bar.querySelector(".seg-btn.is-active");
+  if (!active) return;
+  ind.style.width = `${active.offsetWidth}px`;
+  ind.style.transform = `translateX(${active.offsetLeft}px)`;
+}
+
+function renderTabs(view) {
+  const bar = document.getElementById("seg-bar");
+  bar.querySelectorAll(".seg-btn").forEach((n) => n.remove());
+  CONFIG[view].tabs.forEach((t) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `seg-btn${t.key === currentFilter ? " is-active" : ""}`;
+    btn.dataset.key = t.key;
+    btn.innerHTML = `${t.dot === "amber" ? '<span class="dot-amber"></span>' : ""}<span>${t.label}</span><span class="seg-count">${t.count}</span>`;
+    btn.onclick = () => {
+      currentFilter = t.key;
+      bar.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.key === currentFilter));
+      moveSegIndicator();
+      filterRows();
+    };
+    bar.appendChild(btn);
+  });
+  requestAnimationFrame(moveSegIndicator);
+}
+
+function filterRows() {
+  const q = document.getElementById("search-input").value.trim().toLowerCase();
+  const tbody = document.getElementById(currentView === "clients" ? "tbody-clients" : "tbody-team");
+  tbody.querySelectorAll("tr").forEach((tr) => {
+    const st = tr.dataset.status || "";
+    const txt = tr.dataset.search || "";
+    const matchTab = currentFilter === "all" || st.includes(currentFilter);
+    const matchSearch = !q || txt.includes(q);
+    tr.classList.toggle("hidden", !(matchTab && matchSearch));
+  });
+}
+
+function switchDirectory(view) {
+  currentView = view;
+  currentFilter = "active";
+  const cfg = CONFIG[view];
+  document.getElementById("sb-clients").classList.toggle("is-active", view === "clients");
+  document.getElementById("sb-team").classList.toggle("is-active", view === "team");
+  document.getElementById("pill-clients").classList.toggle("is-active", view === "clients");
+  document.getElementById("pill-team").classList.toggle("is-active", view === "team");
+  document.getElementById("top-breadcrumb").innerHTML = cfg.breadcrumb;
+  document.getElementById("ask-ai-label").textContent = cfg.askAi;
+  document.getElementById("dir-h1").textContent = cfg.h1;
+  document.getElementById("search-input").value = "";
+  document.getElementById("search-input").placeholder = cfg.placeholder;
+  document.getElementById("sec-action-btn").innerHTML = view === "team"
+    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>' + cfg.secBtn + "</span>"
+    : cfg.secBtn;
+  document.getElementById("pri-action-btn").textContent = cfg.priBtn;
+  document.getElementById("table-clients").classList.toggle("hidden", view !== "clients");
+  document.getElementById("table-team").classList.toggle("hidden", view !== "team");
+  renderTabs(view);
+  filterRows();
+}
+
+["tbody-clients", "tbody-team"].forEach((id) => {
+  const el = document.getElementById(id);
+  el.addEventListener("mouseenter", () => {
+    el.querySelectorAll(".is-demo-hover").forEach((r) => r.classList.remove("is-demo-hover"));
+  }, { once: true });
+});
+
+const params = new URLSearchParams(window.location.search);
+if (params.get("hover") === "0") {
+  document.querySelectorAll(".is-demo-hover").forEach((r) => r.classList.remove("is-demo-hover"));
+}
+switchDirectory(params.get("view") === "team" ? "team" : "clients");
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveSegIndicator);
+window.addEventListener("resize", moveSegIndicator);
+</script>
+</body>
+</html>

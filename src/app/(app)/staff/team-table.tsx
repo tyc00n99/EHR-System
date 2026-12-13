@@ -1,90 +1,54 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowRight, ChevronRight, Download, Plus, SquarePen } from "@keyline-icons/react";
+import { ArrowRight, Plus, Upload } from "@keyline-icons/react";
+import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { PersonnelStatus } from "@/lib/personnel-file";
+import { complianceSignal, teamFilterPass, teamNeedsAttention, type TeamFilter, type TeamRow } from "@/lib/team-directory";
 import {
   type DirectoryColumnMeta,
-  DirectoryHeader,
-  Facepile,
+  DirectoryButton,
+  DirectorySearch,
+  DirectoryToolbar,
   type FilterOption,
   InlineFilters,
+  MonogramStack,
   PersonAvatar,
+  RowActions,
+  rowButton,
+  SignalBar,
+  SoftPill,
   SortableTable,
   StatusPill,
 } from "@/components/directory/directory-ui";
+import { sendLoginReset } from "./actions";
 
-export interface TeamRow {
-  id: string;
-  name: string;
-  title: string | null;
-  email: string | null;
-  hireDate: string | null;
-  active: boolean;
-  overdue: number;
-  dueSoon: number;
-  compliantCount: number;
-  totalRequired: number;
-  nextIssue: {
-    label: string;
-    due: string | null;
-    status: PersonnelStatus;
-  } | null;
-  /** Every open required item, then everything due soon, for the quick view. */
-  issues: { label: string; due: string | null; status: PersonnelStatus }[];
-  assignedClients: { id: string; name: string; oriented: boolean }[];
-  unorientedCount: number;
-  /** Null when the staff record has no login at all. */
-  login: { active: boolean; lastLogin: string | null } | null;
-}
+export type { TeamRow } from "@/lib/team-directory";
 
-type FilterKey = "active" | "attention" | "no_login" | "inactive" | "all";
-
-/** An active member with anything overdue, coming due, or a client they are not yet oriented to. */
-const needsAttention = (r: TeamRow) => r.active && (r.overdue > 0 || r.dueSoon > 0 || r.unorientedCount > 0);
+/**
+ * The Team directory (Dec 13, 2026), the sibling of Clients: same toolbar, same table. Three
+ * columns say what a coordinator acts on: who the person is (and only if their invite is still
+ * waiting, a quiet amber pill with Resend), their caseload, and the split compliance signal.
+ */
 
 const DUE_SOON_PILL = "bg-[#fff7e6] text-[#9A5B13]";
 
-export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }) {
-  const [filter, setFilter] = useState<FilterKey>("active");
+export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: boolean; today: string }) {
+  const [filter, setFilter] = useState<TeamFilter>("active");
   const [search, setSearch] = useState("");
   const [quickId, setQuickId] = useState<string | null>(null);
   const quick = quickId ? rows.find((r) => r.id === quickId) ?? null : null;
 
-  const data = useMemo(() => {
-    const pass = (r: TeamRow) => {
-      switch (filter) {
-        case "all": return true;
-        case "active": return r.active;
-        case "inactive": return !r.active;
-        case "attention": return needsAttention(r);
-        case "no_login": return r.active && !r.login;
-      }
-    };
-    return rows.filter(pass);
-  }, [rows, filter]);
+  const data = useMemo(() => rows.filter((r) => teamFilterPass(r, filter)), [rows, filter]);
 
-  const counts = useMemo(() => {
-    const activeRows = rows.filter((r) => r.active);
-    return {
-      active: activeRows.length,
-      compliant: activeRows.filter((r) => r.overdue === 0).length,
-      attention: rows.filter(needsAttention).length,
-      noLogin: activeRows.filter((r) => !r.login).length,
-      inactive: rows.filter((r) => !r.active).length,
-      all: rows.length,
-    };
-  }, [rows]);
-
-  const filterOptions: FilterOption<FilterKey>[] = [
-    { key: "active", label: "Active", count: counts.active },
-    { key: "attention", label: "Needs attention", count: counts.attention, tone: "warn" },
-    { key: "no_login", label: "No login yet", count: counts.noLogin, tone: "warn" },
-    { key: "inactive", label: "Inactive", count: counts.inactive },
-    { key: "all", label: "All", count: counts.all },
+  const filterOptions: FilterOption<TeamFilter>[] = [
+    { key: "active", label: "Active", count: rows.filter((r) => r.active).length },
+    { key: "attention", label: "Needs attention", count: rows.filter(teamNeedsAttention).length, tone: "warn" },
+    { key: "inactive", label: "Inactive", count: rows.filter((r) => !r.active).length },
+    { key: "all", label: "All", count: rows.length },
   ];
 
   const columns = useMemo<ColumnDef<TeamRow, unknown>[]>(
@@ -92,30 +56,22 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
       {
         accessorKey: "name",
         header: "Team member",
+        meta: { width: "40%" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
+          const sub = [r.title ?? "Caregiver", r.email].filter(Boolean).join(", ");
           return (
-            <div className="flex items-center gap-3">
-              <PersonAvatar name={r.name} size={34} />
+            <div className="flex min-w-0 items-center gap-3">
+              <PersonAvatar name={r.name} toneKey={r.id} size={34} />
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/staff/${r.id}`}
-                    className="truncate font-medium text-[#1A1816] hover:text-primary hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
+                <div className="flex min-w-0 flex-nowrap items-center gap-2">
+                  <Link href={`/staff/${r.id}`} className="truncate text-[14.5px] font-semibold text-[#1A1816] hover:underline">
                     {r.name}
                   </Link>
                   {!r.active && <StatusPill tone="neutral">Inactive</StatusPill>}
+                  <InviteNote r={r} canAdd={canAdd} />
                 </div>
-                <div className="ux-subtle flex flex-wrap items-center gap-x-1.5 text-[12.5px]">
-                  <span>{r.title ?? "Caregiver"}</span>
-                  {r.email && (
-                    <>
-                      <span aria-hidden="true">|</span>
-                      <span className="truncate">{r.email}</span>
-                    </>
-                  )}
-                </div>
+                <div className="truncate text-[12.5px] text-[#68625A]" title={sub}>{sub}</div>
               </div>
             </div>
           );
@@ -125,34 +81,15 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
         id: "caseload",
         accessorFn: (r) => r.assignedClients.length,
         header: "Caseload",
-        meta: { hideBelow: "md" } satisfies DirectoryColumnMeta,
+        meta: { width: "22%", hideBelow: "md" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
-          const firstClient = r.assignedClients[0];
-          const extraCount = r.assignedClients.length - 1;
-          if (r.assignedClients.length === 0) {
-            return <span className="text-[12.5px] text-[#8C857D]">Unassigned</span>;
-          }
           return (
-            <div className="space-y-1">
-              <div className="flex items-center gap-2.5">
-                <Facepile
-                  people={r.assignedClients.map((c) => ({
-                    id: c.id,
-                    name: c.name,
-                    warning: !c.oriented,
-                  }))}
-                />
-                {firstClient && (
-                  <span className="ux-muted truncate text-[12.5px]">
-                    {firstClient.name}
-                    {extraCount > 0 ? ` +${extraCount}` : ""}
-                  </span>
-                )}
-              </div>
+            <div className="min-w-0">
+              <MonogramStack people={r.assignedClients.map((c) => ({ id: c.id, name: c.name, warning: !c.oriented }))} />
               {r.unorientedCount > 0 && (
-                <div className="text-[12px] font-medium text-[#92400e]">
-                  {r.unorientedCount} orientation pending
+                <div className="mt-1 text-[12px] font-medium text-[#B45309] [font-variant-numeric:tabular-nums]">
+                  {r.unorientedCount} orientation{r.unorientedCount === 1 ? "" : "s"} pending
                 </div>
               )}
             </div>
@@ -160,180 +97,79 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
         },
       },
       {
-        id: "trainings",
+        id: "compliance",
         accessorFn: (r) => (r.overdue > 0 ? 0 : r.dueSoon > 0 ? 1 : 2),
-        header: "245D compliance",
-        cell: ({ row }) => {
-          const r = row.original;
-          return (
-            <Link
-              href={`/staff/${r.id}?tab=compliance`}
-              className="group/comp block min-w-0 max-w-[228px] space-y-0.5 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <div className="text-[13px] tabular-nums">
-                <span className="font-medium text-[#1A1816] group-hover/comp:text-primary group-hover/comp:underline">
-                  {r.compliantCount}/{r.totalRequired} on file
-                </span>
-                {r.overdue > 0 && (
-                  <span className="text-[12px] font-medium text-[#b42318]">
-                    ,<span className="ml-1.5">{r.overdue} open</span>
-                  </span>
-                )}
-                {r.overdue === 0 && r.dueSoon > 0 && (
-                  <span className={`ux-pill ml-1.5 ${DUE_SOON_PILL}`}>Due soon</span>
-                )}
-              </div>
-              {r.nextIssue && (
-                <div className="ux-subtle truncate text-[12px]">
-                  {r.nextIssue.label}
-                  {r.nextIssue.due ? `, due ${r.nextIssue.due}` : ""}
-                </div>
-              )}
-            </Link>
-          );
-        },
-      },
-      {
-        id: "login",
-        accessorFn: (r) => (!r.login ? 0 : r.login.active ? 2 : 1),
-        header: "Access & login",
-        meta: { hideBelow: "sm" } satisfies DirectoryColumnMeta,
-        cell: ({ row }) => <LoginCell r={row.original} canAdd={canAdd} />,
+        header: "Compliance",
+        meta: { width: "26%" } satisfies DirectoryColumnMeta,
+        cell: ({ row }) => <ComplianceCell r={row.original} today={today} />,
       },
       {
         id: "actions",
-        header: "",
+        header: "Actions",
         enableSorting: false,
-        meta: { align: "right", hideBelow: "sm" } satisfies DirectoryColumnMeta,
+        meta: { align: "right", width: 176, hideBelow: "sm" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
           return (
-            <div className="relative flex items-center justify-end gap-1.5">
-              <div className="flex items-center gap-1.5 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                <Link
-                  href={`/staff/${r.id}?tab=compliance`}
-                  className="inline-flex h-7 items-center rounded-[6px] border border-[#ECEBE9] bg-white px-2.5 text-[12.5px] font-medium text-[#46413C] hover:bg-[#F6F6F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  Trainings
-                </Link>
-                {canAdd && (
-                  <Link
-                    href={`/staff/${r.id}/edit`}
-                    aria-label={`Edit ${r.name}`}
-                    className="inline-flex size-7 items-center justify-center rounded-[6px] border border-[#ECEBE9] bg-white text-[#46413C] hover:bg-[#F6F6F7] hover:text-[#1A1816] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    <SquarePen className="size-3.5" aria-hidden="true" />
-                  </Link>
-                )}
-                <Link
-                  href={`/staff/${r.id}`}
-                  className="inline-flex h-7 items-center gap-1 rounded-[6px] bg-[#231F1D] px-2.5 text-[12.5px] font-medium text-white hover:bg-[#352F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <span>Open</span>
-                  <ArrowRight className="size-3" aria-hidden="true" />
-                </Link>
-              </div>
-              <Link
-                href={`/staff/${r.id}`}
-                aria-label={`Open ${r.name}`}
-                tabIndex={-1}
-                className="pointer-events-none hidden size-7 items-center justify-center text-[#8C857D] transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:hover)]:flex"
-              >
-                <ChevronRight className="size-4" aria-hidden="true" />
+            <RowActions label={`Actions for ${r.name}`}>
+              <Link href={`/staff/${r.id}?tab=compliance`} className={rowButton()}>Trainings</Link>
+              <Link href={`/staff/${r.id}`} className={rowButton(true)}>
+                Open <ArrowRight className="size-3" aria-hidden="true" />
               </Link>
-            </div>
+            </RowActions>
           );
         },
       },
     ],
-    [canAdd],
+    [canAdd, today],
+  );
+
+  const toolbar = (
+    <DirectoryToolbar
+      title="Team"
+      filters={<InlineFilters options={filterOptions} value={filter} onChange={setFilter} label="Filter team" />}
+      search={<DirectorySearch value={search} onChange={setSearch} placeholder="Search team, email..." />}
+      actions={
+        canAdd && (
+          <>
+            <DirectoryButton href="/clients/migrate">
+              <Upload className="size-3.5" aria-hidden="true" />Import team
+            </DirectoryButton>
+            <DirectoryButton href="/staff/new" primary>
+              <Plus className="size-3.5" aria-hidden="true" />Add team member
+            </DirectoryButton>
+          </>
+        )
+      }
+    />
   );
 
   return (
-    <div className="ux-scope ux-canvas">
-      <DirectoryHeader
-        title="Team"
-        summary={
-          <>
-            <span className="tabular-nums">{counts.active} active</span>
-            <span aria-hidden="true">|</span>
-            <span className="tabular-nums">{counts.compliant} compliant</span>
-            {counts.attention > 0 && (
-              <>
-                <span aria-hidden="true">|</span>
-                <button
-                  type="button"
-                  onClick={() => setFilter("attention")}
-                  className="tabular-nums font-medium text-[#9A5B13] hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  {counts.attention} need{counts.attention === 1 ? "s" : ""} attention
-                </button>
-              </>
-            )}
-          </>
-        }
-        actions={
-          <>
-            <a
-              href={`/staff/export.csv${filter === "all" || filter === "inactive" ? "?filter=all" : ""}`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#ECEBE9] bg-white px-3 text-[13px] font-medium text-[#1A1816] transition hover:bg-[#F6F6F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <Download className="size-3.5" aria-hidden="true" />
-              <span>Export 245D roster</span>
-            </a>
-            {canAdd && (
-            <Link
-              href="/staff/new"
-              className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-primary px-3 text-[13px] font-medium text-primary-foreground transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              <span>Add team member</span>
-            </Link>
-            )}
-          </>
-        }
-      />
-
+    <div className="ux-scope pb-20">
       <SortableTable
+        toolbar={toolbar}
         columns={columns}
         data={data}
         getRowId={(r) => r.id}
-        searchPlaceholder="Filter team…"
-        searchValue={search}
-        onSearchChange={setSearch}
+        query={search}
         searchFilterFn={(r, q) =>
-          r.name.toLowerCase().includes(q) ||
-          (r.title ?? "").toLowerCase().includes(q) ||
-          (r.email ?? "").toLowerCase().includes(q) ||
-          (r.nextIssue?.label ?? "").toLowerCase().includes(q)
+          q.split(/\s+/).every((w) =>
+            `${r.name} ${r.title ?? ""} ${r.email ?? ""} ${r.nextIssue?.label ?? ""} ${r.assignedClients.map((c) => c.name).join(" ")}`.toLowerCase().includes(w),
+          )
         }
-        filters={<InlineFilters options={filterOptions} value={filter} onChange={setFilter} label="Team filter" />}
         initialSorting={[{ id: "name", desc: false }]}
         onRowClick={(r) => setQuickId(r.id)}
-        emptyTitle={rows.length === 0 ? "No team members added yet" : "No team members match these filters"}
+        emptyTitle={rows.length === 0 ? "No team members added yet" : search ? "Nobody matches that search" : "No team members here"}
         emptyHint={
           rows.length === 0
-            ? "Add your first caregiver or supervisor to track 245D trainings and client assignments."
-            : "Try clearing your search or switching back to all team members."
+            ? "Add your first caregiver or supervisor to track trainings and client assignments."
+            : "Clear the search or switch back to All."
         }
         emptyAction={
           rows.length === 0 && canAdd ? (
-            <Link
-              href="/staff/new"
-              className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:bg-primary-hover"
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              Add team member
-            </Link>
+            <DirectoryButton href="/staff/new" primary><Plus className="size-3.5" aria-hidden="true" />Add team member</DirectoryButton>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setFilter("all");
-                setSearch("");
-              }}
-              className="inline-flex h-8 items-center rounded-[8px] border border-[#ECEBE9] bg-white px-3 text-[13px] font-medium text-[#1A1816] hover:bg-[#F6F6F7]"
-            >
+            <button type="button" onClick={() => { setFilter("all"); setSearch(""); }} className={rowButton()}>
               Reset filters
             </button>
           )
@@ -345,25 +181,70 @@ export function TeamTable({ rows, canAdd }: { rows: TeamRow[]; canAdd: boolean }
   );
 }
 
+/** Only an exception shows: an invite nobody has used, or no login at all. A working login says nothing. */
+function InviteNote({ r, canAdd }: { r: TeamRow; canAdd: boolean }) {
+  const [pending, start] = useTransition();
+  if (r.invite === null) return null;
+  if (r.invite === "none") {
+    return (
+      <>
+        <SoftPill tone="warn" dot>No login yet</SoftPill>
+        {canAdd && <Link href={`/staff/${r.id}?tab=login`} className="whitespace-nowrap text-[12px] font-semibold text-[#B85A3F] hover:underline">Set up →</Link>}
+      </>
+    );
+  }
+  return (
+    <>
+      <SoftPill tone="warn" dot>Invite pending</SoftPill>
+      {canAdd && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              const res = await sendLoginReset(r.id);
+              if (res.ok) toast.success(res.message);
+              else toast.error(res.message);
+            })
+          }
+          className="whitespace-nowrap text-[12px] font-semibold text-[#B85A3F] hover:underline disabled:opacity-60"
+        >
+          {pending ? "Sending…" : "Resend →"}
+        </button>
+      )}
+    </>
+  );
+}
+
+function ComplianceCell({ r, today }: { r: TeamRow; today: string }) {
+  const s = complianceSignal(r, today);
+  return (
+    <Link href={`/staff/${r.id}?tab=compliance`} className="block min-w-0 space-y-[5px]">
+      <div className="flex items-center gap-[7px]">
+        <span className="text-[13px] font-semibold text-[#1A1816] [font-variant-numeric:tabular-nums]">
+          {r.compliantCount}/{r.totalRequired}
+        </span>
+        <SoftPill tone={s.tone}>{s.badge}</SoftPill>
+      </div>
+      <SignalBar ok={r.compliantCount} total={r.totalRequired} tone={s.tone} />
+      {s.detail && (
+        <div className={s.tone === "danger" ? "truncate text-[12px] font-medium text-[#B91C1C]" : "truncate text-[12px] text-[#68625A]"} title={s.detail}>
+          {s.detail}
+        </div>
+      )}
+    </Link>
+  );
+}
+
 function LoginCell({ r, canAdd }: { r: TeamRow; canAdd: boolean }) {
   if (!r.login) {
     const pill = <StatusPill tone="warn">No login yet</StatusPill>;
-    return canAdd ? (
-      <Link
-        href={`/staff/${r.id}?tab=login`}
-        className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        title="Set up a login"
-      >
-        {pill}
-      </Link>
-    ) : (
-      pill
-    );
+    return canAdd ? <Link href={`/staff/${r.id}?tab=login`} title="Set up a login">{pill}</Link> : pill;
   }
   if (!r.login.active) return <span className="text-[12.5px] text-[#8C857D]">Login turned off</span>;
   return (
     <StatusPill tone="ok" dot>
-      {r.login.lastLogin ? `Signed in ${r.login.lastLogin}` : "Login active"}
+      {r.login.lastLogin ? `Signed in ${r.login.lastLogin}` : "Invite pending, never signed in"}
     </StatusPill>
   );
 }
@@ -384,7 +265,7 @@ function QuickView({ row, canAdd, onClose }: { row: TeamRow | null; canAdd: bool
         {row && (
           <>
             <SheetHeader className="flex-row items-center gap-3 border-b border-[#F2F1F0] p-5 pr-12">
-              <PersonAvatar name={row.name} size={40} />
+              <PersonAvatar name={row.name} toneKey={row.id} size={40} />
               <div className="min-w-0">
                 <SheetTitle className="truncate text-[16px] font-semibold text-[#1A1816]">{row.name}</SheetTitle>
                 <SheetDescription className="truncate text-[13px] text-[#68625A]">
@@ -397,7 +278,7 @@ function QuickView({ row, canAdd, onClose }: { row: TeamRow | null; canAdd: bool
             <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
               <section>
                 <div className="mb-2 flex items-baseline justify-between">
-                  <h3 className="text-[13px] font-semibold text-[#1A1816]">245D compliance</h3>
+                  <h3 className="text-[13px] font-semibold text-[#1A1816]">Compliance</h3>
                   <span className="text-[12.5px] tabular-nums text-[#68625A]">
                     {row.compliantCount}/{row.totalRequired} on file
                   </span>
