@@ -15,6 +15,8 @@ import { checkEligibility, hasClash } from "@/lib/shift-eligibility";
 import { serviceTypeId, serviceTypeLabel } from "@/lib/hcpcs";
 import { chicagoDate } from "@/lib/pay-period";
 import { guardrailFor, suggestReplacement } from "@/lib/shift-guardrail-server";
+import { claimOffer } from "@/lib/shift-claim";
+import { pushToStaff } from "@/lib/mobile/push";
 import type { GuardrailCheck } from "@/lib/shift-guardrail";
 import { fromLocalInput } from "@/lib/format";
 import { fieldErrors, formToObject, shiftSchema, type ActionState } from "@/lib/validation";
@@ -692,6 +694,8 @@ export async function broadcastOpenShift(shiftId: string): Promise<{ ok?: boolea
       if (r.sent) texted++;
     }
   }
+  // A push to the caregiver app: the fixed sentence "New open shift available", nothing else.
+  await pushToStaff(db, "open_shift", ids);
   revalidatePath("/scheduling");
   revalidatePath("/messages");
   return {
@@ -721,36 +725,9 @@ export async function withdrawBroadcastOffer(offerId: string): Promise<{ ok?: bo
 export async function claimBroadcastOffer(offerId: string): Promise<{ ok?: boolean; message: string }> {
   const user = await requireUser();
   if (!user.staffId) return { message: "Only a caregiver can claim a shift." };
-  const staffId = user.staffId;
-  const db = await getDb();
-  const [o0] = await db.select().from(schema.shiftOffers).where(eq(schema.shiftOffers.id, offerId)).limit(1);
-  if (!o0 || !o0.offeredStaffIds.includes(staffId)) return { message: "This shift was not offered to you." };
-  const s0 = await loadShift(o0.shiftId);
-  if (!s0) return { message: "This shift is no longer open." };
-  const elig = await checkEligibility(staffId, s0.personId);
-  if (elig.problem) return { message: elig.problem };
-  const g = await guardrailFor(staffId, s0.personId, s0.startAt, s0.endAt);
-  const block = g?.checks.find((c) => c.state === "blocker");
-  if (block) return { message: `${block.label}: ${block.detail}` };
   try {
-    return await db.transaction(async (tx) => {
-      const [o] = await tx.select().from(schema.shiftOffers).where(eq(schema.shiftOffers.id, offerId)).for("update").limit(1);
-      if (!o) return { message: "This offer is gone." };
-      if (o.status === "claimed") return { message: o.claimedByStaffId === staffId ? "You already have this shift." : "Someone else claimed this shift first." };
-      if (o.status !== "open" || o.expiresAt <= new Date()) return { message: "This offer has closed." };
-      const [s] = await tx.select().from(shifts).where(eq(shifts.id, o.shiftId)).for("update").limit(1);
-      if (!s || s.status !== "scheduled") return { message: "This shift is no longer open." };
-      const [clash] = await tx.select({ id: shifts.id }).from(shifts)
-        .where(and(eq(shifts.staffId, staffId), ne(shifts.status, "cancelled"), ne(shifts.id, s.id), lt(shifts.startAt, s.endAt), gt(shifts.endAt, s.startAt))).limit(1);
-      if (clash) return { message: "You already have a shift in that window." };
-      const w = audited(tx, { userId: user.id });
-      await w.update(shifts, s.id, { staffId });
-      await w.update(schema.shiftOffers, o.id, { status: "claimed", claimedByStaffId: staffId });
-      const others = await tx.select({ id: schema.shiftOffers.id }).from(schema.shiftOffers)
-        .where(and(eq(schema.shiftOffers.shiftId, s.id), eq(schema.shiftOffers.status, "open"), ne(schema.shiftOffers.id, o.id)));
-      for (const x of others) await w.update(schema.shiftOffers, x.id, { status: "expired" });
-      return { ok: true, message: `The shift is yours: ${dayName(s.startAt)}, ${chicagoRange(s.startAt, s.endAt)}.` };
-    });
+    const r = await claimOffer({ userId: user.id, staffId: user.staffId }, offerId);
+    return r.ok ? { ok: true, message: r.message } : { message: r.message };
   } finally {
     revalidatePath("/scheduling");
     revalidatePath(`/offers/${offerId}`);

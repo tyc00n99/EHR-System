@@ -415,6 +415,8 @@ export const sessions = pgTable(
     lastActivityAt: timestamp("last_activity_at", { withTimezone: true }).notNull().defaultNow(),
     /** Set when a caregiver's shift session locks after 2 hours idle. A locked session signs nobody in. */
     lockedAt: timestamp("locked_at", { withTimezone: true }),
+    /** Caregiver app only: SHA-256 of a secret the phone keeps behind Face ID. Presenting it unlocks an idle-locked shift session (never past its 12 hours). */
+    unlockSecretHash: text("unlock_secret_hash"),
   },
   (t) => [index("sessions_user_idx").on(t.userId)],
 );
@@ -1172,6 +1174,8 @@ export const shifts = pgTable(
     /** Shifts created together by "repeat weekly" share a series id. */
     seriesId: uuid("series_id"),
     createdBy: uuid("created_by").references(() => users.id),
+    /** Set once the "shift starting in 15 minutes" push went out, so the cron sends it once. */
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("shifts_staff_start_idx").on(t.staffId, t.startAt), index("shifts_person_start_idx").on(t.personId, t.startAt), check("shifts_time_order", sql`${t.endAt} > ${t.startAt}`)],
@@ -1219,6 +1223,55 @@ export const shiftOffers = pgTable(
     ...timestamps,
   },
   (t) => [index("shift_offers_shift_idx").on(t.shiftId, t.status)],
+);
+
+// ---------- native caregiver app (Dec 13, 2026) ----------
+
+/**
+ * An Expo push token for one phone. The app registers it after sign-in; shift reminders and
+ * open-shift broadcasts go to every active token of a caregiver. A push never carries PHI: its text
+ * comes only from `src/lib/mobile/push.ts`, which knows two fixed sentences.
+ */
+export const devicePushTokens = pgTable(
+  "device_push_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    staffId: uuid("staff_id").references(() => staff.id, { onDelete: "cascade" }),
+    expoPushToken: text("expo_push_token").notNull(),
+    platform: text("platform").notNull(),
+    active: boolean("active").notNull().default(true),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("device_push_tokens_token_idx").on(t.expoPushToken), index("device_push_tokens_staff_idx").on(t.staffId, t.active)],
+);
+export type DevicePushToken = typeof devicePushTokens.$inferSelect;
+
+/**
+ * One row per record the phone queued and later synced (`POST /api/mobile/evv/sync`). The unique
+ * (user, client event id) pair is what makes a replay answer "already done" instead of acting twice,
+ * and the row keeps when the phone says the punch happened against when the server received it:
+ * the EVV audit trail of an offline punch. No narrative or code is stored here.
+ */
+export const mobileSyncEvents = pgTable(
+  "mobile_sync_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    clientEventId: text("client_event_id").notNull(),
+    kind: text("kind").notNull(),
+    visitId: uuid("visit_id").references(() => visits.id, { onDelete: "set null" }),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    offline: boolean("offline").notNull().default(false),
+    status: text("status").notNull(),
+    message: text("message"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("mobile_sync_events_client_idx").on(t.userId, t.clientEventId), index("mobile_sync_events_visit_idx").on(t.visitId)],
 );
 
 // ---------- medications (245D.05) ----------

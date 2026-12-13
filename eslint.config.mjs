@@ -16,6 +16,8 @@ const eslintConfig = defineConfig([
     "public/pdf.worker.min.mjs",
     // The marketing site's vendored design-taste kit (never edited; see AGENTS.md).
     "public/site/assets/**",
+    // The native Expo caregiver app type-checks on its own (cd apps/mobile && npm run typecheck).
+    "apps/**",
   ]),
 ]);
 
