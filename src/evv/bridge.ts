@@ -7,7 +7,7 @@
 import { getDb } from "@/db";
 import type { Visit } from "@/db/schema";
 import type { CurrentUser } from "@/lib/auth";
-import { defaultOrganizationId, makeCtx } from "./context";
+import { makeCtx } from "./context";
 import { correctVisit, voidVisit } from "./corrections";
 import { clockIn, clockOut, type ClockEventInput } from "./ingest";
 import { derivedEventId } from "./shared-care";
@@ -17,7 +17,7 @@ import { sendSoon } from "./realtime";
 
 async function ctxFor(user: CurrentUser) {
   const db = await getDb();
-  return makeCtx(db, await defaultOrganizationId(db), user.id);
+  return makeCtx(db, user.organizationId, user.id);
 }
 
 const safely = async (what: string, fn: () => Promise<unknown>) => {

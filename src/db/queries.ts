@@ -1,4 +1,5 @@
 import "server-only";
+import { currentOrganizationId } from "@/db";
 import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, or, sql, sum } from "drizzle-orm";
 import { getDb, schema } from "./index";
 
@@ -6,7 +7,7 @@ const { people, staff, sites, programs, serviceAgreements, visits, visitEdits, a
 
 export async function getOrganization() {
   const db = await getDb();
-  const [org] = await db.select().from(organizations).limit(1);
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, await currentOrganizationId(db))).limit(1);
   if (!org) throw new Error("Organization is not configured. Run `npm run db:seed`.");
   return org;
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { schema, type Db } from "@/db";
+import { schema, type Db, currentOrganizationId } from "@/db";
 import { audited } from "@/db/audited";
 import { dmProblemFor } from "@/db/message-queries";
 import { canViewPerson } from "@/db/queries";
@@ -115,7 +115,7 @@ export async function executeApproved(db: Db, user: CurrentUser, raw: unknown, o
     }
 
     case "send_signing_codes": {
-      const [org] = await db.select({ name: schema.organizations.name }).from(schema.organizations).limit(1);
+      const [org] = await db.select({ name: schema.organizations.name }).from(schema.organizations).where(eq(schema.organizations.id, await currentOrganizationId(db))).limit(1);
       let issued = 0, texted = 0;
       const skipped: string[] = [];
       for (const id of [...new Set(a.personIds)]) {

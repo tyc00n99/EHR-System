@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { adapterFromEnv } from "@/evv/adapters";
 import { evvAudit } from "@/evv/audit";
-import { defaultOrganizationId, getPolicy, getProfile, makeCtx, writer, type EvvCtx } from "@/evv/context";
+import { getPolicy, getProfile, makeCtx, writer, type EvvCtx } from "@/evv/context";
 import { correctVisit, unvoidVisit, voidVisit } from "@/evv/corrections";
 import { createLiveInRelationship, endLiveInRelationship } from "@/evv/live-in";
 import { hasEvvPermission, type EvvPermission } from "@/evv/permissions";
@@ -22,7 +22,7 @@ async function office(permission: EvvPermission): Promise<EvvCtx> {
   const user = await requireAbility("review");
   if (!hasEvvPermission(user, permission)) throw new EvvError(403, "FORBIDDEN", `This needs ${permission}.`);
   const db = await getDb();
-  return makeCtx(db, await defaultOrganizationId(db), user.id);
+  return makeCtx(db, user.organizationId, user.id);
 }
 
 const done = (message?: string): ActionState => { revalidatePath("/evv"); revalidatePath("/settings"); return { ok: true, message }; };

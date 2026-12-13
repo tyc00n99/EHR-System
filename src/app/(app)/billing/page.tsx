@@ -1,5 +1,4 @@
 import { getDb } from "@/db";
-import { defaultOrganizationId } from "@/evv/context";
 import { ensureBillingDefaults } from "@/billing/claims";
 import { clearinghouseFromEnv } from "@/billing/clearinghouse";
 import { loadBillingWorkspace } from "@/billing/workspace";
@@ -31,7 +30,7 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
   const range = resolveVisitRange(period ? { period } : (sp as Record<string, string | string[] | undefined>), rules, today);
 
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   await ensureBillingDefaults(db, orgId, { userId: user.id }).catch(() => ensureBillingDefaults(db, orgId, { userId: user.id }));
   const ws = await loadBillingWorkspace(db, orgId, range, today);
   const adapter = clearinghouseFromEnv();

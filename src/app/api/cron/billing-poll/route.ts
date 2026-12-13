@@ -1,8 +1,7 @@
-import { getDb } from "@/db";
+import { forEachOrganization } from "@/db";
 import { pollClaimStatus } from "@/billing/claims";
 import { clearinghouseFromEnv } from "@/billing/clearinghouse";
 import { fail, ok, requireCron } from "@/evv/api";
-import { defaultOrganizationId } from "@/evv/context";
 
 /**
  * Scheduled Waystar read: 999 and 277CA acknowledgments and 835 remittances move claims along. It
@@ -16,8 +15,9 @@ export async function GET(req: Request) {
     requireCron(req);
     const adapter = clearinghouseFromEnv();
     if (!adapter.health().ok) return ok({ polled: { updated: 0, files: 0, skipped: "clearinghouse not configured" } });
-    const db = await getDb();
-    const r = await pollClaimStatus(db, await defaultOrganizationId(db), { userId: null }, adapter);
-    return ok({ polled: { updated: r.updated, files: r.files, problems: r.problems.length } });
+    // One pass per agency, each bound to its own organisation.
+    const runs = await forEachOrganization((orgId, db) => pollClaimStatus(db, orgId, { userId: null }, adapter));
+    const done = runs.flatMap((r) => (r.result ? [r.result] : []));
+    return ok({ polled: { agencies: runs.length, failed: runs.filter((r) => r.error).length, updated: done.reduce((n, r) => n + r.updated, 0), files: done.reduce((n, r) => n + r.files, 0), problems: done.reduce((n, r) => n + r.problems.length, 0) } });
   } catch (e) { return fail(e); }
 }

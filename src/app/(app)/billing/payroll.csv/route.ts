@@ -2,7 +2,6 @@ import { getDb } from "@/db";
 import { periodLines } from "@/db/queries";
 import { getPayRules } from "@/db/pay-queries";
 import { billingEvent } from "@/billing/events";
-import { defaultOrganizationId } from "@/evv/context";
 import { requireAbility } from "@/lib/auth";
 import { payPeriodFromParam } from "@/lib/pay-period";
 
@@ -24,7 +23,7 @@ export async function GET(req: Request) {
   const esc = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const rows = [...by.values()].map((r) => [esc(r.name), r.visits, (r.minutes / 60).toFixed(2), r.rate.toFixed(2), (r.grossCents / 100).toFixed(2)].join(","));
   const db = await getDb();
-  await billingEvent(db, { userId: user.id }, { orgId: await defaultOrganizationId(db), action: "export.payroll", after: { period: period.startDate, caregivers: by.size, hours: [...by.values()].reduce((n, r) => n + r.minutes, 0) / 60 } });
+  await billingEvent(db, { userId: user.id }, { orgId: user.organizationId, action: "export.payroll", after: { period: period.startDate, caregivers: by.size, hours: [...by.values()].reduce((n, r) => n + r.minutes, 0) / 60 } });
   const csv = ["caregiver,visits,hours,hourly_rate,gross_pay", ...rows].join("\r\n");
   return new Response(csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="payroll-${period.startDate}.csv"`, "Cache-Control": "private, no-store" } });
 }

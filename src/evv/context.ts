@@ -5,7 +5,7 @@
  * regardless, so isolation is enforced by the module, not assumed from the deployment.
  */
 import { and, eq } from "drizzle-orm";
-import { schema, type Db } from "@/db";
+import { bindTenant, currentOrganizationId, schema, type Db } from "@/db";
 import { audited, type Executor } from "@/db/audited";
 import { MN_EVV_RULE_SEED, MN_EVV_SOURCE } from "./rules";
 import { MN_POLICY_SOURCES } from "./policy";
@@ -18,17 +18,19 @@ export interface EvvCtx {
   now: () => Date;
 }
 
+/** The context's handle is bound to `orgId`, so row-level security holds whichever request runs it. */
 export function makeCtx(db: Db, orgId: string, actorUserId: string | null, now: () => Date = () => new Date()): EvvCtx {
-  return { db, orgId, actorUserId, now };
+  return { db: bindTenant(db, orgId), orgId, actorUserId, now };
 }
 
 export const writer = (ctx: EvvCtx, db: Executor = ctx.db) => audited(db, { userId: ctx.actorUserId });
 
-/** The organisation this deployment serves. */
-export async function defaultOrganizationId(db: Db): Promise<string> {
-  const [org] = await db.select({ id: schema.organizations.id }).from(schema.organizations).limit(1);
-  if (!org) throw new Error("Organization is not configured.");
-  return org.id;
+/**
+ * The agency in scope: the signed-in user's in a request, the one passed to runWithTenant in a
+ * cron pass, the one a bound handle carries. Prefer `user.organizationId` where a user is at hand.
+ */
+export async function defaultOrganizationId(db?: Db): Promise<string> {
+  return currentOrganizationId(db);
 }
 
 /**

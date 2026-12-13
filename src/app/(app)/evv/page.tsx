@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getDb, schema } from "@/db";
 import { getPayRules } from "@/db/pay-queries";
 import { listPeople, listStaff } from "@/db/queries";
-import { defaultOrganizationId, getPolicy, makeCtx } from "@/evv/context";
+import { getPolicy, makeCtx } from "@/evv/context";
 import { DHS_EDIT_REASONS } from "@/evv/dhs-codes";
 import { hasEvvPermission } from "@/evv/permissions";
 import { complianceSummary } from "@/evv/reporting";
@@ -50,7 +50,7 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
   const tab: EvvTab = rawTab === "queue" || rawTab === "log" ? rawTab : rawTab === "compliance" ? "compliance" : Object.keys(sp).some((k) => QUEUE_KEYS.includes(k)) ? "queue" : "compliance";
 
   const db = await getDb();
-  const ctx = makeCtx(db, await defaultOrganizationId(db), user.id);
+  const ctx = makeCtx(db, user.organizationId, user.id);
   const rules = await getPayRules();
   const cur = currentPayPeriod(rules);
   const today = localDate(new Date());

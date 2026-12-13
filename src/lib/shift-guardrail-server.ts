@@ -1,6 +1,6 @@
 import "server-only";
 import { and, desc, eq, gt, lt, ne } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { getDb, schema, currentOrganizationId } from "@/db";
 import { chicagoDate } from "@/lib/pay-period";
 import { fromLocalInput } from "@/lib/format";
 import { evaluateGuardrail, type GuardrailResult } from "@/lib/shift-guardrail";
@@ -28,7 +28,7 @@ export async function guardrailFor(staffId: string, personId: string, startAt: D
     db.select().from(staffCredentials).where(eq(staffCredentials.staffId, staffId)).orderBy(desc(staffCredentials.completedOn)),
     db.select().from(medications).where(and(eq(medications.personId, personId), eq(medications.active, true))),
     db.select().from(assignments).where(and(eq(assignments.staffId, staffId), eq(assignments.personId, personId), eq(assignments.active, true))).limit(1),
-    db.select({ orientationBlocksScheduling: organizations.orientationBlocksScheduling }).from(organizations).limit(1),
+    db.select({ orientationBlocksScheduling: organizations.orientationBlocksScheduling }).from(organizations).where(eq(organizations.id, await currentOrganizationId(db))).limit(1),
   ]);
   if (!s || !p) return null;
   const latest = (t: string) => creds.find((c) => c.type === t) ?? null;
@@ -77,7 +77,7 @@ async function clashes(staffId: string, startAt: Date, endAt: Date): Promise<boo
  */
 export async function suggestReplacement(personId: string, startAt: Date, endAt: Date, exceptStaffId?: string): Promise<{ staffId: string; name: string; hours: number; cap: number } | null> {
   const db = await getDb();
-  const [org] = await db.select({ otWeeklyHours: organizations.otWeeklyHours, workweekStartDay: organizations.workweekStartDay }).from(organizations).limit(1);
+  const [org] = await db.select({ otWeeklyHours: organizations.otWeeklyHours, workweekStartDay: organizations.workweekStartDay }).from(organizations).where(eq(organizations.id, await currentOrganizationId(db))).limit(1);
   const team = await db.select({ staffId: assignments.staffId }).from(assignments).innerJoin(staff, eq(staff.id, assignments.staffId))
     .where(and(eq(assignments.personId, personId), eq(assignments.active, true), eq(staff.active, true)));
   const day = chicagoDate(startAt);

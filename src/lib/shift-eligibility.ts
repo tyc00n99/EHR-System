@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, gt, gte, lt, lte, ne, or } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { getDb, schema, currentOrganizationId } from "@/db";
 import { getStaff, listAllCredentials, listAssignmentsForStaff } from "@/db/queries";
 import { complianceSummary, evaluateCompliance } from "@/lib/credentials";
 
@@ -19,7 +19,7 @@ export async function checkEligibility(staffId: string, personId: string): Promi
   if (!a.assignment.orientedOn) {
     // Agency setting (Dec 9, 2026): a missing orientation blocks by default; switched off, it is Pending.
     const db = await getDb();
-    const [org] = await db.select({ blocks: schema.organizations.orientationBlocksScheduling }).from(schema.organizations).limit(1);
+    const [org] = await db.select({ blocks: schema.organizations.orientationBlocksScheduling }).from(schema.organizations).where(eq(schema.organizations.id, await currentOrganizationId(db))).limit(1);
     if (org?.blocks ?? true) return { problem: "That caregiver has not been oriented to this client." };
   }
   const creds = (await listAllCredentials()).get(staffId) ?? [];

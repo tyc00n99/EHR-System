@@ -95,16 +95,19 @@ test("roster sync reads JSON with minorversion 75, saves matches and the roster,
   await connected(w);
   const { f, calls } = fakeFetch((url) => url.includes("/query?") ? {
     status: 200, headers: { intuit_tid: "1-sync-tid" },
-    body: { QueryResponse: { Employee: [emp("104", "Care", "GiverA"), emp("108", "Other", "GiverA"), emp("200", "Care", "GiverB"), emp("201", "Care", "GiverB")] } },
+    body: { QueryResponse: { Employee: [emp("104", "Care", "GiverA"), emp("108", "Other", "GiverA"), emp("109", "Other", "GiverA"), emp("201", "Care", "GiverB")] } },
   } : { status: 404 });
   const r = await syncQuickBooksEmployees(w.a.adminUserId, { db: w.db, fetch: f, now: w.now, config: qbo });
   assert.equal(r.intuitTid, "1-sync-tid");
   assert.match(calls[0].url, /\/v3\/company\/9130354\/query\?query=SELECT%20Id.*Employee%20WHERE%20Active%20%3D%20true%20MAXRESULTS%20500&minorversion=75$/);
   assert.equal((calls[0].init.headers as Record<string, string>).Accept, "application/json");
   const [a] = await w.db.select().from(schema.staff).where(eq(schema.staff.id, w.a.staffId));
-  const [b] = await w.db.select().from(schema.staff).where(eq(schema.staff.id, w.b.staffId));
+  const [a2] = await w.db.select().from(schema.staff).where(eq(schema.staff.id, w.a.secondStaffId));
   assert.equal(a.payrollExternalId, "104");
-  assert.equal(b.payrollExternalId, null, "two QuickBooks employees named Care GiverB: not guessed");
+  assert.equal(a2.payrollExternalId, null, "two QuickBooks employees named Other GiverA: not guessed");
+  assert.equal((await w.db.select().from(schema.staff).where(eq(schema.staff.id, w.b.staffId))).length, 0, "agency B's caregivers are not even visible");
+  const [b] = await w.sys.select().from(schema.staff).where(eq(schema.staff.id, w.b.staffId));
+  assert.equal(b.payrollExternalId, null, "agency A's roster sync never touches agency B's Care GiverB");
   const [conn] = await w.db.select().from(schema.payrollConnections).where(eq(schema.payrollConnections.provider, "quickbooks"));
   assert.equal(conn.employeeRoster?.length, 4);
   assert.deepEqual(Object.keys(conn.employeeRoster![0]).sort(), ["id", "name"], "no email kept");
@@ -112,9 +115,10 @@ test("roster sync reads JSON with minorversion 75, saves matches and the roster,
   const logs = await w.db.select().from(schema.auditLog).where(eq(schema.auditLog.tableName, "staff"));
   assert.ok(logs.some((l) => (l.after as Record<string, unknown>)?.payrollExternalId === "104"), "the match is audited");
 
-  await assignQuickBooksEmployee(w.a.adminUserId, w.b.staffId, "201", { db: w.db });
-  await assert.rejects(assignQuickBooksEmployee(w.a.adminUserId, w.b.secondStaffId, "201", { db: w.db }), /already matched/);
-  await assert.rejects(assignQuickBooksEmployee(w.a.adminUserId, w.b.secondStaffId, "999", { db: w.db }), /not on the synced roster/);
+  await assert.rejects(assignQuickBooksEmployee(w.a.adminUserId, w.b.staffId, "201", { db: w.db }), /not found/, "another agency's caregiver cannot be matched");
+  await assignQuickBooksEmployee(w.a.adminUserId, w.a.secondStaffId, "108", { db: w.db });
+  await assert.rejects(assignQuickBooksEmployee(w.a.adminUserId, w.a.staffId, "108", { db: w.db }), /already matched/);
+  await assert.rejects(assignQuickBooksEmployee(w.a.adminUserId, w.a.secondStaffId, "999", { db: w.db }), /not on the synced roster/);
 });
 
 test("a failed roster read records the intuit_tid on lastError", async () => {

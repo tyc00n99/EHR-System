@@ -261,8 +261,8 @@ test("setup: billing fills provider gaps from Settings and moves the payer to th
 
 test("another agency's EVV records and authorizations never reach this agency's readiness", async () => {
   const v = await note("2026-09-28T15:00:00Z");
-  await w.db.insert(schema.evvVisits).values({ organizationId: w.b.orgId, providerTaxId: "410000002", personId: v.personId, memberId: v.pmi, staffId: v.staffId, serviceCode: v.serviceCode, modifiers: v.modifiers, visitId: v.id, evvRequired: true, status: "completed", complianceStatus: "COMPLIANT", submissionStatus: "accepted" });
+  await w.sys.insert(schema.evvVisits).values({ organizationId: w.b.orgId, providerTaxId: "410000002", personId: v.personId, memberId: v.pmi, staffId: v.staffId, serviceCode: v.serviceCode, modifiers: v.modifiers, visitId: v.id, evvRequired: true, status: "completed", complianceStatus: "COMPLIANT", submissionStatus: "accepted" });
   assert.deepEqual((await line(v.id)).warnings.map((c) => c.id), ["evv_no_record"], "B's EVV record is not A's");
-  assert.deepEqual(await billableLines(w.db, w.b.orgId, new Date("2026-09-28T00:00:00Z"), new Date("2026-09-29T00:00:00Z")).then((ls) => ls.find((l) => l.visitId === v.id)?.evv.recorded), true,
-    "B reads its own record (the clinical tables are one organisation per database)");
+  assert.equal(await billableLines(w.sys, w.b.orgId, new Date("2026-09-28T00:00:00Z"), new Date("2026-09-29T00:00:00Z")).then((ls) => ls.find((l) => l.visitId === v.id)), undefined,
+    "B's billing never lists A's note, even read as the system");
 });

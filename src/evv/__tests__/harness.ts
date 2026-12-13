@@ -17,8 +17,9 @@ process.env.EVV_AGGREGATOR_ADAPTER ??= "mock";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import type { Db } from "@/db";
+import { attachBinder, bindTenant, scopedPglite, type Db } from "@/db";
 import * as schema from "@/db/schema";
+import { ensureOrganizationDefaults } from "@/db/org-defaults";
 import { ensureEvvDefaults, makeCtx, type EvvCtx } from "@/evv/context";
 import type { ClockEventInput } from "@/evv/ingest";
 
@@ -36,7 +37,14 @@ export interface Tenant {
   home: { lat: number; lng: number };
 }
 
-export interface World { db: Db; a: Tenant; b: Tenant; now: () => Date; set: (iso: string) => void; advance: (minutes: number) => void; ctx: (t: Tenant, actorUserId?: string | null) => EvvCtx }
+export interface World {
+  /** Agency A's handle: every query runs as evvora_app under A's row-level security. Most tests live in A. */
+  db: Db;
+  /** The system handle (the owner, not bound by row-level security): for set-up across agencies and cross-tenant checks. */
+  sys: Db;
+  /** A handle bound to one agency. */
+  dbFor: (t: Tenant) => Db;
+  a: Tenant; b: Tenant; now: () => Date; set: (iso: string) => void; advance: (minutes: number) => void; ctx: (t: Tenant, actorUserId?: string | null) => EvvCtx }
 
 export const HOME = { lat: 44.9778, lng: -93.265 }; // downtown Minneapolis
 const CLOCK = { value: new Date("2026-09-14T15:00:00Z") }; // 10:00 CDT
@@ -44,12 +52,15 @@ const CLOCK = { value: new Date("2026-09-14T15:00:00Z") }; // 10:00 CDT
 export async function createWorld(): Promise<World> {
   const client = new PGlite();
   await client.waitReady;
-  const db = drizzle(client, { schema }) as unknown as Db;
-  await migrate(db as never, { migrationsFolder: `${process.cwd()}/drizzle` });
+  // The same tenant-scoping wrapper the app uses (src/db/index.ts): `db` is the system handle,
+  // `bindTenant(db, orgId)` runs as evvora_app inside that agency.
+  const db = attachBinder(drizzle(scopedPglite(client), { schema }) as unknown as Db, (scope) => drizzle(scopedPglite(client, scope), { schema }) as unknown as Db);
+  await migrate(drizzle(client, { schema }) as never, { migrationsFolder: `${process.cwd()}/drizzle` });
   const a = await tenant(db, "A", HOME);
   const b = await tenant(db, "B", { lat: 46.7867, lng: -92.1005 });
   return {
-    db, a, b,
+    db: bindTenant(db, a.orgId), sys: db, a, b,
+    dbFor: (t) => bindTenant(db, t.orgId),
     now: () => CLOCK.value,
     set: (iso) => { CLOCK.value = new Date(iso); },
     advance: (minutes) => { CLOCK.value = new Date(CLOCK.value.getTime() + minutes * 60_000); },
@@ -58,8 +69,10 @@ export async function createWorld(): Promise<World> {
 }
 
 let pmiSeq = 10_000_000;
-async function tenant(db: Db, tag: string, home: { lat: number; lng: number }): Promise<Tenant> {
-  const [org] = await db.insert(schema.organizations).values({ name: `Org ${tag}`, taxId: `41-000000${tag === "A" ? 1 : 2}`, umpi: `A00000000${tag === "A" ? 1 : 2}`, npi: null }).returning();
+async function tenant(sys: Db, tag: string, home: { lat: number; lng: number }): Promise<Tenant> {
+  const [org] = await sys.insert(schema.organizations).values({ name: `Org ${tag}`, taxId: `41-000000${tag === "A" ? 1 : 2}`, umpi: `A00000000${tag === "A" ? 1 : 2}`, npi: null }).returning();
+  const db = bindTenant(sys, org.id);
+  await ensureOrganizationDefaults(db, org.id);
   const [st] = await db.insert(schema.staff).values({ firstName: "Care", lastName: `Giver${tag}`, dob: "1990-01-01", gender: "female", ssnEncrypted: "x", ssnLast4: "1234", payRate: "20.00", address1: "1 St", city: "Minneapolis", zip: "55401", npi: `1${tag === "A" ? "111111111" : "222222222"}`, hireDate: "2025-01-01", title: "DSP" }).returning();
   const [st2] = await db.insert(schema.staff).values({ firstName: "Other", lastName: `Giver${tag}`, dob: "1990-01-01", gender: "male", ssnEncrypted: "x", ssnLast4: "5678", payRate: "20.00", address1: "1 St", city: "Minneapolis", zip: "55401", umpi: `B00000000${tag === "A" ? 1 : 2}`, hireDate: "2025-01-01", title: "DSP" }).returning();
   // Both caregivers are cleared and trained, so billing's staff-qualification point passes by default.

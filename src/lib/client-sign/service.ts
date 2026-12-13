@@ -228,7 +228,7 @@ export async function verifyRegistration(
       // A signing link stays live for the signature itself; only this challenge is spent.
       await tx.update(clientSignChallenges).set({ challenge: "none:", updatedAt: now }).where(eq(clientSignChallenges.id, link.id));
     }
-    const row = await audited(tx, { userId: link.createdBy }).insert(clientPasskeys, {
+    const row = await audited(tx, { userId: link.createdBy, organizationId: link.orgId }).insert(clientPasskeys, {
       orgId: link.orgId,
       personId: link.personId,
       credentialId: cred.id,
@@ -248,7 +248,7 @@ export async function revokePasskey(db: Db, o: { orgId: string; personId: string
   const [row] = await db.select().from(clientPasskeys).where(eq(clientPasskeys.id, o.passkeyId)).limit(1);
   if (!row || row.orgId !== o.orgId || row.personId !== o.personId) return fail(404, "Passkey not found.");
   if (row.revokedAt) return { ok: true };
-  await audited(db, { userId: o.actorUserId }).update(clientPasskeys, row.id, { revokedAt: o.now, revokedBy: o.actorUserId });
+  await audited(db, { userId: o.actorUserId, organizationId: o.orgId }).update(clientPasskeys, row.id, { revokedAt: o.now, revokedBy: o.actorUserId });
   return { ok: true };
 }
 
@@ -402,8 +402,8 @@ export async function verifySignature(
     if (moved.length !== 1) throw new Abort(fail(409, "Try again."));
     const [who] = await tx.select({ style: people.signatureStyle }).from(people).where(eq(people.id, current.personId)).limit(1);
     const chosen = signatureStyleOf(style, who?.style);
-    if (style && who && who.style !== style) await audited(tx, { userId: null }).update(people, current.personId, { signatureStyle: style });
-    await audited(tx, { userId: null }).update(visits, current.id, {
+    if (style && who && who.style !== style) await audited(tx, { userId: null, organizationId: link.orgId }).update(people, current.personId, { signatureStyle: style });
+    await audited(tx, { userId: null, organizationId: link.orgId }).update(visits, current.id, {
       clientSignedAt: now,
       clientSignatureStyle: chosen,
       clientUnsignedReason: null,

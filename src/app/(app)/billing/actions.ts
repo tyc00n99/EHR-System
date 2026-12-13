@@ -12,7 +12,6 @@ import { billingEvent } from "@/billing/events";
 import { holdKind } from "@/billing/scrub";
 import { DHS_EDIT_REASON_CODES } from "@/evv/dhs-codes";
 import { mirrorEdit } from "@/evv/bridge";
-import { defaultOrganizationId } from "@/evv/context";
 import { requireAbility } from "@/lib/auth";
 import { verifyPassword } from "@/lib/password";
 import { computeUnits } from "@/lib/units";
@@ -26,7 +25,7 @@ async function run(visitIds: string[], method: "clearinghouse" | "download", att
   const user = await requireAbility("billing");
   if (!attested) return { ok: false, problems: ["Tick the reviewer attestation first."] };
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const adapter = clearinghouseFromEnv();
   const r = await runClaims(db, { orgId, actor: { userId: user.id }, adapter, visitIds, method });
   if (!r.ok) return r;
@@ -54,16 +53,15 @@ export async function downloadClaims(visitIds: string[], attested = false): Prom
 export async function takeBackBatch(batchId: string): Promise<ClaimActionResult> {
   const user = await requireAbility("billing");
   const db = await getDb();
-  const r = await voidBatch(db, await defaultOrganizationId(db), { userId: user.id }, batchId);
+  const r = await voidBatch(db, user.organizationId, { userId: user.id }, batchId);
   if (!r.ok) return { ok: false, problems: [r.message ?? "Could not take this file back."] };
   revalidatePath("/billing");
   return { ok: true, message: "Taken back. Those notes are ready to send again." };
 }
 
 /** The line as billing sees it now, with units counted in date order. */
-async function currentLine(visitId: string) {
+async function currentLine(visitId: string, orgId: string) {
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
   const [v] = await db.select({ clockInAt: visits.clockInAt }).from(visits).where(eq(visits.id, visitId)).limit(1);
   if (!v) return { db, orgId, line: null };
   const lines = await billableLines(db, orgId, new Date(+v.clockInAt - 60_000), new Date(+v.clockInAt + 60_000));
@@ -76,7 +74,7 @@ async function currentLine(visitId: string) {
  */
 export async function capToRemaining(visitId: string): Promise<Result> {
   const user = await requireAbility("billing");
-  const { db, orgId, line } = await currentLine(visitId);
+  const { db, orgId, line } = await currentLine(visitId, user.organizationId);
   if (!line) return { ok: false, message: "That note was not found." };
   if (line.state !== "hold" || holdKind(line) !== "cap" || !line.authLeft) return { ok: false, message: "This note is not held by the service agreement cap alone." };
   const billedUnits = line.authLeft;
@@ -92,7 +90,7 @@ export async function capToRemaining(visitId: string): Promise<Result> {
 export async function removeCap(visitId: string): Promise<Result> {
   const user = await requireAbility("billing");
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const [cap] = await db.select().from(billingUnitCaps).where(and(eq(billingUnitCaps.visitId, visitId), eq(billingUnitCaps.organizationId, orgId)));
   if (!cap) return { ok: false, message: "No cap on this note." };
   const [v] = await db.select({ lockedAt: visits.lockedAt }).from(visits).where(eq(visits.id, visitId));
@@ -126,7 +124,7 @@ export async function trimOverlap(raw: z.input<typeof TrimInput>): Promise<Resul
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the fields." };
   const d = parsed.data;
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const [me] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id));
   if (!me || !(await verifyPassword(d.password, me.passwordHash))) return { ok: false, message: "That password did not match. The edit was not made." };
   const [v] = await db.select().from(visits).where(eq(visits.id, d.visitId)).limit(1);
@@ -163,7 +161,7 @@ export async function trimOverlap(raw: z.input<typeof TrimInput>): Promise<Resul
 export async function logSignLink(visitId: string, texted: boolean): Promise<void> {
   const user = await requireAbility("billing");
   const db = await getDb();
-  await billingEvent(db, { userId: user.id }, { orgId: await defaultOrganizationId(db), action: "sign_link", visitId, after: { texted }, reason: "Client signature requested from billing" });
+  await billingEvent(db, { userId: user.id }, { orgId: user.organizationId, action: "sign_link", visitId, after: { texted }, reason: "Client signature requested from billing" });
 }
 
 /** Reads an uploaded 835 ERA and posts it onto the claims it names. */
@@ -173,7 +171,7 @@ export async function uploadEra(fd: FormData): Promise<Result> {
   if (!(file instanceof File) || !file.size) return { ok: false, message: "Choose an 835 file." };
   if (file.size > 5 * 1024 * 1024) return { ok: false, message: "That file is over 5 MB; an 835 is usually far smaller." };
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const r = await applyRemittance(db, { orgId, actor: { userId: user.id }, fileName: file.name, text: await file.text() });
   if (!r.ok) return r;
   revalidatePath("/billing");
@@ -199,7 +197,7 @@ export async function stageRebill(raw: z.input<typeof RebillInput>): Promise<Res
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the fields." };
   const d = parsed.data;
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const [c] = await db.select({ id: claims.id }).from(claims).where(and(eq(claims.id, d.claimId), eq(claims.organizationId, orgId)));
   if (!c) return { ok: false, message: "That claim was not found." };
   if (d.remittanceClaimId) {
@@ -226,7 +224,7 @@ export async function submitReady(visitIds: string[], attested = false, method: 
   const ids = z.array(z.string().uuid()).max(2000).safeParse(visitIds);
   if (!ids.success || !ids.data.length) return { ok: false, problems: ["Nothing is ready to submit."] };
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const times = await db.select({ id: visits.id, at: visits.clockInAt }).from(visits).where(inArray(visits.id, ids.data));
   if (!times.length) return { ok: false, problems: ["Those notes were not found."] };
   const lo = new Date(Math.min(...times.map((t) => +t.at)) - 60_000), hi = new Date(Math.max(...times.map((t) => +t.at)) + 60_000);
@@ -263,7 +261,7 @@ export async function pollWaystar(): Promise<Result> {
   const h = adapter.health();
   if (!h.ok) return { ok: false, message: `Waystar is not set up: ${h.problems[0]}` };
   const db = await getDb();
-  const r = await pollClaimStatus(db, await defaultOrganizationId(db), { userId: user.id }, adapter);
+  const r = await pollClaimStatus(db, user.organizationId, { userId: user.id }, adapter);
   revalidatePath("/billing");
   if (r.problems.length && !r.files) return { ok: false, message: r.problems[0] };
   return { ok: true, message: r.files || r.updated ? `${r.files} file${r.files === 1 ? "" : "s"} read, ${r.updated} claim${r.updated === 1 ? "" : "s"} updated.` : "Nothing new from Waystar." };
@@ -274,7 +272,7 @@ export async function excludeLine(visitId: string, reason = "Excluded from billi
   const user = await requireAbility("billing");
   if (!z.string().uuid().safeParse(visitId).success) return { ok: false, message: "That note was not found." };
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const [v] = await db.select({ lockedAt: visits.lockedAt }).from(visits).where(eq(visits.id, visitId));
   if (!v) return { ok: false, message: "That note was not found." };
   if (v.lockedAt) return { ok: false, message: "This note is on a claim already." };
@@ -289,7 +287,7 @@ export async function excludeLine(visitId: string, reason = "Excluded from billi
 export async function includeLine(visitId: string): Promise<Result> {
   const user = await requireAbility("billing");
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const [row] = await db.select({ id: billingExclusions.id }).from(billingExclusions).where(and(eq(billingExclusions.visitId, visitId), eq(billingExclusions.organizationId, orgId)));
   if (!row) return { ok: false, message: "That note is not excluded." };
   await audited(db, { userId: user.id }).delete(billingExclusions, row.id);
@@ -314,7 +312,7 @@ export async function resendCorrected(raw: z.input<typeof ResendInput>): Promise
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the fields." };
   const d = parsed.data;
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   if (d.remittanceClaimId) {
     const [rc] = await db.select({ claimId: remittanceClaims.claimId }).from(remittanceClaims).where(eq(remittanceClaims.id, d.remittanceClaimId));
     if (rc?.claimId !== d.claimId) return { ok: false, message: "That remittance does not belong to this claim." };

@@ -38,6 +38,7 @@ if (existsSync(".env.local")) {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "../src/db/index";
 import { audited } from "../src/db/audited";
+import { ensureOrganizationDefaults } from "../src/db/org-defaults";
 import { applyRemittance, ensureBillingDefaults, runClaims } from "../src/billing/claims";
 import { MockClearinghouse } from "../src/billing/clearinghouse";
 import { DEFAULT_PROFILE } from "../src/billing/profiles";
@@ -116,6 +117,7 @@ async function main() {
     licenseNumber: "1234567",
     address1: "100 Washington Ave S", address2: "Suite 400", city: "Minneapolis", zip: "55401", phone: "612-555-0100",
   }));
+  await ensureOrganizationDefaults(db, org.id);
   await ensureEvvDefaults(db, org.id);
   if (!existingOrg) {
     const [profile] = await db.select().from(schema.evvProviderProfiles).where(eq(schema.evvProviderProfiles.organizationId, org.id));
