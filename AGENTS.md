@@ -691,7 +691,7 @@ Built to Tycoon's Agent 2.0 bundle (`docs/design-refs/agent-2/`). LoonaMark was 
 - **The nod:** `useLoonaNod()` in `loona-mark.tsx`. The answer's byline mark nods when a card succeeds or a summary is saved; the draft card's mark nods on Use in progress review and Save to client documents. Only on success.
 - New lookups: `list_staff` (week hours, credentials, orientations), `get_billing_and_denials` (CARC/RARC, field to fix, appeal cutoff), `get_evv_status` (live visits, geofence, missed clock-outs; caregivers see only their own). Each tool has a `chip` that the answer's "Checked N records" trace shows.
 - Effort is per model (`effortFor`): low for Sonnet/Haiku, medium for Opus/Fable. The situation block carries `centralNow()`. `knownRefs` (client:/staff: uuids from earlier answers) are re-checked by `seedKnownRefs` before the model sees them.
-- Home: Central clock line over the greeting and ability-gated pulse pills (open shifts, held notes, denials; `homePulse` in `(app)/page.tsx`) that start their question; `/` workflows are /cover, /appeal, /gaps, /notes. This brings back a status row removed earlier on Dec 12 because the Agent 2.0 spec asks for it.
+- Home: Central clock line over the greeting; `/` workflows are /cover, /appeal, /gaps, /notes. **No status pills under the greeting** (Dec 13, 2026, Tycoon: "it ruins the aesthetic"); the Agent 2.0 pulse pills were removed, as the earlier status row was.
 - Tests: `src/evv/__tests__/assistant-agent2.test.ts`.
 
 ## Office sidebar: fluid collapse and edge peek (December 12, 2026)
