@@ -29,7 +29,9 @@ async function userFromToken(token: string): Promise<CurrentUser | null> {
   const check = await runAsSystem(() => checkSessionToken(db, token));
   if (!check.ok) return null;
   const r = check.row;
-  return { id: r.userId, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, abilities: await abilitiesFor(r.role, r.organizationId) };
+  // A suspended agency's phones stop at the API too (the pages send them to /suspended).
+  if (r.organizationStatus === "suspended" && !r.isPlatformAdmin) return null;
+  return { id: r.userId, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, organizationStatus: r.organizationStatus, isPlatformAdmin: r.isPlatformAdmin, abilities: await abilitiesFor(r.role, r.organizationId) };
 }
 
 /** Same open-access fallback the pages use when REQUIRE_LOGIN is off: the first active admin. */

@@ -115,6 +115,14 @@ const timestamps = {
 
 // ---------- organization (the license holder) ----------
 
+/**
+ * Agency billing state (Dec 13, 2026). `active` and `trial` may sign in; `past_due` may too, with a
+ * notice; `suspended` is blocked at sign-in and on every page with the "Account suspended" screen.
+ */
+export const organizationStatus = pgEnum("organization_status", ["active", "trial", "past_due", "suspended"]);
+/** What the agency's EVVora subscription is metered on. */
+export const billingMetric = pgEnum("billing_metric", ["active_clients", "active_caregivers"]);
+
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
@@ -163,8 +171,56 @@ export const organizations = pgTable("organizations", {
   payrollProvider: text("payroll_provider"),
   adpCompanyCode: text("adp_company_code"),
   adpBatchId: text("adp_batch_id").default("EVV"),
+  /**
+   * Platform billing (Dec 13, 2026). Set by the founder console (/admin/agencies) and the Stripe
+   * webhook, never by the agency's own Settings form. `suspendedReason` is "manual" when the founder
+   * suspended the agency (a paid invoice does not lift it) or "billing" when Stripe ended the
+   * subscription. `stripeEventAt` is the newest Stripe event applied, so an older event that arrives
+   * late cannot undo a newer one.
+   */
+  status: organizationStatus("status").notNull().default("active"),
+  suspendedReason: text("suspended_reason"),
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  stripeSubscriptionId: text("stripe_subscription_id").unique(),
+  stripeSubscriptionStatus: text("stripe_subscription_status"),
+  stripeEventAt: timestamp("stripe_event_at", { withTimezone: true }),
+  billingPlan: text("billing_plan").notNull().default("standard"),
+  billingMetric: billingMetric("billing_metric").notNull().default("active_clients"),
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
   ...timestamps,
 });
+
+/**
+ * Stripe webhook events already applied (Dec 13, 2026): Stripe retries and may deliver twice, so an
+ * event id seen here is acknowledged and skipped. Platform-level, not agency data: read and written
+ * only in the system scope.
+ */
+export const stripeWebhookEvents = pgTable("stripe_webhook_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  organizationId: uuid("organization_id").references(() => organizations.id, { onDelete: "set null" }),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * One row per agency per day the usage meter ran (Dec 13, 2026). `identifier` (orgId + YYYY-MM-DD)
+ * is the Stripe meter event identifier, so a re-run that day sends nothing new. Holds counts only.
+ */
+export const billingMeterReports = pgTable(
+  "billing_meter_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    metric: billingMetric("metric").notNull(),
+    quantity: integer("quantity").notNull(),
+    identifier: text("identifier").notNull(),
+    reportedAt: timestamp("reported_at", { withTimezone: true }),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("billing_meter_reports_identifier_idx").on(t.identifier), index("billing_meter_reports_org_idx").on(t.organizationId)],
+);
 
 export const payFrequency = pgEnum("pay_frequency", ["weekly", "biweekly", "semimonthly", "monthly"]);
 
@@ -397,6 +453,12 @@ export const users = pgTable(
     totpLastStep: integer("totp_last_step"),
     /** SHA-256 of each unused recovery code; a used one is removed. */
     totpRecoveryHashes: text("totp_recovery_hashes").array(),
+    /**
+     * EVVora founder / platform staff (Dec 13, 2026): opens /admin/agencies across every agency.
+     * Never set from an agency's Settings or staff Login tab: only `npm run db:platform-admin` or an
+     * existing platform admin can grant it.
+     */
+    isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
     ...timestamps,
   },
   (t) => [uniqueIndex("users_email_idx").on(sql`lower(${t.email})`), uniqueIndex("users_username_idx").on(sql`lower(${t.username})`)],

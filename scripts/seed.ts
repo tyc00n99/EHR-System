@@ -166,7 +166,7 @@ async function main() {
     title: "Bilingual IHS Training Specialist", email: "elena@example.com", phone: "612-555-0105",
   });
   const hash = await hashPassword(PASSWORD);
-  const adminUser = keptAdminUser ?? (await w.insert(users, { email: "admin@example.com", passwordHash: hash, role: "admin", staffId: admin.id }));
+  const adminUser = keptAdminUser ?? (await w.insert(users, { email: "admin@example.com", passwordHash: hash, role: "admin", staffId: admin.id, isPlatformAdmin: true }));
   const samUser = await w.insert(users, { email: "dsp@example.com", passwordHash: hash, role: "dsp", staffId: sam.id });
   const amaraUser = await w.insert(users, { email: "amara@example.com", passwordHash: hash, role: "dsp", staffId: amara.id });
   const elenaUser = await w.insert(users, { email: "elena@example.com", passwordHash: hash, role: "dsp", staffId: elena.id });

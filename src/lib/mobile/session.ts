@@ -8,6 +8,7 @@ import { checkSessionToken } from "@/db/session-store";
 import { abilitiesFor, type CurrentUser } from "@/lib/auth";
 import { lockDurationMs } from "@/lib/lockout";
 import { verifyPassword } from "@/lib/password";
+import { mayUseApp, SUSPENDED_MESSAGE } from "@/lib/platform/org-status";
 import { evaluateSession, sessionHoursFor } from "@/lib/session-policy";
 import { findChallenge, startTwoStep, usesTwoStep, userFor, verifyTwoStep } from "@/lib/staff-auth/service";
 
@@ -111,7 +112,8 @@ export async function mobileSignIn(db: Db, raw: unknown, now = new Date()): Prom
 async function issue(db: Db, user: User, now: Date, extra: Record<string, unknown>): Promise<MobileLoginResult> {
   if (!user.staffId) return { ok: false, status: 403, message: "This app is for caregivers. Your login has no staff record; use EVVora on the web." };
   const [st] = await db.select().from(schema.staff).where(eq(schema.staff.id, user.staffId)).limit(1);
-  const [org] = await db.select({ name: schema.organizations.name }).from(schema.organizations).where(eq(schema.organizations.id, user.organizationId)).limit(1);
+  const [org] = await db.select({ name: schema.organizations.name, status: schema.organizations.status }).from(schema.organizations).where(eq(schema.organizations.id, user.organizationId)).limit(1);
+  if (!mayUseApp(org?.status ?? "active", user.isPlatformAdmin)) return { ok: false, status: 403, message: SUSPENDED_MESSAGE };
   if (!st || !st.active) return { ok: false, status: 403, message: "Your staff record is inactive. Ask your supervisor." };
   const id = token();
   const unlockSecret = token();
@@ -129,7 +131,7 @@ async function issue(db: Db, user: User, now: Date, extra: Record<string, unknow
 
 export type MobileAuth =
   | { ok: true; user: CurrentUser & { staffId: string } }
-  | { ok: false; status: 401 | 403 | 423; code: "SIGNED_OUT" | "LOCKED" | "NOT_CAREGIVER"; message: string };
+  | { ok: false; status: 401 | 403 | 423; code: "SIGNED_OUT" | "LOCKED" | "NOT_CAREGIVER" | "SUSPENDED"; message: string };
 
 export function bearerToken(req: Request): string | null {
   const auth = req.headers.get("authorization");
@@ -147,6 +149,7 @@ export async function mobileUser(db: Db, tok: string | null, now = new Date()): 
     return { ok: false, status: 401, code: "SIGNED_OUT", message: "Your shift session ended. Sign in again." };
   }
   const r = check.row;
+  if (!mayUseApp(r.organizationStatus, r.isPlatformAdmin)) return { ok: false, status: 403, code: "SUSPENDED", message: SUSPENDED_MESSAGE };
   if (!r.staffId) return { ok: false, status: 403, code: "NOT_CAREGIVER", message: "This app is for caregivers." };
   return {
     ok: true,

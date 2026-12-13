@@ -9,6 +9,7 @@ import { getPayrollSettings, payrollConnectionCards } from "@/db/payroll-queries
 import { DocumentTypesEditor } from "./document-types";
 import { OrgForm } from "./org-form";
 import { RolesEditor } from "./roles-editor";
+import { SubscriptionCard } from "./subscription-card";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { listPeople, listStaff } from "@/db/queries";
@@ -55,6 +56,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
           <Card title="Organization" description="License holder details" padded><OrgForm org={org} /></Card>
           <div className="space-y-4">
+            {user.role === "admin" && <SubscriptionCard organizationId={user.organizationId} />}
             <Card title="Pay periods" padded>
               <Properties labelWidth={96} items={[{ icon: "calendar", label: "Schedule", value: describePayRule(ruleNow) }, { icon: "clock", label: "Current", value: current.label }, { icon: "clock", label: "Overtime", value: `After ${overtime.weeklyHours} h a week${overtime.dailyHours != null ? ` or ${overtime.dailyHours} h a day` : ""}, ${overtime.multiplier}×` }]} />
               <Link href="/settings?tab=pay" className="mt-3 inline-block text-[13px] font-medium text-primary hover:underline">Change pay periods and overtime →</Link>

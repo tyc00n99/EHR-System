@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { getDb, runAsSystem, schema } from "@/db";
 import { audited } from "@/db/audited";
 import { emailConfigured, sendEmail } from "./email";
 import { hashPassword } from "./password";
@@ -44,6 +44,12 @@ export async function requestPasswordReset(email: string, origin: string): Promi
 }
 
 export async function completePasswordReset(token: string, password: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  // Nobody is signed in yet, and the link may be a new agency's first-admin invite (/admin/agencies),
+  // so the token is looked up as the system rather than under whichever agency a stray cookie names.
+  return runAsSystem(() => completeReset(token, password));
+}
+
+async function completeReset(token: string, password: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const db = await getDb();
   const [row] = await db
     .select()

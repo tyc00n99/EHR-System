@@ -22,6 +22,10 @@
     {
       "path": "/api/cron/shift-reminders",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/billing-meter",
+      "schedule": "0 11 * * *"
     }
   ]
 }

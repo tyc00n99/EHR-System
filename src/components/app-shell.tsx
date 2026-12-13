@@ -38,6 +38,8 @@ const ROLE_LABEL = { admin: "Admin", supervisor: "Supervisor", dsp: "Caregiver" 
  */
 export function AppShell({ user, orgName, counts, unread, palette, pipeline, children }: { user: CurrentUser; orgName: string; counts: NavCounts; unread: number; palette: PaletteEntry[]; pipeline: { counts: PipelineCounts; pay: PayPeriodCard } | null; children: ReactNode }) {
   const gear = gearGroups(user.abilities);
+  // EVVora platform staff get the founder console; an agency's own logins never see it.
+  if (user.isPlatformAdmin) gear.push({ label: "EVVora platform", items: [{ href: "/admin/agencies", label: "Agencies", icon: "sites" }] });
   if (pipeline) return <OfficeShell user={user} orgName={orgName} unread={unread} palette={palette} pipeline={pipeline} gear={gear}>{children}</OfficeShell>;
   const names = palette.map((p) => ({ href: p.href, label: p.label }));
   // Caregivers on a phone get the three-tab bar (Shift, My Hub, Messages) in place of the hub and the pill.

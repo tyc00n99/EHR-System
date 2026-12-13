@@ -17,7 +17,8 @@ export async function POST(req: NextRequest) {
   const db = await getDb();
   const r = await passkeyLoginVerify(db, ceremonyOf(req), response, rpFor(req), new Date());
   if (!r.ok) return clearCeremony(json({ ok: false, message: r.message }, 401));
-  await signInWithPasskey(r.userId);
+  const entered = await signInWithPasskey(r.userId);
+  if (!entered.ok) return clearCeremony(json({ ok: false, message: entered.message }, 403));
   const next = safeNext(typeof b.next === "string" ? b.next : null) ?? (isNativeApp(req.headers) ? NATIVE_HOME : "/");
   const [who] = await db.select({ email: schema.users.email, first: schema.staff.firstName, last: schema.staff.lastName }).from(schema.users).leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id)).where(eq(schema.users.id, r.userId)).limit(1);
   return clearCeremony(json({ ok: true, redirect: next, name: who?.first ? `${who.first} ${who.last}` : who?.email ?? null }));
