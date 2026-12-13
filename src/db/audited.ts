@@ -9,12 +9,17 @@ import type { Db } from "./index";
 
 /** A database or an open transaction. Nested calls become savepoints. */
 export type Executor = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
-import { auditLog } from "./schema";
+import { auditLog, users } from "./schema";
 
 type TableWithId = PgTable & { id: PgTable["_"]["columns"][string] };
 
 export interface Actor {
   userId: string | null;
+  /**
+   * The agency the change belongs to. Optional: audit rows otherwise take the transaction's tenant
+   * (organization_id defaults to app.current_org_id). Pass it where the scope is the system.
+   */
+  organizationId?: string;
 }
 
 /** Fields that never belong in the audit log's before/after snapshot. */
@@ -27,6 +32,26 @@ function snapshot(row: Record<string, unknown> | undefined) {
   return out;
 }
 
+/** The agency a row belongs to, read off the row itself (`organization_id`, or `org_id` on the signing tables). */
+function orgOf(row: unknown): string | undefined {
+  const r = row as { organizationId?: unknown; orgId?: unknown } | undefined;
+  const v = r?.organizationId ?? r?.orgId;
+  return typeof v === "string" ? v : undefined;
+}
+
+/** As orgOf, and for sign-in rows (sessions, passkeys) that carry only a user: that user's agency. */
+async function orgFor(db: Executor, actor: Actor, row: unknown): Promise<string | undefined> {
+  const direct = actor.organizationId ?? orgOf(row);
+  if (direct) return direct;
+  const userId = (row as { userId?: unknown } | undefined)?.userId ?? actor.userId;
+  if (typeof userId !== "string") return undefined;
+  const [u] = await db.select({ organizationId: users.organizationId }).from(users).where(eq(users.id, userId)).limit(1);
+  return u?.organizationId;
+}
+
+/** Only set when known; otherwise the column default (the transaction's tenant) applies. */
+const orgField = (id: string | undefined) => (id ? { organizationId: id } : {});
+
 export function audited(db: Executor, actor: Actor) {
   return {
     async insert<T extends TableWithId>(table: T, values: InferInsertModel<T>): Promise<InferSelectModel<T>> {
@@ -34,6 +59,7 @@ export function audited(db: Executor, actor: Actor) {
         const [row] = (await tx.insert(table).values(values as never).returning()) as InferSelectModel<T>[];
         await tx.insert(auditLog).values({
           actorUserId: actor.userId,
+          ...orgField(await orgFor(tx, actor, row)),
           action: "insert",
           tableName: getTableName(table),
           recordId: String((row as { id: unknown }).id),
@@ -59,6 +85,7 @@ export function audited(db: Executor, actor: Actor) {
           .returning()) as InferSelectModel<T>[];
         await tx.insert(auditLog).values({
           actorUserId: actor.userId,
+          ...orgField(await orgFor(tx, actor, after)),
           action: "update",
           tableName: getTableName(table),
           recordId: id,
@@ -76,6 +103,7 @@ export function audited(db: Executor, actor: Actor) {
         await tx.delete(table).where(eq(table.id, id));
         await tx.insert(auditLog).values({
           actorUserId: actor.userId,
+          ...orgField(await orgFor(tx, actor, before)),
           action: "delete",
           tableName: getTableName(table),
           recordId: id,
@@ -87,8 +115,11 @@ export function audited(db: Executor, actor: Actor) {
 
     /** Record a non-row event such as login, logout, or revealing a protected field. */
     async event(action: "login" | "logout" | "reveal" | "approve", recordId: string | null, tableName = "users", after?: Record<string, unknown>): Promise<void> {
+      // Sign-in events run before a tenant is in scope; the actor's own login names the agency.
+      const org = await orgFor(db, actor, undefined);
       await db.insert(auditLog).values({
         actorUserId: actor.userId,
+        ...orgField(org),
         action,
         tableName,
         recordId,

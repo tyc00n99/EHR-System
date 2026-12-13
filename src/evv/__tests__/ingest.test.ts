@@ -147,14 +147,23 @@ test("19/20. expired authorization and units beyond the authorization are separa
 
 test("21. missing provider identifiers are flagged, not fatal", async () => {
   w.set("2026-09-24T15:00:00Z");
-  const [org] = await w.db.insert(schema.organizations).values({ name: "Org C", taxId: "41-0000003" }).returning();
+  const [org] = await w.sys.insert(schema.organizations).values({ name: "Org C", taxId: "41-0000003" }).returning();
   const { ensureEvvDefaults, makeCtx } = await import("@/evv/context");
-  await ensureEvvDefaults(w.db, org.id);
-  const ctx = makeCtx(w.db, org.id, null, w.now);
-  const v = await createVisit(ctx, { personId: w.a.personId, staffId: w.a.staffId, serviceCode: "H2014", modifiers: ["UC", "U3"] });
+  await ensureEvvDefaults(w.sys, org.id);
+  const ctx = makeCtx(w.sys, org.id, null, w.now);
+  // Agency C's own client and caregiver: row-level security keeps A's out of C's context.
+  const { bindTenant } = await import("@/db");
+  const c = bindTenant(w.sys, org.id);
+  const [person] = await c.insert(schema.people).values({ firstName: "Client", lastName: "C", dob: "1980-01-01", pmi: "03000000", waiverProgram: "CADI", county: "Hennepin", caseManagerName: "CM", status: "active" }).returning();
+  await c.insert(schema.clientLocations).values({ personId: person.id, type: "home", isDefault: true, lat: HOME.lat, lng: HOME.lng, posCode: "12" });
+  const [st] = await c.insert(schema.staff).values({ firstName: "Care", lastName: "GiverC", dob: "1990-01-01", gender: "female", ssnEncrypted: "x", ssnLast4: "1234", payRate: "20.00", address1: "1 St", city: "Minneapolis", zip: "55401", npi: "1333333333", hireDate: "2025-01-01", title: "DSP" }).returning();
+  const [u] = await c.insert(schema.users).values({ email: "admin-C@example.test", passwordHash: "x", role: "admin", staffId: st.id }).returning();
+  await c.insert(schema.assignments).values({ staffId: st.id, personId: person.id, active: true, orientedOn: "2026-01-02" });
+  const actor = { userId: u.id, staffId: st.id, role: "admin" as const };
+  const v = await createVisit(ctx, { personId: person.id, staffId: st.id, serviceCode: "H2014", modifiers: ["UC", "U3"] });
   assert.equal(v.billingId, null);
-  await clockIn(ctx, v.id, event(w), admin(w.a)); w.advance(30);
-  const r = await clockOut(ctx, v.id, event(w), admin(w.a));
+  await clockIn(ctx, v.id, event(w), actor); w.advance(30);
+  const r = await clockOut(ctx, v.id, event(w), actor);
   assert.ok(r.visit.complianceReasons.includes(REASON.PROVIDER_IDENTIFIER_MISSING));
 });
 

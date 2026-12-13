@@ -2,7 +2,7 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, schema } from "@/db";
+import { getDb, schema, currentOrganizationId } from "@/db";
 import { getClientProfile } from "@/db/profile-queries";
 import {
   canViewPerson, getPerson, getStaff, getVisitRecord, listAgreementsForPerson, listAssignmentsForPerson, listAssignmentsForStaff, listClientDocuments,
@@ -601,7 +601,7 @@ const listStaffTool = tool({
   allowed: (u) => has(u, "view_team") && (has(u, "schedule") || has(u, "review")),
   async run(scope) {
     const db = await getDb();
-    const [org] = await db.select({ ws: schema.organizations.workweekStartDay }).from(schema.organizations).limit(1);
+    const [org] = await db.select({ ws: schema.organizations.workweekStartDay }).from(schema.organizations).where(eq(schema.organizations.id, await currentOrganizationId(db))).limit(1);
     const week = workweek(new Date(), org?.ws ?? 0);
     const team = await listStaff(true);
     const ids = team.map((t) => t.id);

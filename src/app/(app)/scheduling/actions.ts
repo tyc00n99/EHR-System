@@ -4,7 +4,7 @@ import { and, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { getDb, schema } from "@/db";
+import { getDb, schema, currentOrganizationId } from "@/db";
 import { audited } from "@/db/audited";
 import { getAgreement } from "@/db/queries";
 import { requireAbility, requireUser } from "@/lib/auth";
@@ -173,7 +173,7 @@ export async function saveCalendarSettings(_prev: ActionState, fd: FormData): Pr
   }
   if (!days.length) return { errors: { days: "Show at least one day" } };
   const db = await getDb();
-  const [org] = await db.select().from(schema.organizations).limit(1);
+  const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, await currentOrganizationId(db))).limit(1);
   if (!org) return { message: "No organisation on file." };
   await audited(db, { userId: user.id }).update(schema.organizations, org.id, {
     scheduleStartHour: start, scheduleEndHour: end, scheduleDays: [...new Set(days)].sort((a, b) => a - b),
@@ -225,7 +225,7 @@ export async function recordOrientation(staffId: string, personId: string, date:
 export async function setOrientationBlocks(on: boolean): Promise<{ message: string }> {
   const user = await requireAbility("settings");
   const db = await getDb();
-  const [org] = await db.select().from(schema.organizations).limit(1);
+  const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, await currentOrganizationId(db))).limit(1);
   if (!org) return { message: "No organisation on file." };
   await audited(db, { userId: user.id }).update(schema.organizations, org.id, { orientationBlocksScheduling: on });
   revalidatePath("/scheduling/settings");
@@ -447,7 +447,7 @@ async function coverCandidates(s: ShiftRow, actorUserId: string) {
   const db = await getDb();
   const { staff, assignments, organizations, people } = schema;
   const [[org], active, team] = await Promise.all([
-    db.select({ workweekStartDay: organizations.workweekStartDay }).from(organizations).limit(1),
+    db.select({ workweekStartDay: organizations.workweekStartDay }).from(organizations).where(eq(organizations.id, await currentOrganizationId(db))).limit(1),
     db.select({ id: staff.id }).from(staff).where(eq(staff.active, true)),
     db.select({ staffId: assignments.staffId, orientedOn: assignments.orientedOn, f: staff.firstName, l: staff.lastName })
       .from(assignments).innerJoin(staff, eq(staff.id, assignments.staffId))
@@ -677,7 +677,7 @@ export async function broadcastOpenShift(shiftId: string): Promise<{ ok?: boolea
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "evvorahealth.com"}`;
   const link = `${origin}/offers/${offer.id}`;
   const when = `${dayName(s.startAt)}, ${chicagoRange(s.startAt, s.endAt)}`;
-  const [org] = await db.select({ name: schema.organizations.name }).from(schema.organizations).limit(1);
+  const [org] = await db.select({ name: schema.organizations.name }).from(schema.organizations).where(eq(schema.organizations.id, await currentOrganizationId(db))).limit(1);
   const logins = await db.select({ id: schema.users.id, staffId: schema.users.staffId }).from(schema.users)
     .where(and(inArray(schema.users.staffId, ids), eq(schema.users.active, true)));
   const phones = await db.select({ id: schema.staff.id, phone: schema.staff.phone }).from(schema.staff).where(inArray(schema.staff.id, ids));

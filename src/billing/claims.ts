@@ -99,8 +99,10 @@ interface Row {
   clientSignMethod: string | null; hireDate: string; capUnits: number | null; workedUnits: number;
 }
 
-async function loadRows(db: Executor, where: { from?: Date; to?: Date; visitIds?: string[] }): Promise<Row[]> {
-  const conds = [eq(visits.status, "completed")];
+async function loadRows(db: Executor, where: { orgId: string; from?: Date; to?: Date; visitIds?: string[] }): Promise<Row[]> {
+  // Row-level security already keeps a tenant handle inside its agency; the explicit filter keeps a
+  // system handle (crons, scripts) from mixing agencies too.
+  const conds = [eq(visits.status, "completed"), eq(visits.organizationId, where.orgId)];
   if (where.from) conds.push(gte(visits.clockInAt, where.from));
   if (where.to) conds.push(lte(visits.clockInAt, where.to));
   if (where.visitIds) conds.push(inArray(visits.id, where.visitIds.length ? where.visitIds : [randomUUID()]));
@@ -282,18 +284,19 @@ interface Evaluated { row: Row; date: string; checks: Check[]; coverage: Coverag
  * units are counted in date order whether the screen shows one pay period or a biller approves a
  * handful of notes. The added rows are evaluated but never returned or approved.
  */
-async function withEarlier(db: Executor, rows: Row[]): Promise<{ all: Row[]; earlier: Set<string> }> {
+async function withEarlier(db: Executor, orgId: string, rows: Row[]): Promise<{ all: Row[]; earlier: Set<string> }> {
   if (!rows.length) return { all: rows, earlier: new Set() };
   const latest = new Date(Math.max(...rows.map((r) => +r.clockInAt)));
   const found = await db.select({ id: visits.id }).from(visits).where(and(
     eq(visits.status, "completed"),
+    eq(visits.organizationId, orgId),
     inArray(visits.serviceAgreementId, [...new Set(rows.map((r) => r.agreementId))]),
     notInArray(visits.id, rows.map((r) => r.visitId)),
     lt(visits.clockInAt, latest),
     sql`not exists (select 1 from ${authorizationUnits} au where au.visit_id = ${visits.id} and au.state <> 'released')`,
   ));
   if (!found.length) return { all: rows, earlier: new Set() };
-  const extra = await loadRows(db, { visitIds: found.map((f) => f.id) });
+  const extra = await loadRows(db, { orgId, visitIds: found.map((f) => f.id) });
   return { all: [...extra, ...rows].sort((a, b) => +a.clockInAt - +b.clockInAt), earlier: new Set(extra.map((r) => r.visitId)) };
 }
 
@@ -339,7 +342,7 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): 
 
 /** Every completed note in the range with its billing state. */
 export async function billableLines(db: Executor, orgId: string, from: Date, to: Date): Promise<BillableLine[]> {
-  const { all, earlier } = await withEarlier(db, await loadRows(db, { from, to }));
+  const { all, earlier } = await withEarlier(db, orgId, await loadRows(db, { orgId, from, to }));
   const ctx = await loadContext(db, orgId, all);
   return evaluate(all, ctx, earlier).map(({ row: r, date, checks, payerId, claim, authLeft, coverage }) => {
     const rate = toCents(r.unitRate);
@@ -433,12 +436,12 @@ export async function runClaims(db: Db, opts: { orgId: string; actor: Actor; ada
   try {
     approved = await db.transaction(async (tx) => {
       const ids = [...new Set(opts.visitIds)];
-      let rows = await loadRows(tx, { visitIds: ids });
+      let rows = await loadRows(tx, { orgId: opts.orgId, visitIds: ids });
       // Serialise approvals that draw on the same authorizations, then read again under the lock.
       const agreementIds = [...new Set(rows.map((r) => r.agreementId))];
       if (agreementIds.length) await tx.select({ id: serviceAgreements.id }).from(serviceAgreements).where(inArray(serviceAgreements.id, agreementIds)).for("update");
-      rows = await loadRows(tx, { visitIds: ids });
-      const { all, earlier } = await withEarlier(tx, rows);
+      rows = await loadRows(tx, { orgId: opts.orgId, visitIds: ids });
+      const { all, earlier } = await withEarlier(tx, opts.orgId, rows);
       const ctx = await loadContext(tx, opts.orgId, all);
       const excluded = new Set((await tx.select({ visitId: billingExclusions.visitId }).from(billingExclusions).where(and(eq(billingExclusions.organizationId, opts.orgId), inArray(billingExclusions.visitId, ids.length ? ids : [randomUUID()])))).map((x) => x.visitId));
       const eligible = evaluate(all, ctx, earlier).filter((e) => !e.claim && !blocking(e.checks).length && !excluded.has(e.row.visitId));

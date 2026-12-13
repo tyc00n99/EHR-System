@@ -23,6 +23,16 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
+/**
+ * The tenant column on every agency-owned table. Its default is `evvora_current_org()` (migration
+ * 0062): the transaction's `app.current_org_id`, set by `src/db/tenant.ts`, or the only
+ * organisation when exactly one exists. With two agencies and no tenant set, an insert fails
+ * NOT NULL rather than landing in the wrong agency. Row-level security (migration 0063) keeps
+ * reads and writes inside that organisation.
+ */
+const tenantId = () =>
+  uuid("organization_id").notNull().default(sql`evvora_current_org()`).references((): AnyPgColumn => organizations.id, { onDelete: "cascade" });
+
 // ---------- enums ----------
 
 export const userRole = pgEnum("user_role", ["admin", "supervisor", "dsp"]);
@@ -166,6 +176,7 @@ export const payFrequency = pgEnum("pay_frequency", ["weekly", "biweekly", "semi
  */
 export const paySchedules = pgTable("pay_schedules", {
   id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
   effectiveFrom: date("effective_from").notNull(),
   frequency: payFrequency("frequency").notNull(),
   anchorDate: date("anchor_date").notNull(),
@@ -180,6 +191,7 @@ export const paySchedules = pgTable("pay_schedules", {
  */
 export const cancellationReasons = pgTable("cancellation_reasons", {
   id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
   label: text("label").notNull(),
   active: boolean("active").notNull().default(true),
   ...timestamps,
@@ -192,6 +204,7 @@ export const staff = pgTable(
   "staff",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     dob: date("dob").notNull(),
@@ -241,6 +254,7 @@ export const staffPayRates = pgTable(
   "staff_pay_rates",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     staffId: uuid("staff_id").notNull().references(() => staff.id, { onDelete: "cascade" }),
     rate: numeric("rate", { precision: 8, scale: 2 }).notNull(),
     effectiveFrom: date("effective_from").notNull(),
@@ -263,6 +277,7 @@ export const payrollBatches = pgTable(
   "payroll_batches",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     periodStart: date("period_start").notNull(),
     periodEnd: date("period_end").notNull(),
     provider: text("provider").notNull(),
@@ -275,7 +290,7 @@ export const payrollBatches = pgTable(
     /** ADP's company code and batch ID as they were at lock, so a re-download is byte for byte the same file. */
     companyCode: text("company_code"),
     providerBatchId: text("provider_batch_id"),
-    idempotencyKey: text("idempotency_key").notNull().unique(),
+    idempotencyKey: text("idempotency_key").notNull(),
     externalBatchId: text("external_batch_id"),
     lockedAt: timestamp("locked_at", { withTimezone: true }).notNull().defaultNow(),
     lockedBy: uuid("locked_by").references(() => users.id),
@@ -283,7 +298,7 @@ export const payrollBatches = pgTable(
     exportedBy: uuid("exported_by").references(() => users.id),
     ...timestamps,
   },
-  (t) => [index("payroll_batches_period_idx").on(t.periodStart, t.periodEnd)],
+  (t) => [index("payroll_batches_period_idx").on(t.periodStart, t.periodEnd), uniqueIndex("payroll_batches_org_idem_idx").on(t.organizationId, t.idempotencyKey)],
 );
 export type PayrollBatch = typeof payrollBatches.$inferSelect;
 
@@ -291,6 +306,7 @@ export const payrollBatchLines = pgTable(
   "payroll_batch_lines",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     batchId: uuid("batch_id").notNull().references(() => payrollBatches.id, { onDelete: "cascade" }),
     staffId: uuid("staff_id").notNull().references(() => staff.id),
     staffName: text("staff_name").notNull(),
@@ -327,6 +343,7 @@ export const payrollConnections = pgTable(
   "payroll_connections",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     provider: text("provider").notNull(),
     environment: text("environment").notNull(),
     externalCompanyId: text("external_company_id"),
@@ -350,7 +367,7 @@ export const payrollConnections = pgTable(
     employeeRoster: jsonb("employee_roster").$type<{ id: string; name: string }[]>(),
     ...timestamps,
   },
-  (t) => [uniqueIndex("payroll_connections_provider_idx").on(t.provider)],
+  (t) => [uniqueIndex("payroll_connections_provider_idx").on(t.organizationId, t.provider)],
 );
 export type PayrollConnection = typeof payrollConnections.$inferSelect;
 
@@ -360,6 +377,7 @@ export const users = pgTable(
   "users",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     email: text("email").notNull(),
     /** Optional sign-in name (e.g. mustafa.ali), lowercase, never contains "@". Email always works too. */
     username: text("username"),
@@ -488,6 +506,7 @@ export const people = pgTable(
   "people",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     firstName: text("first_name").notNull(),
     lastName: text("last_name").notNull(),
     preferredName: text("preferred_name"),
@@ -558,7 +577,7 @@ export const people = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex("people_pmi_idx").on(t.pmi),
+    uniqueIndex("people_pmi_idx").on(t.organizationId, t.pmi),
     index("people_last_name_idx").on(t.lastName),
     check("people_pmi_format", sql`${t.pmi} ~ '^[0-9]{8}$'`),
   ],
@@ -568,6 +587,7 @@ export const people = pgTable(
 
 export const sites = pgTable("sites", {
   id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
   name: text("name").notNull(),
   type: siteType("type").notNull(),
   licenseNumber: text("license_number"),
@@ -586,6 +606,7 @@ export const programs = pgTable(
   "programs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     siteId: uuid("site_id")
       .notNull()
       .references(() => sites.id),
@@ -603,6 +624,7 @@ export const serviceAgreements = pgTable(
   "service_agreements",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id")
       .notNull()
       .references(() => people.id),
@@ -660,6 +682,7 @@ export const visits = pgTable(
   "visits",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id")
       .notNull()
       .references(() => people.id),
@@ -804,6 +827,7 @@ export const visitEdits = pgTable(
   "visit_edits",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     visitId: uuid("visit_id")
       .notNull()
       .references(() => visits.id, { onDelete: "cascade" }),
@@ -827,8 +851,9 @@ export const visitEdits = pgTable(
  */
 export const documentTypes = pgTable("document_types", {
   id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
   /** Stable handle. For the seeded types it equals the legacy `document_category` value. */
-  key: text("key").notNull().unique(),
+  key: text("key").notNull(),
   label: text("label").notNull(),
   /** Counts toward "on file" on every client's checklist. */
   required: boolean("required").notNull().default(true),
@@ -840,13 +865,14 @@ export const documentTypes = pgTable("document_types", {
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [uniqueIndex("document_types_org_key_idx").on(t.organizationId, t.key)]);
 
 /** Support plans, abuse prevention plans, treatment goals, and other files staff need while serving a person. */
 export const clientDocuments = pgTable(
   "client_documents",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id")
       .notNull()
       .references(() => people.id, { onDelete: "cascade" }),
@@ -884,6 +910,7 @@ export const assignments = pgTable(
   "assignments",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     staffId: uuid("staff_id")
       .notNull()
       .references(() => staff.id),
@@ -907,6 +934,7 @@ export const staffDocuments = pgTable(
   "staff_documents",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     staffId: uuid("staff_id")
       .notNull()
       .references(() => staff.id, { onDelete: "cascade" }),
@@ -938,6 +966,7 @@ export const staffCredentials = pgTable(
   "staff_credentials",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     staffId: uuid("staff_id")
       .notNull()
       .references(() => staff.id, { onDelete: "cascade" }),
@@ -963,6 +992,7 @@ export const goals = pgTable(
   "goals",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id")
       .notNull()
       .references(() => people.id, { onDelete: "cascade" }),
@@ -989,6 +1019,7 @@ export const goalQuestions = pgTable(
   "goal_questions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     goalId: uuid("goal_id")
       .notNull()
       .references(() => goals.id, { onDelete: "cascade" }),
@@ -1004,6 +1035,7 @@ export const goalResponses = pgTable(
   "goal_responses",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     visitId: uuid("visit_id")
       .notNull()
       .references(() => visits.id, { onDelete: "cascade" }),
@@ -1034,19 +1066,21 @@ export const roleAbilities = pgTable(
   "role_abilities",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     role: text("role").notNull(),
     ability: text("ability").notNull(),
     allowed: boolean("allowed").notNull(),
     updatedBy: uuid("updated_by").references(() => users.id),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("role_abilities_role_ability_idx").on(t.role, t.ability)],
+  (t) => [uniqueIndex("role_abilities_role_ability_idx").on(t.organizationId, t.role, t.ability)],
 );
 
 export const goalEntries = pgTable(
   "goal_entries",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     goalId: uuid("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
     /** The visit that addressed the outcome; null for an entry added by hand. */
     visitId: uuid("visit_id").references(() => visits.id, { onDelete: "cascade" }),
@@ -1061,6 +1095,7 @@ export const goalReviews = pgTable(
   "goal_reviews",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     goalId: uuid("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
     reviewedBy: uuid("reviewed_by").references(() => users.id),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1083,6 +1118,7 @@ export const progressReviews = pgTable(
   "progress_reviews",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
     /** semi_annual | annual */
     kind: text("kind").notNull().default("semi_annual"),
@@ -1109,6 +1145,7 @@ export const shifts = pgTable(
   "shifts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id")
       .notNull()
       .references(() => people.id),
@@ -1145,6 +1182,7 @@ export const migrationShiftTemplates = pgTable(
   "migration_shift_templates",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
     staffId: uuid("staff_id").notNull().references(() => staff.id),
     /** 0 = Sunday. */
@@ -1167,6 +1205,7 @@ export const shiftOffers = pgTable(
   "shift_offers",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     shiftId: uuid("shift_id").notNull().references(() => shifts.id, { onDelete: "cascade" }),
     offeredStaffIds: uuid("offered_staff_ids").array().notNull(),
     claimedByStaffId: uuid("claimed_by_staff_id").references(() => staff.id),
@@ -1184,6 +1223,7 @@ export const medications = pgTable(
   "medications",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id")
       .notNull()
       .references(() => people.id, { onDelete: "cascade" }),
@@ -1208,6 +1248,7 @@ export const medicationAdministrations = pgTable(
   "medication_administrations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     medicationId: uuid("medication_id")
       .notNull()
       .references(() => medications.id, { onDelete: "cascade" }),
@@ -1239,6 +1280,7 @@ export const storedFiles = pgTable(
   "stored_files",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     path: text("path").notNull(),
     contentType: text("content_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
@@ -1258,6 +1300,7 @@ export const renderedPdfs = pgTable(
   "rendered_pdfs",
   {
     key: text("key").primaryKey(),
+    organizationId: tenantId(),
     bytes: bytea("bytes").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1269,6 +1312,7 @@ export const auditLog = pgTable(
   "audit_log",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     actorUserId: uuid("actor_user_id").references(() => users.id),
     action: auditAction("action").notNull(),
     tableName: text("table_name").notNull(),
@@ -1293,6 +1337,7 @@ export const clientContacts = pgTable(
   "client_contacts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     relationship: text("relationship").notNull(),
@@ -1313,6 +1358,7 @@ export const clientFundingSources = pgTable(
   "client_funding_sources",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
     payer: text("payer").notNull(),
     waiver: waiverProgram("waiver"),
@@ -1335,6 +1381,7 @@ export const clientLocations = pgTable(
   "client_locations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
     type: locationType("type").notNull().default("home"),
     label: text("label"),
@@ -1371,6 +1418,7 @@ export const staffAvailability = pgTable(
   "staff_availability",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     staffId: uuid("staff_id").notNull().references(() => staff.id, { onDelete: "cascade" }),
     /** 0 = Sunday, matching Date.getDay() and the shift weekday picker. */
     weekday: integer("weekday").notNull(),
@@ -1391,6 +1439,7 @@ export const clientAvailability = pgTable(
   "client_availability",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
     /** 0 = Sunday, matching Date.getDay() and the shift weekday picker. */
     weekday: integer("weekday").notNull(),
@@ -1413,6 +1462,7 @@ export const clientDiagnoses = pgTable(
   "client_diagnoses",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
     icdCode: text("icd_code").notNull(),
     description: text("description").notNull(),
@@ -1492,6 +1542,7 @@ export const claims = pgTable("claims", {
 
 export const claimLines = pgTable("claim_lines", {
   id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
   claimId: uuid("claim_id").notNull().references(() => claims.id, { onDelete: "cascade" }),
   claimVersionId: uuid("claim_version_id"),
   visitId: uuid("visit_id").notNull().references(() => visits.id),
@@ -1552,6 +1603,7 @@ export const billingProviders = pgTable("billing_providers", {
 /** What a note said at the moment it was locked. Insert-only. */
 export const noteVersions = pgTable("note_versions", {
   id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
   visitId: uuid("visit_id").notNull().references(() => visits.id),
   versionNo: integer("version_no").notNull(),
   reason: text("reason").notNull(),
@@ -1565,6 +1617,7 @@ export const noteVersions = pgTable("note_versions", {
 /** A change to a locked note, recorded beside it rather than over it. Insert-only. */
 export const noteAddenda = pgTable("note_addenda", {
   id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
   visitId: uuid("visit_id").notNull().references(() => visits.id),
   body: text("body").notNull(),
   authorId: uuid("author_id").notNull().references(() => users.id),
@@ -2230,6 +2283,7 @@ export const messages = pgTable(
   "messages",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     senderId: uuid("sender_id").notNull().references(() => users.id),
     /** Set for a direct message; null when the message belongs to a channel thread. */
     recipientId: uuid("recipient_id").references(() => users.id),
@@ -2261,6 +2315,7 @@ export type Message = typeof messages.$inferSelect;
  */
 export const chatChannels = pgTable("chat_channels", {
   id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
   /**
    * Set on a client's own channel (Oct 16, 2026): one per person, created with the client. Its
    * members are never stored — they are whoever has an active assignment to this person, read live
@@ -2283,6 +2338,7 @@ export const chatChannelMembers = pgTable(
   "chat_channel_members",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     channelId: uuid("channel_id").notNull().references(() => chatChannels.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id),
     addedBy: uuid("added_by").references(() => users.id),
@@ -2295,6 +2351,7 @@ export const chatThreads = pgTable(
   "chat_threads",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     channelId: uuid("channel_id").notNull().references(() => chatChannels.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     startedBy: uuid("started_by").references(() => users.id),
@@ -2312,6 +2369,7 @@ export const chatReads = pgTable(
   "chat_reads",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     threadId: uuid("thread_id").notNull().references(() => chatThreads.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id),
     lastReadAt: timestamp("last_read_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2324,6 +2382,7 @@ export const messageMentions = pgTable(
   "message_mentions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     messageId: uuid("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id),
     ...timestamps,
@@ -2336,6 +2395,7 @@ export const messageAttachments = pgTable(
   "message_attachments",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     messageId: uuid("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
     path: text("path").notNull(),
     fileName: text("file_name").notNull(),
@@ -2351,6 +2411,7 @@ export const messageReactions = pgTable(
   "message_reactions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     messageId: uuid("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull().references(() => users.id),
     emoji: text("emoji").notNull(),
@@ -2369,6 +2430,7 @@ export const shiftSwaps = pgTable(
   "shift_swaps",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     messageId: uuid("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
     shiftId: uuid("shift_id").notNull().references(() => shifts.id),
     fromStaffId: uuid("from_staff_id").notNull().references(() => staff.id),
@@ -2392,6 +2454,7 @@ export const chatPins = pgTable(
   "chat_pins",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     targetId: uuid("target_id").notNull(),
@@ -2471,6 +2534,7 @@ export const adminTasks = pgTable(
   "admin_tasks",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     kind: text("kind").notNull(),
     /** "needs_review" or "blocker": the dot on the list. */
     severity: text("severity").notNull().default("needs_review"),
@@ -2490,7 +2554,7 @@ export const adminTasks = pgTable(
   },
   (t) => [
     index("admin_tasks_status_idx").on(t.status),
-    uniqueIndex("admin_tasks_open_key_idx").on(t.dedupeKey).where(sql`${t.status} = 'open'`),
+    uniqueIndex("admin_tasks_open_key_idx").on(t.organizationId, t.dedupeKey).where(sql`${t.status} = 'open'`),
     check("admin_tasks_status_chk", sql`${t.status} in ('open', 'resolved')`),
   ],
 );
@@ -2638,6 +2702,7 @@ export const assistantSummaries = pgTable(
   "assistant_summaries",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     personId: uuid("person_id").references(() => people.id, { onDelete: "set null" }),
     /** The question asked, used as the title. */

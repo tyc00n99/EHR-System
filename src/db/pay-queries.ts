@@ -1,4 +1,5 @@
 import "server-only";
+import { currentOrganizationId } from "@/db";
 import { cache } from "react";
 import { and, asc, eq, gte, lte, ne } from "drizzle-orm";
 import { getDb, schema } from "./index";
@@ -19,7 +20,7 @@ export async function listPaySchedules() {
 
 export const getOvertimeRules = cache(async (): Promise<OvertimeRules> => {
   const db = await getDb();
-  const [o] = await db.select().from(schema.organizations).limit(1);
+  const [o] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, await currentOrganizationId(db))).limit(1);
   return {
     weeklyHours: Number(o?.otWeeklyHours ?? 48),
     dailyHours: o?.otDailyHours != null ? Number(o.otDailyHours) : null,

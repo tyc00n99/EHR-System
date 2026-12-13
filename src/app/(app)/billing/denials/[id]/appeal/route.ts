@@ -5,7 +5,6 @@ import { readDenial } from "@/billing/carc";
 import { billingEvent } from "@/billing/events";
 import { toCents } from "@/billing/money";
 import { signMethodLabel } from "@/billing/scrub";
-import { defaultOrganizationId } from "@/evv/context";
 import { requireAbility } from "@/lib/auth";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -22,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const [c] = await db
     .select({ claim: claims, first: people.firstName, last: people.lastName, pmi: people.pmi, dob: people.dob })
     .from(claims).innerJoin(people, eq(claims.personId, people.id))

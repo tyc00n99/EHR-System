@@ -32,7 +32,7 @@ test("26. cross-tenant access: tenant B sees nothing of tenant A's visits, event
   // Tenant B's own rows carry B's id and A cannot read them either.
   const vb = await createVisit(b, { personId: w.b.personId, staffId: w.b.staffId, serviceAgreementId: w.b.agreementId });
   assert.equal(vb.organizationId, w.b.orgId); assert.equal(await loadVisit(w.ctx(w.a), vb.id), null);
-  const [audit] = await w.db.select().from(schema.evvAuditEvents).where(eq(schema.evvAuditEvents.evvVisitId, vb.id));
+  const [audit] = await w.sys.select().from(schema.evvAuditEvents).where(eq(schema.evvAuditEvents.evvVisitId, vb.id));
   assert.equal(audit.organizationId, w.b.orgId);
 });
 

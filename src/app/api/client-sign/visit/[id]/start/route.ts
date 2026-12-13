@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import type { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { people, visits } from "@/db/schema";
-import { defaultOrganizationId } from "@/evv/context";
 import { getCurrentUser } from "@/lib/auth";
 import { body, failed, json, qrFor, rpFor, UUID_RE } from "@/lib/client-sign/http";
 import { createSignRequest } from "@/lib/client-sign/service";
@@ -26,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const [v] = await db.select({ staffId: visits.staffId, personId: visits.personId }).from(visits).where(eq(visits.id, visitId)).limit(1);
   if (!v) return json({ ok: false, message: "Note not found." }, 404);
   if (v.staffId !== user.staffId && !user.abilities.includes("edit_visits")) return json({ ok: false, message: "This is not your visit." }, 403);
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const r = await createSignRequest(db, { orgId, visitId, actorUserId: user.id, now: new Date() });
   if (!r.ok) return failed(r);
   const signUrl = `${rpFor(req).origin}/sign/${r.token}`;

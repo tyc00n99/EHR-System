@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { getOpenVisitForStaff, listClockableAgreements } from "@/db/queries";
-import { defaultOrganizationId } from "@/evv/context";
 import { requireUser } from "@/lib/auth";
 import { hasActivePasskey } from "@/lib/client-sign/service";
 import { labelForCode } from "@/lib/hcpcs";
@@ -31,7 +30,7 @@ export default async function ClockPage({ searchParams }: PageProps<"/clock">) {
   const [open, agreements] = await Promise.all([getOpenVisitForStaff(user.staffId), listClockableAgreements(office ? undefined : user.staffId)]);
   const personIds = [...new Set([...agreements.map((a) => a.person.id), ...(open ? [open.person.id] : [])])];
   const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
+  const orgId = user.organizationId;
   const [planned, passkeys, evvRow] = await Promise.all([
     plannedTasksFor(personIds),
     Promise.all(personIds.map(async (id) => [id, await hasActivePasskey(db, orgId, id).catch(() => false)] as const)),

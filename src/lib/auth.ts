@@ -4,7 +4,8 @@ import { and, eq, gt, or, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { getDb, schema } from "@/db";
+import { getDb, runAsSystem, runWithTenant, schema } from "@/db";
+import { forgetSessionOrg } from "@/db/tenant";
 import { audited } from "@/db/audited";
 import { type Ability, resolveAbilities } from "./abilities";
 import { lockDurationMs } from "./lockout";
@@ -50,15 +51,20 @@ export interface CurrentUser {
   role: Role;
   staffId: string | null;
   staffName: string | null;
+  /** The agency this login belongs to. Every query in the request is scoped to it (src/db/tenant.ts). */
+  organizationId: string;
+  organizationName: string;
   /** What this role may do, from `src/lib/abilities.ts` defaults plus the agency's overrides (Settings → Roles). */
   abilities: Ability[];
 }
 
 /** The role's abilities for this request: the defaults, adjusted by any `role_abilities` rows. */
-export const abilitiesFor = cache(async (role: Role): Promise<Ability[]> => {
+export const abilitiesFor = cache(async (role: Role, organizationId: string): Promise<Ability[]> => {
   if (role === "admin") return resolveAbilities("admin", []);
   const db = await getDb();
-  const rows = await db.select({ role: schema.roleAbilities.role, ability: schema.roleAbilities.ability, allowed: schema.roleAbilities.allowed }).from(schema.roleAbilities).where(eq(schema.roleAbilities.role, role));
+  const rows = await runWithTenant(organizationId, () =>
+    db.select({ role: schema.roleAbilities.role, ability: schema.roleAbilities.ability, allowed: schema.roleAbilities.allowed }).from(schema.roleAbilities).where(and(eq(schema.roleAbilities.organizationId, organizationId), eq(schema.roleAbilities.role, role))),
+  );
   return resolveAbilities(role, rows);
 });
 
@@ -76,9 +82,12 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
       staffId: schema.users.staffId,
       firstName: schema.staff.firstName,
       lastName: schema.staff.lastName,
+      organizationId: schema.users.organizationId,
+      organizationName: schema.organizations.name,
     })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id))
+    .innerJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id))
     .leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id))
     .where(and(eq(schema.sessions.id, token), gt(schema.sessions.expiresAt, new Date()), eq(schema.users.active, true)))
     .limit(1);
@@ -90,7 +99,9 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
     role: r.role,
     staffId: r.staffId,
     staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null,
-    abilities: await abilitiesFor(r.role),
+    organizationId: r.organizationId,
+    organizationName: r.organizationName,
+    abilities: await abilitiesFor(r.role, r.organizationId),
   };
 });
 
@@ -98,14 +109,16 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
 const firstAdmin = cache(async (): Promise<CurrentUser | null> => {
   const db = await getDb();
   const rows = await db
-    .select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName })
+    .select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName, organizationId: schema.users.organizationId, organizationName: schema.organizations.name })
     .from(schema.users)
+    .innerJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id))
     .leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id))
     .where(and(eq(schema.users.role, "admin"), eq(schema.users.active, true)))
+    .orderBy(schema.users.createdAt)
     .limit(1);
   const r = rows[0];
   if (!r) return null;
-  return { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, abilities: await abilitiesFor(r.role) };
+  return { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, abilities: await abilitiesFor(r.role, r.organizationId) };
 });
 
 /** Who this request counts as. Falls back to the admin when the login is turned off. */
@@ -142,20 +155,30 @@ export function can(user: CurrentUser, action: Ability | "clock"): boolean {
 export async function signIn(identifier: string, password: string, opts?: { keepLoggedIn?: boolean; next?: string | null }): Promise<SignInResult> {
   const db = await getDb();
   const key = identifier.trim().toLowerCase();
+  // Logins are unique across every agency, so the lookup runs before we know which agency.
   const [user] = key
-    ? await db
-        .select()
-        .from(schema.users)
-        .where(or(eq(sql`lower(${schema.users.email})`, key), eq(sql`lower(${schema.users.username})`, key)))
-        .limit(1)
+    ? await runAsSystem(() =>
+        db
+          .select()
+          .from(schema.users)
+          .where(or(eq(sql`lower(${schema.users.email})`, key), eq(sql`lower(${schema.users.username})`, key)))
+          .limit(1),
+      )
     : [];
+  if (user) return runWithTenant(user.organizationId, () => checkPassword(user, password, opts));
+  await verifyPassword(password, DECOY_HASH);
+  return { ok: false, message: "Username or password is incorrect." };
+}
+
+async function checkPassword(user: typeof schema.users.$inferSelect, password: string, opts?: { keepLoggedIn?: boolean; next?: string | null }): Promise<SignInResult> {
+  const db = await getDb();
   if (user?.lockedUntil && user.lockedUntil > new Date()) {
     const minutes = Math.max(1, Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000));
     return { ok: false, message: `Too many failed sign-ins. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.` };
   }
-  const valid = (await verifyPassword(password, user?.passwordHash ?? DECOY_HASH)) && Boolean(user && user.active);
+  const valid = (await verifyPassword(password, user.passwordHash ?? DECOY_HASH)) && user.active;
   if (!valid) {
-    if (user) {
+    {
       const failures = user.failedLogins + 1;
       const lockMs = lockDurationMs(failures);
       await db.update(schema.users).set({ failedLogins: failures, lockedUntil: lockMs ? new Date(Date.now() + lockMs) : null }).where(eq(schema.users.id, user.id));
@@ -197,6 +220,10 @@ function offerPasskey(jar: Awaited<ReturnType<typeof cookies>>) {
 
 /** The two-step code was right: start the session, and remember this computer when asked. */
 export async function completeTwoStep(userId: string, o: { keepLoggedIn: boolean; method: string | null; trust: boolean; usedRecovery?: boolean; ua?: string | null }): Promise<void> {
+  return runWithTenant(await organizationOfUser(userId), () => completeTwoStepIn(userId, o));
+}
+
+async function completeTwoStepIn(userId: string, o: { keepLoggedIn: boolean; method: string | null; trust: boolean; usedRecovery?: boolean; ua?: string | null }): Promise<void> {
   const db = await getDb();
   const jar = await cookies();
   jar.delete(TWO_STEP_COOKIE);
@@ -211,6 +238,14 @@ export async function completeTwoStep(userId: string, o: { keepLoggedIn: boolean
 /** Face ID / Touch ID proved the device and the person: no two-step code. */
 export async function signInWithPasskey(userId: string): Promise<void> {
   await establishSession(userId, { method: "passkey" });
+}
+
+/** A login's agency, read as the system: for sign-in steps that start before anyone is signed in. */
+export async function organizationOfUser(userId: string): Promise<string> {
+  const db = await getDb();
+  const [u] = await runAsSystem(() => db.select({ organizationId: schema.users.organizationId }).from(schema.users).where(eq(schema.users.id, userId)).limit(1));
+  if (!u) throw new Error("Unknown login.");
+  return u.organizationId;
 }
 
 /** "Chrome on Mac", never the full user agent. */
@@ -229,6 +264,10 @@ export { TRUST_DAYS };
 
 /** Create a session row and set the cookie — the one place a login becomes a session. */
 async function establishSession(userId: string, extra?: Record<string, unknown>, hours = SESSION_HOURS): Promise<void> {
+  return runWithTenant(await organizationOfUser(userId), () => establishSessionIn(userId, extra, hours));
+}
+
+async function establishSessionIn(userId: string, extra?: Record<string, unknown>, hours = SESSION_HOURS): Promise<void> {
   const db = await getDb();
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000);
@@ -253,22 +292,27 @@ async function establishSession(userId: string, extra?: Record<string, unknown>,
  */
 export async function signInWithProvider(email: string, provider: string): Promise<SignInResult> {
   const db = await getDb();
-  const [user] = await db
-    .select()
-    .from(schema.users)
-    .where(eq(schema.users.email, email.trim().toLowerCase()))
-    .limit(1);
+  const [user] = await runAsSystem(() =>
+    db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, email.trim().toLowerCase()))
+      .limit(1),
+  );
   if (!user || !user.active) {
     return { ok: false, message: "No active login uses that email. Ask your administrator to put it on your staff record first." };
   }
-  if (user.failedLogins > 0 || user.lockedUntil) await db.update(schema.users).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
-  return afterFirstFactor(user, { keepLoggedIn: true, method: provider, next: null });
+  return runWithTenant(user.organizationId, async () => {
+    if (user.failedLogins > 0 || user.lockedUntil) await db.update(schema.users).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
+    return afterFirstFactor(user, { keepLoggedIn: true, method: provider, next: null });
+  });
 }
 
 export async function signOut(): Promise<void> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token) {
+    forgetSessionOrg(token);
     const db = await getDb();
     const [s] = await db.select().from(schema.sessions).where(eq(schema.sessions.id, token)).limit(1);
     await db.delete(schema.sessions).where(eq(schema.sessions.id, token));

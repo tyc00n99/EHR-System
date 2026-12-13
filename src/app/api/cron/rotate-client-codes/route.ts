@@ -1,5 +1,5 @@
 import { and, eq, isNull, lt, or } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { forEachOrganization, schema, type Db } from "@/db";
 import { getOrganization } from "@/db/queries";
 import { CODE_ROTATION_DAYS, issueClientCode } from "@/lib/client-code";
 import { smsConfigured } from "@/lib/sms";
@@ -20,7 +20,19 @@ export async function GET(req: Request) {
   if (!secret || given !== secret) return Response.json({ error: "Not authorised." }, { status: 401 });
   if (!smsConfigured()) return Response.json({ rotated: 0, skipped: "Texting is not configured, so no code was changed." });
 
-  const db = await getDb();
+  const runs = await forEachOrganization((_orgId, db) => rotate(db));
+  const ok = runs.flatMap((r) => (r.result ? [r.result] : []));
+  return Response.json({
+    agencies: runs.length,
+    failed: runs.filter((r) => r.error).length,
+    due: ok.reduce((n, r) => n + r.due, 0),
+    rotated: ok.reduce((n, r) => n + r.rotated, 0),
+    results: ok.flatMap((r) => r.results),
+  });
+}
+
+/** One agency's pass; runs inside that agency's tenant scope. */
+async function rotate(db: Db) {
   const org = await getOrganization();
   const cutoff = new Date(Date.now() - CODE_ROTATION_DAYS * 86_400_000);
   const due = await db
@@ -35,5 +47,5 @@ export async function GET(req: Request) {
     const issued = await issueClientCode(db, null, p, org.name);
     results.push({ client: `${p.firstName} ${p.lastName}`, texted: issued.texted, reason: issued.reason });
   }
-  return Response.json({ due: due.length, rotated: results.filter((r) => r.texted).length, results });
+  return { due: due.length, rotated: results.filter((r) => r.texted).length, results };
 }

@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { billingEvent } from "@/billing/events";
-import { defaultOrganizationId } from "@/evv/context";
 import { getCurrentUser } from "@/lib/auth";
 import { getPayRules } from "@/db/pay-queries";
 import { payPeriodFromParam } from "@/lib/pay-period";
@@ -15,7 +14,7 @@ export async function GET(req: NextRequest) {
   const period = payPeriodFromParam(req.nextUrl.searchParams.get("period"), await getPayRules());
   const { rows, totals } = await buildPayBridge(period);
   const db = await getDb();
-  await billingEvent(db, { userId: user.id }, { orgId: await defaultOrganizationId(db), action: "export.payroll", after: { period: period.startDate, caregivers: rows.length, hours: Math.round(totals.paidHours * 100) / 100 } });
+  await billingEvent(db, { userId: user.id }, { orgId: user.organizationId, action: "export.payroll", after: { period: period.startDate, caregivers: rows.length, hours: Math.round(totals.paidHours * 100) / 100 } });
   return new NextResponse(bridgeCsv(rows), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

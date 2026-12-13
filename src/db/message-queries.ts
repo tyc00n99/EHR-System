@@ -318,8 +318,8 @@ export async function channelAudience(channelId: string): Promise<MessageContact
     for (const m of members) ids.add(m.userId);
   }
   if (!c.isPrivate) {
-    const active = await db.select({ id: users.id, role: users.role }).from(users).where(eq(users.active, true));
-    for (const u of active) if (hasAbility(await abilitiesFor(u.role), "all_clients")) ids.add(u.id);
+    const active = await db.select({ id: users.id, role: users.role, organizationId: users.organizationId }).from(users).where(eq(users.active, true));
+    for (const u of active) if (hasAbility(await abilitiesFor(u.role, u.organizationId), "all_clients")) ids.add(u.id);
   }
   if (ids.size === 0) return [];
   const active = await db.select({ id: users.id }).from(users).where(and(eq(users.active, true), inArray(users.id, [...ids])));

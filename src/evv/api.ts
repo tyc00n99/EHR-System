@@ -6,9 +6,9 @@
  */
 import { and, eq, gt } from "drizzle-orm";
 import { z } from "zod";
-import { getDb, schema } from "@/db";
+import { getDb, runAsSystem, schema } from "@/db";
 import { SESSION_COOKIE, abilitiesFor, loginRequired, type CurrentUser, type Role } from "@/lib/auth";
-import { defaultOrganizationId, makeCtx, type EvvCtx } from "./context";
+import { makeCtx, type EvvCtx } from "./context";
 import { hasEvvPermission, type EvvPermission } from "./permissions";
 import { EvvError } from "./visits";
 
@@ -24,19 +24,20 @@ function tokenFrom(req: Request): string | null {
 
 async function userFromToken(token: string): Promise<CurrentUser | null> {
   const db = await getDb();
-  const [r] = await db.select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName })
-    .from(schema.sessions).innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id)).leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id))
-    .where(and(eq(schema.sessions.id, token), gt(schema.sessions.expiresAt, new Date()), eq(schema.users.active, true))).limit(1);
-  return r ? { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, abilities: await abilitiesFor(r.role) } : null;
+  // Read as the system: the token is what tells us the agency.
+  const [r] = await runAsSystem(() => db.select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName, organizationId: schema.users.organizationId, organizationName: schema.organizations.name })
+    .from(schema.sessions).innerJoin(schema.users, eq(schema.sessions.userId, schema.users.id)).innerJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id)).leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id))
+    .where(and(eq(schema.sessions.id, token), gt(schema.sessions.expiresAt, new Date()), eq(schema.users.active, true))).limit(1));
+  return r ? { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, abilities: await abilitiesFor(r.role, r.organizationId) } : null;
 }
 
 /** Same open-access fallback the pages use when REQUIRE_LOGIN is off: the first active admin. */
 async function openAccessUser(): Promise<CurrentUser | null> {
   if (loginRequired()) return null;
   const db = await getDb();
-  const [r] = await db.select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName })
-    .from(schema.users).leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id)).where(and(eq(schema.users.role, "admin"), eq(schema.users.active, true))).limit(1);
-  return r ? { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, abilities: await abilitiesFor(r.role) } : null;
+  const [r] = await runAsSystem(() => db.select({ id: schema.users.id, email: schema.users.email, role: schema.users.role, staffId: schema.users.staffId, firstName: schema.staff.firstName, lastName: schema.staff.lastName, organizationId: schema.users.organizationId, organizationName: schema.organizations.name })
+    .from(schema.users).innerJoin(schema.organizations, eq(schema.users.organizationId, schema.organizations.id)).leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id)).where(and(eq(schema.users.role, "admin"), eq(schema.users.active, true))).orderBy(schema.users.createdAt).limit(1));
+  return r ? { id: r.id, email: r.email, role: r.role, staffId: r.staffId, staffName: r.firstName ? `${r.firstName} ${r.lastName}` : null, organizationId: r.organizationId, organizationName: r.organizationName, abilities: await abilitiesFor(r.role, r.organizationId) } : null;
 }
 
 /* ---------- rate limiting ---------- */
@@ -65,9 +66,8 @@ export async function authenticate(req: Request, permission: EvvPermission): Pro
   if (!user) throw new EvvError(401, "UNAUTHENTICATED", "Sign in to use the EVV API.");
   if (!rateLimit(user.id)) throw new EvvError(429, "RATE_LIMITED", "Too many requests. Try again in a moment.");
   if (!hasEvvPermission(user, permission)) throw new EvvError(403, "FORBIDDEN", `This action needs ${permission}.`);
-  const db = await getDb();
-  const orgId = await defaultOrganizationId(db);
-  return { ctx: makeCtx(db, orgId, user.id), user };
+  // The caller's own agency, never a guess: the context's handle is bound to it (row-level security).
+  return { ctx: makeCtx(await getDb(), user.organizationId, user.id), user };
 }
 
 export function actorFor(user: CurrentUser, staffIdOverride?: string | null): { userId: string; staffId: string; role: Role } {
