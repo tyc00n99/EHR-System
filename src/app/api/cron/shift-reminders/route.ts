@@ -1,0 +1,31 @@
+import { and, eq, gte, isNull, lte } from "drizzle-orm";
+import { forEachOrganization, schema } from "@/db";
+import { fail, ok, requireCron } from "@/evv/api";
+import { pushToStaff } from "@/lib/mobile/push";
+
+/**
+ * "Shift starting in 15 minutes" pushes for the caregiver app. Runs every five minutes (vercel.json,
+ * CRON_SECRET); each scheduled shift starting 10–20 minutes from now is reminded once
+ * (`shifts.reminder_sent_at`). The push names no client and no place: the app shows those after
+ * sign-in.
+ */
+export const maxDuration = 60;
+
+export async function GET(req: Request) {
+  try {
+    requireCron(req);
+    const now = Date.now();
+    const runs = await forEachOrganization(async (_orgId, db) => {
+      const due = await db.select({ id: schema.shifts.id, staffId: schema.shifts.staffId }).from(schema.shifts).where(and(
+        eq(schema.shifts.status, "scheduled"), isNull(schema.shifts.reminderSentAt),
+        gte(schema.shifts.startAt, new Date(now + 10 * 60_000)), lte(schema.shifts.startAt, new Date(now + 20 * 60_000)),
+      ));
+      if (!due.length) return { reminded: 0 };
+      // Bookkeeping, not a PHI change: marked first so a slow push never sends twice.
+      for (const s of due) await db.update(schema.shifts).set({ reminderSentAt: new Date(now) }).where(and(eq(schema.shifts.id, s.id), isNull(schema.shifts.reminderSentAt)));
+      const sent = await pushToStaff(db, "shift_reminder", due.map((s) => s.staffId));
+      return { reminded: due.length, sent };
+    });
+    return ok({ agencies: runs.map((r) => ({ ok: !r.error, ...(r.error ? { error: r.error } : r.result) })) });
+  } catch (e) { return fail(e); }
+}

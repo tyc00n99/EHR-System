@@ -53,7 +53,7 @@ export async function guardrailFor(staffId: string, personId: string, startAt: D
 }
 
 /** Hours already scheduled for this caregiver in the workweek holding `day`. */
-async function weekHours(staffId: string, day: string, weekStartDay: number, except?: string): Promise<number> {
+export async function weekHours(staffId: string, day: string, weekStartDay: number, except?: string): Promise<number> {
   const d = new Date(day + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - weekStartDay + 7) % 7));
   const from = fromLocalInput(`${d.toISOString().slice(0, 10)}T00:00`);
