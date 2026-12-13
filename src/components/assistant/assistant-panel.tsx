@@ -10,8 +10,6 @@ import { EditorialChat } from "./editorial-chat";
 
 export type { DirectoryEntry } from "./composer";
 
-/** One live status pill under the greeting (Agent 2.0): pressing it asks its question. */
-export interface Pulse { key: string; tone: "warn" | "danger"; label: string; prompt: string }
 
 /**
  * The office home is EVVora AI (Dec 10, 2026, Tycoon's approved "warm daylight" design): a quiet
@@ -45,7 +43,7 @@ function workflowsFor(abilities: readonly Ability[]): Workflow[] {
   return list;
 }
 
-export function HomeAssistant({ abilities, name, now, directory = [], ask = null, pulse = [] }: { abilities: readonly Ability[]; name: string; now: number; directory?: readonly DirectoryEntry[]; /** A question handed over from another page (`/?q=`). */ ask?: string | null; pulse?: readonly Pulse[] }) {
+export function HomeAssistant({ abilities, name, now, directory = [], ask = null }: { abilities: readonly Ability[]; name: string; now: number; directory?: readonly DirectoryEntry[]; /** A question handed over from another page (`/?q=`). */ ask?: string | null }) {
   const [first, setFirst] = useState<{ id: string; text: string; chips: DirectoryEntry[] } | null>(() => (ask ? { id: "handoff", text: ask, chips: [] } : null));
   const workflows = workflowsFor(abilities);
   const canSave = abilities.includes("manage_people");
@@ -71,18 +69,6 @@ export function HomeAssistant({ abilities, name, now, directory = [], ask = null
         <div className="flex flex-1 flex-col items-center justify-center px-1 pb-[9vh]">
           <p className="mb-3 text-center text-[11.5px] font-medium uppercase tracking-[0.12em] text-[#68625A] [font-variant-numeric:tabular-nums]">{clockLabel(now)}</p>
           <p role="heading" aria-level={1} className="text-center text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-[#1A1816] md:text-[34px]" style={{ fontFamily: "var(--font-display)", fontOpticalSizing: "auto" }}>{greeting(now)}, {name}.</p>
-
-          {pulse.length > 0 && (
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-              {pulse.map((p) => (
-                <button key={p.key} type="button" onClick={() => start(p.prompt)}
-                  className="inline-flex h-8 items-center gap-2 rounded-full border border-[#E7E5E1] bg-white px-3.5 text-[13.5px] text-[#1A1816] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#F6F6F7] active:scale-[0.97]">
-                  <span aria-hidden className={p.tone === "danger" ? "size-1.5 rounded-full bg-[#A62B2B]" : "size-1.5 rounded-full bg-[#B85A3F]"} />
-                  <span className="[font-variant-numeric:tabular-nums]">{p.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
 
           <div className="mt-7 w-full max-w-[600px]">
             <Composer variant="pill" autoFocus placeholder="Ask EVVora, @client, or /workflow" directory={directory} workflows={workflows} onSubmit={start} />
