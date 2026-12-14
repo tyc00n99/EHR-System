@@ -20,6 +20,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
@@ -274,6 +275,8 @@ export const staff = pgTable(
     overtimeExempt: boolean("overtime_exempt").notNull().default(false),
     /** Handwritten style the PDF stamps this person's signature in: classic | bold | natural. */
     signatureStyle: text("signature_style").notNull().default("classic"),
+    /** Language the caregiver dictates shift notes in (Dec 14, 2026): a code from src/lib/languages.ts. The note itself is always English. */
+    preferredLanguage: varchar("preferred_language", { length: 10 }).default("en"),
     address1: text("address1").notNull(),
     address2: text("address2"),
     city: text("city").notNull(),

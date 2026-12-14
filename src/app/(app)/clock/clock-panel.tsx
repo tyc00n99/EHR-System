@@ -470,7 +470,7 @@ function ActiveShift({ shift, gps }: { shift: Shift; gps: ReturnType<typeof useG
       </div>
       <h1 className="font-display text-[25px] font-medium leading-[1.15] tracking-[-0.01em] text-[#1A1816]">Document &amp; Sign Off</h1>
       <VoiceGlowScope>
-      <VoiceDictationBar personId={shift.personId} disabled={busy} onInsert={(t) => { setNote((n) => (n.trim() ? `${n.trim()} ${t}` : t)); touch(); }} />
+      <VoiceDictationBar personId={shift.personId} clientFirst={shift.first} disabled={busy} onInsert={(t) => { setNote((n) => (n.trim() ? `${n.trim()} ${t}` : t)); touch(); }} />
       <label className="block">
         <span className="sr-only">Shift note</span>
         <VoiceGlowTarget type="mobile" borderRadius={16}>
