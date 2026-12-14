@@ -131,10 +131,12 @@
 .pr-shift:last-child { border-bottom: 0; }
 .pr-shift[data-tone="warn"] { background: var(--warn-soft); }
 .pr-shift[data-tone="danger"] { background: var(--danger-soft); }
+.pr-shift[data-ot="none"] { grid-template-columns: 98px minmax(0, 1fr) 50px 78px; }
 
 @media (max-width: 760px) {
   .pr-well { padding: 14px 16px 16px; }
   .pr-shift { grid-template-columns: 88px minmax(0, 1fr) 70px; }
+  .pr-shift[data-ot="none"] { grid-template-columns: 88px minmax(0, 1fr) 70px; }
   .pr-shift .pr-col-ot, .pr-shift .pr-col-h { display: none; }
   .pr-search { width: 100%; }
 }

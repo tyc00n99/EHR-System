@@ -254,32 +254,33 @@ function TextLinkButton({ visitId }: { visitId: string }) {
   );
 }
 
-function ShiftRow({ s }: { s: PayrollShift }) {
+function ShiftRow({ s, showOt }: { s: PayrollShift; showOt: boolean }) {
   const open = s.held.includes("open");
   const tone = open ? "danger" : s.held.length ? "warn" : undefined;
   const reason = s.held.length ? s.held.map((r) => HOLD_LABEL[r]).join(", ") : null;
   return (
-    <div className="pr-shift num" data-tone={tone}>
+    <div className="pr-shift num" data-tone={tone} data-ot={showOt ? undefined : "none"}>
       <div className="font-medium text-[var(--text-strong)]">{day(s.date)}</div>
       <div className="min-w-0">
         <div className="text-[var(--text-strong)]">{s.clientName || "Client"}</div>
         <div className={cn("text-[13px]", open ? "text-[var(--danger)]" : reason ? "text-[var(--warn)]" : "text-[var(--text-muted)]")}>{reason ?? s.service}</div>
       </div>
       <div className="pr-col-h text-right">{s.hours == null ? "Open" : h1(s.hours)}</div>
-      <div className={cn("pr-col-ot text-right", s.overtimeHours > 0 ? "text-[var(--warn)]" : "text-[var(--text-hint)]")}>{s.overtimeHours > 0 ? `${h1(s.overtimeHours)} OT` : "–"}</div>
+      {showOt && <div className={cn("pr-col-ot text-right", s.overtimeHours > 0 ? "text-[var(--warn)]" : "text-[var(--text-hint)]")}>{s.overtimeHours > 0 ? `${h1(s.overtimeHours)} OT` : "–"}</div>}
       <div className="text-right text-[var(--text-strong)]">{s.pay == null ? "–" : fmtMoney(s.pay)}</div>
     </div>
   );
 }
 
-function WeekColumn({ w }: { w: PayrollWeek }) {
+/** The OT column is drawn only when this caregiver has overtime somewhere in the period, so the weeks stay aligned. */
+function WeekColumn({ w, showOt }: { w: PayrollWeek; showOt: boolean }) {
   return (
     <div className="pr-week" data-tone={w.tone}>
       <div className="pr-week-head num">
         <div><span className="font-semibold text-[var(--text-strong)]">Week {w.index}</span><span className="ml-3 text-[var(--text-muted)]">{short(w.startDate)} – {short(w.endDate)}</span></div>
         <div className="text-[var(--text-muted)]">{h1(w.hours)}{w.overtimeHours > 0 ? `, ${h1(w.overtimeHours)} OT` : ""}, {fmtMoney(w.pay)}</div>
       </div>
-      {w.shifts.length ? w.shifts.map((s) => <ShiftRow key={s.visitId} s={s} />) : <div className="px-2.5 py-3 text-[14px] text-[var(--text-muted)]">No shifts logged in Week {w.index} yet.</div>}
+      {w.shifts.length ? w.shifts.map((s) => <ShiftRow key={s.visitId} s={s} showOt={showOt} />) : <div className="px-2.5 py-3 text-[14px] text-[var(--text-muted)]">No shifts logged in Week {w.index} yet.</div>}
     </div>
   );
 }
@@ -604,7 +605,7 @@ export function PayrollWorkspace({
                   <div>
                     <div className="pr-well">
                       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-                        {r.weeks.map((w) => <WeekColumn key={w.index} w={w} />)}
+                        {r.weeks.map((w) => <WeekColumn key={w.index} w={w} showOt={r.weeks.some((x) => x.shifts.some((sh) => sh.overtimeHours > 0))} />)}
                       </div>
                       <div className="mt-4 flex flex-wrap items-center gap-3 text-[14px] text-[var(--text-muted)]" onClick={(e) => e.stopPropagation()}>
                         {!r.open && r.readyHours > 0 && (
