@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { ApiError } from "@/lib/api";
 import { screenFor } from "@/lib/push";
-import { SessionProvider, useSession } from "@/lib/session";
+import { noteActivity, SessionProvider, useSession } from "@/lib/session";
 import { SyncProvider } from "@/lib/sync";
 import { color } from "@/lib/theme";
 
@@ -60,12 +60,15 @@ function Gate() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <SessionProvider>
-          <StatusBar style="dark" />
-          <Gate />
-        </SessionProvider>
-      </QueryClientProvider>
+      {/* Every touch counts as activity for the 2-hour idle lock; it never takes the touch. */}
+      <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { noteActivity(); return false; }}>
+        <QueryClientProvider client={queryClient}>
+          <SessionProvider>
+            <StatusBar style="dark" />
+            <Gate />
+          </SessionProvider>
+        </QueryClientProvider>
+      </View>
     </SafeAreaProvider>
   );
 }

@@ -38,7 +38,8 @@
       ["expo-local-authentication", { "faceIDPermission": "EVVora uses Face ID to unlock your shift without typing your password." }],
       ["expo-location", { "locationWhenInUsePermission": "EVVora checks your location only when you clock in and clock out, to verify the visit. It does not track you between visits." }],
       ["expo-notifications", { "color": "#B85A3F" }],
-      ["expo-sqlite", { "useSQLCipher": true }]
+      ["expo-sqlite", { "useSQLCipher": true }],
+      ["expo-audio", { "microphonePermission": "EVVora uses the microphone only when you tap Record to speak a shift note. Recordings are sent to your agency and then deleted from this phone." }]
     ],
     "experiments": { "typedRoutes": false },
     "extra": {
