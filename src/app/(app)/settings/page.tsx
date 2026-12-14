@@ -1,79 +1,183 @@
-import { Card, Notice, PageHeader, Properties, Tabs } from "@/components/kit";
-import { getOrganization, listDocumentTypes, listRoleAbilities } from "@/db/queries";
-import { requireAbility } from "@/lib/auth";
-import Link from "next/link";
-import { currentPayPeriod, describePayRule } from "@/lib/pay-period";
-import { getOvertimeRules, getPayRules, listPaySchedules } from "@/db/pay-queries";
-import { PaySettings } from "./pay-settings";
-import { getPayrollSettings, payrollConnectionCards } from "@/db/payroll-queries";
-import { DocumentTypesEditor } from "./document-types";
-import { OrgForm } from "./org-form";
-import { RolesEditor } from "./roles-editor";
-import { SubscriptionCard } from "./subscription-card";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { getTableName, type Table } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { Notice } from "@/components/kit";
 import { getDb, schema } from "@/db";
-import { listPeople, listStaff } from "@/db/queries";
+import { getOrganization, listDocumentTypes, listPeople, listRoleAbilities, listStaff } from "@/db/queries";
+import { getOvertimeRules, getPayRules, listPaySchedules } from "@/db/pay-queries";
+import { getPayrollSettings, payrollConnectionCards } from "@/db/payroll-queries";
+import { clearinghouseFromEnv, WaystarClearinghouse } from "@/billing/clearinghouse";
+import { ensureBillingDefaults, routePayerId } from "@/billing/claims";
+import { payerProfile } from "@/billing/profiles";
 import { adapterFromEnv } from "@/evv/adapters";
-import { defaultOrganizationId, getPolicy, getProfile, getRules, makeCtx } from "@/evv/context";
+import { getPolicy, getProfile, getRules, makeCtx } from "@/evv/context";
+import { SUBMISSION } from "@/evv/labels";
 import { listLiveInRelationships } from "@/evv/live-in";
 import { recentSubmissions } from "@/evv/review";
-import { fullName } from "@/lib/format";
-import { SettingsTab as EvvSettings } from "../evv/settings";
-import { IntegrationTab } from "../evv/integration";
-
-/** EVV's enrollment data, policy, service rules and live-in list (moved here from the EVV page, Oct 18, 2026). */
-async function EvvSection({ userId }: { userId: string }) {
-  const db = await getDb();
-  const ctx = makeCtx(db, await defaultOrganizationId(db), userId);
-  const [{ profile, identifiers }, policy, rules, liveIns, payers, people, staff] = await Promise.all([getProfile(ctx), getPolicy(ctx, "MN"), getRules(ctx), listLiveInRelationships(ctx), db.select().from(schema.evvPayers).where(eq(schema.evvPayers.organizationId, ctx.orgId)), listPeople(), listStaff()]);
-  return <EvvSettings profile={profile} identifiers={identifiers} payers={payers} policy={policy} rules={rules} liveIns={liveIns} people={people.map((p) => ({ id: p.id, name: fullName(p) }))} staff={staff.map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}` }))} />;
-}
-
-/** How visits reach the HHAeXchange aggregator (moved here from the EVV page, Oct 18, 2026). */
-async function IntegrationsSection({ userId }: { userId: string }) {
-  const db = await getDb();
-  const ctx = makeCtx(db, await defaultOrganizationId(db), userId);
-  const adapter = adapterFromEnv();
-  const [health, { profile, identifiers }, submissions, people, staff, payers, syncs] = await Promise.all([adapter.health(), getProfile(ctx), recentSubmissions(ctx), listPeople(), listStaff(), db.select().from(schema.evvPayers).where(eq(schema.evvPayers.organizationId, ctx.orgId)), db.select().from(schema.evvCaregiverSyncs).where(eq(schema.evvCaregiverSyncs.organizationId, ctx.orgId))]);
-  const names = { person: Object.fromEntries(people.map((p) => [p.id, fullName(p)])), staff: Object.fromEntries(staff.map((s) => [s.id, `${s.firstName} ${s.lastName}`])) };
-  return <IntegrationTab adapterKey={adapter.key} health={health} profile={profile} identifierCount={identifiers.length} submissions={submissions} names={names} payers={payers.filter((p) => p.active).map((p) => ({ name: p.name, externalPayerId: p.externalPayerId }))} caregiverSyncs={syncs.map((s) => ({ staffId: s.staffId, status: s.status, message: s.message, syncedAt: s.syncedAt }))} />;
-}
+import { requireAbility } from "@/lib/auth";
+import { CODE_ROTATION_DAYS } from "@/lib/client-code";
+import { fmtDate, fullName } from "@/lib/format";
+import { currentPayPeriod } from "@/lib/pay-period";
+import { OFFICE_POLICY } from "@/lib/session-policy";
+import { signingCodeMessage, twilioBaaSigned } from "@/lib/sms";
+import { DocumentTypesEditor } from "./document-types";
+import { OrgForm } from "./org-form";
+import { OvertimeForm, PayScheduleEditor } from "./pay-settings";
+import { EvvPane } from "./panes/evv-pane";
+import { QuickBooksPane } from "./panes/quickbooks-pane";
+import { SmsPane } from "./panes/sms-pane";
+import { WaystarPane } from "./panes/waystar-pane";
+import { RolesEditor } from "./roles-editor";
+import { SECTION_KEYS, type SectionKey, type ServiceKey } from "./sections";
+import { serviceStatus, type ServiceStatus } from "./service-status";
+import { SettingsShell } from "./settings-shell";
+import { SubscriptionCard } from "./subscription-card";
 
 export const metadata = { title: "Settings" };
+
+/** The tables each section writes, for its single "Last updated" line (read from the audit log). */
+const TABLES: Record<SectionKey, Table[]> = {
+  organization: [schema.organizations],
+  roles: [schema.roleAbilities],
+  documents: [schema.documentTypes],
+  pay: [schema.paySchedules, schema.organizations],
+  evv: [schema.evvProviderProfiles, schema.evvPolicies, schema.evvServiceRules, schema.evvPayers, schema.evvProviderIdentifiers, schema.evvLiveInRelationships],
+  waystar: [schema.billingProviders, schema.payers],
+  quickbooks: [schema.payrollConnections, schema.organizations],
+  sms: [schema.people],
+};
+
+async function lastUpdated(section: SectionKey, orgId: string): Promise<string | null> {
+  if (section === "sms") return null;
+  const db = await getDb();
+  const a = schema.auditLog;
+  const [row] = await db.select({ at: a.at, actor: a.actorUserId }).from(a)
+    .where(and(eq(a.organizationId, orgId), inArray(a.tableName, TABLES[section].map((t) => getTableName(t))), inArray(a.action, ["insert", "update", "delete"])))
+    .orderBy(desc(a.at)).limit(1);
+  if (!row) return null;
+  let who = "";
+  if (row.actor) {
+    const [u] = await db.select({ first: schema.staff.firstName, last: schema.staff.lastName, email: schema.users.email }).from(schema.users).leftJoin(schema.staff, eq(schema.staff.id, schema.users.staffId)).where(eq(schema.users.id, row.actor)).limit(1);
+    who = u ? (u.first ? `${u.first} ${u.last ?? ""}`.trim() : u.email.split("@")[0]) : "";
+  }
+  return `Last updated ${fmtDate(row.at)}${who ? ` by ${who}` : ""}`;
+}
+
+const profileOrNull = (key: string, version: string) => { try { return payerProfile(key, version); } catch { return null; } };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const user = await requireAbility("settings");
   const sp = await searchParams;
-  const tab = sp.tab === "documents" ? "documents" : sp.tab === "roles" ? "roles" : sp.tab === "pay" ? "pay" : sp.tab === "evv" ? "evv" : sp.tab === "integrations" ? "integrations" : "organization";
-  const [org, types, overrides, payRules, schedules, overtime] = await Promise.all([getOrganization(), tab === "documents" ? listDocumentTypes() : Promise.resolve([]), tab === "roles" ? listRoleAbilities() : Promise.resolve([]), getPayRules(), tab === "pay" ? listPaySchedules() : Promise.resolve([]), getOvertimeRules()]);
-  const current = currentPayPeriod(payRules);
-  const ruleNow = [...payRules].reverse().find((r) => r.effectiveFrom <= current.startDate) ?? payRules[0];
+  const raw = typeof sp.tab === "string" ? sp.tab : "";
+  // The old Integrations tab held the HHAeXchange connection; Waystar now has its own section.
+  if (raw === "integrations") redirect("/settings?tab=evv");
+  const tab: SectionKey = (SECTION_KEYS as string[]).includes(raw) ? (raw as SectionKey) : "organization";
+  const orgId = user.organizationId;
+  const keys: ServiceKey[] = ["waystar", "evv", "quickbooks", "sms"];
+  const [org, statusList, updated] = await Promise.all([
+    getOrganization(),
+    Promise.all(keys.map((k) => serviceStatus(k, orgId, user.id))),
+    lastUpdated(tab, orgId),
+  ]);
+  const statuses = Object.fromEntries(statusList.map((s) => [s.key, s])) as Record<ServiceKey, ServiceStatus>;
+  const userName = user.staffName ?? user.email.split("@")[0];
+
   return (
-    <div>
-      <PageHeader title="Settings" meta={<span>{org.name}</span>} />
-      <Tabs tabs={[{ key: "organization", label: "Organization" }, { key: "documents", label: "Client documents" }, { key: "roles", label: "Roles" }, { key: "pay", label: "Pay and overtime" }, { key: "evv", label: "EVV" }, { key: "integrations", label: "Integrations" }]} current={tab} base="/settings" />
+    <SettingsShell current={tab} org={{ name: org.name, license: org.licenseNumber ?? null, userName }} statuses={statuses} lastUpdated={updated}>
       {tab === "organization" && (
-        <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-          <Card title="Organization" description="License holder details" padded><OrgForm org={org} /></Card>
-          <div className="space-y-4">
-            {user.role === "admin" && <SubscriptionCard organizationId={user.organizationId} />}
-            <Card title="Pay periods" padded>
-              <Properties labelWidth={96} items={[{ icon: "calendar", label: "Schedule", value: describePayRule(ruleNow) }, { icon: "clock", label: "Current", value: current.label }, { icon: "clock", label: "Overtime", value: `After ${overtime.weeklyHours} h a week${overtime.dailyHours != null ? ` or ${overtime.dailyHours} h a day` : ""}, ${overtime.multiplier}×` }]} />
-              <Link href="/settings?tab=pay" className="mt-3 inline-block text-[13px] font-medium text-primary hover:underline">Change pay periods and overtime →</Link>
-            </Card>
-            <Card title="Data protection" padded>
-              <ul className="space-y-1.5 text-[13px] text-muted-foreground"><li>Staff SSNs encrypted at rest (AES-256-GCM).</li><li>Every write to a client, staff, or visit record is audited with actor, before, and after.</li><li>Client files served only to assigned caregivers and office staff.</li><li>Sessions expire after 12 hours.</li></ul>
-            </Card>
-          </div>
-        </div>
+        <>
+          <OrgForm org={org} sessionHours={OFFICE_POLICY.absoluteMs / 3_600_000} />
+          {user.role === "admin" && <div className="pt-7"><SubscriptionCard organizationId={orgId} /></div>}
+        </>
       )}
-      {tab === "documents" && <DocumentTypesEditor types={types} />}
-      {tab === "roles" && <RolesEditor overrides={overrides} />}
-      {tab === "evv" && <EvvSection userId={user.id} />}
-      {tab === "integrations" && <IntegrationsSection userId={user.id} />}
-      {tab === "pay" && sp.payrollConnected && (sp.payrollConnected === "quickbooks" || sp.payrollConnected === "gusto") && <Notice tone="ok">{sp.payrollConnected === "quickbooks" ? "QuickBooks Online" : "Gusto"} is connected.</Notice>}
-      {tab === "pay" && typeof sp.payrollError === "string" && <Notice tone="warn">{sp.payrollError.slice(0, 160)}</Notice>}
-      {tab === "pay" && <PaySettings schedules={schedules.map((s) => ({ id: s.id, effectiveFrom: s.effectiveFrom, frequency: s.frequency, anchorDate: s.anchorDate }))} overtime={overtime} payroll={await getPayrollSettings()} connections={user.abilities.includes("view_pay") ? await payrollConnectionCards() : null} />}
-    </div>
+      {tab === "roles" && <RolesEditor overrides={await listRoleAbilities()} />}
+      {tab === "documents" && <DocumentTypesEditor types={await listDocumentTypes()} />}
+      {tab === "pay" && <PayPane />}
+      {tab === "evv" && <EvvSection status={statuses.evv} orgId={orgId} userId={user.id} />}
+      {tab === "waystar" && <WaystarSection status={statuses.waystar} orgId={orgId} userId={user.id} />}
+      {tab === "quickbooks" && (
+        <>
+          {sp.payrollConnected && (sp.payrollConnected === "quickbooks" || sp.payrollConnected === "gusto") && <div className="pt-5"><Notice tone="ok">{sp.payrollConnected === "quickbooks" ? "QuickBooks Online" : "Gusto"} is connected.</Notice></div>}
+          {typeof sp.payrollError === "string" && <div className="pt-5"><Notice tone="warn">{sp.payrollError.slice(0, 160)}</Notice></div>}
+          <QuickBooksSection status={statuses.quickbooks} canViewPay={user.abilities.includes("view_pay")} />
+        </>
+      )}
+      {tab === "sms" && <SmsSection status={statuses.sms} orgName={org.name} />}
+    </SettingsShell>
   );
+}
+
+async function PayPane() {
+  const [rules, schedules, overtime] = await Promise.all([getPayRules(), listPaySchedules(), getOvertimeRules()]);
+  const current = currentPayPeriod(rules);
+  return (
+    <>
+      <PayScheduleEditor schedules={schedules.map((s) => ({ id: s.id, effectiveFrom: s.effectiveFrom, frequency: s.frequency, anchorDate: s.anchorDate }))} currentLabel={current.label} />
+      <OvertimeForm rules={overtime} />
+    </>
+  );
+}
+
+async function EvvSection({ status, orgId, userId }: { status: ServiceStatus; orgId: string; userId: string }) {
+  const db = await getDb();
+  const ctx = makeCtx(db, orgId, userId);
+  const adapter = adapterFromEnv();
+  const [health, { profile, identifiers }, policy, rules, liveIns, payers, people, staff, syncs, submissions] = await Promise.all([
+    adapter.health(), getProfile(ctx), getPolicy(ctx, "MN"), getRules(ctx), listLiveInRelationships(ctx),
+    db.select().from(schema.evvPayers).where(eq(schema.evvPayers.organizationId, orgId)),
+    listPeople(), listStaff(),
+    db.select().from(schema.evvCaregiverSyncs).where(eq(schema.evvCaregiverSyncs.organizationId, orgId)),
+    recentSubmissions(ctx),
+  ]);
+  const readiness: string[] = [];
+  if (!profile.medicaidProviderId) readiness.push("Minnesota Medicaid provider ID is not entered.");
+  if (!identifiers.length) readiness.push("No NPI or UMPI recorded.");
+  if (!profile.federalTaxId) readiness.push("Federal tax ID is not entered.");
+  if (profile.officeQualifier !== "FederalTaxID" && !profile.officeIdentifier) readiness.push(`Office ${profile.officeQualifier} is not entered.`);
+  const active = payers.filter((p) => p.active);
+  if (!active.length) readiness.push("No active payer.");
+  for (const p of active) if (!p.externalPayerId) readiness.push(`Payer ${p.name} has no HHAeXchange payer ID.`);
+  if (profile.evvSystem === "hhax_direct") readiness.push("EVV system is set to HHAeXchange directly, so EVVora will not send visits.");
+  return (
+    <EvvPane status={status} adapterKey={adapter.key} environment={health.environment} submissionEnabled={health.submissionEnabled}
+      profile={profile} identifiers={identifiers} payers={payers} policy={policy} rules={rules} liveIns={liveIns}
+      people={people.map((p) => ({ id: p.id, name: fullName(p) }))} staff={staff.map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}` }))}
+      syncs={syncs.map((s) => ({ staffId: s.staffId, status: s.status, message: s.message, syncedAt: s.syncedAt }))}
+      submissions={submissions.map((s) => ({ id: s.id, evvVisitId: s.evvVisitId, visitVersion: s.visitVersion, operation: s.operation, status: s.status, statusLabel: SUBMISSION[s.status]?.label ?? s.status, attemptCount: s.attemptCount, updatedAt: s.updatedAt, rejectionMessage: s.rejectionMessage }))}
+      readiness={readiness} />
+  );
+}
+
+async function WaystarSection({ status, orgId, userId }: { status: ServiceStatus; orgId: string; userId: string }) {
+  const db = await getDb();
+  const { provider } = await ensureBillingDefaults(db, orgId, { userId });
+  const rows = await db.select().from(schema.payers).where(and(eq(schema.payers.organizationId, orgId), eq(schema.payers.active, true)));
+  const ch = clearinghouseFromEnv();
+  const live = ch instanceof WaystarClearinghouse ? ch.config : null;
+  const env = {
+    mock: !live, environment: live ? live.environment : "mock",
+    host: live?.host ?? null, port: live ? live.port : null, inboundDir: live?.inboundDir ?? null, outboundDir: live?.outboundDir ?? null,
+    submitterId: ch.config.submitterId, receiverId: ch.config.receiverId,
+    submissionEnabled: live?.submissionEnabled ?? false, credentialsSet: Boolean(live?.username && live?.secret),
+  };
+  const ORDER = ["mhcp-ffs", "mn-dhs"];
+  const payers = rows.map((p) => {
+    const prof = profileOrNull(p.profileKey, p.profileVersion);
+    return { id: p.id, name: p.name, kind: p.kind, rowPayerId: p.clearinghousePayerId, routed: prof ? routePayerId(p.clearinghousePayerId, prof, ch.config) : "", verified: Boolean(prof?.verified), profileFound: Boolean(prof) };
+  }).sort((a, b) => (ORDER.includes(rows.find((r) => r.id === b.id)!.key) ? 1 : 0) - (ORDER.includes(rows.find((r) => r.id === a.id)!.key) ? 1 : 0) || a.name.localeCompare(b.name));
+  return <WaystarPane status={status} env={env} payers={payers}
+    provider={{ legalName: provider.legalName, npi: provider.npi, taxonomy: provider.taxonomy, payToAddress1: provider.payToAddress1, payToCity: provider.payToCity, payToState: provider.payToState, payToZip: provider.payToZip }} />;
+}
+
+async function QuickBooksSection({ status, canViewPay }: { status: ServiceStatus; canViewPay: boolean }) {
+  const [settings, overtime, rules, cards] = await Promise.all([getPayrollSettings(), getOvertimeRules(), getPayRules(), canViewPay ? payrollConnectionCards() : Promise.resolve(null)]);
+  const period = currentPayPeriod(rules);
+  return <QuickBooksPane status={status} settings={settings} overtime={overtime} period={{ start: period.startDate, label: period.label }} cards={cards} canViewPay={canViewPay} />;
+}
+
+async function SmsSection({ status, orgName }: { status: ServiceStatus; orgName: string }) {
+  const people = await listPeople();
+  const clients = people.filter((p) => p.status === "active").map((p) => ({ id: p.id, name: fullName(p), hasMobile: Boolean(p.phone), consent: Boolean(p.smsConsent) })).sort((a, b) => a.name.localeCompare(b.name));
+  return <SmsPane status={status} preview={signingCodeMessage(orgName, "Jordan", "123456")} rotationDays={CODE_ROTATION_DAYS}
+    baaSigned={twilioBaaSigned()} keysSet={Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM)} clients={clients} />;
 }

@@ -17,6 +17,7 @@ const orgSchema = z.object({
   umpi: z.string().regex(/^[A-Z0-9]{10}$/i, "10 characters").optional(),
   licenseNumber: z.string().max(50).optional(),
   address1: z.string().max(200).optional(),
+  address2: z.string().max(100).optional(),
   city: z.string().max(100).optional(),
   state: z.string().length(2).default("MN"),
   zip: z.string().regex(/^\d{5}(-\d{4})?$/, "5-digit ZIP").optional(),
