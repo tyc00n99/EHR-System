@@ -28,7 +28,8 @@ export const SERIF = "font-display [font-optical-sizing:auto] font-medium tracki
 const TONE_DOT: Record<SummaryTone, string> = { danger: "bg-[#A62B2B]", warn: "bg-[#9A5B13]", info: "bg-[#B85A3F]", quiet: "bg-[#8C857D]" };
 const TONE_FIG: Record<SummaryTone, string> = { danger: "text-[#b42318]", warn: "text-[#b54708]", info: "text-[#2F6B4F]", quiet: "text-[#1A1816]" };
 const FIGURE = "[font-variant-numeric:tabular-nums]";
-const IDENT = "font-[family-name:var(--font-plex-mono),ui-monospace,monospace]";
+/** Codes read in the one sans face with tabular figures (Dec 14, 2026: no monospace on Home). */
+const IDENT = "[font-variant-numeric:tabular-nums] tracking-[0.01em]";
 
 interface Asked { id: string; text: string; chips: DirectoryEntry[] }
 
@@ -244,13 +245,13 @@ function splitAmount(text: string): { amount: string | null; rest: string } {
   return { amount: m[0], rest };
 }
 
-/** Codes (HCPCS, CARC/RARC, PMI) in IBM Plex Mono; money and percents in Geist figures, never mono. */
+/** Codes (HCPCS, CARC/RARC, PMI), money and percents in Geist tabular figures, never mono. */
 function Figures({ text }: { text: string }) {
   const parts = text.split(/(\b(?:CO|PR|OA|PI|CR)-\d{1,3}\b|\b[A-Z]\d{4}(?:\s+[A-Z][A-Z0-9])*\b|\b[MN]\d{1,3}\b|\b\d{8}\b|\$[\d,]+(?:\.\d{2})?|\b\d+(?:\.\d+)?%)/g);
   return <>{parts.map((p, i) => {
     if (i % 2 === 0 || !p) return p;
     if (/^\$|%$/.test(p)) return <span key={i} className="[font-variant-numeric:tabular-nums]">{p}</span>;
-    return <span key={i} className={cx(IDENT, "text-[13px]")}>{p}</span>;
+    return <span key={i} className={cx(IDENT, "text-[13.5px]")}>{p}</span>;
   })}</>;
 }
 
