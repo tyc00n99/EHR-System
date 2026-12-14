@@ -30,7 +30,7 @@ async function letterhead(period: PayPeriod): Promise<Letterhead> {
 export async function payrollRegisterResponse(user: CurrentUser, period: PayPeriod) {
   const showPay = user.abilities.includes("view_pay");
   const [head, ctx] = await Promise.all([letterhead(period), payrollPdfContext(period)]);
-  const m = buildRegister({ rows: ctx.rows, periodStart: period.startDate, batch: ctx.batch, pushes: ctx.pushes });
+  const m = buildRegister({ rows: ctx.rows, periodStart: period.startDate, batch: ctx.batch, pushes: ctx.pushes, extras: ctx.extras });
   const signer = m.stamp ? await payrollSigner(m.stamp.userId) : null;
   registerPdfFonts();
   const buffer = await renderToBuffer(PayrollRegisterPdf({ head, m, signer, showPay }));
@@ -49,7 +49,7 @@ export async function payStubResponse(user: CurrentUser, period: PayPeriod, staf
   const signers = new Map<string, Awaited<ReturnType<typeof payrollSigner>>>();
   const parts: Uint8Array[] = [];
   for (const row of rows) {
-    const m = buildStub({ row, periodStart: period.startDate, batch: ctx.batch, pushes: ctx.pushes });
+    const m = buildStub({ row, periodStart: period.startDate, batch: ctx.batch, pushes: ctx.pushes, extras: ctx.extras });
     const uid = m.stamp?.userId ?? null;
     if (uid && !signers.has(uid)) signers.set(uid, await payrollSigner(uid));
     parts.push(await renderToBuffer(PayStubPdf({ head, row, m, signer: uid ? signers.get(uid) ?? null : null, showPay })));

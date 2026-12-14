@@ -9,6 +9,8 @@ import { currentPayPeriod, shiftPayPeriod, type PayPeriod, type PayRule } from "
 import { fromLocalInput } from "@/lib/format";
 import { buildPayrollDirectory, type PayrollDirectoryRow } from "@/lib/payroll-directory";
 import type { BatchInfo, PushRecord } from "@/lib/payroll-register";
+import { payrollStatus, type CatchUpExtra, type ClearedNow, type PayrollStatus } from "@/lib/payroll-catchup";
+import { frozenOf } from "./payroll-batches";
 
 /** The agency's payroll provider settings. */
 export async function getPayrollSettings(): Promise<{ provider: PayrollProvider | null; adpCompanyCode: string | null; adpBatchId: string }> {
@@ -134,23 +136,37 @@ export async function payrollConnectionCards(): Promise<PayrollConnectionCard[]>
   });
 }
 
+/** A Payroll directory row's cleared hours, as the catch-up rules read them. */
+export function clearedOf(r: PayrollDirectoryRow): ClearedNow {
+  return {
+    staffId: r.staffId, regularHours: Math.round((r.readyHours - r.readyOvertimeHours) * 100) / 100, overtimeHours: r.readyOvertimeHours, grossPay: r.readyPay,
+    visitIds: r.weeks.flatMap((w) => w.shifts.filter((s) => !s.held.length).map((s) => s.visitId)),
+  };
+}
+
+/** Where every cleared caregiver stands against a batch: in payroll, waiting, or pushed with hours cleared since. */
+export async function batchStatus(batchId: string, cleared: ClearedNow[]): Promise<PayrollStatus> {
+  const db = await getDb();
+  const lines = await db.select().from(schema.payrollBatchLines).where(eq(schema.payrollBatchLines.batchId, batchId));
+  return payrollStatus(cleared, lines.map(frozenOf));
+}
+
 /**
  * Catch-up (Dec 14, 2026): on a period that already has a payroll snapshot, the caregivers who are
- * cleared now and have not reached payroll yet. Someone still clocked in is never counted: they are
- * not pushable until the visit is clocked out at the client's home.
+ * cleared now and not fully in payroll: never pushed, or pushed and with more hours cleared since.
+ * Someone still clocked in is never counted: they are not pushable until the visit is clocked out at
+ * the client's home.
  */
-export async function payrollCatchUp(period: PayPeriod): Promise<{ batchId: string; pending: string[] } | null> {
+export async function payrollCatchUp(period: PayPeriod): Promise<{ batchId: string; pending: string[]; extras: CatchUpExtra[] } | null> {
   const db = await getDb();
   const B = schema.payrollBatches;
   const [batch] = await db.select({ id: B.id }).from(B)
     .where(and(eq(B.periodStart, period.startDate), eq(B.periodEnd, period.endDate), ne(B.status, "void")))
     .orderBy(desc(B.lockedAt)).limit(1);
   if (!batch) return null;
-  const L = schema.payrollBatchLines;
-  const pushed = new Set((await db.select({ staffId: L.staffId, at: L.pushedAt }).from(L).where(eq(L.batchId, batch.id))).filter((r) => r.at).map((r) => r.staffId));
   const { lines } = await payrollForPeriod(period, false);
-  const pending = pushableLines(lines).filter((l) => (l.regularHours > 0 || l.overtimeHours > 0) && !pushed.has(l.staffId)).map((l) => l.staffId);
-  return { batchId: batch.id, pending };
+  const status = await batchStatus(batch.id, pushableLines(lines).filter((l) => l.regularHours > 0 || l.overtimeHours > 0));
+  return { batchId: batch.id, pending: status.pending, extras: status.extras };
 }
 
 /** For the sidebar's Pay period card: the current or last period with someone cleared and not yet pushed. */
@@ -168,17 +184,22 @@ export async function payrollCatchUpNotice(rules: PayRule[]): Promise<{ period: 
  * rows (with client names, as the Payroll page has them), the newest snapshot that is not void, and
  * which caregivers on it reached payroll, when and by whom.
  */
-export async function payrollPdfContext(period: PayPeriod): Promise<{ rows: PayrollDirectoryRow[]; batch: BatchInfo | null; pushes: PushRecord[] }> {
+export async function payrollPdfContext(period: PayPeriod): Promise<{ rows: PayrollDirectoryRow[]; batch: BatchInfo | null; pushes: PushRecord[]; extras: CatchUpExtra[] }> {
   const db = await getDb();
   const B = schema.payrollBatches, L = schema.payrollBatchLines;
   const [{ rows }, [b]] = await Promise.all([
     payrollDirectory(period),
     db.select().from(B).where(and(eq(B.periodStart, period.startDate), eq(B.periodEnd, period.endDate), ne(B.status, "void"))).orderBy(desc(B.lockedAt)).limit(1),
   ]);
-  if (!b) return { rows, batch: null, pushes: [] };
-  const lines = await db.select({ staffId: L.staffId, pushedAt: L.pushedAt, pushedBy: L.pushedBy }).from(L).where(eq(L.batchId, b.id));
+  if (!b) return { rows, batch: null, pushes: [], extras: [] };
+  const all = await db.select().from(L).where(eq(L.batchId, b.id));
+  const lines = all.map((l) => ({ staffId: l.staffId, pushedAt: l.pushedAt, pushedBy: l.pushedBy }));
+  // Hours cleared after a caregiver was pushed are waiting, not paid: the register keeps them apart.
+  const cleared = rows.filter((r) => r.pushable).map(clearedOf);
+  const frozen = all.map(frozenOf);
+  const { extras } = payrollStatus(cleared, frozen);
   return {
-    rows,
+    rows, extras,
     batch: { provider: b.provider, lockedAt: b.lockedAt, lockedBy: b.lockedBy, staffIds: lines.map((l) => l.staffId) },
     pushes: lines.filter((l) => l.pushedAt).map((l) => ({ staffId: l.staffId, pushedAt: l.pushedAt as Date, pushedBy: l.pushedBy })),
   };

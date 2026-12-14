@@ -6,6 +6,8 @@
  *   there is no signature.
  * - partial: some caregivers pushed, others cleared and still waiting. Only the pushed ones are in the
  *   register and its totals; the waiting ones move to Exceptions & Exclusions as "Not yet pushed".
+ *   A caregiver pushed earlier whose held shifts cleared since stays in the register at what was
+ *   pushed, and the new hours wait under Exceptions until the catch-up push.
  * - pushed / closed: every cleared caregiver pushed, or the period locked without a push. The register
  *   carries the authorization stamp of whoever pushed or closed it, and when.
  *
@@ -14,6 +16,7 @@
  */
 import type { PayrollDirectoryRow } from "./payroll-directory";
 import { round2 } from "./payroll-export";
+import type { CatchUpExtra } from "./payroll-catchup";
 
 export type RegisterState = "open" | "partial" | "pushed" | "closed";
 export type ExceptionKind = "unpushed" | "unsigned" | "open";
@@ -82,6 +85,33 @@ export function heldExceptions(r: PayrollDirectoryRow, detail: "client" | "servi
   return out;
 }
 
+/** Hours a pushed caregiver cleared after the push: waiting for a catch-up push, so not yet paid. */
+const extraRow = (r: PayrollDirectoryRow, e: CatchUpExtra): ExceptionRow => ({
+  staffId: r.staffId, name: r.name, kind: "unpushed", detail: "Hours cleared after the push, awaiting catch-up",
+  hours: round2(e.regularHours + e.overtimeHours), amount: e.grossPay,
+});
+
+/**
+ * A pushed caregiver's earnings without the hours cleared after the push: what actually reached payroll.
+ * The new shifts come off the week they fell in; old snapshots that did not record their notes take the
+ * hours off the latest weeks first.
+ */
+export function earningsWithout(r: PayrollDirectoryRow, e: CatchUpExtra): EarningsRow {
+  const base = earningsOf(r);
+  const ids = new Set(e.visitIds);
+  const weeks = r.weeks.map((w) => round2(w.readyHours - w.shifts.filter((s) => ids.has(s.visitId) && !s.held.length).reduce((n, s) => n + (s.hours ?? 0), 0)));
+  let left = round2(e.regularHours + e.overtimeHours - (base.weeks.reduce((n, x) => n + x, 0) - weeks.reduce((n, x) => n + x, 0)));
+  for (let i = weeks.length - 1; i >= 0 && left > 0.005; i--) { const take = Math.min(weeks[i], left); weeks[i] = round2(weeks[i] - take); left = round2(left - take); }
+  const otPayRate = r.readyOvertimeHours > 0 ? r.readyOvertimePay / r.readyOvertimeHours : 0;
+  const otAmt = round2(Math.max(0, base.otAmt - e.overtimeHours * otPayRate));
+  const gross = round2(Math.max(0, base.gross - e.grossPay));
+  return {
+    ...base, weeks,
+    regHours: round2(Math.max(0, base.regHours - e.regularHours)), otHours: round2(Math.max(0, base.otHours - e.overtimeHours)),
+    otAmt, regAmt: round2(gross - otAmt), gross,
+  };
+}
+
 const unpushedRow = (r: PayrollDirectoryRow): ExceptionRow => ({ staffId: r.staffId, name: r.name, kind: "unpushed", detail: "Cleared shifts awaiting payroll push", hours: r.readyHours, amount: r.readyPay });
 
 function sortExceptions(rows: ExceptionRow[]) {
@@ -104,7 +134,7 @@ function latest(pushes: PushRecord[]) {
   return pushes.reduce<PushRecord | null>((a, b) => (!a || b.pushedAt > a.pushedAt ? b : a), null);
 }
 
-export function buildRegister({ rows, periodStart, batch, pushes }: { rows: PayrollDirectoryRow[]; periodStart: string; batch: BatchInfo | null; pushes: PushRecord[] }): RegisterModel {
+export function buildRegister({ rows, periodStart, batch, pushes, extras = [] }: { rows: PayrollDirectoryRow[]; periodStart: string; batch: BatchInfo | null; pushes: PushRecord[]; extras?: CatchUpExtra[] }): RegisterModel {
   const runId = runIdFor(periodStart);
   const weekCount = Math.max(0, ...rows.map((r) => r.weeks.length));
   const pushed = new Set(pushes.map((p) => p.staffId));
@@ -113,20 +143,23 @@ export function buildRegister({ rows, periodStart, batch, pushes }: { rows: Payr
   // Waiting: cleared and not in payroll. Once anyone is pushed that is everyone not pushed; on a
   // period closed without a push it is whoever cleared after the snapshot was taken.
   const pending = batch || pushed.size ? cleared.filter((r) => !pushed.has(r.staffId) && (pushed.size > 0 || !inBatch.has(r.staffId))) : [];
+  // Pushed, then more hours cleared: the pushed part stays in the register, the new hours wait apart.
+  const extraOf = new Map(extras.filter((e) => pushed.has(e.staffId)).map((e) => [e.staffId, e]));
 
   let state: RegisterState;
   let listed: PayrollDirectoryRow[];
-  if (pushed.size && pending.length) { state = "partial"; listed = rows.filter((r) => pushed.has(r.staffId)); }
+  if (pushed.size && (pending.length || extraOf.size)) { state = "partial"; listed = rows.filter((r) => pushed.has(r.staffId)); }
   else if (pushed.size) { state = "pushed"; listed = rows.filter((r) => pushed.has(r.staffId)); }
   else if (batch) { state = "closed"; listed = cleared.filter((r) => inBatch.has(r.staffId)); }
   else { state = "open"; listed = cleared; }
 
-  const earnings = listed.map(earningsOf);
-  const exceptions = sortExceptions([...pending.map(unpushedRow), ...rows.flatMap((r) => heldExceptions(r))]);
+  const earnings = listed.map((r) => (extraOf.has(r.staffId) ? earningsWithout(r, extraOf.get(r.staffId)!) : earningsOf(r)));
+  const extraRows = rows.filter((r) => extraOf.has(r.staffId)).map((r) => extraRow(r, extraOf.get(r.staffId)!));
+  const exceptions = sortExceptions([...pending.map(unpushedRow), ...extraRows, ...rows.flatMap((r) => heldExceptions(r))]);
   const last = latest(pushes);
   const provider = batch?.provider ?? "standard";
   const stamp: StampInfo | null =
-    state === "partial" && last ? { runId, label: `Partial push (${pushed.size} of ${pushed.size + pending.length})`, userId: last.pushedBy, at: last.pushedAt }
+    state === "partial" && last ? { runId, label: `Partial push (${pushed.size - extraOf.size} of ${pushed.size + pending.length})`, userId: last.pushedBy, at: last.pushedAt }
     : state === "pushed" && last ? { runId, label: pushLabel(provider), userId: last.pushedBy, at: last.pushedAt }
     : state === "closed" && batch ? { runId, label: "Period closed", userId: batch.lockedBy, at: batch.lockedAt }
     : null;
@@ -143,7 +176,7 @@ export function buildRegister({ rows, periodStart, batch, pushes }: { rows: Payr
 }
 
 /** One caregiver's stub: their own earnings, their own exceptions, and the stamp only once their hours reached payroll or the period was closed. */
-export function buildStub({ row, periodStart, batch, pushes }: { row: PayrollDirectoryRow; periodStart: string; batch: BatchInfo | null; pushes: PushRecord[] }): RegisterModel {
+export function buildStub({ row, periodStart, batch, pushes, extras = [] }: { row: PayrollDirectoryRow; periodStart: string; batch: BatchInfo | null; pushes: PushRecord[]; extras?: CatchUpExtra[] }): RegisterModel {
   const runId = runIdFor(periodStart);
   const mine = pushes.find((p) => p.staffId === row.staffId) ?? null;
   const anyPush = pushes.length > 0;
@@ -156,7 +189,8 @@ export function buildStub({ row, periodStart, batch, pushes }: { row: PayrollDir
     : null;
   // A stub always shows the caregiver's cleared earnings, pushed or not: the exception line says which.
   const earnings = row.readyHours > 0 && !row.open ? [earningsOf(row)] : [];
-  const exceptions = sortExceptions([...(waiting ? [unpushedRow(row)] : []), ...heldExceptions(row, "service")]);
+  const extra = mine ? extras.find((e) => e.staffId === row.staffId) : undefined;
+  const exceptions = sortExceptions([...(waiting ? [unpushedRow(row)] : []), ...(extra ? [extraRow(row, extra)] : []), ...heldExceptions(row, "service")]);
   return {
     state, runId, open: !batch && !anyPush, weekCount: row.weeks.length, earnings,
     totalsLabel: "Total",

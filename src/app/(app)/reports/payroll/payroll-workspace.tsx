@@ -49,6 +49,9 @@ const FORMATS: { format: PayrollProvider; label: string }[] = [
 const FORMAT_NAME: Record<PayrollProvider, string> = { quickbooks: "QuickBooks Payroll CSV", gusto: "Gusto format", adp: "ADP Run format", standard: "Standard EVVora CSV" };
 
 const h1 = (n: number) => `${n.toFixed(1)} h`;
+
+/** Hours and pay a caregiver cleared after they were pushed this period: all a catch-up push sends for them. */
+export interface CatchUpView { hours: number; pay: number }
 const DAY = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const SHORT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const day = (iso: string) => DAY.format(new Date(`${iso}T00:00:00Z`)).replace(",", "");
@@ -370,22 +373,31 @@ function InPayrollMark() {
   );
 }
 
-/** A locked period with caregivers cleared since and not yet in payroll. One button sends just them. */
-function CatchUpNotice({ names, onPush, pushing, disabled }: { names: string[]; onPush: () => void; pushing: boolean; disabled?: string }) {
+/**
+ * A locked period with caregivers cleared since and not yet in payroll. One button sends just them.
+ * Someone pushed earlier whose held shifts cleared since is named with the new hours: only those go.
+ */
+function CatchUpNotice({ rows, extras, onPush, pushing, disabled }: { rows: PayrollDirectoryRow[]; extras: Record<string, CatchUpView>; onPush: () => void; pushing: boolean; disabled?: string }) {
+  const label = (r: PayrollDirectoryRow) => (extras[r.staffId] ? `${r.name} (${h1(extras[r.staffId].hours)} cleared since the push)` : r.name);
+  const names = rows.map(label);
   const who = names.length <= 3 ? (names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`) : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  const extra = rows.filter((r) => extras[r.staffId]).length;
+  const lead = extra === rows.length
+    ? `${rows.length} ${rows.length === 1 ? "caregiver has" : "caregivers have"} more hours cleared since they were pushed: ${who}. Only the new hours are sent.`
+    : `${rows.length} ${rows.length === 1 ? "caregiver is" : "caregivers are"} cleared and not yet fully in payroll: ${who}.${extra ? " For anyone already pushed, only the new hours are sent." : ""}`;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-[color-mix(in_srgb,var(--warn)_22%,transparent)] bg-[var(--warn-soft)] px-4 py-3 text-[14px] text-[var(--warn)] num">
       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--warn)]" />
-      <span><span className="font-medium">Unpushed payroll is available for this period.</span> {names.length} {names.length === 1 ? "caregiver is" : "caregivers are"} cleared and not yet in payroll: {who}.</span>
+      <span><span className="font-medium">Unpushed payroll is available for this period.</span> {lead}</span>
       <button type="button" className="pr-btn pr-btn-sm pr-btn-dark ml-auto" disabled={pushing || Boolean(disabled)} title={disabled} onClick={onPush}>
-        {pushing ? "Pushing…" : `Push ${names.length} ${names.length === 1 ? "caregiver" : "caregivers"}`}
+        {pushing ? "Pushing…" : `Push ${rows.length} ${rows.length === 1 ? "caregiver" : "caregivers"}`}
       </button>
     </div>
   );
 }
 
 export function PayrollWorkspace({
-  period, rows, totals, weeklyHours, provider, qboConnected, roster, matched, idLabel, batch, pushed, pending, canPush, canVoid, canEditIds, approveTimeUrl,
+  period, rows, totals, weeklyHours, provider, qboConnected, roster, matched, idLabel, batch, pushed, pending, extras, canPush, canVoid, canEditIds, approveTimeUrl,
 }: {
   period: PayrollPeriodView;
   rows: PayrollDirectoryRow[];
@@ -401,6 +413,8 @@ export function PayrollWorkspace({
   pushed: string[];
   /** Locked period only: cleared caregivers not yet in payroll. */
   pending: string[];
+  /** Of the pending, caregivers already pushed this period: the hours cleared since, which is all that goes. */
+  extras: Record<string, CatchUpView>;
   canPush: boolean;
   canVoid: boolean;
   canEditIds: boolean;
@@ -431,7 +445,8 @@ export function PayrollWorkspace({
   const selectable = visible.filter(canTick);
   const allOn = selectable.length > 0 && selectable.every((r) => picked.has(r.staffId));
   const someOn = selectable.some((r) => picked.has(r.staffId));
-  const selPay = selected.reduce((n, r) => n + r.readyPay, 0);
+  // Someone already pushed only sends the hours cleared since, so only that counts toward the selection.
+  const selPay = selected.reduce((n, r) => n + (extras[r.staffId]?.pay ?? r.readyPay), 0);
   const staffParam = selected.map((r) => r.staffId).join(",");
   const weekCount = rows[0]?.weeks.length ?? 2;
 
@@ -452,7 +467,7 @@ export function PayrollWorkspace({
     } else {
       const r = await exportPayrollCaregivers(period.startDate, provider, ids);
       if (!r.ok) { toast.error(r.error); return; }
-      download(`/reports/payroll.csv?batchId=${r.batchId}&staff=${r.staff.join(",")}`);
+      download(`/reports/payroll.csv?batchId=${r.batchId}&lines=${r.lines.join(",")}`);
       toast.success(`${FORMAT_NAME[provider]} for ${r.staff.length === 1 ? "1 caregiver" : `${r.staff.length} caregivers`} downloaded and marked as in payroll. QuickBooks Online is not connected; connect it under Settings, Pay to push directly.`);
     }
     setPicked(new Set());
@@ -481,7 +496,7 @@ export function PayrollWorkspace({
         </div>
       </div>
 
-      {pendingRows.length > 0 && <CatchUpNotice names={pendingRows.map((r) => r.name)} pushing={pushing} disabled={pushBlocked} onPush={() => pushIds(pendingRows.map((r) => r.staffId))} />}
+      {pendingRows.length > 0 && <CatchUpNotice rows={pendingRows} extras={extras} pushing={pushing} disabled={pushBlocked} onPush={() => pushIds(pendingRows.map((r) => r.staffId))} />}
       {pushedToQbo && batch && (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-[var(--ok-line)] bg-[var(--ok-soft)] px-4 py-3 text-[14px] text-[var(--ok)] num">
           <span className="font-medium">Pushed to QuickBooks Online, {batch.sentParts} {batch.sentParts === 1 ? "entry" : "entries"} in batch {batch.label}{batch.pushedBy ? `, by ${batch.pushedBy}` : ""}.</span>
@@ -590,6 +605,8 @@ export function PayrollWorkspace({
                       <><StatusPill tone="danger" dot>Still clocked in</StatusPill><div className="mt-0.5 text-[13px] text-[var(--text-muted)]">Cannot push until clocked out</div></>
                     ) : inPayroll ? (
                       <StatusPill tone="ok" dot>In payroll</StatusPill>
+                    ) : extras[r.staffId] ? (
+                      <><StatusPill tone="warn" dot>Catch-up ready</StatusPill><div className="mt-0.5 truncate text-[13px] text-[var(--text-muted)]">{h1(extras[r.staffId].hours)}, {fmtMoney(extras[r.staffId].pay)} cleared since the push</div></>
                     ) : r.heldCount > 0 ? (
                       <><StatusPill tone="warn" dot>{r.heldCount} {r.heldCount === 1 ? "hold" : "holds"}</StatusPill><div className="mt-0.5 truncate text-[13px] text-[var(--text-muted)]" title={`${fmtMoney(r.heldPay)} held (${holdPhrase(r.heldReasons)})`}>{fmtMoney(r.heldPay)} held ({holdPhrase(r.heldReasons)})</div></>
                     ) : (

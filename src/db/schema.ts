@@ -390,6 +390,12 @@ export const payrollBatchLines = pgTable(
      */
     pushedAt: timestamp("pushed_at", { withTimezone: true }),
     pushedBy: uuid("pushed_by").references(() => users.id),
+    /**
+     * The notes this line paid (Dec 14, 2026). A caregiver can have more than one line in a period: when
+     * held notes clear after they were pushed, a catch-up line carries only the new hours, and these ids
+     * say which notes those were. Null on lines frozen before this column existed.
+     */
+    visitIds: text("visit_ids").array(),
     ...timestamps,
   },
   (t) => [index("payroll_batch_lines_batch_idx").on(t.batchId)],

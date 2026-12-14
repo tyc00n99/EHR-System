@@ -271,3 +271,69 @@ test("closing after a partial push adds only the caregivers not yet in the snaps
   const done = await pushedStaffIds(w.db, one.batch.id);
   assert.deepEqual([...done], [a.staffId]);
 });
+
+test("hours that clear after a caregiver was pushed go as a catch-up line with only the new hours", async () => {
+  const { w, input } = await pushWorld();
+  const { ensureBatchLines, markLinesPushed, batchLines, frozenLines } = await import("../../db/payroll-batches");
+  const { payrollStatus } = await import("../../lib/payroll-catchup");
+  const [a] = input.lines;
+  const base = { periodStart: input.periodStart, periodEnd: input.periodEnd, provider: "gusto" as const, includeHeld: false };
+  const first = { ...a, regularHours: 40, overtimeHours: 0, grossPay: 800, visitIds: ["00000000-0000-4000-8000-000000000001"] };
+  const one = await ensureBatchLines(w.db, w.a.adminUserId, { ...base, lines: [first] });
+  const sentFirst = await markLinesPushed(w.db, w.a.adminUserId, one.batch.id, [a.staffId]);
+  assert.equal(sentFirst.length, 1);
+
+  // Nothing new: closing again adds nothing, and the caregiver reads as in payroll.
+  assert.deepEqual((await ensureBatchLines(w.db, w.a.adminUserId, { ...base, lines: [first] })).added, []);
+  assert.deepEqual(payrollStatus([first], await frozenLines(w.db, one.batch.id)).pushed, [a.staffId]);
+
+  // A held 10 h shift clears: 50 h now, 2 of them over the 48 h line.
+  const now = { ...a, regularHours: 48, overtimeHours: 2, grossPay: 1020, visitIds: [...first.visitIds, "00000000-0000-4000-8000-000000000002"] };
+  const status = payrollStatus([now], await frozenLines(w.db, one.batch.id));
+  assert.deepEqual(status.pending, [a.staffId]);
+  assert.deepEqual(status.extras, [{ staffId: a.staffId, regularHours: 8, overtimeHours: 2, grossPay: 220, visitIds: ["00000000-0000-4000-8000-000000000002"] }]);
+
+  const two = await ensureBatchLines(w.db, w.a.adminUserId, { ...base, lines: [now] });
+  assert.deepEqual(two.added, [a.staffId]);
+  const marked = await markLinesPushed(w.db, w.a.adminUserId, one.batch.id, [a.staffId]);
+  assert.equal(marked.length, 1, "only the catch-up line is marked now");
+  const file = await batchLines(w.db, one.batch.id, undefined, marked);
+  assert.deepEqual(file.map((l) => [l.regularHours, l.overtimeHours, l.grossPay]), [[8, 2, 220]], "the catch-up file carries only the new hours");
+  const whole = await batchLines(w.db, one.batch.id);
+  assert.deepEqual(whole.map((l) => [l.regularHours, l.overtimeHours, l.grossPay]), [[48, 2, 1020]], "the period's file reads one line per caregiver");
+
+  // Sent: in payroll again, and a third close or push adds nothing.
+  assert.deepEqual(payrollStatus([now], await frozenLines(w.db, one.batch.id)).pushed, [a.staffId]);
+  assert.deepEqual((await ensureBatchLines(w.db, w.a.adminUserId, { ...base, lines: [now] })).added, []);
+  // A note corrected down after the push is never sent as negative hours.
+  assert.deepEqual(payrollStatus([{ ...now, regularHours: 45, grossPay: 960 }], await frozenLines(w.db, one.batch.id)).extras, []);
+});
+
+test("a QuickBooks catch-up push sends only the new hours, with their own request ids", async () => {
+  const { w, input } = await pushWorld();
+  let seq = 9300;
+  const { f, calls } = fakeFetch((url) => {
+    if (!url.includes("/timeactivity?")) return { status: 404 };
+    return { status: 200, headers: { intuit_tid: `1-ok-${seq + 1}` }, body: { TimeActivity: { Id: String(++seq) } } };
+  });
+  const deps = { db: w.db, fetch: f, now: w.now, config: qbo };
+  const posts = () => calls.filter((x) => x.url.includes("/timeactivity?"));
+  const posted = () => posts().map((x) => JSON.parse(String(x.init.body)).Hours as number);
+  const [a] = input.lines;
+  const first = { ...a, regularHours: 40, overtimeHours: 0, grossPay: 800, visitIds: ["00000000-0000-4000-8000-000000000001"] };
+  const one = await pushBatchToQuickBooks({ ...input, lines: [first], only: [a.staffId] }, deps);
+  assert.ok(one.ok && one.complete);
+  const before = posted().length;
+  const now = { ...a, regularHours: 48, overtimeHours: 2, grossPay: 1020, visitIds: [...first.visitIds, "00000000-0000-4000-8000-000000000002"] };
+  const two = await pushBatchToQuickBooks({ ...input, lines: [now], only: [a.staffId] }, deps);
+  assert.ok(two.ok && two.complete);
+  assert.equal(posted().length - before, 2, "8 regular hours and 2 overtime hours, nothing resent");
+  assert.deepEqual(posted().slice(before).sort(), [2, 8]);
+  assert.equal(new Set(posts().map((x) => x.url)).size, posts().length, "every entry carries its own request id");
+  const again = await pushBatchToQuickBooks({ ...input, lines: [now], only: [a.staffId] }, deps);
+  assert.ok(again.ok && again.complete);
+  assert.equal(posted().length - before, 2, "a third press sends nothing");
+  const rows = await w.db.select().from(schema.payrollBatchLines);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((r) => r.pushedAt));
+});
