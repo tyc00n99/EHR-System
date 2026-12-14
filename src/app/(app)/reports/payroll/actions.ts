@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
-import { ensureBatchLines, findActiveBatch, lockPayrollBatch, markBatchExported, markLinesPushed, pushedStaffIds, voidPayrollBatch } from "@/db/payroll-batches";
+import { ensureBatchLines, findActiveBatch, frozenLines, lockPayrollBatch, markBatchExported, markLinesPushed, voidPayrollBatch } from "@/db/payroll-batches";
+import { payrollStatus } from "@/lib/payroll-catchup";
 import { getPayRules } from "@/db/pay-queries";
 import { getPayrollSettings, payrollForPeriod } from "@/db/payroll-queries";
 import { requireAbility } from "@/lib/auth";
@@ -158,12 +159,13 @@ export async function closePayPeriod(periodStart: string, providerRaw: string): 
   return { ok: true, created, added: added.length, excluded: all.length - lines.length };
 }
 
-export type ExportPickedResult = { ok: true; batchId: string; staff: string[] } | { ok: false; error: string };
+export type ExportPickedResult = { ok: true; batchId: string; staff: string[]; lines: string[] } | { ok: false; error: string };
 
 /**
  * Push to payroll without QuickBooks (Dec 14, 2026): the ticked caregivers are added to the period's
  * snapshot, marked as sent, and the browser downloads a file of just them from that snapshot. A
- * caregiver already sent this period is left out, so the catch-up file never pays anyone twice.
+ * caregiver already sent this period is left out, unless more of their hours cleared since: then only
+ * the new hours go, as their own line, so the catch-up file never pays anyone twice.
  */
 export async function exportPayrollCaregivers(periodStart: string, providerRaw: string, staffIds: string[]): Promise<ExportPickedResult> {
   const user = await requireAbility("view_pay");
@@ -174,8 +176,9 @@ export async function exportPayrollCaregivers(periodStart: string, providerRaw: 
   const only = cleanIds(staffIds);
   const db = await getDb();
   const existing = await findActiveBatch(db, period.startDate, period.endDate, provider);
-  const done = existing ? await pushedStaffIds(db, existing.id) : new Set<string>();
-  const lines = pushableLines((await payrollForPeriod(period, false)).lines).filter((l) => hasHours(l) && only.includes(l.staffId) && !done.has(l.staffId));
+  const cleared = pushableLines((await payrollForPeriod(period, false)).lines).filter(hasHours);
+  const done = new Set(existing ? payrollStatus(cleared, await frozenLines(db, existing.id)).pushed : []);
+  const lines = cleared.filter((l) => only.includes(l.staffId) && !done.has(l.staffId));
   if (!lines.length) return { ok: false, error: "Everyone ticked is already in payroll for this period, or has no cleared hours." };
   const settings = await getPayrollSettings();
   const problems = exportProblems(provider, lines, { periodStart: period.startDate, periodEnd: period.endDate, adpCompanyCode: settings.adpCompanyCode });
@@ -185,9 +188,10 @@ export async function exportPayrollCaregivers(periodStart: string, providerRaw: 
     companyCode: provider === "adp" ? settings.adpCompanyCode : null, providerBatchId: provider === "adp" ? settings.adpBatchId : null,
   });
   const staff = lines.map((l) => l.staffId);
-  await markLinesPushed(db, user.id, batch.id, staff);
+  const marked = await markLinesPushed(db, user.id, batch.id, staff);
+  if (!marked.length) return { ok: false, error: "Everyone ticked is already in payroll for this period." };
   await markBatchExported(db, user.id, batch.id);
   revalidatePath("/reports/payroll");
   revalidatePath("/", "layout");
-  return { ok: true, batchId: batch.id, staff };
+  return { ok: true, batchId: batch.id, staff, lines: marked };
 }

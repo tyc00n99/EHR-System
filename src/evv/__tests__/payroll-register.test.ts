@@ -95,3 +95,19 @@ test("a stub is stamped only once that caregiver reached payroll or the period c
   assert.match(samStub.exceptions[0].detail, /^Tue Dec 15, /);
   assert.doesNotMatch(samStub.exceptions[0].detail, /Harold/);
 });
+
+test("hours cleared after the push stay out of the register until the catch-up push", () => {
+  const amaraRow = rows.find((r) => r.staffId === "amara")!;
+  const pushes = [{ staffId: "sam", pushedAt: at, pushedBy: "u1" }, { staffId: "amara", pushedAt: at, pushedBy: "u1" }];
+  // Amara's 8 h shift on Dec 14 cleared after she was pushed with nothing.
+  const extra = { staffId: "amara", regularHours: 8, overtimeHours: 0, grossPay: 200, visitIds: [amaraRow.weeks[1].shifts[0].visitId] };
+  const m = buildRegister({ rows, periodStart: period.startDate, batch: { provider: "quickbooks", lockedAt: at, lockedBy: "u1", staffIds: ["sam", "amara", "amara"] }, pushes, extras: [extra] });
+  assert.equal(m.state, "partial");
+  const a = m.earnings.find((e) => e.staffId === "amara")!;
+  assert.deepEqual([a.weeks, a.regHours, a.gross], [[0, 0], 0, 0], "only what reached payroll prints as paid");
+  const ex = m.exceptions.find((e) => e.staffId === "amara")!;
+  assert.deepEqual([ex.kind, ex.detail, ex.hours, ex.amount], ["unpushed", "Hours cleared after the push, awaiting catch-up", 8, 200]);
+  assert.equal(m.stamp?.label, "Partial push (1 of 2)");
+  const stub = buildStub({ row: amaraRow, periodStart: period.startDate, batch: null, pushes, extras: [extra] });
+  assert.ok(stub.exceptions.some((e) => e.detail === "Hours cleared after the push, awaiting catch-up"));
+});

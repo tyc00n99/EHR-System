@@ -59,6 +59,8 @@ export interface PayrollLine {
   heldPay: number;
   /** Notes still clocked in. A caregiver with one is not pushable: no export, close or push carries them (Dec 14, 2026). */
   openVisitCount?: number;
+  /** The notes counted in these hours (Dec 14, 2026), so a catch-up line can say which notes are new. */
+  visitIds?: string[];
 }
 
 export interface PayrollTotals { regularHours: number; overtimeHours: number; grossPay: number; heldVisitCount: number; heldHours: number; heldPay: number; staff: number }
@@ -80,19 +82,21 @@ export function aggregatePayroll({ staff, period, rules, includeHeld = false }: 
     const pay = computePay({ notes: s.notes, period, rates, rules, exempt: s.exempt });
     if (!pay.lines.length) continue;
     let regular = 0, overtime = 0, gross = 0, heldHours = 0, heldPay = 0, ready = 0, held = 0, open = 0;
+    const visitIds: string[] = [];
     for (const l of pay.lines) {
       const isHeld = l.held.length > 0;
       if (l.held.includes("open")) open++;
       if (isHeld) { held++; heldHours += l.hours ?? 0; heldPay += l.pay ?? 0; } else ready++;
       if (isHeld && !includeHeld) continue;
       regular += l.regularHours; overtime += l.overtimeHours; gross += l.pay ?? 0;
+      visitIds.push(l.note.id);
     }
     const sorted = [...rates].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
     lines.push({
       staffId: s.staffId, staffName: `${s.firstName} ${s.lastName}`.trim(), firstName: s.firstName, lastName: s.lastName, title: s.title,
       payrollExternalId: s.payrollExternalId?.trim() || null,
       regularHours: round2(regular), overtimeHours: round2(overtime), hourlyRate: round2(rateOn(sorted, period.endDate)), grossPay: round2(gross),
-      readyVisitCount: ready, heldVisitCount: held, heldHours: round2(heldHours), heldPay: round2(heldPay), openVisitCount: open,
+      readyVisitCount: ready, heldVisitCount: held, heldHours: round2(heldHours), heldPay: round2(heldPay), openVisitCount: open, visitIds,
     });
   }
   lines.sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));

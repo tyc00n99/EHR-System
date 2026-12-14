@@ -2,7 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { listPeriodBatches } from "@/db/payroll-batches";
 import { getPayRules } from "@/db/pay-queries";
-import { getPayrollSettings, payrollConnectionCards, payrollDirectory, userNames } from "@/db/payroll-queries";
+import { batchStatus, clearedOf, getPayrollSettings, payrollConnectionCards, payrollDirectory, userNames } from "@/db/payroll-queries";
 import { requireAbility } from "@/lib/auth";
 import { chicagoDate, currentPayPeriod, payPeriodFromParam, shiftPayPeriod } from "@/lib/pay-period";
 import { PAYROLL_ID_LABEL, asProvider, type PayrollProvider } from "@/lib/payroll-export";
@@ -41,12 +41,13 @@ export default async function PayrollPage({ searchParams }: PageProps<"/reports/
   const rosterIds = new Set(roster.map((r) => r.id));
 
   // Who already reached payroll this period, from the snapshot in the format being pushed (Dec 14, 2026).
+  // A caregiver pushed earlier with hours cleared since is waiting again, for just the new hours.
   const pushBatch = live.find((b) => b.provider === provider) ?? closed;
-  const pushedRows = pushBatch ? await db.select({ staffId: schema.payrollBatchLines.staffId, at: schema.payrollBatchLines.pushedAt }).from(schema.payrollBatchLines).where(eq(schema.payrollBatchLines.batchId, pushBatch.id)) : [];
-  const pushed = pushedRows.filter((r) => r.at).map((r) => r.staffId);
-  const pushedSet = new Set(pushed);
+  const status = pushBatch ? await batchStatus(pushBatch.id, dir.rows.filter((r) => r.pushable).map(clearedOf)) : null;
+  const pushed = status?.pushed ?? [];
   // A locked period with caregivers cleared since and not yet in payroll: the catch-up notice.
-  const pending = pushBatch ? dir.rows.filter((r) => r.pushable && !pushedSet.has(r.staffId)).map((r) => r.staffId) : [];
+  const pending = status?.pending ?? [];
+  const extras = Object.fromEntries((status?.extras ?? []).map((e) => [e.staffId, { hours: Math.round((e.regularHours + e.overtimeHours) * 100) / 100, pay: e.grossPay }]));
 
   // QuickBooks push progress on the closed snapshot, kept from the old close screen.
   const qboBatch = live.find((b) => b.provider === "quickbooks") ?? null;
@@ -92,6 +93,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/reports/
       batch={batch}
       pushed={pushed}
       pending={pending}
+      extras={extras}
       canPush={canPushPayroll(user.abilities)}
       canVoid={user.abilities.includes("settings")}
       canEditIds={user.abilities.includes("manage_staff")}

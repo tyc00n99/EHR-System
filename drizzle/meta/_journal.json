@@ -477,6 +477,13 @@
       "when": 1797214113511,
       "tag": "0067_payroll_line_pushed",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797220422239,
+      "tag": "0068_payroll_line_visits",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "payroll_batch_lines" ADD COLUMN "visit_ids" text[];
