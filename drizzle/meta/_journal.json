@@ -533,6 +533,13 @@
       "when": 1797234359995,
       "tag": "0075_mobile_sync_conflicts",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797238024358,
+      "tag": "0076_rate_snapshots_onboarding_translate",
+      "breakpoints": true
     }
   ]
 }

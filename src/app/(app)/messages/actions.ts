@@ -11,6 +11,10 @@ import { checkEligibility, hasClash } from "@/lib/shift-eligibility";
 import { putFile } from "@/lib/storage";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { LEGACY_REACTIONS, REACTIONS } from "./reactions";
+import { lockCareTerms, termsPreserved } from "@/lib/care-terms";
+import { isDictationLanguage } from "@/lib/languages";
+import { checkRate, RATE_RULES, waitPhrase } from "@/lib/rate-limit";
+import { translateMessage } from "@/lib/translate";
 import { MAX_FILE_BYTES, MAX_FILES, pendingPrefix } from "./upload/shared";
 
 const MAX_BODY = 4000;
@@ -67,6 +71,19 @@ export async function postMessage(form: FormData): Promise<Result> {
   const kind = form.get("kind") === "voice" ? "voice" : "text";
   if (kind === "voice" && (files.length !== 1 || !files[0].type.startsWith("audio/"))) return { error: "The voice note did not record. Try again." };
 
+  // A bilingual message: the verified translation rides beside the English. The care terms are
+  // locked again here, on the server, and every one must appear verbatim in the translation.
+  const translatedBody = String(form.get("translatedBody") ?? "").trim() || null;
+  const translationLang = String(form.get("translationLang") ?? "") || null;
+  let lockedTerms: string[] | null = null;
+  if (translatedBody) {
+    if (!translationLang || !isDictationLanguage(translationLang) || translationLang === "en") return { error: "Choose the language to send in." };
+    if (!text || kind !== "text") return { error: "Only a written message can be sent in two languages." };
+    if (translatedBody.length > MAX_BODY) return { error: `Keep a message under ${MAX_BODY} characters.` };
+    lockedTerms = lockCareTerms(text, await careNames()).terms;
+    if (!termsPreserved(lockedTerms, translatedBody)) return { error: "The translation no longer matches the names, times or codes in your message. Translate the draft again." };
+  }
+
   // Who may be mentioned: the person on the other end, or whoever can read the thread.
   let allowed: Set<string>;
   if (to) {
@@ -97,7 +114,7 @@ export async function postMessage(form: FormData): Promise<Result> {
   }
   await db.transaction(async (tx) => {
     const w = audited(tx, { userId: user.id });
-    const msg = await w.insert(schema.messages, { senderId: user.id, recipientId: to, threadId, body: text, kind });
+    const msg = await w.insert(schema.messages, { senderId: user.id, recipientId: to, threadId, body: text, kind, translatedBody, translationLang: translatedBody ? translationLang : null, lockedTerms });
     for (const id of mentionIds) await w.insert(schema.messageMentions, { messageId: msg.id, userId: id });
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
@@ -442,4 +459,61 @@ export async function togglePin(kind: "dm" | "channel", targetId: string): Promi
   await w.insert(schema.chatPins, { userId: user.id, kind, targetId, position: Math.max(-1, ...mine.map((p) => p.position)) + 1 });
   revalidatePath("/messages");
   return { ok: true, pinned: true };
+}
+
+
+/* ---------------------------------------------------------------------------------------------
+ * Translation (Dec 14, 2026): "Translate to English" on a bubble or a voice-note transcript, and the
+ * Verified Draft Preview in the composer. Text goes only to the agency's Google Cloud route
+ * (src/lib/translate.ts); care terms are locked before and checked after.
+ * ------------------------------------------------------------------------------------------- */
+
+/** Names a message may lock: every client and staff member of the agency, full name first. */
+async function careNames(): Promise<string[]> {
+  const db = await getDb();
+  const [ppl, st] = await Promise.all([
+    db.select({ first: schema.people.firstName, last: schema.people.lastName, preferred: schema.people.preferredName }).from(schema.people),
+    db.select({ first: schema.staff.firstName, last: schema.staff.lastName }).from(schema.staff),
+  ]);
+  return [
+    ...ppl.flatMap((p) => [`${p.first} ${p.last}`, ...(p.preferred ? [`${p.preferred} ${p.last}`] : [])]),
+    ...st.map((p) => `${p.first} ${p.last}`),
+  ].map((n) => n.trim()).filter((n) => n.includes(" "));
+}
+
+async function translationAllowed(userId: string): Promise<string | null> {
+  const r = await checkRate(RATE_RULES.aiUser, userId);
+  return r.ok ? null : `Too many translations at once. Try again in ${waitPhrase(r.retryAfterSec)}.`;
+}
+
+export async function translateToEnglish(messageId: string): Promise<{ text: string } | { error: string }> {
+  const user = await requireUser();
+  const found = await readable(user, messageId);
+  if (!found) return { error: "That message is not open to you." };
+  const m = found.message;
+  if (!m.body.trim()) return { error: "There is nothing written to translate." };
+  const db = await getDb();
+  const [cached] = await db.select({ text: schema.messageTranslations.text }).from(schema.messageTranslations)
+    .where(and(eq(schema.messageTranslations.messageId, m.id), eq(schema.messageTranslations.targetLang, "en"))).limit(1);
+  if (cached) return { text: cached.text };
+  const limited = await translationAllowed(user.id);
+  if (limited) return { error: limited };
+  const r = await translateMessage({ text: m.body, to: "en", names: await careNames() });
+  if (r.status !== 200) return { error: r.error };
+  await audited(db, { userId: user.id }).insert(schema.messageTranslations, { messageId: m.id, targetLang: "en", text: r.text, lockedTerms: r.terms, createdBy: user.id })
+    .catch(() => undefined); // a second click racing the first finds the row next time
+  return { text: r.text };
+}
+
+export async function previewDraftTranslation(draft: string, lang: string): Promise<{ text: string; terms: string[] } | { error: string }> {
+  const user = await requireUser();
+  const text = draft.trim();
+  if (!text) return { error: "Write the message first." };
+  if (text.length > MAX_BODY) return { error: `Keep a message under ${MAX_BODY} characters.` };
+  if (!isDictationLanguage(lang) || lang === "en") return { error: "Choose a language to translate into." };
+  const limited = await translationAllowed(user.id);
+  if (limited) return { error: limited };
+  const r = await translateMessage({ text, to: lang, from: "en", names: await careNames() });
+  if (r.status !== 200) return { error: r.error };
+  return { text: r.text, terms: r.terms };
 }

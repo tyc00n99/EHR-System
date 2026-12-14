@@ -7,14 +7,15 @@
  * open in place: pictures in a full-screen lightbox, PDFs in the app's own viewer, never a
  * download onto a shared computer unless someone asks for it.
  */
-import { Download, FileText, Loader2, MessageSquareReply, AtSign, X } from "lucide-react";
+import { Download, FileText, Languages, Loader2, MessageSquareReply, AtSign, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
 import { PdfPages } from "@/components/pdf-pages";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ChatMessage, MessageContact } from "@/db/message-queries";
-import { replyInThread, toggleReaction } from "./actions";
+import { dictationLanguage } from "@/lib/languages";
+import { replyInThread, toggleReaction, translateToEnglish } from "./actions";
 import { Face, fileSize, MentionText } from "./chat-bits";
 import { REACTIONS } from "./reactions";
 import { useChatRefresh } from "./refresh";
@@ -38,6 +39,13 @@ function stamp(iso: string, now: number) {
   const k = dayKey(d);
   const day = k === today ? "Today" : k === yesterday ? "Yesterday" : fmt({ weekday: "short", month: "short", day: "numeric" }).format(d);
   return `${day} ${time(iso)}`;
+}
+
+/** "Delivered in Hmoob & English" for a bilingual message; any other receipt is left as it is. */
+export function bilingualReceipt(note: string, lang: string | null | undefined) {
+  if (!lang) return note;
+  const pair = `${dictationLanguage(lang).nativeLabel} & English`;
+  return note === "Delivered" ? `Delivered in ${pair}` : `${note}, in ${pair}`;
 }
 
 export function MessageFeed({ messages, meId, meName, now, group, compact, canSchedule, canThread, parentId, readNote, audience, onView, onMention, onOpenThread }: {
@@ -79,7 +87,7 @@ export function MessageFeed({ messages, meId, meName, now, group, compact, canSc
                 canMention={!mine && audience.some((p) => p.userId === m.sender.userId)} onView={onView} onMention={() => onMention(m.sender)} onOpenThread={onOpenThread} />
             </div>
             {m.id === parentId && <p className="my-3 text-center text-[11.5px] text-[var(--imsg-muted)]">{messages.length - 1} {messages.length === 2 ? "reply" : "replies"}</p>}
-            {m.id === lastMine && readNote && <p className="mt-1 pr-1 text-right text-[11.5px] text-[var(--imsg-muted)]">{readNote}</p>}
+            {m.id === lastMine && readNote && <p className="mt-1 pr-1 text-right text-[11.5px] text-[var(--imsg-muted)]">{bilingualReceipt(readNote, m.translation?.lang)}</p>}
           </div>
         );
       })}
@@ -94,6 +102,12 @@ function Bubble({ m, mine, meName, canSchedule, canThread, canMention, onView, o
   const refresh = useChatRefresh();
   const [busy, start] = useTransition();
   const [open, setOpen] = useState(false);
+  // "Translate to English": a quiet line under the bubble, fetched once and cached on the server.
+  const [english, setEnglish] = useState<string | null>(null);
+  const [showEnglish, setShowEnglish] = useState(false);
+  const [translating, startTranslate] = useTransition();
+  const shownEnglish = english ?? m.english;
+  const canTranslate = !mine && m.kind !== "swap" && !!m.body.trim() && !m.translation;
   const audio = m.kind === "voice" ? m.attachments.find((a) => a.contentType.startsWith("audio/")) : undefined;
   const files = m.attachments.filter((a) => a !== audio);
   const images = files.filter((a) => IMAGE.test(a.contentType));
@@ -102,6 +116,15 @@ function Bubble({ m, mine, meName, canSchedule, canThread, canMention, onView, o
   function react(emoji: string) {
     setOpen(false);
     start(async () => { const r = await toggleReaction(m.id, emoji); if ("error" in r) toast.error(r.error); else refresh(); });
+  }
+  function translate() {
+    setOpen(false);
+    if (shownEnglish) { setShowEnglish((v) => !v); return; }
+    startTranslate(async () => {
+      const r = await translateToEnglish(m.id);
+      if ("error" in r) { toast.error(r.error); return; }
+      setEnglish(r.text); setShowEnglish(true);
+    });
   }
   function thread() {
     setOpen(false);
@@ -112,10 +135,28 @@ function Bubble({ m, mine, meName, canSchedule, canThread, canMention, onView, o
   const body = m.kind === "swap" && m.swap
     ? <SwapCardView swap={m.swap} mine={mine} canDecide={canSchedule} meName={meName} note={m.body.split("\n").slice(1).join("\n")} />
     : m.kind === "voice" && audio
-      ? <VoiceNote id={m.id} src={`/messages/files/${audio.id}`} transcript={m.body} mine={mine} />
+      ? <VoiceNote id={m.id} src={`/messages/files/${audio.id}`} transcript={m.body} mine={mine}
+          onTranslate={canTranslate ? translate : undefined} translating={translating} english={showEnglish ? shownEnglish : null} />
       : (m.body || docs.length > 0) ? (
         <div className={cx("px-3.5 py-[7px] text-[15px] leading-[1.4]", mine ? "imsg-out" : "imsg-in")}>
-          {m.body && <div className="whitespace-pre-wrap break-words"><MentionText body={m.body} names={m.mentions.map((x) => x.name)} meName={meName} tone={mine ? "light" : "blue"} /></div>}
+          {m.translation && (
+            <div className="whitespace-pre-wrap break-words pb-1.5">
+              <span className={cx("mb-0.5 block text-[11px] font-semibold uppercase tracking-[0.05em]", mine ? "text-white/75" : "text-[var(--imsg-muted)]")}>{dictationLanguage(m.translation.lang).nativeLabel}</span>
+              {m.translation.text}
+            </div>
+          )}
+          {m.body && (
+            <div className={cx("whitespace-pre-wrap break-words", m.translation && (mine ? "border-t border-white/25 pt-1.5" : "border-t border-black/10 pt-1.5"))}>
+              {m.translation && <span className={cx("mb-0.5 block text-[11px] font-semibold uppercase tracking-[0.05em]", mine ? "text-white/75" : "text-[var(--imsg-muted)]")}>English</span>}
+              <MentionText body={m.body} names={m.mentions.map((x) => x.name)} meName={meName} tone={mine ? "light" : "blue"} />
+            </div>
+          )}
+          {m.kind !== "voice" && showEnglish && shownEnglish && (
+            <div className="mt-1.5 whitespace-pre-wrap break-words border-t border-black/10 pt-1.5">
+              <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--imsg-muted)]">English</span>
+              {shownEnglish}
+            </div>
+          )}
           {docs.map((a) => (
             <button key={a.id} type="button" onClick={(e) => { e.stopPropagation(); onView(a); }}
               className={cx("my-1.5 flex w-[260px] max-w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-left", mine ? "bg-white/18 hover:bg-white/25" : "bg-white hover:bg-white/80")}>
@@ -165,12 +206,23 @@ function Bubble({ m, mine, meName, canSchedule, canThread, canMention, onView, o
 
       {/* The Tapback pill: hover or tap a bubble. Reply in thread and Mention ride along after a gap. */}
       <div role="toolbar" aria-label="React to this message"
-        className={cx("imsg-pop absolute -top-10 z-20 items-center gap-0.5 rounded-full bg-white p-1 shadow-[0_6px_20px_rgba(15,23,42,0.16)] ring-2 ring-white",
+        style={{ ["--pop-origin" as string]: mine ? "bottom right" : "bottom left" }}
+        className={cx("pop-in absolute -top-10 z-20 items-center gap-0.5 rounded-full bg-white p-1 shadow-[0_6px_20px_rgba(15,23,42,0.16)] ring-2 ring-white",
           mine ? "right-0" : "left-0", open ? "flex" : "hidden group-hover:flex group-focus-within:flex")}>
         {REACTIONS.map((e) => (
           <button key={e} type="button" disabled={busy} onClick={(ev) => { ev.stopPropagation(); react(e); }} aria-label={`React ${e}`}
             className={cx("grid size-8 place-items-center rounded-full text-[17px] hover:bg-[var(--imsg-stone)]", m.reactions.some((r) => r.emoji === e && r.mine) && "bg-[var(--imsg-sky)]")}>{e}</button>
         ))}
+        {canTranslate && (
+          <>
+            <span className="mx-0.5 h-5 w-px bg-black/10" aria-hidden />
+            <button type="button" onClick={(ev) => { ev.stopPropagation(); translate(); }} aria-pressed={showEnglish}
+              className="tap-press flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium text-[var(--imsg-ink)] hover:bg-[var(--imsg-stone)]">
+              {translating ? <Loader2 className="size-3.5 animate-spin" /> : <Languages className="size-3.5" strokeWidth={1.8} />}
+              {showEnglish ? "Hide English" : m.kind === "voice" ? "Translate transcript" : "Translate to English"}
+            </button>
+          </>
+        )}
         {(canThread || canMention) && <span className="mx-0.5 h-5 w-px bg-black/10" aria-hidden />}
         {canThread && (
           <button type="button" onClick={(ev) => { ev.stopPropagation(); thread(); }} aria-label="Reply in thread" title="Reply in thread" className="grid size-8 place-items-center rounded-full text-[var(--imsg-ink)] hover:bg-[var(--imsg-stone)]">

@@ -47,7 +47,7 @@ function Label({ children, required, after }: { children: React.ReactNode; requi
 const field = "h-10 w-full rounded-lg border border-line bg-card px-3 text-[14.5px] text-text outline-none focus:border-primary";
 
 export function EventForm({
-  clients, staff, agreements, locations, defaultDate, defaultClient = "",
+  clients, staff, agreements, locations, defaultDate, defaultClient = "", defaultAgreement = "",
 }: {
   clients: { id: string; name: string }[];
   staff: { id: string; name: string }[];
@@ -55,6 +55,8 @@ export function EventForm({
   locations: { id: string; name: string }[];
   defaultDate: string;
   defaultClient?: string;
+  /** Preselects the service, as the revenue radar's Schedule button sends it. */
+  defaultAgreement?: string;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createShifts, {});
@@ -64,7 +66,7 @@ export function EventForm({
   const [end, setEnd] = useState("13:00");
   const [recurrence, setRecurrence] = useState<string>("none");
   const [weekdays, setWeekdays] = useState<number[]>([]);
-  const [agreementId, setAgreementId] = useState("");
+  const [agreementId, setAgreementId] = useState(defaultAgreement);
   const [weeks, setWeeks] = useState(4);
 
   const forClient = useMemo(() => agreements.filter((a) => a.personId === personId), [agreements, personId]);

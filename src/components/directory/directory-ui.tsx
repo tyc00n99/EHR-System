@@ -366,6 +366,8 @@ export interface FilterOption<K extends string> {
   label: string;
   count: number;
   tone?: "neutral" | "warn" | "danger";
+  /** Printed in place of the count, e.g. a dollar figure. */
+  display?: string;
 }
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -419,7 +421,7 @@ export function InlineFilters<K extends string>({
           >
             {hot && <span aria-hidden="true" className={cn("size-1.5 rounded-full", o.tone === "danger" ? "bg-[#B91C1C]" : "bg-[#D97706]")} />}
             <span>{o.label}</span>
-            <span className="ux-seg-count">{o.count}</span>
+            <span className="ux-seg-count">{o.display ?? o.count}</span>
           </button>
         );
       })}

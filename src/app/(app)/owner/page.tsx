@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PeriodRangePill } from "@/components/period-range-pill";
-import { Badge, Card, Empty, Kpi, PageHeader, Table, Td, Th, Thead, Tr, cx } from "@/components/kit";
+import { Badge, Card, Empty, Kpi, Table, Td, Th, Thead, Tr, cx } from "@/components/kit";
 import { TrendChart } from "@/components/trend-chart";
 import { countOpenVisits, listAgreementsWithUsage, listAllCredentials, listPeople, listStaff, periodLines } from "@/db/queries";
 import { requireAbility } from "@/lib/auth";
@@ -8,17 +8,23 @@ import { complianceSummary, evaluateCompliance } from "@/lib/credentials";
 import { fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
 import { labelForCode } from "@/lib/hcpcs";
 import { currentPayPeriod, payPeriodFromParam, recentPayPeriods, shiftPayPeriod, type PayPeriod } from "@/lib/pay-period";
-import { getPayRules } from "@/db/pay-queries";
+import { getOvertimeRules, getPayRules } from "@/db/pay-queries";
+import { scheduledUnitsByAgreement } from "@/lib/auth-runway-server";
+import { caregiverWeekHours } from "@/db/owner-queries";
+import { currentRateTotals, lockedTotals } from "@/lib/rate-snapshot";
+import { expiringUnusedUnits, preventableOvertime, radarTotals, rankRadar } from "@/lib/revenue-radar";
+import { RevenueRadar } from "./radar";
+import { RateInspector, type InspectVisit } from "./rate-inspector";
 
 export const metadata = { title: "Agency performance" };
 
+/** Every figure here prices visits at the rates locked on them at completion (`lockedTotals`). */
 function summarize(lines: Awaited<ReturnType<typeof periodLines>>) {
-  const revenue = lines.reduce((n, l) => n + l.units * l.unitRate, 0);
-  const labor = lines.reduce((n, l) => n + (l.minutes / 60) * l.payRate, 0);
+  const { revenue, labor } = lockedTotals(lines);
   const hours = lines.reduce((n, l) => n + l.minutes, 0) / 60;
   const units = lines.reduce((n, l) => n + l.units, 0);
   const atRisk = lines.filter((l) => !l.signed || l.manual);
-  return { revenue, labor, margin: revenue - labor, hours, units, visits: lines.length, atRisk, atRiskRevenue: atRisk.reduce((n, l) => n + l.units * l.unitRate, 0) };
+  return { revenue, labor, margin: revenue - labor, hours, units, visits: lines.length, atRisk, atRiskRevenue: atRisk.reduce((n, l) => n + l.units * l.unitRate, 0), locked: lines.filter((l) => l.locked).length };
 }
 
 function isoDaysFromNow(days: number) {
@@ -47,7 +53,8 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
   const notStarted = period.start > new Date();
   const trendPeriods: PayPeriod[] = recentPayPeriods(6, rules, period);
 
-  const [lines, prevLines, trend, agreements, people, staffRows, creds, open] = await Promise.all([
+  const otRules = await getOvertimeRules();
+  const [lines, prevLines, trend, agreements, people, staffRows, creds, open, week] = await Promise.all([
     periodLines(period.start, period.end),
     periodLines(prev.start, prev.end),
     Promise.all(trendPeriods.map((p) => periodLines(p.start, p.end).then((l) => ({ p, s: summarize(l) })))),
@@ -56,6 +63,7 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
     listStaff(true),
     listAllCredentials(),
     countOpenVisits(),
+    caregiverWeekHours(otRules.workweekStartDay),
   ]);
   const now = summarize(lines), before = summarize(prevLines);
   const noWork = !notStarted && now.visits === 0;
@@ -69,6 +77,22 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
     .map((a) => ({ ...a, pctUsed: pct(a.unitsUsed, a.agreement.authorizedUnits), remainingValue: (a.agreement.authorizedUnits - a.unitsUsed) * Number(a.agreement.unitRate), expiringSoon: a.agreement.endDate <= in60 }))
     .filter((a) => a.pctUsed >= 75 || a.expiringSoon)
     .sort((x, y) => (x.agreement.endDate < y.agreement.endDate ? -1 : 1));
+  const booked = await scheduledUnitsByAgreement(activeAgreements.map((a) => a.agreement.id));
+  const radarRows = rankRadar([
+    ...expiringUnusedUnits(activeAgreements.map((a) => ({
+      id: a.agreement.id, personId: a.agreement.personId, personName: `${a.personFirst} ${a.personLast}`,
+      serviceCode: a.agreement.serviceCode, modifiers: a.agreement.modifiers, endDate: a.agreement.endDate,
+      authorizedUnits: a.agreement.authorizedUnits, usedUnits: a.unitsUsed, bookedUnits: booked.get(a.agreement.id) ?? 0, unitRate: Number(a.agreement.unitRate),
+    })), today),
+    ...preventableOvertime(week.rows, otRules, week.weekStart),
+  ]);
+  const radar = radarTotals(radarRows);
+  const atCurrent = currentRateTotals(lines);
+  const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" });
+  const inspect: InspectVisit[] = [...lines].sort((a, b) => b.clockInAt.getTime() - a.clockInAt.getTime()).slice(0, 6).map((l) => ({
+    ...l, id: l.visitId, day: dayFmt.format(l.clockInAt), client: l.personName, clientFirst: l.personName.split(" ")[0],
+    caregiver: l.staffName, code: [l.serviceCode, ...l.serviceModifiers].join(" "),
+  }));
   const bookValue = activeAgreements.reduce((n, a) => n + (a.agreement.authorizedUnits - a.unitsUsed) * Number(a.agreement.unitRate), 0);
 
   const staffCompliance = staffRows.map((s) => ({ s, ...complianceSummary(evaluateCompliance(s.hireDate, creds.get(s.id) ?? [])) }));
@@ -82,14 +106,22 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
   
   return (
     <div>
-      <PageHeader title="Agency performance" meta={<span>Billable revenue against gross pay, how fast authorizations are being used, and what is holding up claims, by pay period.</span>} />
-
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Link href={q(prev)} aria-label="Previous pay period" className="flex size-9 items-center justify-center rounded-[9px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]">‹</Link>
-        <PeriodRangePill base="/owner" period={{ start: period.startDate, end: period.endDate, label: period.label }} presets={[{ label: "This pay period", short: "Pay period", hint: current.label, param: `period=${current.startDate}` }, { label: "Last pay period", short: "Last period", hint: shiftPayPeriod(current, -1, rules).label, param: `period=${shiftPayPeriod(current, -1, rules).startDate}` }]} />
-        <Link href={q(shiftPayPeriod(period, 1, rules))} aria-label="Next pay period" className="flex size-9 items-center justify-center rounded-[9px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]">›</Link>
-        {!isCurrent && <Link href="/owner" className="text-[13px] text-primary hover:underline">Jump to current</Link>}
-        {open.length > 0 && <span className="ml-auto text-[13px] text-muted-foreground"><span className="font-medium text-primary">{open.length}</span> visit{open.length === 1 ? "" : "s"} in progress right now</span>}
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1>Agency performance</h1>
+          <p className="mt-1 text-[14.5px] text-muted-foreground">Margin summary, revenue you can still recover, and the rates each visit was locked at.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!notStarted && now.visits > 0 && (
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-ok-soft px-3 text-[13px] font-medium text-ok tabular-nums" title="Revenue, labor and margin use the rates frozen on each visit when it was completed.">
+              <span aria-hidden className="size-1.5 rounded-full bg-ok" />Rates locked on {now.locked} {now.locked === 1 ? "visit" : "visits"}
+            </span>
+          )}
+          <Link href={q(prev)} aria-label="Previous pay period" className="tap-press flex size-9 items-center justify-center rounded-[9px] bg-card shadow-card hover:bg-hover">‹</Link>
+          <PeriodRangePill base="/owner" period={{ start: period.startDate, end: period.endDate, label: period.label }} presets={[{ label: "This pay period", short: "Pay period", hint: current.label, param: `period=${current.startDate}` }, { label: "Last pay period", short: "Last period", hint: shiftPayPeriod(current, -1, rules).label, param: `period=${shiftPayPeriod(current, -1, rules).startDate}` }]} />
+          <Link href={q(shiftPayPeriod(period, 1, rules))} aria-label="Next pay period" className="tap-press flex size-9 items-center justify-center rounded-[9px] bg-card shadow-card hover:bg-hover">›</Link>
+          {!isCurrent && <Link href="/owner" className="text-[13px] text-clay-text hover:underline">Jump to current</Link>}
+        </div>
       </div>
 
       {notStarted ? (
@@ -98,13 +130,19 @@ export default async function OwnerPage({ searchParams }: PageProps<"/owner">) {
           <p className="mt-1 text-[13px] text-muted-foreground">Nothing to measure until {period.label.split(" – ")[0]}. Use the arrows to look back at a period that has been worked, or jump to the current one.</p>
         </Card>
       ) : (
-        <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Kpi label="Billable this period" value={fmtMoney(now.revenue)} note={noWork ? "No notes in this period yet" : isCurrent ? `Day ${daysElapsed} of 14, last period ${fmtMoney(before.revenue)}` : <Delta now={now.revenue} prev={before.revenue} />} spark={sparkRev} href="/billing" />
-          <Kpi label="Profit expectations" value={noWork ? "—" : fmtMoney(now.margin)} note={noWork ? "Nothing billed yet" : `${pct(now.margin, now.revenue)}% of billable, gross pay ${fmtMoney(now.labor)}`} tone={!noWork && now.margin < 0 ? "danger" : undefined} spark={sparkMargin} />
-          <Kpi label="Caregiver hours" value={now.hours.toFixed(1)} note={noWork ? "No completed notes yet" : `${now.visits} completed note${now.visits === 1 ? "" : "s"}, ${now.units} units`} spark={sparkHours} href="/visits" />
-          <Kpi label="Revenue at risk" value={noWork ? "—" : fmtMoney(now.atRiskRevenue)} note={noWork ? "Nothing to check yet" : now.atRisk.length ? `${now.atRisk.length} note${now.atRisk.length === 1 ? "" : "s"} unsigned or manual` : "Every note signed and captured live"} tone={now.atRisk.length ? "warn" : undefined} href="/billing" />
+        <div className="mb-5 grid gap-3 md:grid-cols-3">
+          <Kpi label="Billable revenue" value={fmtMoney(now.revenue)} note={noWork ? "No notes in this period yet" : isCurrent ? <>Day {daysElapsed} of 14, last period {fmtMoney(before.revenue)}</> : <Delta now={now.revenue} prev={before.revenue} />} spark={sparkRev} href="/billing" />
+          <Kpi label="Gross caregiver labor" value={fmtMoney(now.labor)} note={noWork ? "No completed notes yet" : `${pct(now.labor, now.revenue)}% labor ratio, ${now.hours.toFixed(1)} hours`} spark={sparkHours} />
+          <Kpi label="Operating margin" value={noWork ? "None yet" : fmtMoney(now.margin)} note={noWork ? "Nothing billed yet" : `${pct(now.margin, now.revenue)}% net margin, snapshot locked`} tone={!noWork && now.margin < 0 ? "danger" : undefined} spark={sparkMargin} />
         </div>
       )}
+
+      <div className="mb-6 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <RevenueRadar rows={radarRows} totals={radar} weeklyHours={otRules.weeklyHours} />
+        <RateInspector visits={inspect} drift={0} atCurrent={atCurrent.margin - now.margin} />
+      </div>
+
+      {open.length > 0 && <p className="mb-3 text-[13px] text-muted-foreground tabular-nums"><span className="font-medium text-text-strong">{open.length}</span> {open.length === 1 ? "visit" : "visits"} in progress right now</p>}
 
       <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1fr]">
         <Card title="What you bill against what you pay" description="Billable revenue and caregiver gross pay, last six pay periods. Hover for the numbers." padded>
