@@ -1,0 +1,70 @@
+# Merge gate (Dec 14, 2026). Every pull request and every push to main must type-check, lint and pass
+# the test suite on Node 20 and 22, and the Expo caregiver app must still type-check against the
+# shared API contract. No production secret is used or needed: DATABASE_URL is left unset, so the
+# tests run on in-memory PGlite with the real migrations (src/evv/__tests__/harness.ts).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Never let a test or a typegen reach a real database or vendor.
+  DATABASE_URL: ""
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  web:
+    name: Web (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Type-check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        # Node 20's test runner does not expand quoted globs (Node 21+ does), so let the shell do it there.
+        run: |
+          if [ "${{ matrix.node }}" = "20" ]; then
+            node --import tsx --test src/evv/__tests__/*.test.ts src/billing/__tests__/*.test.ts
+          else
+            npm test
+          fi
+
+  mobile:
+    name: Mobile app type-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - name: Type-check
+        run: npm run typecheck
