@@ -3,6 +3,9 @@
  * (`./claims` does it in bulk). Every check names its rule id, its source and where to fix it.
  */
 import { check, type Check, type Severity } from "./rules";
+import { travelMessage, type TravelConflict } from "@/evv/travel";
+import { HIT_PCT } from "@/lib/note-similarity";
+import type { PlanDocsResult } from "@/lib/plan-docs";
 
 export { blocking, warnings, type Check, type RuleSource } from "./rules";
 
@@ -64,7 +67,18 @@ export interface ReadinessFacts {
   qualification?: { backgroundClearedOn: string | null; annualTrainingOn: string | null; hireDate: string };
   /** Hours this caregiver's completed notes add up to on the date of service. */
   dayHours?: number;
+  /** The worst implausible hop between this visit and the caregiver's visit before or after it (`detectImpossibleTravel`). */
+  travelConflict?: TravelConflict | null;
+  /** The note's stored Audit Protection score, 0 to 100, and what a score at or over the hit line does. */
+  noteSimilarityPct?: number | null;
+  noteSimilarityPolicy?: ShieldPolicy;
+  /** Support plan and abuse prevention plan, read on the date of service (`planDocsOn`). */
+  clientPlanDocs?: PlanDocsResult | null;
+  clientPlanDocsPolicy?: ShieldPolicy;
 }
+
+/** How hard an Audit Shield policy rule bites. Both default to "warn". */
+export type ShieldPolicy = "off" | "warn" | "block";
 
 export interface Overlap { visitId: string; personName: string; at: Date; end?: Date | null }
 
@@ -147,6 +161,16 @@ export function readiness(f: ReadinessFacts): Check[] {
     if (!q.backgroundClearedOn || q.backgroundClearedOn > f.date) block("staff_background", "No NetStudy 2.0 clearance on file for the date of service", staffFix);
     const due = addYear(q.annualTrainingOn ?? q.hireDate);
     if (due < f.date) block("staff_training", `Annual training lapsed ${due}`, staffFix);
+  }
+  if (f.travelConflict) (f.travelConflict.severity === "block" ? block : warn)("impossible_travel", travelMessage(f.travelConflict), `?visit=${f.travelConflict.otherVisitId}`);
+  const simPolicy = f.noteSimilarityPolicy ?? "warn";
+  if (simPolicy !== "off" && f.noteSimilarityPct != null && f.noteSimilarityPct >= HIT_PCT) (simPolicy === "block" ? block : warn)("note_similarity", `Note is ${Math.round(f.noteSimilarityPct)}% similar to an earlier shift note; review before billing`, note);
+  const planPolicy = f.clientPlanDocsPolicy ?? "warn";
+  if (planPolicy !== "off" && f.clientPlanDocs) {
+    const add = planPolicy === "block" ? block : warn;
+    const docsFix = `${person}?tab=documents`;
+    if (f.clientPlanDocs.missing.length) add("client_plan_docs", `Missing current ${f.clientPlanDocs.missing.join(" and ")} on file for ${f.date}`, docsFix);
+    for (const x of f.clientPlanDocs.expired) add("client_plan_docs", `${x.label} expired ${x.expiredOn}, before this date of service`, docsFix);
   }
   if (f.dayHours !== undefined && f.dayHours > 16) (f.dayHours > 24 ? block : warn)("impossible_day", `The caregiver has ${f.dayHours.toFixed(1)} h of notes on ${f.date}`, note);
 
