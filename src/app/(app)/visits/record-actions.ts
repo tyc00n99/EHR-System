@@ -145,7 +145,7 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
   });
   if (scored) {
     // The rolling rule never blocks the signature that was just saved.
-    try { if (await applyRollingRule(db, { userId: user.id }, v.staffId)) revalidatePath("/tasks"); }
+    try { if (await applyRollingRule(db, { userId: user.id }, v.staffId)) revalidatePath("/compliance"); }
     catch (err) { console.error("audit protection rule failed", err instanceof Error ? err.message : "unknown"); }
   }
   revalidateVisit(v.id, v.personId);

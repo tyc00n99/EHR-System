@@ -1,0 +1,72 @@
+/*
+ * Compliance hub, Option 3 (Unified Audit Matrix, Dec 14, 2026). Tycoon's 1W surface palette for this
+ * page, defined once here and read by the components as var(--cp-*). On :root so the portaled
+ * popovers and the staff drawer resolve them too.
+ */
+:root {
+  --cp-canvas: #faf9f7;
+  --cp-sheet: #ffffff;
+  --cp-recess: #f3f1ed;
+  --cp-line: #ecebe9;
+  --cp-line2: #e5e3df;
+  --cp-ink: #1a1816;
+  --cp-ink2: #68625a;
+  --cp-hint: #8c857d;
+  --cp-green: #2f6b4f;
+  --cp-green-hover: #285c44;
+  --cp-green-soft: #ebf4ef;
+  --cp-green-ring: #cfe3d7;
+  --cp-warn: #9a5b13;
+  --cp-warn-soft: #fcf6ec;
+  --cp-warn-ring: #eed9bb;
+  --cp-danger: #a62b2b;
+  --cp-danger-soft: #fbf1f1;
+  --cp-danger-ring: #efcfcf;
+  --cp-orange: #c46a1a;
+  --cp-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.cp-num { font-variant-numeric: tabular-nums; }
+
+/* Floating pieces grow from where they were opened, never from nothing. */
+.cp-pop {
+  transform-origin: var(--transform-origin, top left);
+  transition-property: opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: var(--cp-ease);
+}
+.cp-pop[data-starting-style],
+.cp-pop[data-ending-style] { opacity: 0; transform: scale(0.96); }
+
+.cp-ribbon-pop {
+  transform-origin: top left;
+  animation: cp-grow 160ms var(--cp-ease);
+}
+.cp-ribbon-pop[data-align="right"] { transform-origin: top right; }
+@keyframes cp-grow { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+
+.cp-drawer {
+  transition-property: transform, opacity;
+  transition-duration: 220ms;
+  transition-timing-function: var(--cp-ease);
+}
+.cp-drawer[data-starting-style],
+.cp-drawer[data-ending-style] { transform: translateX(100%); }
+.cp-backdrop { transition-property: opacity; transition-duration: 200ms; transition-timing-function: var(--cp-ease); }
+.cp-backdrop[data-starting-style],
+.cp-backdrop[data-ending-style] { opacity: 0; }
+
+.cp-press { transition-property: transform, background-color, border-color, color; transition-duration: 120ms; transition-timing-function: var(--cp-ease); }
+.cp-press:active { transform: scale(0.97); }
+
+/* Segmented thumb and pills: colour only, no travel. */
+.cp-seg { transition-property: background-color, color, box-shadow; transition-duration: 150ms; transition-timing-function: var(--cp-ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-pop, .cp-drawer, .cp-backdrop, .cp-press, .cp-seg { transition-property: opacity; }
+  .cp-pop[data-starting-style], .cp-pop[data-ending-style] { transform: none; }
+  .cp-drawer[data-starting-style], .cp-drawer[data-ending-style] { transform: none; opacity: 0; }
+  .cp-press:active { transform: none; }
+  .cp-ribbon-pop { animation: cp-fade 120ms linear; }
+}
+@keyframes cp-fade { from { opacity: 0; } to { opacity: 1; } }
