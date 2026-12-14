@@ -12,9 +12,9 @@ import { MED_STATUSES, OUTCOME_STATUSES, ampm, composeMedLog, medLogComplete, pa
 import { TimeInput } from "@/components/time-input";
 import type { ActionState } from "@/lib/validation";
 import { AssistantChat } from "@/components/assistant/assistant-chat";
-import { Dictation } from "@/components/assistant/dictation";
+import { VoiceDictationBar } from "@/components/voice-dictation-bar";
 import { VoiceGlowScope, VoiceGlowTarget } from "@/components/voice-glow";
-import { acceptNote, cleanDictation, draftProgressReview, recordMedAdmin, returnNote, saveDocumentation, signVisitWithCode } from "../record-actions";
+import { acceptNote, draftProgressReview, recordMedAdmin, returnNote, saveDocumentation, signVisitWithCode } from "../record-actions";
 
 /**
  * The staff documentation form (Dec 9, 2026, the user's statute-backed mockup). Four numbered
@@ -200,9 +200,9 @@ export function RecordForm({
             <VoiceGlowScope>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="mr-auto text-[13.5px] text-muted-foreground">What {personFirst} did, the support given, and progress. Objective, past tense, in English.</span>
-              {!locked && <Dictation onText={(t) => setNote((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} clean={aiReady ? (spoken) => cleanDictation(visitId, spoken) : undefined} />}
               {aiReady && <Button type="button" variant="secondary" onClick={draft} disabled={drafting} className="h-7 gap-1.5 text-[13px]">{drafting ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}{drafting ? "Drafting" : "Draft from what I marked"}</Button>}
             </div>
+            {!locked && <div className="mb-2"><VoiceDictationBar personId={personId} clientFirst={personFirst} onInsert={(t) => setNote((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t))} /></div>}
             <VoiceGlowTarget borderRadius={10}>
               <MarkedTextarea name="shiftNote" value={note} onChange={setNote} ranges={locked ? [] : audit.ranges} warn={audit.warn && !locked} placeholder={`${personFirst} …`} />
             </VoiceGlowTarget>
