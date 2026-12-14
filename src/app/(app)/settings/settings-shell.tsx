@@ -26,7 +26,12 @@ export function SettingsShell({ current, allowed, org, statuses, lastUpdated, ch
             <SettingsSidebar current={current} org={org} health={health} allowed={allowed} />
           </aside>
           <div className="min-w-0">
-            {statuses && <ConnectionRibbon key={current} group={section.group} title={section.label} initial={statuses} />}
+            {statuses ? <ConnectionRibbon key={current} group={section.group} title={section.label} initial={statuses} /> : (
+              <div className="mb-4 min-w-0">
+                <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--st-green)]">{section.group}</div>
+                <h1 className="mt-1 truncate" style={{ fontFamily: "var(--font-sans)", fontSize: 26, lineHeight: "32px", fontWeight: 600, letterSpacing: "-0.02em", color: "var(--st-ink)" }}>{section.label}</h1>
+              </div>
+            )}
             <div className={`${statuses ? "mt-4 " : ""}rounded-2xl border border-[var(--st-line)] bg-[var(--st-sheet)] px-5 pb-5 md:px-7 md:pb-7`}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--st-line)] py-5">
                 <p className="max-w-[65ch] text-[14.5px] text-[var(--st-ink2)]">{section.description}</p>

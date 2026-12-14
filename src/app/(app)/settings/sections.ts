@@ -1,5 +1,5 @@
 /**
- * The eight Settings sections, their rail groups, and the field-level search index (Dec 14, 2026).
+ * The Settings sections, their rail groups, and the field-level search index (Dec 14, 2026).
  * Client-safe: the rail, the ribbon and the search all read it. `anchor` is the id of the split row
  * a result scrolls to.
  */
@@ -10,19 +10,19 @@ export type Health = "ok" | "warn" | "off";
 
 export const SECTIONS: { key: SectionKey; label: string; group: string; description: string; icon: "building" | "shield" | "file" | "clock" | "pulse" | "receipt" | "wallet" | "message" | "sites" | "services" | "history"; /** Who may open it: Settings itself, or Sites & programs (supervisors keep this one). */ gate: "settings" | "manage_sites" }[] = [
   { key: "organization", label: "Organization", group: "Agency", description: "License holder details, identifiers, and security", icon: "building", gate: "settings" },
+  { key: "sites", label: "Sites & programs", group: "Agency", description: "Licensed physical settings, residential locations, and the 245D programs run at each.", icon: "sites", gate: "manage_sites" },
+  { key: "services", label: "245D services", group: "Agency", description: "Every service type the 245D license governs, with its waivers and planning track across Minnesota waiver programs.", icon: "services", gate: "manage_sites" },
   { key: "roles", label: "Roles & Permissions", group: "Agency", description: "Supervisor and direct support capabilities", icon: "shield", gate: "settings" },
   { key: "documents", label: "Client Documents", group: "Agency", description: "245D required checklist and renewal cadences", icon: "file", gate: "settings" },
-  { key: "sites", label: "Sites & programs", group: "Agency", description: "Licensed sites and the 245D programs delivered at each", icon: "sites", gate: "manage_sites" },
-  { key: "services", label: "245D services", group: "Agency", description: "Every service type the 245D license governs, with its waivers and planning track", icon: "services", gate: "manage_sites" },
+  { key: "audit", label: "Audit log", group: "Agency", description: "Every client, staff, credential, EVV and SSN access event, with who did it and when. Newest first.", icon: "history", gate: "settings" },
   { key: "pay", label: "Pay & Overtime", group: "Payroll & Time", description: "Pay periods and overtime rules", icon: "clock", gate: "settings" },
   { key: "evv", label: "EVV & HHAeXchange", group: "Compliance & Billing", description: "MN aggregator, geofence, and HCPCS rules", icon: "pulse", gate: "settings" },
   { key: "waystar", label: "Waystar Billing", group: "Compliance & Billing", description: "837P SFTP clearinghouse and payer routes", icon: "receipt", gate: "settings" },
   { key: "quickbooks", label: "QuickBooks Payroll", group: "Connected Services", description: "Payroll export, mapping, and connected accounts", icon: "wallet", gate: "settings" },
   { key: "sms", label: "SMS Notifications", group: "Connected Services", description: "Twilio signing-code texts and client consent", icon: "message", gate: "settings" },
-  { key: "audit", label: "Audit log", group: "Security", description: "Every write, sign-in, reveal and export, with who did it and when", icon: "history", gate: "settings" },
 ];
 
-export const GROUPS = ["Agency", "Payroll & Time", "Compliance & Billing", "Connected Services", "Security"] as const;
+export const GROUPS = ["Agency", "Payroll & Time", "Compliance & Billing", "Connected Services"] as const;
 
 /** The sections this login may open: everything with Settings, Sites & programs and 245D services with manage_sites. */
 export function allowedSections(abilities: readonly string[]): SectionKey[] {
