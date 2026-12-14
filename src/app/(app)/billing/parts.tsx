@@ -17,8 +17,8 @@ export const MONO = "tabular-nums";
 // Identifiers (PMI, Auth ID, HCPCS code, CARC/RARC) keep IBM Plex Mono; figures and dates read in Geist tabular.
 export const IDENT = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
 export const KICKER = "text-[11px] font-semibold uppercase tracking-[0.08em]";
-export const TONAL = "inline-flex h-9 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-[9px] bg-[#F6F6F7] px-3 text-[13.5px] font-medium text-[#1A1816] transition-colors hover:bg-[#EEEEEF] disabled:opacity-50";
-export const PRIMARY = "inline-flex h-9 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-[9px] bg-primary px-4 text-[13.5px] font-medium text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40";
+export const TONAL = "transition-[color,background-color,transform] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 inline-flex h-9 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-[9px] bg-[#F6F6F7] px-3 text-[13.5px] font-medium text-[#1A1816] hover:bg-[#EEEEEF] disabled:opacity-50";
+export const PRIMARY = "transition-[color,background-color,transform] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 inline-flex h-9 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-[9px] bg-primary px-4 text-[13.5px] font-medium text-primary-foreground hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40";
 
 export const money = (cents: number) => `${cents < 0 ? "-" : ""}$${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const moneyShort = (cents: number) => `$${Math.round(cents / 100).toLocaleString("en-US")}`;
@@ -48,7 +48,7 @@ export function Pill({ mark, dot, className }: { mark: Mark; dot?: boolean; clas
 export function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: ReactNode; dot?: boolean }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 text-[13px] font-medium transition-colors", on ? "bg-[#FDF2EE] text-[#8F3F29]" : "bg-[#F6F6F7] text-[#46413C] hover:bg-[#EEEEEF]")}>
+      className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 text-[13px] font-medium transition-[color,background-color,transform] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100", on ? "bg-[#FDF2EE] text-[#8F3F29]" : "bg-[#F6F6F7] text-[#46413C] hover:bg-[#EEEEEF]")}>
       {dot && <span aria-hidden className="size-1.5 rounded-full bg-[#A62B2B]" />}{children}
     </button>
   );

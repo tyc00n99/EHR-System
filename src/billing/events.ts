@@ -8,7 +8,7 @@ import { billingEvents } from "@/db/schema";
 
 export type BillingAction =
   | "scrub.export" | "trim" | "unit_cap" | "unit_cap.remove" | "export.837p" | "export.payroll"
-  | "remittance.upload" | "denial.rebill" | "denial.appeal" | "sign_link";
+  | "remittance.upload" | "denial.rebill" | "denial.void" | "denial.resubmit" | "denial.appeal" | "sign_link";
 
 export function billingEvent(db: Executor, actor: Actor, e: { orgId: string; action: BillingAction; visitId?: string | null; claimId?: string | null; before?: unknown; after?: unknown; reason?: string | null }) {
   return audited(db, actor).insert(billingEvents, {
