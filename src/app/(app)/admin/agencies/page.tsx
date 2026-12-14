@@ -2,7 +2,8 @@ import { Badge, Card, Empty, Notice, PageHeader, Table, Td, Th, Thead, Tr, type 
 import { getDb, runAsSystem } from "@/db";
 import { listAgencies } from "@/lib/platform/agencies";
 import { requirePlatformAdmin } from "@/lib/platform/guard";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
+import { cronHealth, type CronHealthRow } from "@/lib/cron-heartbeat";
 import { emailConfigured } from "@/lib/email";
 import { stripeConfigured, stripeCustomerUrl } from "@/lib/stripe";
 import { AgencyActions, CreateAgency, PlatformAccess } from "./console";
@@ -24,7 +25,10 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
 export default async function AgenciesPage() {
   const me = await requirePlatformAdmin();
   const db = await getDb();
-  const agencies = await runAsSystem(() => listAgencies(db));
+  const [agencies, crons] = await Promise.all([
+    runAsSystem(() => listAgencies(db)),
+    runAsSystem(() => cronHealth(db)).catch(() => null),
+  ]);
   const stripeOn = stripeConfigured();
   return (
     <div>
@@ -97,11 +101,71 @@ export default async function AgenciesPage() {
           </Table>
         )}
       </Card>
+      <CronPanel rows={crons} />
       <div className="mt-6 max-w-xl">
         <Card title="Platform access" description="Logins that can open this console. Never granted from an agency's own Settings." padded>
           <PlatformAccess />
         </Card>
       </div>
+    </div>
+  );
+}
+
+const CRON_STATUS: Record<CronHealthRow["status"], { label: string; tone: Tone }> = {
+  ok: { label: "OK", tone: "ok" },
+  failed: { label: "Failed", tone: "danger" },
+  running: { label: "Running", tone: "accent" },
+  never: { label: "No runs yet", tone: "neutral" },
+};
+
+function every(min: number): string {
+  if (min === 0) return "Not scheduled";
+  if (min < 60) return `Every ${min} min`;
+  if (min < 1440) return `Every ${min / 60} h`;
+  return min === 1440 ? "Daily" : "Weekly";
+}
+
+/** System & Cron Health: names, times, HTTP status and failure counts. Nothing about any agency. */
+function CronPanel({ rows }: { rows: CronHealthRow[] | null }) {
+  return (
+    <div className="mt-6">
+      <Card title="System & Cron Health" description="Each scheduled job's last run. Two failures in a row send one alert to OPS_ALERT_WEBHOOK_URL or OPS_ALERT_EMAIL.">
+        {!rows ? (
+          <div className="px-5 py-4 text-muted-foreground">Run history could not be read.</div>
+        ) : (
+          <Table>
+            <Thead>
+              <Th>Job</Th>
+              <Th>Schedule</Th>
+              <Th>Last run</Th>
+              <Th>Status</Th>
+              <Th align="right">HTTP</Th>
+              <Th align="right">Failures in a row</Th>
+            </Thead>
+            <tbody>
+              {rows.map((r) => {
+                const st = CRON_STATUS[r.status];
+                return (
+                  <Tr key={r.name}>
+                    <Td strong wrap>
+                      <div>{r.label}</div>
+                      <div className="text-[13px] font-normal text-muted-foreground">{r.name}</div>
+                    </Td>
+                    <Td>{every(r.everyMinutes)}</Td>
+                    <Td>
+                      {r.lastStartedAt ? fmtDateTime(r.lastStartedAt) : "Never"}
+                      {r.overdue && <div className="text-[13px] text-warn">Overdue</div>}
+                    </Td>
+                    <Td><Badge tone={st.tone}>{st.label}</Badge></Td>
+                    <Td align="right">{r.httpStatus ?? ""}</Td>
+                    <Td align="right">{r.consecutiveFailures > 0 ? <span className={r.consecutiveFailures >= 2 ? "text-danger" : undefined}>{r.consecutiveFailures}</span> : 0}</Td>
+                  </Tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        )}
+      </Card>
     </div>
   );
 }

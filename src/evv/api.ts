@@ -12,6 +12,7 @@ import { SESSION_COOKIE, abilitiesFor, loginRequired, type CurrentUser, type Rol
 import { makeCtx, type EvvCtx } from "./context";
 import { hasEvvPermission, type EvvPermission } from "./permissions";
 import { EvvError } from "./visits";
+import { checkRate, RATE_RULES, type RateRule } from "@/lib/rate-limit";
 
 export interface EvvRequestContext { ctx: EvvCtx; user: CurrentUser }
 
@@ -45,20 +46,10 @@ async function openAccessUser(): Promise<CurrentUser | null> {
 
 /* ---------- rate limiting ---------- */
 
-const buckets = new Map<string, { tokens: number; at: number }>();
-const RATE = { capacity: 60, refillPerSecond: 1 };
-
-/** Token bucket per caller, per process. On serverless each instance has its own; the
- *  idempotency keys are what make a burst harmless, this keeps it cheap. */
-export function rateLimit(key: string, now = Date.now()): boolean {
-  const b = buckets.get(key) ?? { tokens: RATE.capacity, at: now };
-  b.tokens = Math.min(RATE.capacity, b.tokens + ((now - b.at) / 1000) * RATE.refillPerSecond);
-  b.at = now;
-  if (b.tokens < 1) { buckets.set(key, b); return false; }
-  b.tokens -= 1;
-  buckets.set(key, b);
-  if (buckets.size > 10_000) buckets.clear();
-  return true;
+/** Distributed per-user limit (src/lib/rate-limit.ts): shared by every serverless instance. */
+export async function rateLimitUser(rule: RateRule, userId: string): Promise<void> {
+  const r = await checkRate(rule, userId);
+  if (!r.ok) throw new EvvError(429, "RATE_LIMITED", "Too many requests. Try again in a moment.", { retryAfterSec: r.retryAfterSec });
 }
 
 /* ---------- request → context ---------- */
@@ -67,7 +58,7 @@ export async function authenticate(req: Request, permission: EvvPermission): Pro
   const token = tokenFrom(req);
   const user = (token ? await userFromToken(token) : null) ?? (await openAccessUser());
   if (!user) throw new EvvError(401, "UNAUTHENTICATED", "Sign in to use the EVV API.");
-  if (!rateLimit(user.id)) throw new EvvError(429, "RATE_LIMITED", "Too many requests. Try again in a moment.");
+  await rateLimitUser(RATE_RULES.evvUser, user.id);
   if (!hasEvvPermission(user, permission)) throw new EvvError(403, "FORBIDDEN", `This action needs ${permission}.`);
   // The caller's own agency, never a guess: the context's handle is bound to it (row-level security).
   return { ctx: makeCtx(await getDb(), user.organizationId, user.id), user };
@@ -89,7 +80,13 @@ export function ok(body: unknown, status = 200): Response {
 
 /** Errors are structured, never stack traces, never PHI. */
 export function fail(e: unknown): Response {
-  if (e instanceof EvvError) return Response.json({ error: { code: e.code, message: e.message } }, { status: e.status, headers: { "cache-control": "no-store" } });
+  if (e instanceof EvvError) {
+    const retry = e.status === 429 ? Number((e.extra as { retryAfterSec?: unknown } | undefined)?.retryAfterSec) || 60 : null;
+    return Response.json(
+      { error: { code: e.code, message: e.message, ...(retry ? { retryAfterSeconds: retry } : {}) } },
+      { status: e.status, headers: { "cache-control": "no-store", ...(retry ? { "Retry-After": String(retry) } : {}) } },
+    );
+  }
   if (e instanceof z.ZodError) return Response.json({ error: { code: "VALIDATION", message: "Check the request fields.", fields: e.issues.map((i) => ({ path: i.path.join("."), message: i.message })) } }, { status: 422, headers: { "cache-control": "no-store" } });
   console.error("evv api error:", e instanceof Error ? e.message : "unknown");
   return Response.json({ error: { code: "INTERNAL", message: "Something went wrong." } }, { status: 500, headers: { "cache-control": "no-store" } });

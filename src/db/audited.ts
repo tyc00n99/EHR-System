@@ -10,6 +10,7 @@ import type { Db } from "./index";
 /** A database or an open transaction. Nested calls become savepoints. */
 export type Executor = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 import { auditLog, users } from "./schema";
+import { invalidateShell } from "@/lib/shell-tag";
 import { sanitizePhiMeta, type PhiAccessAction, type PhiMeta } from "@/lib/phi-audit";
 
 type TableWithId = PgTable & { id: PgTable["_"]["columns"][string] };
@@ -56,11 +57,13 @@ const orgField = (id: string | undefined) => (id ? { organizationId: id } : {});
 export function audited(db: Executor, actor: Actor) {
   return {
     async insert<T extends TableWithId>(table: T, values: InferInsertModel<T>): Promise<InferSelectModel<T>> {
-      return db.transaction(async (tx) => {
+      let org: string | undefined;
+      const out = await db.transaction(async (tx) => {
         const [row] = (await tx.insert(table).values(values as never).returning()) as InferSelectModel<T>[];
+        org = await orgFor(tx, actor, row);
         await tx.insert(auditLog).values({
           actorUserId: actor.userId,
-          ...orgField(await orgFor(tx, actor, row)),
+          ...orgField(org),
           action: "insert",
           tableName: getTableName(table),
           recordId: String((row as { id: unknown }).id),
@@ -69,6 +72,8 @@ export function audited(db: Executor, actor: Actor) {
         });
         return row;
       });
+      invalidateShell(org);
+      return out;
     },
 
     async update<T extends TableWithId>(
@@ -76,7 +81,8 @@ export function audited(db: Executor, actor: Actor) {
       id: string,
       values: PgUpdateSetSource<T>,
     ): Promise<InferSelectModel<T>> {
-      return db.transaction(async (tx) => {
+      let org: string | undefined;
+      const out = await db.transaction(async (tx) => {
         const [before] = (await tx.select().from(table as PgTable).where(eq(table.id, id))) as InferSelectModel<T>[];
         if (!before) throw new Error(`${getTableName(table)} ${id} not found`);
         const [after] = (await tx
@@ -86,7 +92,7 @@ export function audited(db: Executor, actor: Actor) {
           .returning()) as InferSelectModel<T>[];
         await tx.insert(auditLog).values({
           actorUserId: actor.userId,
-          ...orgField(await orgFor(tx, actor, after)),
+          ...orgField((org = await orgFor(tx, actor, after))),
           action: "update",
           tableName: getTableName(table),
           recordId: id,
@@ -95,16 +101,19 @@ export function audited(db: Executor, actor: Actor) {
         });
         return after;
       });
+      invalidateShell(org);
+      return out;
     },
 
     async delete<T extends TableWithId>(table: T, id: string): Promise<void> {
-      return db.transaction(async (tx) => {
+      let org: string | undefined;
+      await db.transaction(async (tx) => {
         const [before] = (await tx.select().from(table as PgTable).where(eq(table.id, id))) as InferSelectModel<T>[];
         if (!before) throw new Error(`${getTableName(table)} ${id} not found`);
         await tx.delete(table).where(eq(table.id, id));
         await tx.insert(auditLog).values({
           actorUserId: actor.userId,
-          ...orgField(await orgFor(tx, actor, before)),
+          ...orgField((org = await orgFor(tx, actor, before))),
           action: "delete",
           tableName: getTableName(table),
           recordId: id,
@@ -112,6 +121,7 @@ export function audited(db: Executor, actor: Actor) {
           after: null,
         });
       });
+      invalidateShell(org);
     },
 
     /** Record a non-row event such as login, logout, or revealing a protected field. */

@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { signIn } from "@/lib/auth";
+import { checkRates, clientIp, RATE_RULES, waitPhrase } from "@/lib/rate-limit";
 import { isNativeApp, NATIVE_HOME, safeNext } from "@/lib/native-app";
 import type { ActionState } from "@/lib/validation";
 
@@ -11,6 +12,10 @@ export async function loginAction(_prev: ActionState, fd: FormData): Promise<Act
   const identifier = String(fd.get("identifier") ?? fd.get("email") ?? "").trim();
   const password = String(fd.get("password") ?? "");
   if (!identifier || !password) return { message: "Enter your username and password." };
+  // Brute-force guard shared by every instance: 10 tries per 5 minutes per network address and per
+  // identifier. It sits in front of the per-login lockout, which still applies.
+  const limit = await checkRates([[RATE_RULES.authIp, clientIp(await headers())], [RATE_RULES.authIdentifier, identifier]]);
+  if (!limit.ok) return { message: `Too many sign-in attempts. Try again in ${waitPhrase(limit.retryAfterSec)}.` };
   const keepLoggedIn = fd.get("keepLoggedIn") === "on";
   const next = safeNext(fd.get("next"));
   const result = await signIn(identifier, password, { keepLoggedIn, next });

@@ -15,7 +15,7 @@ import { localDate } from "./time";
 import { REASON, type ReasonCode } from "./types";
 
 export class EvvError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+  constructor(readonly status: number, readonly code: string, message: string, readonly extra?: Record<string, unknown>) { super(message); }
 }
 
 /** Loads one visit inside the tenant. Anything outside the tenant is simply not found. */

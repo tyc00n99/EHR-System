@@ -4,6 +4,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -228,6 +229,46 @@ export const billingMeterReports = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("billing_meter_reports_identifier_idx").on(t.identifier), index("billing_meter_reports_org_idx").on(t.organizationId)],
+);
+
+/**
+ * Distributed rate limiting (Dec 14, 2026): one row per limiter key, a sliding-window counter
+ * shared by every serverless instance (`src/lib/rate-limit.ts`). Platform bookkeeping, not agency
+ * data: no organization_id, read and written only as the system. The key is a rule name plus a
+ * SHA-256 of the subject, so no IP address, email or user id is stored in the clear.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    /** Start of the current window, epoch milliseconds. */
+    windowStart: bigint("window_start", { mode: "number" }).notNull(),
+    count: integer("count").notNull().default(0),
+    prevCount: integer("prev_count").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("rate_limits_expires_idx").on(t.expiresAt)],
+);
+
+/**
+ * Cron heartbeat (Dec 14, 2026): one row per scheduled run, written by `withCronHeartbeat`.
+ * `summary` holds counts and status codes only, never PHI, names or record ids. No
+ * organization_id: a run covers every agency. Read and written only as the system.
+ */
+export const cronRuns = pgTable(
+  "cron_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cronName: text("cron_name").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    ok: boolean("ok"),
+    httpStatus: integer("http_status"),
+    durationMs: integer("duration_ms"),
+    summaryJson: jsonb("summary_json").$type<Record<string, number>>(),
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
+  },
+  (t) => [index("cron_runs_name_started_idx").on(t.cronName, t.startedAt)],
 );
 
 export const payFrequency = pgEnum("pay_frequency", ["weekly", "biweekly", "semimonthly", "monthly"]);
