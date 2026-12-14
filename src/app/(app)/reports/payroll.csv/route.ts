@@ -29,8 +29,10 @@ export async function GET(req: Request) {
     const batch = await getBatch(db, batchId);
     const provider = asProvider(batch?.provider);
     if (!batch || !provider) return new Response("Not found", { status: 404 });
-    out = formatPayroll(provider, await batchLines(db, batch.id), { periodStart: batch.periodStart, periodEnd: batch.periodEnd, adpCompanyCode: batch.companyCode, adpBatchId: batch.providerBatchId });
-    logged = { batchId: batch.id, provider, periodStart: batch.periodStart, snapshot: true };
+    // `&staff=` narrows a snapshot to the caregivers a push just sent (the catch-up file).
+    const pick = (sp.get("staff") ?? "").split(",").filter((x) => UUID.test(x));
+    out = formatPayroll(provider, await batchLines(db, batch.id, pick), { periodStart: batch.periodStart, periodEnd: batch.periodEnd, adpCompanyCode: batch.companyCode, adpBatchId: batch.providerBatchId });
+    logged = { batchId: batch.id, provider, periodStart: batch.periodStart, snapshot: true, caregivers: pick.length };
   } else {
     const period = payPeriodFromParam(sp.get("period"), await getPayRules());
     const settings = await getPayrollSettings();

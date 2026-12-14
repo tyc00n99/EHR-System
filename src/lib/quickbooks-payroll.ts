@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { audited, type Executor } from "@/db/audited";
 import * as schema from "@/db/schema";
-import { lockPayrollBatch } from "@/db/payroll-batches";
+import { ensureBatchLines } from "@/db/payroll-batches";
 import type { PayrollLine } from "./payroll-export";
 import { PayrollReconnectError, quickBooksApiRequest, type PayrollDeps } from "./payroll-oauth";
 import { batchLabel, buildQuickBooksTimeActivityBody } from "./payroll-phi-guard";
@@ -153,7 +153,13 @@ export async function assignQuickBooksEmployee(actorUserId: string | null, staff
 /** QuickBooks' own idempotency key for one part of one batch line: stable across retries, unique per line. */
 export const requestIdFor = (lineId: string, part: "regular" | "overtime") => createHash("sha256").update(`${lineId}:${part}`).digest("hex").slice(0, 36);
 
-export interface PushInput { periodStart: string; periodEnd: string; includeHeld: boolean; actorUserId: string | null; lines: PayrollLine[] }
+export interface PushInput {
+  periodStart: string; periodEnd: string; includeHeld: boolean; actorUserId: string | null;
+  /** The caregivers to send. Anyone not already in the period's snapshot is added to it first. */
+  lines: PayrollLine[];
+  /** Send only these caregivers' lines (Dec 14, 2026). Omitted, every line in the snapshot is sent. */
+  only?: string[];
+}
 export type PushResult =
   | { ok: true; batchId: string; label: string; sent: number; skipped: number; failed: number; complete: boolean; intuitTid: string | null; entries: number }
   | { ok: false; error: string; unmapped?: string[] };
@@ -176,10 +182,13 @@ export async function pushBatchToQuickBooks(input: PushInput, deps: PayrollDeps 
   if (unmapped.length) return { ok: false, error: `Match ${unmapped.length === 1 ? "this caregiver" : "these caregivers"} to a QuickBooks employee first: ${unmapped.join(", ")}.`, unmapped };
   if (!input.lines.some(hasHours)) return { ok: false, error: "There are no hours to push for this pay period." };
 
-  const { batch } = await lockPayrollBatch(db, input.actorUserId, { periodStart: input.periodStart, periodEnd: input.periodEnd, provider: "quickbooks", includeHeld: input.includeHeld, lines: input.lines });
+  const { batch } = await ensureBatchLines(db, input.actorUserId, { periodStart: input.periodStart, periodEnd: input.periodEnd, provider: "quickbooks", includeHeld: input.includeHeld, lines: input.lines });
   const label = batchLabel(batch.periodStart);
   const L = schema.payrollBatchLines;
-  const rows = await db.select().from(L).where(eq(L.batchId, batch.id)).orderBy(asc(L.lastName), asc(L.firstName));
+  const onlySet = input.only ? new Set(input.only) : null;
+  // A caregiver whose line already reached payroll is never sent again, whatever was ticked.
+  const rows = (await db.select().from(L).where(eq(L.batchId, batch.id)).orderBy(asc(L.lastName), asc(L.firstName)))
+    .filter((r) => !onlySet || onlySet.has(r.staffId));
   const entries = rows.reduce((n, r) => n + (Number(r.regularHours) > 0 ? 1 : 0) + (Number(r.overtimeHours) > 0 ? 1 : 0), 0);
   if (batch.status === "pushed") return { ok: true, batchId: batch.id, label, sent: 0, skipped: entries, failed: 0, complete: true, intuitTid: batch.externalBatchId, entries };
 
@@ -239,16 +248,20 @@ export async function pushBatchToQuickBooks(input: PushInput, deps: PayrollDeps 
 
   async function finish(): Promise<PushResult> {
     const after = await db.select().from(L).where(eq(L.batchId, batch.id));
-    const remaining = after.filter((r) => (Number(r.regularHours) > 0 && !r.externalLineId) || (Number(r.overtimeHours) > 0 && !r.externalOvertimeLineId)).length;
-    const complete = remaining === 0;
+    const lineDone = (r: (typeof after)[number]) => !((Number(r.regularHours) > 0 && !r.externalLineId) || (Number(r.overtimeHours) > 0 && !r.externalOvertimeLineId));
     const now = deps.now?.() ?? new Date();
+    // Every entry for the line accepted: the caregiver is in payroll for this period.
+    for (const r of after) if (lineDone(r) && !r.pushedAt && (r.externalLineId || r.externalOvertimeLineId)) await w.update(L, r.id, { pushedAt: now, pushedBy: input.actorUserId });
+    const complete = after.every(lineDone);
+    const mine = onlySet ? after.filter((r) => onlySet.has(r.staffId)) : after;
+    const targetDone = mine.every(lineDone);
     if (complete) {
       await w.update(schema.payrollBatches, batch.id, { status: "pushed", externalBatchId: lastTid, exportedAt: now, exportedBy: input.actorUserId });
       if (conn) await w.update(schema.payrollConnections, conn.id, { lastSyncedAt: now });
     } else if (lastTid && lastTid !== batch.externalBatchId) {
       await w.update(schema.payrollBatches, batch.id, { externalBatchId: lastTid });
     }
-    return { ok: true, batchId: batch.id, label, sent, skipped, failed, complete, intuitTid: lastTid, entries };
+    return { ok: true, batchId: batch.id, label, sent, skipped, failed, complete: targetDone, intuitTid: lastTid, entries };
   }
 }
 

@@ -13,6 +13,7 @@ import { sessionPolicy, WARN_BEFORE_MS } from "@/lib/session-policy";
 import { NO_COUNTS, type NavCounts } from "@/lib/nav";
 import { pipelineCounts } from "@/db/pipeline-queries";
 import { getPayRules } from "@/db/pay-queries";
+import { payrollCatchUpNotice } from "@/db/payroll-queries";
 import { billingSnapshot, evvSnapshot } from "@/lib/ai/assistant/briefing";
 import { compactMoney } from "@/lib/billing-nav";
 import { chicagoDate, currentPayPeriod } from "@/lib/pay-period";
@@ -51,6 +52,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       office ? evvSnapshot().catch(() => null) : null,
     ]);
     const period = currentPayPeriod(rules);
+    // Someone cleared after the period was locked and not yet in payroll: an amber dot on the card.
+    const catchUp = user.abilities.includes("view_pay") ? await payrollCatchUpNotice(rules).catch(() => null) : null;
     const DAY = 86_400_000;
     const days = Math.round((Date.parse(`${period.endDate}T12:00:00Z`) - Date.parse(`${period.startDate}T12:00:00Z`)) / DAY) + 1;
     const day = Math.min(days, Math.max(1, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${period.startDate}T12:00:00Z`)) / DAY) + 1));
@@ -67,7 +70,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         sentBill: billing && billing.ws.pipeline.inflightCents > 0 ? compactMoney(billing.ws.pipeline.inflightCents) : null,
         paidBill: billing && billing.ws.pipeline.paid30Cents > 0 ? compactMoney(billing.ws.pipeline.paid30Cents) : null,
       },
-      pay: { day, days, label: period.label },
+      pay: { day, days, label: period.label, catchUp },
     };
   }
 

@@ -383,6 +383,13 @@ export const payrollBatchLines = pgTable(
     externalOvertimeLineId: text("external_overtime_line_id"),
     /** Why the last push of this line failed, sanitized: HTTP status and intuit_tid only. Cleared on success. */
     syncError: text("sync_error"),
+    /**
+     * When this caregiver's hours for the period reached payroll (Dec 14, 2026): every QuickBooks entry
+     * for the line accepted, or the line exported in a CSV. A caregiver with a pushed line is never
+     * pushed again for the period, so the catch-up push sends only who is still waiting.
+     */
+    pushedAt: timestamp("pushed_at", { withTimezone: true }),
+    pushedBy: uuid("pushed_by").references(() => users.id),
     ...timestamps,
   },
   (t) => [index("payroll_batch_lines_batch_idx").on(t.batchId)],
