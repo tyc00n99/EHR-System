@@ -64,6 +64,7 @@ test("waiver coverage, Elderly Waiver included, bills DHS fee-for-service; other
   const base = { id: "c", payerId: null, memberId: null, priority: "primary", startDate: "2026-01-01", endDate: null, relationshipToSubscriber: "18" };
   assert.equal(resolvePayer({ ...base, payerName: "Elderly Waiver", waiver: "EW" }, "dhs"), "dhs");
   assert.equal(resolvePayer({ ...base, payerName: "Minnesota Health Care Programs (MA)", waiver: null }, "dhs"), "dhs");
+  assert.equal(resolvePayer({ ...base, payerName: "Medica One Health Plan", waiver: "CADI" }, "dhs"), null, "a plan without a billing profile is never billed to DHS FFS");
   assert.equal(resolvePayer({ ...base, payerName: "Some Health Plan", waiver: null }, "dhs"), null);
   assert.equal(resolvePayer({ ...base, payerName: "Some Health Plan", waiver: null, payerId: "plan" }, "dhs"), "plan");
   assert.equal(coverageFor("2025-12-31", [{ ...base, payerName: "MA", waiver: "CADI" }]), null, "not yet in force");

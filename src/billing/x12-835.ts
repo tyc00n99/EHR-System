@@ -60,7 +60,7 @@ export function parse835(text: string): Era {
   return era;
 }
 
-/** What a CLP02 means for the claim in EVVora. */
+/** What a CLP02 means for the claim in EVVora. A reversal (22) is handled by `applyRemittance` before this is asked. */
 export function claimStatusFor(c: EraClaim): "paid" | "denied" | "accepted" {
   if (c.statusCode === "4") return "denied";
   if (c.statusCode === "22") return "accepted";

@@ -40,7 +40,8 @@ export const MN_MCOS = [UCARE_V1, BLUEPLUS_V1, MEDICA_V1, HEALTHPARTNERS_V1];
 export function mcoForName(name: string): PayerProfile | null {
   if (/u\s?care/i.test(name)) return UCARE_V1;
   if (/blue\s?plus|blue cross/i.test(name)) return BLUEPLUS_V1;
-  if (/medica\b/i.test(name)) return MEDICA_V1;
+  // "Medica One Health Plan" (MOHP) is a separate plan with no billing profile yet: never Medica's payer ID.
+  if (/medica\b/i.test(name) && !/medica\s*one|\bmohp\b/i.test(name)) return MEDICA_V1;
   if (/health\s?partners/i.test(name)) return HEALTHPARTNERS_V1;
   return null;
 }

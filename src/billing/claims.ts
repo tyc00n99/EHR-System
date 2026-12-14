@@ -864,7 +864,9 @@ export function applyCorrectionFixes(prior: ClaimInput, f: CorrectionFixes, rate
 
 type RevisionKind = "corrected" | "void" | "resubmit";
 const REVISION: Record<RevisionKind, { frequency: "1" | "7" | "8"; action: "denial.rebill" | "denial.void" | "denial.resubmit"; label: string; statuses: string[] }> = {
-  corrected: { frequency: "7", action: "denial.rebill", label: "Corrected claim (Freq 7)", statuses: ["denied", "rejected"] },
+  // A short-paid claim stays "paid" and shows on Denials; MHCP corrects a paid claim with Freq 7.
+  corrected: { frequency: "7", action: "denial.rebill", label: "Corrected claim (Freq 7)", statuses: ["denied", "rejected", "paid"] },
+  // "denied" covers a $0-paid claim the payer processed (CLP02 1-3); a true denial (CLP02 4) paid nothing to void.
   void: { frequency: "8", action: "denial.void", label: "Void (Freq 8)", statuses: ["accepted", "paid", "denied"] },
   resubmit: { frequency: "1", action: "denial.resubmit", label: "Corrected claim (Freq 1)", statuses: ["rejected"] },
 };
@@ -889,7 +891,11 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
   const [c] = await db.select().from(claims).where(and(eq(claims.id, opts.claimId), eq(claims.organizationId, opts.orgId)));
   if (!c || !c.currentVersionId) return { ok: false, problems: ["That claim was not found."] };
   if (!R.statuses.includes(c.status)) {
-    return { ok: false, problems: [kind === "void" ? "Only a claim the payer has accepted, paid or denied can be voided." : kind === "resubmit" ? "Only a claim rejected before adjudication can be resubmitted as Freq 1." : "Only a denied or rejected claim can be resent as corrected."] };
+    return { ok: false, problems: [kind === "void" ? "Only a claim the payer has accepted or paid can be voided." : kind === "resubmit" ? "Only a claim rejected before adjudication can be resubmitted as Freq 1." : "Only a denied, rejected or short-paid claim can be resent as corrected."] };
+  }
+  if (kind === "void" && c.status === "denied") {
+    const [last] = await db.select({ statusCode: remittanceClaims.statusCode }).from(remittanceClaims).where(and(eq(remittanceClaims.organizationId, opts.orgId), eq(remittanceClaims.claimId, c.id))).orderBy(desc(remittanceClaims.createdAt)).limit(1);
+    if (!last || last.statusCode === "4") return { ok: false, problems: ["The payer denied this claim, so nothing was paid to void. Send a corrected claim instead."] };
   }
   const cites = kind !== "resubmit";
   if (cites && !c.payerClaimNumber) return { ok: false, problems: [`The payer's original ICN is not on file, and a ${kind === "void" ? "void" : "corrected claim"} must cite it in REF*F8.`] };
@@ -924,11 +930,21 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
       profileKey: current.profileKey, profileVersion: current.profileVersion, snapshot, snapshotHash: sha256(canonical(snapshot)), totalCents, createdBy: opts.actor.userId,
     });
     const lineRows = await tx.select().from(claimLines).where(eq(claimLines.claimId, c.id));
+    // A paid claim being replaced still holds its billed units; the replacement takes those rows over
+    // (restored below if delivery fails) rather than reserving a second set for the same visits.
+    const live = kind === "void" || !claim.lines.length ? [] : await tx.select().from(authorizationUnits)
+      .where(and(eq(authorizationUnits.organizationId, opts.orgId), inArray(authorizationUnits.visitId, claim.lines.map((l) => l.ref)), ne(authorizationUnits.state, "released")));
+    const moved: { id: string; claimVersionId: string | null; units: number; state: typeof live[number]["state"] }[] = [];
     for (const l of claim.lines) {
       const row = lineRows.find((r) => r.visitId === l.ref);
       if (row) await a.update(claimLines, row.id, { claimVersionId: version.id, units: l.units, modifiers: l.modifiers, amount: centsToDecimal(l.amountCents) });
       // A void bills nothing: it reserves no units. Every other revision reserves what it bills.
-      if (kind !== "void") await a.insert(authorizationUnits, { organizationId: opts.orgId, serviceAgreementId: c.serviceAgreementId, visitId: l.ref, claimVersionId: version.id, units: l.units, state: "reserved" });
+      if (kind === "void") continue;
+      const held = live.find((u) => u.visitId === l.ref);
+      if (held) {
+        moved.push({ id: held.id, claimVersionId: held.claimVersionId, units: held.units, state: held.state });
+        await a.update(authorizationUnits, held.id, { claimVersionId: version.id, units: l.units, state: "reserved" });
+      } else await a.insert(authorizationUnits, { organizationId: opts.orgId, serviceAgreementId: c.serviceAgreementId, visitId: l.ref, claimVersionId: version.id, units: l.units, state: "reserved" });
     }
     await a.update(claims, c.id, { batchId: batch.id, currentVersionId: version.id, status: "sent", statusAt: now, statusMessage: `${R.label} sent`, total: centsToDecimal(totalCents), ackStage: null, ackAt: null, frequencyCode: R.frequency });
     await a.insert(claimStatusEvents, { organizationId: opts.orgId, claimId: c.id, batchId: batch.id, source: kind, status: "submitted", message: `Freq ${R.frequency}${cites ? `, REF*F8 ${c.payerClaimNumber}` : ""}, batch #B-${controlNumber}`, at: now });
@@ -938,7 +954,7 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
       after: { status: "sent", versionId: version.id, frequencyCode: R.frequency, batchId: batch.id, fixed: fixedKeys },
       reason: opts.note || (kind === "void" ? "Claim voided with the payer" : kind === "resubmit" ? "Rejected claim fixed and resubmitted" : "Corrected claim resent after denial"),
     });
-    return { batchId: batch.id, versionId: version.id, file, controlNumber };
+    return { batchId: batch.id, versionId: version.id, file, controlNumber, moved };
   });
 
   const outcome = await opts.adapter.submit(made.file, { controlNumber: made.controlNumber, claimCount: 1 }).catch((e: unknown) => ({ status: "failed" as const, message: e instanceof Error ? e.message : "Send failed" }));
@@ -948,17 +964,16 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
       const a = audited(tx, opts.actor);
       await a.update(claims, c.id, { batchId: c.batchId, currentVersionId: c.currentVersionId, status: c.status, statusAt: now, statusMessage: `${R.label} not delivered: ${why.join("; ")}`.slice(0, 300), total: c.total, frequencyCode: c.frequencyCode });
       await setUnits(tx, opts.actor, opts.orgId, [made.versionId], "released");
+      for (const m of made.moved) await a.update(authorizationUnits, m.id, { claimVersionId: m.claimVersionId, units: m.units, state: m.state });
       await a.update(claimBatches, made.batchId, { voidedAt: now, voidedBy: opts.actor.userId, message: `Not delivered: ${why.join("; ")}`.slice(0, 300) });
     });
     return { ok: false, problems: why };
   }
   await db.transaction(async (tx) => {
     await audited(tx, opts.actor).update(claimBatches, made.batchId, { externalId: outcome.externalId, message: outcome.message ?? null });
-    if (kind === "void") {
-      // The payer is cancelling the claim: every unit any version of it held goes back to the authorization.
-      const all = (await tx.select({ id: claimVersions.id }).from(claimVersions).where(eq(claimVersions.claimId, c.id))).map((v) => v.id);
-      await setUnits(tx, opts.actor, opts.orgId, all, "released");
-    } else await setUnits(tx, opts.actor, opts.orgId, [made.versionId], "billed");
+    // A void keeps the claim's units billed until the payer's 835 reverses the payment (CLP02 22):
+    // a void the payer refuses must not hand the units back while the payment stands.
+    if (kind !== "void") await setUnits(tx, opts.actor, opts.orgId, [made.versionId], "billed");
   });
   return { ok: true, batchId: made.batchId, versionId: made.versionId, totalCents, message: outcome.message };
 }
@@ -1091,7 +1106,7 @@ export async function applyRemittance(db: Db, opts: { orgId: string; actor: Acto
   const [dup] = await db.select({ id: remittances.id }).from(remittances).where(and(eq(remittances.organizationId, opts.orgId), eq(remittances.fileHash, fileHash)));
   if (dup) return { ok: false, message: "This 835 was already uploaded." };
   const pcns = era.claims.map((c) => c.patientControlNumber);
-  const known = await db.select({ id: claims.id, pcn: claims.patientControlNumber, status: claims.status, batchId: claims.batchId }).from(claims).where(and(eq(claims.organizationId, opts.orgId), inArray(claims.patientControlNumber, pcns)));
+  const known = await db.select({ id: claims.id, pcn: claims.patientControlNumber, status: claims.status, batchId: claims.batchId, frequencyCode: claims.frequencyCode }).from(claims).where(and(eq(claims.organizationId, opts.orgId), inArray(claims.patientControlNumber, pcns)));
   const byPcn = new Map(known.map((k) => [k.pcn, k]));
   let matched = 0, denied = 0;
   const remittanceId = await db.transaction(async (tx) => {
@@ -1108,6 +1123,21 @@ export async function applyRemittance(db: Db, opts: { orgId: string; actor: Acto
       });
       if (!claim || claim.status === "void") continue;
       matched += 1;
+      if (c.statusCode === "22") {
+        // A reversal takes back an earlier payment. On a claim we voided (Freq 8) it confirms the void:
+        // only now do its authorization units go back. Any other reversal is recorded and leaves the
+        // claim as it was; the payer's reprocessed claim, if any, follows as its own CLP.
+        const voided = claim.frequencyCode === "8";
+        const msg = `835 reversal${c.payerClaimNumber ? ` of ${c.payerClaimNumber}` : ""}${voided ? ", void confirmed" : ""}`;
+        if (voided) {
+          await a.update(claims, claim.id, { status: "void", statusAt: now, statusMessage: msg, paidAmount: centsToDecimal(0) });
+          const versionIds = (await tx.select({ id: claimVersions.id }).from(claimVersions).where(eq(claimVersions.claimId, claim.id))).map((v) => v.id);
+          await setUnits(tx, opts.actor, opts.orgId, versionIds, "released");
+        }
+        await billingEvent(tx, opts.actor, { orgId: opts.orgId, action: "remittance.upload", claimId: claim.id, before: { status: claim.status }, after: { status: voided ? "void" : claim.status, reversal: true }, reason: `835 ${opts.fileName.slice(0, 80)}` });
+        await a.insert(claimStatusEvents, { organizationId: opts.orgId, claimId: claim.id, source: "835", status: voided ? "void" : claim.status, message: msg, fileName: opts.fileName.slice(0, 200), at: now });
+        continue;
+      }
       const status = claimStatusFor(c);
       if (status === "denied") denied += 1;
       const codes = c.adjustments.map((x) => `${x.group}-${x.reason}`).concat(c.remarks).join(" / ");
