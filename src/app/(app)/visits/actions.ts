@@ -1,4 +1,5 @@
 "use server";
+import { coversDay } from "@/lib/renewal-bridge";
 
 import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -52,8 +53,9 @@ async function resolveSnapshot(personId: string, staffId: string, agreementId: s
   };
 }
 
-function withinSpan(agreement: { startDate: string; endDate: string }, isoDate: string) {
-  return isoDate >= agreement.startDate && isoDate <= agreement.endDate;
+/** Inside the agreement's dates, or inside a pending renewal's bridge. */
+function withinSpan(agreement: { startDate: string; endDate: string; renewalRequestedOn?: string | null }, isoDate: string) {
+  return coversDay(agreement, isoDate);
 }
 
 /**

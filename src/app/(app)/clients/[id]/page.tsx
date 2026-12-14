@@ -47,8 +47,8 @@ const SEX: Record<string, string> = { female: "Female", male: "Male", nonbinary:
 const statusTone = { active: "ok", intake: "accent", discharged: "neutral" } as const;
 
 /** The shape the authorization window reads, from an agreement row and its units used. */
-function authItem(a: { id: string; agreementNumber: string; serviceCode: string; modifiers: string[]; authorizedUnits: number; unitRate: string; startDate: string; endDate: string; authorizingCounty: string; status: string; documentPath: string | null; documentName: string | null }, unitsUsed: number): AuthorizationItem {
-  return { id: a.id, agreementNumber: a.agreementNumber, serviceCode: a.serviceCode, modifiers: a.modifiers, authorizedUnits: a.authorizedUnits, unitsUsed, unitRate: a.unitRate, startDate: a.startDate, endDate: a.endDate, authorizingCounty: a.authorizingCounty, status: a.status, documentPath: a.documentPath, documentName: a.documentName };
+function authItem(a: { id: string; agreementNumber: string; serviceCode: string; modifiers: string[]; authorizedUnits: number; unitRate: string; startDate: string; endDate: string; authorizingCounty: string; status: string; documentPath: string | null; documentName: string | null; priorUnitsUsed?: number; renewalRequestedOn?: string | null }, unitsUsed: number): AuthorizationItem {
+  return { id: a.id, agreementNumber: a.agreementNumber, serviceCode: a.serviceCode, modifiers: a.modifiers, authorizedUnits: a.authorizedUnits, unitsUsed, unitRate: a.unitRate, startDate: a.startDate, endDate: a.endDate, authorizingCounty: a.authorizingCounty, status: a.status, documentPath: a.documentPath, documentName: a.documentName, priorUnitsUsed: a.priorUnitsUsed ?? 0, renewalRequestedOn: a.renewalRequestedOn ?? null };
 }
 
 /** Whole years between a date of birth and today, both ISO dates. */
@@ -246,7 +246,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             personId={id} name={fullName(person)} callName={callName} status={person.status} hasCode={Boolean(person.signatureCodeHash)} manage={manage}
             defaultCounty={person.county} aiReady={aiReady} today={todayIso}
             agreements={active.map(({ agreement: a, unitsUsed }) => authItem(a, unitsUsed))}
-            team={teamMembers} checklist={checklist}
+            team={teamMembers} checklist={checklist} canBill={can(user, "billing")}
             renewal={{ agency: user.organizationName || "Our agency", client: { name: fullName(person), pmi: person.pmi, waiver: person.waiverProgram, county: person.county, caseManager: person.caseManagerName || null } }}
           />
           {manage && !person.medicationSupport && counts.meds === 0 && <div className="mt-4"><MedicationSupportToggle personId={id} on={false} manage /></div>}

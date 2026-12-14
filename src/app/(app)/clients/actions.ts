@@ -332,7 +332,13 @@ export async function updateAgreement(agreementId: string, personId: string, _pr
   const db = await getDb();
   const { unitRate, personId: _p, documentPath: _d, documentName: _n, ...rest } = parsed.data;
   void _p; void _d; void _n;
-  await audited(db, { userId: user.id }).update(schema.serviceAgreements, agreementId, { ...rest, unitRate: unitRate.toFixed(2), status: status as "active" | "exhausted" | "expired" | "cancelled" });
+  // Entering the county's renewal on this agreement (a later end date) closes the renewal bridge.
+  const [before] = await db.select({ endDate: schema.serviceAgreements.endDate, renewalRequestedOn: schema.serviceAgreements.renewalRequestedOn }).from(schema.serviceAgreements).where(eq(schema.serviceAgreements.id, agreementId)).limit(1);
+  const renewed = Boolean(before?.renewalRequestedOn) && rest.endDate > before!.endDate;
+  await audited(db, { userId: user.id }).update(schema.serviceAgreements, agreementId, {
+    ...rest, unitRate: unitRate.toFixed(2), status: status as "active" | "exhausted" | "expired" | "cancelled",
+    ...(renewed ? { renewalRequestedOn: null, renewalMarkedBy: null, renewalNote: null } : {}),
+  });
   revalidatePath(`/clients/${personId}`);
   if (fd.get("stay")) return { ok: true };
   redirect(`/clients/${personId}?tab=overview#authorizations`);

@@ -21,6 +21,7 @@ import type { GuardrailCheck } from "@/lib/shift-guardrail";
 import { fromLocalInput } from "@/lib/format";
 import { overrunMessage, seriesDates, shiftUnits, unitsAndHours, type Runway } from "@/lib/auth-runway";
 import { agreementRunway } from "@/lib/auth-runway-server";
+import { bridgeEndDate, renewalPending, serviceEndDate } from "@/lib/renewal-bridge";
 import { fieldErrors, formToObject, shiftSchema, type ActionState } from "@/lib/validation";
 
 const { shifts } = schema;
@@ -36,8 +37,10 @@ export async function createShifts(_prev: ActionState, fd: FormData): Promise<Ac
   if (eligibility.problem) return { errors: { staffId: eligibility.problem } };
   const db = await getDb();
   // The chosen weekdays, or just the weekday of the start date when none are ticked.
-  const dates = seriesDates({ date: d.date, weekdays: d.weekdays, repeatWeeks: d.repeatWeeks, endDate: agreement.endDate });
-  if (dates.length === 0) return { errors: { date: "That combination lands on no dates before the agreement ends." } };
+  // A pending renewal lets the series run into the bridge (src/lib/renewal-bridge.ts).
+  const pending = renewalPending(agreement);
+  const dates = seriesDates({ date: d.date, weekdays: d.weekdays, repeatWeeks: d.repeatWeeks, endDate: serviceEndDate(agreement) });
+  if (dates.length === 0) return { errors: { date: pending ? "That combination lands on no dates before the renewal bridge ends." : "That combination lands on no dates before the agreement ends." } };
   // The 245D guardrail runs on every date before anything is written, so a blocked caregiver
   // cannot be published by skipping the drawer.
   for (const iso of dates) {
@@ -48,7 +51,10 @@ export async function createShifts(_prev: ActionState, fd: FormData): Promise<Ac
   // The authorization runway (Dec 14, 2026): booked units plus this series may not run past the
   // authorized units unless the scheduler confirms, on purpose, that the overrun is unbillable care.
   const runway = await agreementRunway(d.serviceAgreementId, dates.map((iso) => ({ startAt: fromLocalInput(`${iso}T${d.start}`), endAt: fromLocalInput(`${iso}T${d.end}`) })));
-  const override = Boolean(runway?.exceedsUnits) && fd.get("allowUnitOverrun") === "1" && user.abilities.includes("schedule");
+  // On a pending renewal the county is expected to backdate more units, so an overrun is bridge
+  // care, not an unbillable override; it is recorded the same way.
+  const bridge = Boolean(runway?.exceedsUnits) && pending;
+  const override = Boolean(runway?.exceedsUnits) && (bridge || (fd.get("allowUnitOverrun") === "1" && user.abilities.includes("schedule")));
   if (runway?.exceedsUnits && !override) {
     const msg = overrunMessage(runway, dates.length > 1);
     return { errors: { serviceAgreementId: msg }, message: msg };
@@ -67,14 +73,18 @@ export async function createShifts(_prev: ActionState, fd: FormData): Promise<Ac
     }
     if (override && runway && created.length) {
       await w.event("approve", d.serviceAgreementId, "service_agreements", {
-        overrideUnitOverrun: true, shiftIds: created, proposedUnits: runway.proposedUnits, shortfallUnits: runway.shortfallUnits, authorizedUnits: runway.authorizedUnits,
+        overrideUnitOverrun: true, renewalBridge: bridge, shiftIds: created, proposedUnits: runway.proposedUnits, shortfallUnits: runway.shortfallUnits, authorizedUnits: runway.authorizedUnits,
       });
     }
   });
   revalidatePath("/scheduling");
   revalidatePath("/");
   if (!created.length) return { message: "No shifts created. The caregiver already has a shift at that time or the agreement has ended." };
-  const overrun = override && runway ? ` Booked ${unitsAndHours(runway.shortfallUnits, runway.unitMinutes)} past the authorization as unbillable care.` : "";
+  const overrun = override && runway
+    ? bridge
+      ? ` ${unitsAndHours(runway.shortfallUnits, runway.unitMinutes)} run past the authorized units and wait on the county's renewal before billing.`
+      : ` Booked ${unitsAndHours(runway.shortfallUnits, runway.unitMinutes)} past the authorization as unbillable care.`
+    : "";
   return { ok: true, message: `${created.length} event${created.length === 1 ? "" : "s"} scheduled.${overrun}${eligibility.warning ? ` ${eligibility.warning}` : ""}` };
 }
 
@@ -217,20 +227,23 @@ export async function checkShiftDraft(input: { staffId: string; personId: string
 
 type RunwayDraft = { serviceAgreementId: string; date: string; start: string; end: string; repeatWeeks?: number; weekdays?: number[] };
 
-async function runwayFor(input: RunwayDraft): Promise<{ runway: Runway; dates: number } | null> {
+export interface RunwayResult { runway: Runway; dates: number; renewal: { requestedOn: string; bridgeEnd: string } | null }
+
+async function runwayFor(input: RunwayDraft): Promise<RunwayResult | null> {
   if (!input.serviceAgreementId || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.start) || !/^\d{2}:\d{2}$/.test(input.end)) return null;
   const agreement = await getAgreement(input.serviceAgreementId);
   if (!agreement) return null;
   const weeks = Math.min(26, Math.max(1, Math.floor(Number(input.repeatWeeks) || 1)));
   const weekdays = (input.weekdays ?? []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
-  const dates = seriesDates({ date: input.date, weekdays, repeatWeeks: weeks, endDate: agreement.endDate });
+  const dates = seriesDates({ date: input.date, weekdays, repeatWeeks: weeks, endDate: serviceEndDate(agreement) });
   const windows = dates.map((iso) => {
     const a = fromLocalInput(`${iso}T${input.start}`); let b = fromLocalInput(`${iso}T${input.end}`);
     if (b <= a) b = new Date(b.getTime() + 86_400_000);
     return { startAt: a, endAt: b };
   });
   const runway = await agreementRunway(agreement.id, windows);
-  return runway ? { runway, dates: dates.length } : null;
+  const renewal = agreement.renewalRequestedOn ? { requestedOn: agreement.renewalRequestedOn, bridgeEnd: bridgeEndDate(agreement)! } : null;
+  return runway ? { runway, dates: dates.length, renewal } : null;
 }
 
 /**
@@ -238,7 +251,7 @@ async function runwayFor(input: RunwayDraft): Promise<{ runway: Runway; dates: n
  * chosen authorization once everything worked and booked is counted, before and after this shift
  * or series. `createShifts` enforces the same number.
  */
-export async function checkAgreementRunway(input: RunwayDraft): Promise<{ runway: Runway; dates: number } | null> {
+export async function checkAgreementRunway(input: RunwayDraft): Promise<RunwayResult | null> {
   await requireAbility("schedule");
   return runwayFor(input);
 }
@@ -362,7 +375,7 @@ async function planSwap(s: typeof shifts.$inferSelect, targetPersonId: string): 
   // 3. An active authorization covers the date, preferring the same service; units left for the shift.
   const day = chicagoDate(s.startAt);
   const options = (await db.select().from(serviceAgreements).where(and(eq(serviceAgreements.personId, targetPersonId), eq(serviceAgreements.status, "active"), isNull(serviceAgreements.archivedAt))))
-    .filter((a) => a.startDate <= day && a.endDate >= day);
+    .filter((a) => a.startDate <= day && serviceEndDate(a) >= day);
   const sameLine = (a: typeof serviceAgreements.$inferSelect) => current && a.serviceCode === current.serviceCode && a.modifiers.join(" ") === current.modifiers.join(" ");
   const sameType = (a: typeof serviceAgreements.$inferSelect) => current && serviceTypeId(a.serviceCode, a.modifiers) === serviceTypeId(current.serviceCode, current.modifiers);
   const withUnits = await Promise.all(options.map(async (a) => ({ a, left: a.authorizedUnits - (await unitsUsed(a.id)) })));

@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { cx } from "@/components/kit";
 import { unitsAndHours, type Runway } from "@/lib/auth-runway";
-import { checkAgreementRunway } from "./actions";
+import { checkAgreementRunway, type RunwayResult } from "./actions";
 
 /**
  * Authorization Runway (Dec 14, 2026): one calm line under the service picker saying how much of
@@ -23,7 +23,7 @@ export function RunwayRow({ agreementId, date, start, end, repeatWeeks = 1, week
   onRunway?: (r: Runway | null) => void;
   className?: string;
 }) {
-  const [result, setResult] = useState<{ key: string; r: { runway: Runway; dates: number } | null } | null>(null);
+  const [result, setResult] = useState<{ key: string; r: RunwayResult | null } | null>(null);
   const [own, setOwn] = useState(false);
   const [, start$] = useTransition();
   const days = [...weekdays].sort((a, b) => a - b).join(",");
@@ -34,7 +34,8 @@ export function RunwayRow({ agreementId, date, start, end, repeatWeeks = 1, week
     const t = setTimeout(() => start$(async () => {
       const r = await checkAgreementRunway({ serviceAgreementId: agreementId, date, start, end, repeatWeeks, weekdays: days ? days.split(",").map(Number) : [] });
       setResult({ key, r });
-      onRunway?.(r?.runway ?? null);
+      // A pending renewal needs no override, so it never holds the form's submit.
+      onRunway?.(r && !r.renewal ? r.runway : null);
     }), 200);
     return () => clearTimeout(t);
   }, [key, agreementId, date, start, end, repeatWeeks, days, onRunway]);
@@ -46,6 +47,18 @@ export function RunwayRow({ agreementId, date, start, end, repeatWeeks = 1, week
   const ends = `ends ${endLabel(runway.endDate)}`;
   const checked = override ?? own;
   const setChecked = (on: boolean) => { if (onOverrideChange) onOverrideChange(on); else setOwn(on); };
+
+  if (r.renewal && (runway.exceedsUnits || runway.daysUntilExpiry < 0 || date > runway.endDate)) {
+    const past = runway.exceedsUnits ? `${unitsAndHours(runway.shortfallUnits, runway.unitMinutes)} past the authorized units` : `past the ${endLabel(runway.endDate)} end date`;
+    return (
+      <div className={cx("rounded-[10px] border border-warn/40 bg-warn-soft px-3 py-2.5 text-[13.5px] text-warn", className)} role="status">
+        <div className="font-medium">Renewal pending since {endLabel(r.renewal.requestedOn)}</div>
+        <p className="mt-0.5 text-text">
+          This {series ? `series (${r.dates} shifts)` : "shift"} runs {past}. It can be booked through {endLabel(r.renewal.bridgeEnd)}; the notes wait at billing until the county&apos;s renewal is entered.
+        </p>
+      </div>
+    );
+  }
 
   if (runway.exceedsUnits) {
     return (

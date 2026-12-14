@@ -741,6 +741,16 @@ export const serviceAgreements = pgTable(
     /** Archived agreements are kept, and listed apart, so an old year's paperwork stops crowding the current one. */
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     archivedBy: uuid("archived_by").references(() => users.id),
+    /**
+     * Renewal pending (Dec 14, 2026): the county has been asked to renew and is late, as counties
+     * usually are. While set, care may continue past the end date for the grace window in
+     * `src/lib/renewal-bridge.ts`, and past the units without an override. Notes from the gap wait
+     * at billing until the renewal is entered; nothing is billed against dates the county has not
+     * authorized. Cleared when the renewal is entered.
+     */
+    renewalRequestedOn: date("renewal_requested_on"),
+    renewalMarkedBy: uuid("renewal_marked_by").references(() => users.id),
+    renewalNote: text("renewal_note"),
     ...timestamps,
   },
   (t) => [

@@ -7,6 +7,7 @@ import { authorizationPace } from "@/lib/auth-pace";
 import type { ChecklistItem } from "@/lib/client-documents";
 import { labelForCode } from "@/lib/hcpcs";
 import { nowMs } from "@/lib/format";
+import { bridgeNotesByAgreement, type BridgeNote } from "@/lib/renewal-bridge-server";
 import { AuthorizationsPanel, type AuthorizationItem, type RenewalContext } from "./authorizations-panel";
 import { scheduledUnitsByAgreement } from "@/lib/auth-runway-server";
 import { MarkOrientedButton } from "./mark-oriented";
@@ -43,19 +44,22 @@ function ago(d: Date, now: number) {
 interface Attention { rank: number; title: string; count?: number; detail?: string; due?: string; action: string; href: string; list?: { when: string; who: string; what: string; href: string }[]; orient?: { assignmentId: string; name: string } }
 
 export async function ClientOverview({
-  personId, name, callName, status, hasCode, manage, defaultCounty, aiReady, today, agreements, team, checklist, renewal,
+  personId, name, callName, status, hasCode, manage, defaultCounty, aiReady, today, agreements, team, checklist, renewal, canBill = false,
 }: {
   personId: string; name: string; callName: string; status: string; hasCode: boolean; manage: boolean; defaultCounty: string; aiReady: boolean; today: string;
   agreements: AuthorizationItem[];
   team: { assignmentId: string; staffId: string; name: string; title: string | null; orientedOn: string | null }[];
   checklist: ChecklistItem[];
   renewal?: RenewalContext;
+  canBill?: boolean;
 }) {
   const now = nowMs();
-  const [recent, shifts, booked] = await Promise.all([
+  const [recent, shifts, booked, bridge] = await Promise.all([
     listVisits({ personId, from: new Date(now - 120 * 86_400_000), limit: 500 }),
     listShifts(new Date(now - 14 * 86_400_000), new Date(now + 30 * 86_400_000), { personId }),
     manage && renewal ? scheduledUnitsByAgreement(agreements.map((a) => a.id), new Date(now)) : Promise.resolve(new Map<string, number>()),
+    // Notes no authorization covers (renewal bridge, Dec 14, 2026), for write-off or a renewal.
+    manage ? bridgeNotesByAgreement(agreements.map((a) => ({ id: a.id, startDate: a.startDate, endDate: a.endDate, authorizedUnits: a.authorizedUnits, priorUnitsUsed: a.priorUnitsUsed ?? 0 }))) : Promise.resolve(new Map<string, BridgeNote[]>()),
   ]);
 
   const onShift = recent.find((v) => v.visit.status === "in_progress");
@@ -210,7 +214,7 @@ export async function ClientOverview({
         </div>
       </MarginSection>
 
-      <AuthorizationsPanel personId={personId} manage={manage} defaultCounty={defaultCounty} aiReady={aiReady} items={agreements.map((a) => ({ ...a, scheduledUnits: booked.get(a.id) ?? 0 }))} today={today} renewal={renewal} />
+      <AuthorizationsPanel personId={personId} manage={manage} defaultCounty={defaultCounty} aiReady={aiReady} items={agreements.map((a) => ({ ...a, scheduledUnits: booked.get(a.id) ?? 0, bridgeNotes: bridge.get(a.id) ?? [] }))} today={today} renewal={renewal} canBill={canBill} />
     </div>
   );
 }

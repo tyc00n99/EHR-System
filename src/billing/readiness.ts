@@ -56,7 +56,7 @@ export interface ReadinessFacts {
   payerId: string | null;
   serviceCode: string;
   modifiers: string[];
-  agreement: { status: string; startDate: string; endDate: string; serviceCode: string; modifiers: string[]; authorizedUnits: number; archivedAt: Date | null };
+  agreement: { status: string; startDate: string; endDate: string; serviceCode: string; modifiers: string[]; authorizedUnits: number; archivedAt: Date | null; renewalRequestedOn?: string | null };
   /** Units already reserved or billed on this agreement by other notes. */
   unitsUsed: number;
   /** Of `unitsUsed`, units belonging to earlier notes that are not billed yet. */
@@ -138,7 +138,11 @@ export function readiness(f: ReadinessFacts): Check[] {
   const ag = f.agreement;
   const agFix = `${person}?tab=overview`;
   if (ag.archivedAt || ag.status !== "active") block("authorization_status", `Authorization is ${ag.archivedAt ? "archived" : ag.status}`, agFix);
-  if (f.date < ag.startDate || f.date > ag.endDate) block("authorization_dates", `Date of service is outside the authorization (${ag.startDate} to ${ag.endDate})`, agFix);
+  // Bridge care on a pending renewal is held here too: nothing is billed against dates the county
+  // has not authorized yet. The reason says so, so nobody chases it as an error.
+  if (f.date < ag.startDate || f.date > ag.endDate) block("authorization_dates", ag.renewalRequestedOn && f.date > ag.endDate
+    ? `Renewal pending with the county since ${ag.renewalRequestedOn}; bills once the renewal is entered (authorization ends ${ag.endDate})`
+    : `Date of service is outside the authorization (${ag.startDate} to ${ag.endDate})`, agFix);
   if (f.serviceCode !== ag.serviceCode || !sameSet(f.modifiers, ag.modifiers)) block("authorization_code", `Service ${[f.serviceCode, ...f.modifiers].join(" ")} does not match the authorization (${[ag.serviceCode, ...ag.modifiers].join(" ")})`, agFix);
   const left = ag.authorizedUnits - f.unitsUsed;
   if (f.units > left) {

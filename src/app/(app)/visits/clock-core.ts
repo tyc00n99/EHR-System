@@ -13,6 +13,7 @@ import { chicagoDate } from "@/lib/pay-period";
 import { verifyPassword } from "@/lib/password";
 import { computeUnits } from "@/lib/units";
 import { completedUnitsFor } from "@/lib/auth-runway-server";
+import { coversDay, renewalPending } from "@/lib/renewal-bridge";
 import { DEFAULT_TASKS } from "@/lib/validation";
 import { mirrorClockIn, mirrorClockOut } from "@/evv/bridge";
 
@@ -127,9 +128,11 @@ async function snapshotFor(personId: string, staffId: string, agreementId: strin
  */
 async function authorizationOverrun(
   db: Awaited<ReturnType<typeof getDb>>, userId: string,
-  agreement: { id: string; agreementNumber: string; serviceCode: string; authorizedUnits: number; priorUnitsUsed: number; endDate: string; personId: string },
+  agreement: { id: string; agreementNumber: string; serviceCode: string; authorizedUnits: number; priorUnitsUsed: number; endDate: string; personId: string; renewalRequestedOn?: string | null },
   person: { firstName: string; lastName: string }, day: string,
 ): Promise<string | undefined> {
+  // A renewal already asked of the county: the office knows, and the chart lists the bridge notes.
+  if (renewalPending(agreement)) return undefined;
   try {
     const used = agreement.priorUnitsUsed + await completedUnitsFor(db, agreement.id);
     const left = agreement.authorizedUnits - used;
@@ -186,7 +189,8 @@ export async function performClockIn(user: CurrentUser, raw: unknown): Promise<C
   const { person, agreement, snapshot } = snap;
   if (person.status !== "active") return { ok: false, message: "This client is not active." };
   const day = chicagoDate(at);
-  if (day < agreement.startDate || day > agreement.endDate) return { ok: false, message: "That day is outside the service agreement dates." };
+  // A pending renewal stretches the window by the bridge's grace (src/lib/renewal-bridge.ts).
+  if (!coversDay(agreement, day)) return { ok: false, message: "That day is outside the service agreement dates." };
 
   const hasFix = d.lat != null && d.lng != null;
   const tasks = (await plannedTasksFor([d.personId])).get(d.personId) ?? [];

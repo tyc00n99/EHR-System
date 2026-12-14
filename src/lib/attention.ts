@@ -4,9 +4,10 @@ import { countOpenVisits, listAgreementsWithUsage, listAllCredentials, listPeopl
 import { complianceSummary, evaluateCompliance } from "./credentials";
 import { currentPayPeriod } from "./pay-period";
 import { getPayRules } from "@/db/pay-queries";
+import { renewalStanding } from "./renewal-bridge";
 
 export interface AttentionItem {
-  kind: "unsigned" | "returned" | "manual" | "compliance" | "code" | "code_rotated" | "authorization" | "orientation" | "open" | "missed_shift";
+  kind: "unsigned" | "returned" | "manual" | "compliance" | "code" | "code_rotated" | "authorization" | "renewal" | "orientation" | "open" | "missed_shift";
   severity: "danger" | "warn" | "accent";
   title: string;
   detail: string;
@@ -59,7 +60,17 @@ export const attentionItems = cache(async function attentionItems(): Promise<Att
       href: `/clients/${p.id}`,
     });
   }
+  const fmtDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   for (const a of agreements) {
+    // A renewal asked of the county: a follow-up after 30 days, urgent in the bridge's last two weeks.
+    const renewal = renewalStanding(a.agreement, today);
+    if (renewal.pending) {
+      if (a.agreement.status !== "active" || a.agreement.archivedAt) continue;
+      const where = `${a.agreement.agreementNumber}, ${a.agreement.serviceCode}, asked ${fmtDay(renewal.requestedOn!)}`;
+      if (renewal.tone === "danger") items.push({ kind: "renewal", severity: "danger", title: `${a.personFirst} ${a.personLast}, renewal bridge ${renewal.bridgeDaysLeft! < 0 ? "ended" : "ends"} ${fmtDay(renewal.bridgeEnd!)}`, detail: `${where}. Care past that day cannot be scheduled or clocked until the renewal is entered.`, href: `/clients/${a.agreement.personId}?tab=overview#authorizations` });
+      else if (renewal.followUpDue) items.push({ kind: "renewal", severity: "warn", title: `${a.personFirst} ${a.personLast}, follow up on the renewal`, detail: `${where}, ${renewal.daysWaiting} days waiting. Call the county case manager.`, href: `/clients/${a.agreement.personId}?tab=overview#authorizations` });
+      continue;
+    }
     if (a.agreement.status !== "active" || a.agreement.endDate < today) continue;
     const pct = Math.round((a.unitsUsed / a.agreement.authorizedUnits) * 100);
     if (pct >= 90) items.push({ kind: "authorization", severity: "danger", title: `${a.personFirst} ${a.personLast}, authorization ${pct}% used`, detail: `${a.agreement.agreementNumber}, ${a.agreement.serviceCode}, ends ${a.agreement.endDate}`, href: `/clients/${a.agreement.personId}` });

@@ -6,25 +6,26 @@ import { Icon } from "@/components/icons";
 import { DownloadButton } from "@/components/download-button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { buildRenewalDraft, type RenewalInput } from "@/lib/renewal-draft";
+import { MarkRequestedForm } from "./renewal-bridge-ui";
 
 /**
  * "Draft renewal request" (Dec 14, 2026): the county case manager summary for one authorization,
  * every figure from the record. The coordinator can change the units requested; the email draft
  * and the PDF both follow that number. Nothing is sent from here.
  */
-export function RenewalDraftButton({ personId, agreementId, input }: { personId: string; agreementId: string; input: Omit<RenewalInput, "requestedUnits"> }) {
+export function RenewalDraftButton({ personId, agreementId, input, pendingRenewal = false }: { personId: string; agreementId: string; input: Omit<RenewalInput, "requestedUnits">; pendingRenewal?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-card px-3 text-[12.5px] font-medium text-text-strong hover:bg-hover">
-        <Icon.doc size={13} /> Draft renewal request
+        <Icon.doc size={13} /> {pendingRenewal ? "Renewal request" : "Draft renewal request"}
       </button>
-      {open && <RenewalDraftDialog personId={personId} agreementId={agreementId} input={input} onClose={() => setOpen(false)} />}
+      {open && <RenewalDraftDialog personId={personId} agreementId={agreementId} input={input} pendingRenewal={pendingRenewal} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function RenewalDraftDialog({ personId, agreementId, input, onClose }: { personId: string; agreementId: string; input: Omit<RenewalInput, "requestedUnits">; onClose: () => void }) {
+function RenewalDraftDialog({ personId, agreementId, input, pendingRenewal, onClose }: { personId: string; agreementId: string; input: Omit<RenewalInput, "requestedUnits">; pendingRenewal: boolean; onClose: () => void }) {
   const initial = useMemo(() => buildRenewalDraft(input), [input]);
   const [units, setUnits] = useState(initial.recommendedUnits != null ? String(initial.recommendedUnits) : "");
   const requested = Number(units) > 0 ? Math.round(Number(units)) : null;
@@ -71,6 +72,7 @@ function RenewalDraftDialog({ personId, agreementId, input, onClose }: { personI
             <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-[10px] border border-line bg-panel px-4 py-3 font-sans text-[13.5px] leading-6 text-text">{`Subject: ${draft.subject}\n\n${draft.body}`}</pre>
           </div>
           <p className="rounded-[10px] bg-warn-soft px-3 py-2 text-[13px] text-warn">This draft names the client and their PMI. Send it only through encrypted or county-approved email, never plain email or text.</p>
+          {!pendingRenewal && <MarkRequestedForm personId={personId} agreementId={agreementId} today={input.today} onDone={onClose} />}
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={copy} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-[14px] font-medium text-primary-foreground hover:bg-primary-hover">Copy email draft</button>
             <DownloadButton variant="outline" icon="doc" href={`/clients/${personId}/agreements/${agreementId}/renewal.pdf${requested ? `?units=${requested}` : ""}`}>Download renewal PDF</DownloadButton>
