@@ -63,7 +63,7 @@ export function primaryNav(abilities: readonly string[]): Destination[] {
   ];
 }
 
-export interface GearGroup { label: string; items: { href: string; label: string; icon: IconName }[] }
+export interface GearGroup { label: string; items: { href: string; label: string; icon: IconName; /** Right-aligned key hint, e.g. "⌘," on Settings. */ shortcut?: string }[] }
 
 /** The screens you open a few times a month. Caregivers get none of them. */
 export function gearGroups(abilities: readonly string[]): GearGroup[] {
@@ -79,7 +79,7 @@ export function gearGroups(abilities: readonly string[]): GearGroup[] {
   const setUpItems: GearGroup["items"] = [
     // One door (Dec 14, 2026): Sites & programs, 245D services and the audit log are Settings sections now.
     // A login with only manage_sites opens Settings on Sites & programs.
-    ...(has("settings") || has("manage_sites") ? [{ href: has("settings") ? "/settings" : "/settings?tab=sites", label: "Settings", icon: "settings" as IconName }] : []),
+    ...(has("settings") || has("manage_sites") ? [{ href: has("settings") ? "/settings" : "/settings?tab=sites", label: "Settings", icon: "settings" as IconName, ...(has("settings") ? { shortcut: "⌘," } : {}) }] : []),
   ];
   return [{ label: "Run the agency", items: runItems }, { label: "Set up", items: setUpItems }].filter((g) => g.items.length > 0);
 }

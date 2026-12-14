@@ -8,7 +8,7 @@ import { Compass, LogOut, Menu, PanelLeft, Settings, User } from "lucide-react";
 import { SIDEBAR_COOKIE, type DockPref } from "@/lib/sidebar-pref";
 import { billingTabOf, INSTANT_NAV_EVENT, isPlainClick, switchBillingTab, type BillingTab } from "@/lib/billing-nav";
 import { Avatar, cx } from "@/components/kit";
-import { Icon } from "@/components/icons";
+import { GearMenu as SharedGearMenu } from "@/components/gear-menu";
 import { VoraMark } from "@/components/assistant/vora-mark";
 import { ClientsIcon, EvvIcon, NotesIcon, PayrollIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -480,23 +480,9 @@ function AccountMenu({ userName, email, role, logout, onNavigate, compact = fals
 }
 
 function GearMenu({ gear, onNavigate, compact = false }: { gear: GearGroup[]; onNavigate?: () => void; compact?: boolean }) {
-  if (!gear.length) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={railTrigger(compact, <button type="button" aria-label="Agency setup and reports" title={compact ? undefined : "Setup & reports"} className="psb-press flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#68625A] hover:bg-[#F0EEEA] hover:text-[#1A1816] data-[popup-open]:bg-[#F6F6F7] data-[popup-open]:text-[#1A1816]" />, "Settings", <TipMeta>Setup &amp; reports</TipMeta>)}><Settings className="size-[17px]" strokeWidth={1.65} /></DropdownMenuTrigger>
-      <DropdownMenuContent align={compact ? "start" : "end"} side={compact ? "right" : "top"} className="w-60">
-        {gear.map((g, i) => (
-          <DropdownMenuGroup key={g.label}>
-            {i > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-[12px] font-medium uppercase tracking-[0.11em] text-hint">{g.label}</DropdownMenuLabel>
-            {g.items.map((it) => {
-              const Ic = Icon[it.icon];
-              return <DropdownMenuItem key={it.href} render={<Link href={it.href} onClick={onNavigate} />}><Ic size={16} /> {it.label}</DropdownMenuItem>;
-            })}
-          </DropdownMenuGroup>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <SharedGearMenu gear={gear} onNavigate={onNavigate} align={compact ? "start" : "end"} side={compact ? "right" : "top"}
+      trigger={railTrigger(compact, <button type="button" aria-label="Agency setup and reports" title={compact ? undefined : "Setup & reports"} className="psb-press flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#68625A] hover:bg-[#F0EEEA] hover:text-[#1A1816] data-[popup-open]:bg-[#F6F6F7] data-[popup-open]:text-[#1A1816]"><Settings className="size-[17px]" strokeWidth={1.65} /></button>, "Settings", <TipMeta>Setup &amp; reports</TipMeta>)} />
   );
 }
 

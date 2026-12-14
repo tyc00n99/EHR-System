@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getTableName, type Table } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Notice } from "@/components/kit";
@@ -16,7 +16,7 @@ import { listLiveInRelationships } from "@/evv/live-in";
 import { recentSubmissions } from "@/evv/review";
 import { requireUser } from "@/lib/auth";
 import { CODE_ROTATION_DAYS } from "@/lib/client-code";
-import { fmtDate, fmtDateTime, fullName } from "@/lib/format";
+import { fmtDate, fmtDateTime, fullName, nowMs } from "@/lib/format";
 import { currentPayPeriod } from "@/lib/pay-period";
 import { OFFICE_POLICY } from "@/lib/session-policy";
 import { signingCodeMessage, smsConfigured, twilioBaaSigned } from "@/lib/sms";
@@ -104,10 +104,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       )}
       {tab === "roles" && <RolesEditor overrides={await listRoleAbilities()} />}
       {tab === "documents" && <DocumentTypesEditor types={await listDocumentTypes()} />}
-      {tab === "sites" && <SitesPane sites={await listSitesWithPrograms()} />}
-      {tab === "services" && <ServicesPane />}
+      {tab === "sites" && <SitesPane sites={await listSitesWithPrograms()} clients={await siteClients()} />}
+      {tab === "services" && <ServicesPane offered={await offeredServices()} orgName={org.name} />}
       {tab === "pay" && <PayPane />}
-      {tab === "audit" && <AuditPane rows={await auditRows()} />}
+      {tab === "audit" && <AuditPane rows={await auditRows()} now={nowMs()} />}
       {statuses && tab === "evv" && <EvvSection status={statuses.evv} orgId={orgId} userId={user.id} />}
       {statuses && tab === "waystar" && <WaystarSection status={statuses.waystar} orgId={orgId} userId={user.id} />}
       {statuses && tab === "quickbooks" && (
@@ -122,6 +122,27 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   );
 }
 
+/** Active clients per site, by first name: a client reaches a site through an active authorization written against one of its programs. */
+async function siteClients(): Promise<Record<string, string[]>> {
+  const db = await getDb();
+  const rows = await db.selectDistinct({ siteId: schema.programs.siteId, personId: schema.people.id, first: schema.people.firstName, preferred: schema.people.preferredName })
+    .from(schema.serviceAgreements)
+    .innerJoin(schema.programs, eq(schema.programs.id, schema.serviceAgreements.programId))
+    .innerJoin(schema.people, eq(schema.people.id, schema.serviceAgreements.personId))
+    .where(and(eq(schema.serviceAgreements.status, "active"), isNull(schema.serviceAgreements.archivedAt), eq(schema.people.status, "active")));
+  const out: Record<string, string[]> = {};
+  for (const r of rows) (out[r.siteId] ??= []).push(r.preferred || r.first);
+  for (const k of Object.keys(out)) out[k].sort((a, b) => a.localeCompare(b));
+  return out;
+}
+
+/** Service types with at least one active program at any of the agency's sites. */
+async function offeredServices(): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.selectDistinct({ id: schema.programs.serviceTypeId }).from(schema.programs).where(eq(schema.programs.active, true));
+  return rows.map((r) => r.id);
+}
+
 /** The newest 300 audit entries, reduced to what the log shows: never a before or after value, only changed field names. */
 async function auditRows(): Promise<AuditRow[]> {
   const rows = await listAudit(300);
@@ -129,7 +150,7 @@ async function auditRows(): Promise<AuditRow[]> {
     const before = (a.before ?? {}) as Record<string, unknown>;
     const after = (a.after ?? {}) as Record<string, unknown>;
     const changed = a.action === "update" ? Object.keys(after).filter((k) => k !== "updatedAt" && JSON.stringify(before[k]) !== JSON.stringify(after[k])) : [];
-    return { id: String(a.id), when: fmtDateTime(a.at), actor: actorEmail ?? null, action: a.action, table: a.tableName, record: a.recordId?.slice(0, 8) ?? "", changed: changed.join(", ") };
+    return { id: String(a.id), at: a.at.toISOString(), when: fmtDateTime(a.at), actor: actorEmail ?? null, action: a.action, table: a.tableName, record: a.recordId?.slice(0, 8) ?? "", changed: changed.join(", ") };
   });
 }
 

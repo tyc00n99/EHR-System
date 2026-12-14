@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BookOpen, Building2, Clock, FileText, History, MapPin, MessageSquare, Receipt, Search, ShieldCheck, Wallet, X } from "lucide-react";
+import { Activity, Building, Building2, Clock, FileText, History, LayoutGrid, MessageSquare, Receipt, Search, ShieldCheck, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -8,7 +8,7 @@ import { useDirtySections } from "./dirty";
 import { GROUPS, SECTIONS, SERVICE_OF, searchSettings, sectionOf, type Health, type SectionKey, type ServiceKey } from "./sections";
 import { Dot, cx } from "./ui";
 
-const ICONS = { building: Building2, shield: ShieldCheck, file: FileText, clock: Clock, pulse: Activity, receipt: Receipt, wallet: Wallet, message: MessageSquare, sites: MapPin, services: BookOpen, history: History };
+const ICONS = { building: Building2, shield: ShieldCheck, file: FileText, clock: Clock, pulse: Activity, receipt: Receipt, wallet: Wallet, message: MessageSquare, sites: Building, services: LayoutGrid, history: History };
 
 /**
  * The Settings rail (Dec 14, 2026): the agency card, a field-level search ("/" focuses it), and the
@@ -21,8 +21,8 @@ export function SettingsSidebar({ current, org, health, allowed }: { current: Se
   const pills = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = pills.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    const nav = pills.current;
-    if (el && nav) nav.scrollLeft += el.getBoundingClientRect().left - nav.getBoundingClientRect().left - 8;
+    // Only the phone row scrolls sideways; on desktop the pill row is hidden and nothing moves.
+    if (el && el.offsetParent) el.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" });
   }, [current]);
   const dirty = useDirtySections();
   const dotFor = (key: SectionKey): Health | "dirty" | null => {
@@ -96,7 +96,9 @@ function SettingsSearch({ allowed }: { allowed: SectionKey[] }) {
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       e.preventDefault();
-      input.current?.focus();
+      // A pane with its own filter (245D services, Audit log) takes "/" first; the rail search is the fallback.
+      const own = document.querySelector<HTMLInputElement>("[data-st-slash]");
+      (own ?? input.current)?.focus();
     };
     const onDown = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("keydown", onKey);
