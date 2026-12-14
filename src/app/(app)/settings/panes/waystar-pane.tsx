@@ -1,16 +1,17 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { ActionState } from "@/lib/validation";
 import { ConnStrip } from "../conn-strip";
 import { useFormDirty } from "../dirty";
 import type { ServiceStatus } from "../service-status";
-import { saveBillingProviderAction, savePayerRouteAction } from "../waystar-actions";
-import { F, Fact, FormNote, GreenButton, Pill, QuietButton, SplitRow, TextInput } from "../ui";
+import { saveBillingProviderAction, saveMcoBillingAction, savePayerRouteAction } from "../waystar-actions";
+import { F, Fact, FormNote, GreenButton, Pill, QuietButton, SplitRow, TextInput, Toggle } from "../ui";
 
 export interface WaystarEnv { mock: boolean; environment: string; host: string | null; port: number | null; inboundDir: string | null; outboundDir: string | null; submitterId: string; receiverId: string; submissionEnabled: boolean; credentialsSet: boolean }
 export interface WaystarProvider { legalName: string; npi: string | null; taxonomy: string | null; payToAddress1: string | null; payToCity: string | null; payToState: string | null; payToZip: string | null }
+export interface McoBilling { on: boolean; plans: { id: string; name: string; active: boolean }[] }
 export interface WaystarPayerRow { id: string; name: string; kind: string; rowPayerId: string | null; routed: string; verified: boolean; profileFound: boolean }
 
 const SECTION = "Waystar Billing";
@@ -30,7 +31,7 @@ const Env = ({ label, value }: { label: string; value: string | null }) => (
  * variables, shown read-only so nothing secret is ever sent to the browser; the billing provider and
  * the payer routes are the agency's own rows and save through audited actions.
  */
-export function WaystarPane({ status, env, provider, payers }: { status: ServiceStatus; env: WaystarEnv; provider: WaystarProvider; payers: WaystarPayerRow[] }) {
+export function WaystarPane({ status, env, provider, payers, mco }: { status: ServiceStatus; env: WaystarEnv; provider: WaystarProvider; payers: WaystarPayerRow[]; mco: McoBilling }) {
   return (
     <>
       <SplitRow id="waystar-connection" title="SFTP Connection" description="837P claims go out over SFTP; 999, 277CA and 835 files come back every 3 hours.">
@@ -58,6 +59,10 @@ export function WaystarPane({ status, env, provider, payers }: { status: Service
           </Fact>
         </div>
         <ProviderForm provider={provider} />
+      </SplitRow>
+
+      <SplitRow id="waystar-mco" title="Payers" description="Disability waivers (BI, CAC, CADI, DD) and Alternative Care always bill MN DHS through MN-ITS, even when the client has an MCO card.">
+        <McoBillingForm mco={mco} />
       </SplitRow>
 
       <SplitRow id="waystar-payers" title="Payer Routing Table" description="Each payer's Waystar payer ID. Empty uses the ID set in Vercel for that payer; with neither, claims to it are held." last>
@@ -115,5 +120,25 @@ function PayerRow({ payer }: { payer: WaystarPayerRow }) {
         <div className="flex items-center gap-2">{badge}<FormNote state={state} /></div>
       </form>
     </li>
+  );
+}
+
+function McoBillingForm({ mco }: { mco: McoBilling }) {
+  const [state, action, pending] = useActionState(saveMcoBillingAction, {});
+  const { ref, formKey, markClean } = useFormDirty("waystar-mco", SECTION);
+  useToast(state, markClean);
+  const [on, setOn] = useState(mco.on);
+  return (
+    <form ref={ref} key={formKey} action={action} className="grid gap-3"
+      onChange={(e) => { const t = e.target as unknown as HTMLInputElement; if (t.name === "mcoEwBilling") setOn(t.checked); }}>
+      <Toggle name="mcoEwBilling" defaultChecked={mco.on} title="Bill Minnesota MCOs directly for Elderly Waiver (MSHO / MSC+)"
+        description="Leave this off unless the agency is contracted with a health plan for Elderly Waiver. Off, every claim bills MN DHS." />
+      {on && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {mco.plans.map((p) => <Toggle key={p.id} compact name={`mco_${p.id}`} defaultChecked={p.active} title={p.name} />)}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3"><GreenButton type="submit" disabled={pending}>{pending ? "Saving…" : "Save payers"}</GreenButton><FormNote state={state} /></div>
+    </form>
   );
 }
