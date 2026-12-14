@@ -106,7 +106,12 @@ export async function PayTab({ staff, sp, canEditPay }: { staff: Staff; sp: Para
       <div className="min-w-0">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <PayRangePicker base={base} label={period.label} prev={prevParam} next={nextParam} presets={presets} current={{ from: period.startDate, to: period.endDate, param: custom ? `from=${custom.from}&to=${custom.to}` : q(period) }} />
-          <span className="text-[14px] text-[#68625A]">{status}</span>
+          <span className="flex items-center gap-3">
+            <span className="text-[14px] text-[#68625A]">{status}</span>
+            {!custom && summary.lines.length > 0 && (
+              <a href={`/staff/${staff.id}/pay-stub.pdf?period=${period.startDate}`} download className="rounded-[8px] bg-white px-3 py-1.5 text-[13.5px] font-medium text-[#1A1816] shadow-card hover:bg-[#F6F6F7]">Pay stub PDF</a>
+            )}
+          </span>
         </div>
 
         {held.length === 1 && (

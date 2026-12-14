@@ -783,6 +783,13 @@ Built to Tycoon's three Payroll PNGs, then reshaped like the Notes table the sam
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Payroll Register and Pay Stub PDFs (December 14, 2026)
+Built to Tycoon's three register PNGs. `src/lib/payroll-pdf.tsx` is the one design both documents use (3pt Forest Green top rule, letterhead, rounded tables with a tinted Gross Pay column, Exceptions & Exclusions, the authorization stamp); `src/lib/payroll-register.ts` (pure, tested in `payroll-register.test.ts`) decides what prints; `src/lib/payroll-pdf-server.ts` loads and renders. Routes: `/reports/payroll.pdf` (register), `/reports/payroll/stubs.pdf?staff=` (one or more stubs, each numbered on its own, joined with pdf-lib) and `/staff/[id]/pay-stub.pdf` (Pay tab button). `report-pdf.tsx` and the old `stub-pdf.tsx` are gone.
+- States come from the newest non-void batch and its lines' `pushed_at/pushed_by` (no new columns): **open** (no batch, title "(Open)", no signature section), **partial** (some pushed, cleared ones still waiting: only pushed caregivers in the register, "Company Totals (N Pushed)", the rest as "Not yet pushed" exceptions, stamp "Partial push (X of Y)"), **pushed** (stamp "Pushed to QuickBooks", or "Period closed" for a CSV provider) and **closed** (locked with no push, stamp "Period closed" by whoever locked it). The signer is the latest pusher or the locker, with their role and saved signature style; the time is Central.
+- A caregiver still clocked in never prints in the register: the open shift is an "Open clock-in" exception "(EVV excluded)" with dashes for hours and pay (no running total is invented), and their cleared shifts wait beside it. Regular and overtime amounts come from `computePay` at the agency's line (`readyOvertimePay` on the directory row).
+- Download needs `view_pay` or `review`; without `view_pay` the Rate, Reg Amt, OT Amt, Gross Pay, shift Pay and Deferred Amt columns are left out. The register names clients in shift details; a stub names the service instead.
+- Public Sans only (Great Vibes or the signer's style inside the stamp). "Page X of Y" prints only past one page (react-pdf's `render` prop does draw on these documents).
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
