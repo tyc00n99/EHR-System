@@ -62,7 +62,9 @@ export function parse835(text: string): Era {
 
 /** What a CLP02 means for the claim in EVVora. A reversal (22) is handled by `applyRemittance` before this is asked. */
 export function claimStatusFor(c: EraClaim): "paid" | "denied" | "accepted" {
+  // CLP02 4 is the only true denial. A claim processed at $0 (CLP02 1-3 with adjustments) was
+  // adjudicated: it is "paid" at $0, keeps its units and is fixed with Freq 7 or 8, never a new Freq 1.
   if (c.statusCode === "4") return "denied";
   if (c.statusCode === "22") return "accepted";
-  return c.paidCents > 0 ? "paid" : c.adjustments.length ? "denied" : "accepted";
+  return c.paidCents > 0 || c.adjustments.length ? "paid" : "accepted";
 }

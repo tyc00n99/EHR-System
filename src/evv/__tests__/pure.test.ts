@@ -100,3 +100,13 @@ test("units and backoff", () => {
   assert.equal(backoffSeconds(20, 60, 21600, () => 0.5), 21600, "capped");
   assert.ok(backoffSeconds(3, 60, 21600, () => 0) < backoffSeconds(3, 60, 21600, () => 1), "jitter");
 });
+
+test("night supervision awake/asleep lines require EVV, and the 1:2 lines are shared care", async () => {
+  assert.equal(ruleFor(rules, "S5135", ["UA", "U1"], "2026-09-14")?.label, "Night supervision, 1:1 awake");
+  assert.equal(ruleFor(rules, "S5135", ["UA", "U2"], "2026-09-14")?.label, "Night supervision, 1:1 asleep");
+  assert.equal(ruleFor(rules, "S5135", ["UA", "UN", "U1"], "2026-09-14")?.sharedCare, true);
+  assert.equal(ruleFor(rules, "S5135", ["UA", "UN", "U2"], "2026-09-14")?.label, "Shared night supervision, 1:2 asleep");
+  assert.equal(ruleFor(rules, "S5135", ["UA"], "2026-09-14")?.label, "Night supervision");
+  const { SERVICE_CODES } = await import("@/lib/hcpcs");
+  for (const m of [["UA", "U1"], ["UA", "U2"], ["UA", "UN", "U1"], ["UA", "UN", "U2"]]) assert.ok(SERVICE_CODES.some((s) => s.code === "S5135" && s.modifiers.join(" ") === m.join(" ")), m.join(" "));
+});

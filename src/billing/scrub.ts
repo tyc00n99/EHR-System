@@ -4,6 +4,7 @@
  * inside the approval transaction. So the screen, the export and the tests agree by construction.
  * Client-safe and pure.
  */
+import { individualRenderingRequired } from "./x12-837p";
 import type { RuleId } from "./rules";
 
 export type PointKey = "signature" | "evv" | "authorization" | "coding" | "overlap" | "staff";
@@ -22,7 +23,7 @@ export const POINTS: { key: PointKey; label: string }[] = [
 export const POINT_OF: Partial<Record<RuleId, PointKey>> = {
   client_signature: "signature", caregiver_signature: "signature", note_returned: "signature",
   manual_evidence: "evv", evv_no_record: "evv", evv_not_accepted: "evv", evv_rejected: "evv", evv_noncompliant: "evv", evv_review: "evv", evv_exceptions: "evv",
-  authorization_status: "authorization", authorization_dates: "authorization", authorization_units: "authorization", coverage: "authorization", payer: "authorization", subscriber: "authorization",
+  authorization_status: "authorization", authorization_dates: "authorization", authorization_units: "authorization", coverage: "authorization", payer: "authorization", payer_ended: "authorization", timely_filing: "authorization", subscriber: "authorization",
   authorization_code: "coding", place_of_service: "coding", ratio_modifier: "coding", units: "coding", pmi: "coding", diagnosis: "coding", client_address: "coding",
   caregiver_overlap: "overlap", duplicate_service: "overlap", impossible_day: "overlap", impossible_travel: "overlap",
   note_similarity: "signature", client_plan_docs: "authorization",
@@ -64,7 +65,7 @@ function passDetail(k: PointKey, l: ScrubInput): string {
     case "authorization": return l.authLeft == null ? `SA ${l.agreementNumber} billed` : `SA ${l.agreementNumber} active (${Math.max(0, l.authLeft - l.units).toLocaleString()} u left after this line)`;
     case "coding": return `${[l.serviceCode, ...l.modifiers].join(" ")} matches ${l.evv.sharedCare ? "shared care" : "1:1"} POS ${l.placeOfService}`;
     case "overlap": return `No overlapping visits for ${l.staffName.split(" ")[0]}${l.dayHours ? ` (${l.dayHours.toFixed(1)} h that day)` : ""}`;
-    case "staff": return `${l.renderingIdType.toUpperCase()} ${l.renderingId}, NetStudy 2.0 & 245D training current`;
+    case "staff": return individualRenderingRequired(l.serviceCode) ? `${l.renderingIdType.toUpperCase()} ${l.renderingId}, NetStudy 2.0 & 245D training current` : "NetStudy 2.0 & 245D training current (billed under the agency)";
   }
 }
 

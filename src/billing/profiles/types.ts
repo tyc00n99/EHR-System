@@ -38,6 +38,11 @@ export interface PayerProfile {
    * for Q4 2026; until its match rules are published this stays a warning.
    */
   evvAggregatorRecord: "block" | "warn" | "off";
+  /**
+   * The last date of service this payer covers, when its Minnesota contract has ended (UCare's MA
+   * and waiver contracts ended 09/30/2026). A later date of service is held: the member moved plans.
+   */
+  lastDateOfService?: string;
   /** Questions that must be answered before `verified` can become true. */
   openQuestions: string[];
 }

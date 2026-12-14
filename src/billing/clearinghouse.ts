@@ -14,6 +14,7 @@
  */
 
 import { isTimeout, plainError, PROBE_TIMEOUT_MS, probeStatus, withTimeout, type ProbeCheck, type ProbeResult } from "@/lib/integration-probe";
+import { MN_MCOS } from "./profiles/mn-mco";
 
 export interface ClearinghouseConfig {
   submitterId: string;
@@ -270,7 +271,7 @@ export function clearinghouseFromEnv(e: NodeJS.ProcessEnv = process.env): Cleari
     payerIds: Object.fromEntries(Object.keys(e).filter((k) => k.startsWith("WAYSTAR_PAYER_ID_") && env(e, k)).map((k) => [k, env(e, k)])),
   };
   if (which === "mock") {
-    const mockIds = Object.fromEntries(["UCARE", "BLUEPLUS", "MEDICA", "HEALTHPARTNERS"].map((p) => [`WAYSTAR_PAYER_ID_${p}`, `MOCK${p}`]));
+    const mockIds = Object.fromEntries(MN_MCOS.map((m) => [m.waystarPayerIdEnv, `MOCK${m.waystarPayerIdEnv.replace("WAYSTAR_PAYER_ID_", "")}`]));
     return new MockClearinghouse({ ...base, submitterId: base.submitterId || "EVVORATEST", receiverId: base.receiverId || "MOCKCH", payerId: base.payerId || "MOCKPAYER", payerIds: { ...mockIds, ...base.payerIds } });
   }
   return new WaystarClearinghouse({

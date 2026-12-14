@@ -75,7 +75,7 @@ test("CARC map: CO-197 reads as a corrected claim on the service agreement; CO-2
   const t = translateDenial([{ group: "CO", reason: "197" }], ["N56"]);
   assert.equal(t.posture, "CORRECT_RESUBMIT");
   assert.equal(t.field, "agreement");
-  assert.equal(t.headline, "CO-197 (Precertification / authorization absent) — Update Service Agreement # and resend as Corrected Claim (Freq 7).");
+  assert.equal(t.headline, "CO-197 (Precertification / authorization absent) — Update Service Agreement # and resend.");
   assert.equal(translateDenial([{ group: "CO", reason: "29" }], []).posture, "APPEAL");
   assert.equal(translateDenial([{ group: "CO", reason: "18" }], []).posture, "NO_ACTION");
 });
@@ -154,4 +154,24 @@ test("Waystar honours CLAIMS_SUBMISSION_ENABLED: only exactly 1 sends", async ()
 test("Waystar never sends a secret in a problem message", () => {
   const a = clearinghouseFromEnv({ ...FULL, CLAIMS_SUBMISSION_ENABLED: "0", WAYSTAR_SECRET: "hunter2-secret" } as NodeJS.ProcessEnv);
   assert.ok(!JSON.stringify(a.health()).includes("hunter2"));
+});
+
+test("837P: a 245D agency line omits 2420A and bills under the agency's 2010BB REF*G2; T1019 names its worker", () => {
+  const f = build837P(provider, { name: "MN DHS", id: "MNDHS" }, env, [claim()]);
+  assert.doesNotMatch(f, /NM1\*82/, "no rendering provider on a 245D waiver line");
+  assert.doesNotMatch(f, /NM1\*DQ/, "the agency is never a supervising provider");
+  assert.match(f, /NM1\*PR\*2\*MN DHS\*{5}PI\*MNDHS~\nREF\*G2\*A853450800~/);
+  assert.equal(f.split("REF*G2").length - 1, 1, "only the agency's UMPI");
+  assert.deepEqual(claimProblems(claim({ lines: [{ ...claim().lines[0], rendering: { type: "umpi", id: "", firstName: "Sam", lastName: "Nguyen" } }] })), []);
+
+  const pca = claim({ lines: [{ ...claim().lines[0], serviceCode: "T1019", modifiers: [] }] });
+  assert.match(build837P(provider, { name: "MN DHS", id: "MNDHS" }, env, [pca]), /NM1\*82\*1\*NGUYEN\*SAM~\nREF\*G2\*A8492014~/);
+  assert.deepEqual(claimProblems({ ...pca, lines: [{ ...pca.lines[0], rendering: { ...pca.lines[0].rendering, id: "" } }] }), ["No caregiver NPI or UMPI on the T1019 line for 2026-11-18"]);
+});
+
+test("835: CLP02 4 is the only denial; a claim processed at $0 is paid at $0", () => {
+  const base = { patientControlNumber: "X", payerClaimNumber: "ICN", chargedCents: 1000, paidCents: 0, remarks: [], serviceDate: null };
+  assert.equal(claimStatusFor({ ...base, statusCode: "4", adjustments: [{ group: "CO", reason: "197", amountCents: 1000 }] }), "denied");
+  assert.equal(claimStatusFor({ ...base, statusCode: "1", adjustments: [{ group: "CO", reason: "151", amountCents: 1000 }] }), "paid");
+  assert.equal(claimStatusFor({ ...base, statusCode: "1", adjustments: [] }), "accepted");
 });

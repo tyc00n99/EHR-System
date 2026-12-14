@@ -1,12 +1,12 @@
 import { MHCP_FFS_V1, MHCP_FFS_V2 } from "./mhcp-ffs";
-import { MN_MCOS } from "./mn-mco";
+import { MN_MCOS, UCARE_V0 } from "./mn-mco";
 import type { PayerProfile } from "./types";
 
 export type { PayerProfile } from "./types";
 export { MN_MCOS, mcoForName } from "./mn-mco";
 
 /** Every profile version ever used. Never delete one: claim versions point at them. */
-const PROFILES: PayerProfile[] = [MHCP_FFS_V1, MHCP_FFS_V2, ...MN_MCOS];
+const PROFILES: PayerProfile[] = [MHCP_FFS_V1, MHCP_FFS_V2, UCARE_V0, ...MN_MCOS];
 
 export const DEFAULT_PROFILE = MHCP_FFS_V2;
 
