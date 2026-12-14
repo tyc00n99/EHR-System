@@ -816,6 +816,16 @@ Test, Retest, Test connection and Test all run read-only remote probes; the `/se
 - `integration-actions.ts`: `requireAbility("settings")`, a 3 s per-user per-service cooldown that returns the last answer, and `testAllIntegrationsAction` running the four with `Promise.allSettled` on the server (server actions from the browser run one at a time, so Test all must be a single action). The ribbon and strip show `N ms` only for `live`; otherwise "Mock" or "Local check" (`probeReadout`).
 - Tests: `src/billing/__tests__/integration-probes.test.ts` (fake transports and fetch, no network).
 
+## Schedule, "10 of 10" pass (December 14, 2026)
+Built to Tycoon's three Schedule PNGs, on top of PR 97/99 (Point & Ask, drive time, low units, offers, series scope, bulk cancel, note prefetch all kept).
+- **Week is a participant by day grid** (`WeekGrid` in `schedule-grid.tsx`; the time-column `WeekStack` and its "+N more" popover are gone). Rows are the whole caseload (Clients) or active roster (Team) until a filter or search narrows them; columns start on the agency's workweek day. Clients | Team now applies to both Day and Week (`?group=client|staff`).
+- Header (`schedule-toolbar.tsx`): title, amber "N attention items" (`?filter=attention` = open, missed, or under 4 units), Settings, green Schedule visit; then Clients | Team, the date group, Day | Week, a Service menu (`?svc=ihs|hm|respite|other`), a Status menu (All / Needs attention / Open / Live) and a filter box with a search icon ("/" still focuses it). Left/Right arrows and T move dates at once, never animated.
+- Week cells: today is a green-tinted header pill with a 24px green day badge; empty cells show a dashed "+ Add shift" by opacity on hover (`?compose=1&row=&date=`); days outside a client's or caregiver's availability are faintly hatched. Cards are white with a 3px service rail, one line of time (`fmtSpan`, "9 AM–12 PM", sans tabular figures) plus a status pill (live elapsed, Done, Missed, Open, offers, units left). Drive pills between consecutive visits show only in Team; `driveIn` is now computed for every consecutive pair with a `tight` flag, and the Day timeline still draws only the tight ones.
+- Clients rail: a hairline meter of units left on the active authorization with the fewest left (amber under 4).
+- Shift cards have no `title`; `shift-tip.tsx` draws an espresso tooltip with a warm-up (320ms first open, then instant within 400ms).
+- `ShiftSheet` is the 1W drawer: white header with eyebrow, chips, a facts card, inline two-step cancel (no `confirm()`), and "Offer to another caregiver" (`broadcastOpenShift`). It slides on `cubic-bezier(0.32,0.72,0,1)` via `.drawer` in `schedule.module.css`, where every schedule colour lives (`--s-*` on `.root`, `.drawer`, `.tip`, `.rowMenu`).
+- Month view was not brought back: the reference shows it, but PR 97 removed it on purpose.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

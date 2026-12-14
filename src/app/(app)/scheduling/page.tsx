@@ -1,16 +1,18 @@
 import { cookies } from "next/headers";
-import { agreementUnitsLeft, getOrganization, listActiveAssignmentPairs, openShiftOffers, listAgreementsWithUsage, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
+import { agreementUnitsLeft, countOpenVisits, getOrganization, listAllStaffAvailability, listActiveAssignmentPairs, openShiftOffers, listAgreementsWithUsage, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/format";
 import { serviceCategory, serviceTypeLabel } from "@/lib/hcpcs";
 import { codeWithModifiers, serviceShort } from "@/lib/note-fields";
 import { chicagoDate } from "@/lib/pay-period";
 import { ScheduleBoard } from "./schedule-board";
+import styles from "./schedule.module.css";
 import { ScheduleHeader, type HeaderState } from "./schedule-toolbar";
 import { ShiftSheet } from "./shift-sheet";
 import { ShiftComposer } from "./shift-composer";
 import { travelPoints } from "@/lib/travel-points";
 import { driveBetween } from "@/lib/travel";
+import { listAllAvailability } from "@/db/profile-queries";
 import { initials, LOW_UNITS, type SchedRow, type SchedShift, type Suggestion } from "./schedule-types";
 
 export const metadata = { title: "Schedule" };
@@ -43,15 +45,17 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   const view: "daily" | "weekly" = (one("view") || saved) === "weekly" ? "weekly" : "daily";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(one("date")) ? one("date") : today;
   const group: "staff" | "client" = one("group") === "client" ? "client" : "staff";
-  const filter: "all" | "open" | "live" = one("filter") === "open" ? "open" : one("filter") === "live" ? "live" : "all";
+  const filter: "all" | "open" | "live" | "attention" = (["open", "live", "attention"] as const).find((f) => f === one("filter")) ?? "all";
+  const svc = (["ihs", "hm", "respite", "other"] as const).find((c) => c === one("svc")) ?? "";
   const qRaw = one("q").trim();
   const q = qRaw.toLowerCase();
 
   const org = await getOrganization();
   const weekStartDay = org?.workweekStartDay ?? 0;
-  // Week view reads Monday to Sunday, as the reference does; the hour meters follow the payroll workweek.
-  const monday = addDays(date, -((dow(date) + 6) % 7));
+  // Week view starts on the agency's payroll workweek (Sunday unless Settings say otherwise), as the
+  // Dec 14 references do, so the hour meters and the columns describe the same seven days.
   const workStart = addDays(date, -((dow(date) - weekStartDay + 7) % 7));
+  const monday = workStart;
   const shown = org?.scheduleDays?.length ? org.scheduleDays : [0, 1, 2, 3, 4, 5, 6];
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => shown.includes(dow(d)));
   const fetchFrom = workStart < monday ? workStart : monday;
@@ -65,6 +69,13 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     listActiveAssignmentPairs(),
     one("shift") ? getShift(one("shift")) : null,
   ]);
+  const [liveVisits, clientAvail, staffAvail, usage] = await Promise.all([
+    countOpenVisits(),
+    view === "weekly" ? listAllAvailability() : Promise.resolve([]),
+    view === "weekly" ? listAllStaffAvailability() : Promise.resolve([]),
+    manage && view === "weekly" && group === "client" ? listAgreementsWithUsage() : Promise.resolve([]),
+  ]);
+  const clockIn = new Map(liveVisits.map((v) => [v.visit.id, v.visit.clockInAt]));
 
   const [unitsLeft, offers] = await Promise.all([
     agreementUnitsLeft(rows.map((r) => r.shift.serviceAgreementId)),
@@ -90,16 +101,20 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
       unitsLeft: (() => { const n = unitsLeft.get(r.shift.serviceAgreementId); return n != null && n < LOW_UNITS && r.shift.status === "scheduled" ? Math.max(0, n) : null; })(),
       offered: offers.get(r.shift.id) ?? null,
       driveIn: null,
+      authLeft: (() => { const n = unitsLeft.get(r.shift.serviceAgreementId); return n == null ? null : Math.max(0, n); })(),
+      liveSinceMin: (() => { const at = live && r.visitId ? clockIn.get(r.visitId) : null; return at ? minutesOfDay(at) : live ? startMin : null; })(),
     };
   });
 
-  // Drive-time gaps (Dec 12, 2026): on the day shown, any caregiver whose gap between two visits is
-  // shorter than the estimated drive gets a "~N min drive" pill in the gap. Points are local estimates.
-  if (manage && view === "daily") {
-    const todays = shifts.filter((s) => s.date === date && s.status !== "cancelled").sort((a, b) => a.startMin - b.startMin);
-    const pts = await travelPoints({ personIds: todays.map((s) => s.personId), staffIds: [] }, user.id);
+  // Drive-time gaps (Dec 12, 2026; week view Dec 14): between a caregiver's consecutive visits to
+  // different clients on one day, the estimated drive. The Day timeline draws only the tight ones
+  // (drive longer than the gap); the Team week draws each one. Points are local estimates.
+  if (manage) {
+    const days = new Set(view === "daily" ? [date] : weekDays);
+    const inView = shifts.filter((s) => days.has(s.date) && s.status !== "cancelled").sort((a, b) => a.startMin - b.startMin);
+    const pts = await travelPoints({ personIds: inView.map((s) => s.personId), staffIds: [] }, user.id);
     const byStaff = new Map<string, SchedShift[]>();
-    for (const s of todays) (byStaff.get(s.staffId) ?? byStaff.set(s.staffId, []).get(s.staffId)!).push(s);
+    for (const s of inView) { const k = `${s.staffId}|${s.date}`; (byStaff.get(k) ?? byStaff.set(k, []).get(k)!).push(s); }
     for (const list of byStaff.values()) {
       for (let i = 1; i < list.length; i++) {
         const prev = list[i - 1], cur = list[i];
@@ -107,7 +122,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
         const gapMins = cur.startMin - prev.endMin;
         if (gapMins < 0) continue;
         const mins = driveBetween(pts.people.get(prev.personId), pts.people.get(cur.personId));
-        if (mins != null && mins > gapMins) cur.driveIn = { mins, gapMins };
+        if (mins != null) cur.driveIn = { mins, gapMins, tight: mins > gapMins };
       }
     }
   }
@@ -117,8 +132,14 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   const ranged = shifts.filter(inRange);
   const openCount = ranged.filter((s) => s.open).length;
   const liveCount = ranged.filter((s) => s.live).length;
+  // Needs attention: an open shift, a missed visit, or an authorization nearly used up.
+  const attention = (s: SchedShift) => s.open || s.status === "missed" || s.unitsLeft != null;
+  const attentionCount = ranged.filter(attention).length;
   const matches = (s: SchedShift) => !q || `${s.personName} ${s.staffName} ${s.service}`.toLowerCase().includes(q);
-  const visible = ranged.filter((s) => (filter === "open" ? s.open : filter === "live" ? s.live : !s.open)).filter(matches);
+  const visible = ranged
+    .filter((s) => (filter === "open" ? s.open : filter === "live" ? s.live : filter === "attention" ? attention(s) : !s.open))
+    .filter((s) => !svc || s.category === svc)
+    .filter(matches);
 
   // Hours: what is on the books, cancelled left out; today and the workweek holding the date.
   const workDays = new Set(Array.from({ length: 7 }, (_, i) => addDays(workStart, i)));
@@ -127,12 +148,38 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   const key = group === "staff" ? "staffId" : "personId";
   const rowIds = [...new Set(visible.filter((s) => s.date === date).map((s) => s[key]))];
   const nameOf = new Map<string, string>([...allStaff.map((s) => [s.id, `${s.firstName} ${s.lastName}`] as const), ...people.map((p) => [p.id, `${p.firstName} ${p.lastName}`] as const)]);
-  const dayRows: SchedRow[] = rowIds
+  const dayRows: SchedRow[] = (view === "daily" ? rowIds : weekRowIds())
     .map((id) => {
       const name = nameOf.get(id) ?? "Unknown";
       return { id, name, initials: initials(name), href: group === "staff" ? `/staff/${id}` : `/clients/${id}`, todayHours: sum(key, id, (s) => s.date === date), weekHours: sum(key, id, (s) => workDays.has(s.date)) };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  // The week grid lists the whole caseload (or the active roster) so an empty week can still be
+  // booked from its cells. Once a filter or a search narrows things, only the rows with a match stay.
+  function weekRowIds() {
+    const withShifts = new Set(visible.map((s) => s[key]));
+    const narrowed = filter !== "all" || svc !== "";
+    const pool = group === "staff" ? allStaff.filter((s) => s.active).map((s) => s.id) : people.filter((p) => p.status === "active").map((p) => p.id);
+    return [...new Set([...withShifts, ...(narrowed ? [] : pool.filter((id) => !q || (nameOf.get(id) ?? "").toLowerCase().includes(q)))])];
+  }
+  // Clients: the rail's authorization meter follows the active agreement with the fewest units left.
+  const authOf = new Map<string, { left: number; total: number }>();
+  for (const a of usage) {
+    if (a.agreement.status !== "active" || a.agreement.authorizedUnits <= 0) continue;
+    const left = Math.max(0, a.agreement.authorizedUnits - a.unitsUsed);
+    const cur = authOf.get(a.agreement.personId);
+    if (!cur || left < cur.left) authOf.set(a.agreement.personId, { left, total: a.agreement.authorizedUnits });
+  }
+  const availOf = new Map<string, Set<number>>();
+  for (const a of group === "staff" ? staffAvail.map((x) => [x.staffId, x.weekday] as const) : clientAvail.map((x) => [x.personId, x.weekday] as const)) {
+    (availOf.get(a[0]) ?? availOf.set(a[0], new Set()).get(a[0])!).add(a[1]);
+  }
+  for (const r of dayRows) {
+    r.auth = group === "client" ? authOf.get(r.id) ?? null : null;
+    const days = availOf.get(r.id);
+    r.availDays = days ? [...days] : null;
+  }
 
   // The timeline window: 7 AM to 7 PM unless the agency set its own hours, widened to fit any shift.
   const custom = org && !(org.scheduleStartHour === 6 && org.scheduleEndHour === 21);
@@ -151,7 +198,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   const clients: Suggestion[] = activePeople.map((p) => ({ personId: p.id, name: `${p.firstName} ${p.lastName}` }));
 
   const href = (patch: Record<string, string>) => {
-    const p = new URLSearchParams({ view, date, group, filter, q: qRaw, ...patch });
+    const p = new URLSearchParams({ view, date, group, filter, svc, q: qRaw, ...patch });
     if (p.get("filter") === "all") p.delete("filter");
     if (p.get("group") === "staff") p.delete("group");
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
@@ -159,22 +206,24 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   };
   const step = view === "daily" ? 1 : 7;
   const state: HeaderState = {
-    view, group, filter, q: qRaw,
-    title: view === "daily" ? fmt(date, { weekday: "long", month: "short", day: "numeric" }) : fmt(monday, { month: "long", year: "numeric" }),
+    view, group, filter, svc, q: qRaw,
+    title: view === "daily" ? fmt(date, { weekday: "long", month: "short", day: "numeric", year: "numeric" }) : weekDays.length ? `${fmt(weekDays[0]!, { month: "short", day: "numeric" })} – ${fmt(weekDays[weekDays.length - 1]!, { month: "short", day: "numeric", year: "numeric" })}` : fmt(monday, { month: "long", year: "numeric" }),
     prev: href({ date: addDays(date, -step) }),
     next: href({ date: addDays(date, step) }),
     today: href({ date: today }),
     links: {
       daily: href({ view: "daily" }), weekly: href({ view: "weekly" }),
       staff: href({ group: "staff" }), client: href({ group: "client" }),
-      all: href({ filter: "all" }), open: href({ filter: "open" }), live: href({ filter: "live" }),
+      all: href({ filter: "all" }), open: href({ filter: "open" }), live: href({ filter: "live" }), attention: href({ filter: "attention" }),
     },
+    svcLinks: { "": href({ svc: "" }), ihs: href({ svc: "ihs" }), hm: href({ svc: "hm" }), respite: href({ svc: "respite" }), other: href({ svc: "other" }) },
     compose: href({ compose: "1" }),
-    openCount, liveCount,
+    openCount, liveCount, attentionCount,
   };
+  const sheetShift = openShift ? shifts.find((x) => x.id === openShift.shift.id) : undefined;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={`${styles.root} flex min-h-0 flex-1 flex-col`}>
       {openShift && (
         <ShiftSheet
           shift={{
@@ -185,6 +234,10 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
             staff: `${openShift.staff.firstName} ${openShift.staff.lastName}`, staffId: openShift.staff.id,
             service: serviceShort(openShift.agreement.serviceCode, openShift.agreement.modifiers, { ratio: true }),
             agreementNumber: openShift.agreement.agreementNumber, visitId: openShift.visit?.id ?? null,
+            code: codeWithModifiers(openShift.agreement.serviceCode, openShift.agreement.modifiers),
+            units: Math.floor((openShift.shift.endAt.getTime() - openShift.shift.startAt.getTime()) / 900_000),
+            driveMins: sheetShift?.driveIn?.mins ?? null,
+            future: openShift.shift.startAt.getTime() > now.getTime(),
           }}
           office={manage}
         />
@@ -203,7 +256,8 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
           startHour={startHour}
           endHour={endHour}
           rows={dayRows}
-          weekDays={weekDays.map((d) => ({ date: d, weekday: fmt(d, { weekday: "short" }), day: Number(d.slice(8)), today: d === today, dayHref: href({ view: "daily", date: d }) }))}
+          composeBase={href({ compose: "1" })}
+          weekDays={weekDays.map((d) => ({ date: d, weekday: fmt(d, { weekday: "short" }), day: Number(d.slice(8)), dow: dow(d), today: d === today, dayHref: href({ view: "daily", date: d }) }))}
           shifts={visible}
           suggestions={suggestions}
           clients={clients}

@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { MoreVertical } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { prefetchNoteBytes } from "@/components/note-bytes";
 import { cx } from "@/components/kit";
-import { fmtRange, fmtTime, hourLabel, hours1, NEAR_CAP, WEEK_CAP, type SchedRow, type SchedShift } from "./schedule-types";
+import { fmtElapsed, fmtRange, fmtSpan, fmtTime, hourLabel, hours1, LOW_UNITS, NEAR_CAP, WEEK_CAP, type SchedRow, type SchedShift } from "./schedule-types";
+import type { TipHandlers } from "./shift-tip";
 import s from "./schedule.module.css";
 
 /**
@@ -15,8 +18,10 @@ import s from "./schedule.module.css";
  * sideways in 15-minute steps with a live time pill; past the window's edges they resist like a
  * rubber band. A live EVV card resists too and opens the lock instead of moving.
  *
- * Week: seven columns of time. Where more than two shifts overlap, the first two show and a
- * "+N more" pill opens the whole band in start order.
+ * Week (Dec 14, 2026, Tycoon's "10 of 10" references): a participant by day grid. Rows are the
+ * caseload in Clients and the roster in Team, cells hold that day's cards in start order, and in
+ * Team the drive between two consecutive visits sits in the gap. Empty cells stay empty until
+ * hovered, when a dashed "+ Add shift" fades in.
  */
 
 /**
@@ -60,12 +65,12 @@ const rubber = (x: number, d = 110) => Math.sign(x) * (1 - 1 / ((Math.abs(x) * 0
 const ROW_LANE = 58;
 
 export function DayTimeline({
-  rows, shifts, group, filter, startHour, endHour, isToday, nowMin, selectedId, canManage, onPick, onMove, onLiveDrag,
+  rows, shifts, group, filter, startHour, endHour, isToday, nowMin, selectedId, canManage, onPick, onMove, onLiveDrag, tip,
 }: {
   rows: SchedRow[];
   shifts: SchedShift[];
   group: "staff" | "client";
-  filter: "all" | "open" | "live";
+  filter: "all" | "open" | "live" | "attention";
   startHour: number;
   endHour: number;
   isToday: boolean;
@@ -75,6 +80,7 @@ export function DayTimeline({
   onPick: (p: Pick) => void;
   onMove: (shift: SchedShift, startMin: number, el?: HTMLElement) => void;
   onLiveDrag: (p: Pick) => void;
+  tip: TipHandlers;
 }) {
   useWarmNotes(shifts);
   const span = (endHour - startHour) * 60;
@@ -143,12 +149,12 @@ export function DayTimeline({
                 </div>
                 <div className="relative" style={{ height: count * ROW_LANE + 8 }}>
                   {grid}
-                  {!openLane && group === "staff" && mine.filter((sh) => sh.driveIn).map((sh) => {
+                  {!openLane && group === "staff" && mine.filter((sh) => sh.driveIn?.tight).map((sh) => {
                     const gap = sh.driveIn!.gapMins;
                     const mid = Math.max(startHour * 60, Math.min(endHour * 60, sh.startMin - gap / 2));
                     return (
-                      <span key={`drive-${sh.id}`} className={s.drivePill} style={{ left: `${pct(mid)}%`, top: 4 + (at.get(sh.id) ?? 0) * ROW_LANE + (gap >= 45 ? (ROW_LANE - 8) / 2 : ROW_LANE - 9) }} title={`About ${sh.driveIn!.mins} minutes of driving, ${gap} minutes between visits`}>
-                        <CarIcon />~{sh.driveIn!.mins}m drive
+                      <span key={`drive-${sh.id}`} className={s.drivePill} style={{ left: `${pct(mid)}%`, top: 4 + (at.get(sh.id) ?? 0) * ROW_LANE + (gap >= 45 ? (ROW_LANE - 8) / 2 : ROW_LANE - 9) }} aria-label={`About ${sh.driveIn!.mins} minutes of driving, ${gap} minutes between visits`}>
+                        <CarIcon />{sh.driveIn!.mins} min drive
                       </span>
                     );
                   })}
@@ -168,6 +174,7 @@ export function DayTimeline({
                       onPick={onPick}
                       onMove={onMove}
                       onLiveDrag={canManage && sh.live ? onLiveDrag : undefined}
+                      tip={tip}
                     />
                   ))}
                 </div>
@@ -185,10 +192,11 @@ export function DayTimeline({
   );
 }
 
-function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selected, draggable, onPick, onMove, onLiveDrag }: {
+function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selected, draggable, onPick, onMove, onLiveDrag, tip }: {
   shift: SchedShift; title: string; left: number; width: number; top: number; span: number; minStart: number; maxEnd: number;
   selected: boolean; draggable: boolean;
   onPick: (p: Pick) => void; onMove: (shift: SchedShift, startMin: number, el?: HTMLElement) => void; onLiveDrag?: (p: Pick) => void;
+  tip: TipHandlers;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ x: number; id: number; pxPerMin: number; moved: boolean } | null>(null);
@@ -249,7 +257,10 @@ function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selec
       onPointerUp={(e) => { suppress.current = Boolean(drag.current?.moved); onUp(e); }}
       onPointerCancel={() => { drag.current = null; setDx(0); setPreview(null); }}
       onClick={() => { if (suppress.current) { suppress.current = false; return; } onClick(); }}
-      onMouseEnter={() => { if (shift.status === "completed" && shift.visitId) prefetchNoteBytes(shift.visitId); }}
+      onMouseEnter={(e) => { if (shift.status === "completed" && shift.visitId) prefetchNoteBytes(shift.visitId); if (!dragging) tip.enter(shift, e.currentTarget, title); }}
+      onMouseLeave={tip.leave}
+      onFocus={(e) => tip.enter(shift, e.currentTarget, title)}
+      onBlur={tip.leave}
       aria-label={`${title}, ${fmtRange(shift.startMin, shift.endMin)}, ${shift.service}${shift.live ? ", live EVV" : ""}${shift.open ? ", needs a DSP" : ""}${shift.unitsLeft != null ? `, ${shift.unitsLeft} units left` : ""}${shift.offered != null ? `, offered to ${shift.offered}` : ""}`}
       className={cx(s.card, catClass(shift))}
       style={{ left: `${left}%`, width: `calc(${Math.max(width, 2)}% - 4px)`, top, height: ROW_LANE - 8, transform: dx ? `translateX(${dx}px)` : undefined, transition: dragging ? "none" : undefined }}
@@ -258,7 +269,7 @@ function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selec
       <span className={s.cardTitle}>{title}</span>
       <span className={s.cardMeta}>{fmtRange(shift.startMin, shift.endMin)}, {shift.service}</span>
       {shift.offered != null ? <span className={cx(s.cornerPill, s.offerPill)}>Offered ({shift.offered})</span>
-        : shift.unitsLeft != null ? <span className={cx(s.cornerPill, s.unitsPill)} title="Authorization almost used up">{shift.unitsLeft}u left</span>
+        : shift.unitsLeft != null ? <span className={cx(s.cornerPill, s.unitsPill)}>{shift.unitsLeft}u left</span>
         : shift.live ? <span className={s.live} aria-hidden /> : null}
     </button>
   );
@@ -274,173 +285,165 @@ function CarIcon() {
 
 /* ------------------------------------------------------------------ Week */
 
-export interface WeekDay { date: string; weekday: string; day: number; today: boolean; dayHref: string }
+export interface WeekDay { date: string; weekday: string; day: number; dow: number; today: boolean; dayHref: string }
 
-const HOUR_PX = 58;
-
-/** Clusters of shifts that overlap one another, in start order. */
-function clusters(list: SchedShift[]) {
-  const out: SchedShift[][] = [];
-  let cur: SchedShift[] = [], end = -1;
-  for (const sh of [...list].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin)) {
-    if (cur.length && sh.startMin >= end) { out.push(cur); cur = []; end = -1; }
-    cur.push(sh);
-    end = Math.max(end, sh.endMin);
+/** The status pill on a week card: one short word or count, never wrapped. */
+function StatusPill({ sh, nowMin }: { sh: SchedShift; nowMin: number }) {
+  if (sh.live) {
+    const el = sh.liveSinceMin != null ? fmtElapsed((nowMin - sh.liveSinceMin + 1440) % 1440) : "Live";
+    return <span className={cx(s.pill, s.pillLive)}>{el}</span>;
   }
-  if (cur.length) out.push(cur);
-  return out;
+  if (sh.status === "completed") return <span className={cx(s.pill, s.pillDone)}>Done</span>;
+  if (sh.status === "missed") return <span className={cx(s.pill, s.pillMissed)}>Missed</span>;
+  if (sh.status === "cancelled") return <span className={cx(s.pill, s.pillCancelled)}>Cancelled</span>;
+  if (sh.open) return <span className={cx(s.pill, s.pillOpen)}>Open</span>;
+  if (sh.offered != null) return <span className={cx(s.pill, s.pillOffer)}>{sh.offered} offer{sh.offered === 1 ? "" : "s"}</span>;
+  if (sh.unitsLeft != null) return <span className={cx(s.pill, s.pillUnits)}>{sh.unitsLeft}u left</span>;
+  return null;
 }
 
-const partOfDay = (m: number) => (m < 720 ? "Morning" : m < 1020 ? "Afternoon" : "Evening");
-
-export function WeekStack({ days, shifts, startHour, endHour, nowMin, selectedId, onPick }: {
+export function WeekGrid({ days, rows, shifts, group, nowMin, selectedId, canManage, composeHref, onPick, tip }: {
   days: WeekDay[];
+  rows: SchedRow[];
   shifts: SchedShift[];
-  startHour: number;
-  endHour: number;
+  group: "staff" | "client";
   nowMin: number;
   selectedId: string | null;
+  canManage: boolean;
+  composeHref: (row: string, day: string) => string;
   onPick: (p: Pick) => void;
+  tip: TipHandlers;
 }) {
   useWarmNotes(shifts);
-  const [stack, setStack] = useState<{ band: string; list: SchedShift[]; day: WeekDay; total: number; rect: DOMRect } | null>(null);
-  const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i);
-  const y = (m: number) => ((Math.max(m, startHour * 60) - startHour * 60) / 60) * HOUR_PX;
-  const height = (endHour - startHour) * HOUR_PX;
-  const cols = `56px repeat(${days.length}, minmax(130px, 1fr))`;
-
+  const cols = `minmax(190px, 240px) repeat(${days.length}, minmax(118px, 1fr))`;
+  const key = group === "staff" ? "staffId" : "personId";
   return (
-    <div className="min-w-0 flex-1 overflow-auto pb-24">
-      <div className="min-w-[1000px]">
+    <div className="min-w-0 flex-1 overflow-auto px-1 pb-24">
+      <div className="min-w-[1020px]">
         <div className={cx(s.chrome, "grid")} style={{ gridTemplateColumns: cols }}>
-          <div className="flex h-10 items-end justify-center pb-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8C857D]">CST</div>
-          {days.map((d) => {
-            const n = shifts.filter((x) => x.date === d.date).length;
-            return (
-              <Link key={d.date} href={d.dayHref} scroll={false} className="flex h-10 items-center justify-center gap-1.5 text-[13.5px] font-semibold text-[#46413c] hover:text-[#1a1816]">
-                {d.weekday}
-                {d.today ? <span className="flex size-6 items-center justify-center rounded-full bg-[#e5484d] text-[12px] text-white">{d.day}</span> : <span>{d.day}</span>}
-                {d.today && n > 0 && <span className="rounded-full bg-[#f1f0ee] px-1.5 text-[11.5px] font-semibold text-[#68625a] [font-variant-numeric:tabular-nums]">{n}</span>}
-              </Link>
-            );
-          })}
+          <div />
+          {days.map((d) => (
+            <Link key={d.date} href={d.dayHref} scroll={false} data-today={d.today} aria-label={`${d.weekday} ${d.day}${d.today ? ", today" : ""}, open the day`} className={s.wkHead}>
+              {d.weekday}
+              {d.today ? <span className={s.todayBadge}>{d.day}</span> : <span>{d.day}</span>}
+            </Link>
+          ))}
         </div>
 
-        <div className="relative grid" style={{ gridTemplateColumns: cols }}>
-          <div className="relative" style={{ height }}>
-            {hours.map((h) => <span key={h} className="absolute right-2 -translate-y-1/2 text-[11.5px] font-medium text-[#8C857D] [font-variant-numeric:tabular-nums]" style={{ top: (h - startHour) * HOUR_PX }}>{h === startHour ? "" : hourLabel(h)}</span>)}
-          </div>
-          {days.map((d) => {
-            const mine = shifts.filter((x) => x.date === d.date);
-            return (
-              <div key={d.date} className={cx("relative border-l border-[#181615]/[0.06]", d.today && "bg-[#fbfaf8]")} style={{ height }}>
-                {hours.map((h) => <div key={h} className="absolute inset-x-0 h-px bg-[#181615]/[0.05]" style={{ top: (h - startHour) * HOUR_PX }} />)}
-                {d.today && nowMin >= startHour * 60 && nowMin <= endHour * 60 && (
-                  <div className="pointer-events-none absolute inset-x-0 z-[1] h-[1.5px] bg-[#e5484d]" style={{ top: y(nowMin) }}><span className="absolute -left-1 -top-[3px] size-2 rounded-full bg-[#e5484d]" /></div>
-                )}
-                {clusters(mine).map((band, bi) => {
-                  const lanesOf = lanes(band);
-                  const crowded = band.length > 2;
-                  const shown = crowded ? band.slice(0, 2) : band;
-                  const nLanes = crowded ? 2 : lanesOf.count;
-                  const bandEnd = Math.max(...shown.map((x) => x.endMin));
-                  const key = `${d.date}-${bi}`;
-                  return (
-                    <div key={key}>
-                      {shown.map((sh, i) => {
-                        const lane = crowded ? i : lanesOf.at.get(sh.id) ?? 0;
-                        const top = y(sh.startMin), h = Math.max(30, y(Math.min(sh.endMin, endHour * 60)) - top - 3);
-                        const narrow = nLanes > 1;
-                        return (
-                          <button
-                            key={sh.id}
-                            type="button"
-                            data-selected={selectedId === sh.id}
-                            data-cancelled={sh.status === "cancelled"}
-                            onClick={(e) => onPick({ shift: sh, el: e.currentTarget })}
-                            onMouseEnter={() => { if (sh.status === "completed" && sh.visitId) prefetchNoteBytes(sh.visitId); }}
-                            aria-label={`${sh.personName}, ${fmtRange(sh.startMin, sh.endMin)}, ${sh.service}, ${sh.staffName}${sh.live ? ", live EVV" : ""}`}
-                            className={cx(s.card, catClass(sh), "!justify-start")}
-                            style={{ top, height: h, left: `calc(${(lane / nLanes) * 100}% + 4px)`, width: `calc(${100 / nLanes}% - 8px)` }}
-                          >
-                            <span className={s.cardTitle}>{sh.personName}</span>
-                            <span className={s.cardMeta}>{narrow ? fmtTime(sh.startMin).replace(":00", "").replace(" AM", "a").replace(" PM", "p") : `${fmtRange(sh.startMin, sh.endMin)}, ${sh.service}`}</span>
-                            <span className={s.cardMeta}>{narrow ? sh.service : sh.staffName}</span>
-                            {sh.live && <span className={s.live} aria-hidden />}
-                          </button>
-                        );
-                      })}
-                      {crowded && (
-                        <button
-                          type="button"
-                          onClick={(e) => setStack({ band: key, list: band, day: d, total: mine.length, rect: e.currentTarget.getBoundingClientRect() })}
-                          aria-expanded={stack?.band === key}
-                          className={cx(s.btn, "absolute inset-x-1 z-[3] flex h-7 items-center justify-between rounded-lg px-2.5 text-[12.5px] font-semibold")}
-                          style={{ top: Math.min(y(bandEnd) + 2, height - 30) }}
-                        >
-                          <span>+{band.length - 2} more</span><span className="font-medium text-[#68625a]">{band.length} total</span>
-                        </button>
-                      )}
+        {rows.length === 0 && <p className="px-6 py-16 text-center text-[14px] text-[#68625a]">Nothing matches for this week.</p>}
+
+        {rows.map((r) => {
+          const mine = shifts.filter((x) => x[key] === r.id);
+          const amber = r.weekHours >= NEAR_CAP;
+          const low = r.auth ? r.auth.left < LOW_UNITS : false;
+          return (
+            <div key={r.id} className={cx(s.wkRow, "grid")} style={{ gridTemplateColumns: cols }}>
+              <div className={s.rail}>
+                <div className="flex items-start gap-2">
+                  <Link href={r.href} className={cx(s.railName, "min-w-0 flex-1 truncate")}>{r.name}</Link>
+                  <RowMenu row={r} group={group} canManage={canManage} composeHref={composeHref(r.id, days.find((d) => d.today)?.date ?? days[0]?.date ?? "")} />
+                </div>
+                <div className={s.railSub}>
+                  {group === "staff"
+                    ? <><span className={cx(amber && "font-semibold text-[#9a5b13]")}>{hours1(r.weekHours)}h</span> of {WEEK_CAP}h this week</>
+                    : <>{hours1(r.weekHours)}h scheduled this week</>}
+                </div>
+                {group === "client" && r.auth && (
+                  <>
+                    <div className={s.meterHead} data-low={low}><span>Auth units</span><span>{r.auth.left}u left</span></div>
+                    <div className={s.meter} data-low={low} role="meter" aria-valuemin={0} aria-valuemax={r.auth.total} aria-valuenow={r.auth.left} aria-label={`${r.name}, authorized units left`}>
+                      <div className={s.meterFill} style={{ width: `${Math.max(2, Math.min(100, (r.auth.left / r.auth.total) * 100))}%` }} />
                     </div>
-                  );
-                })}
+                  </>
+                )}
               </div>
-            );
-          })}
-        </div>
+              {days.map((d) => {
+                const list = mine.filter((x) => x.date === d.date).sort((a, b) => a.startMin - b.startMin);
+                const unavailable = r.availDays != null && !r.availDays.includes(d.dow);
+                return (
+                  <div key={d.date} className={s.cell} data-today={d.today} data-unavailable={unavailable && !list.length}>
+                    <div className={cx(s.cellStack, "relative")}>
+                      {list.map((sh, i) => (
+                        <div key={sh.id} className="contents">
+                          {group === "staff" && i > 0 && sh.driveIn && list[i - 1]!.personId !== sh.personId && (
+                            <div className={s.gap}>
+                              <span className={s.gapPill} data-tight={sh.driveIn.tight} aria-label={`About ${sh.driveIn.mins} minutes of driving, ${sh.driveIn.gapMins} minutes between visits`}>
+                                <ClockIcon />{sh.driveIn.mins} min drive
+                              </span>
+                            </div>
+                          )}
+                          <WeekCard shift={sh} title={group === "staff" ? sh.personName : sh.staffName} nowMin={nowMin} selected={selectedId === sh.id} onPick={onPick} tip={tip} />
+                        </div>
+                      ))}
+                    </div>
+                    {canManage ? (
+                      <Link href={composeHref(r.id, d.date)} scroll={false} className={s.addShift} data-filled={list.length > 0} aria-label={`Add a shift for ${r.name} on ${d.weekday} ${d.day}${unavailable ? ", marked unavailable that day" : ""}`}>
+                        {unavailable && !list.length ? <>Unavailable, add anyway</> : <><PlusIcon />Add shift</>}
+                      </Link>
+                    ) : unavailable && !list.length ? <span className={s.unavailable}>Unavailable</span> : null}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
-      {stack && <StackPopover list={stack.list} day={stack.day} total={stack.total} rect={stack.rect} onClose={() => setStack(null)} onPick={(sh, el) => { setStack(null); onPick({ shift: sh, el }); }} />}
     </div>
   );
 }
 
-function StackPopover({ list, day, total, rect, onClose, onPick }: { list: SchedShift[]; day: WeekDay; total: number; rect: DOMRect; onClose: () => void; onPick: (sh: SchedShift, el: HTMLElement) => void }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setOpen(true));
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => { cancelAnimationFrame(raf); document.removeEventListener("keydown", onKey); };
-  }, [onClose]);
-  const sorted = [...list].sort((a, b) => a.startMin - b.startMin);
-  const vw = window.innerWidth, vh = window.innerHeight;
-  const W = 310;
-  const left = Math.max(12, Math.min(vw - W - 12, rect.left + rect.width / 2 - W / 2));
-  const below = rect.bottom < vh * 0.6;
+function WeekCard({ shift: sh, title, nowMin, selected, onPick, tip }: { shift: SchedShift; title: string; nowMin: number; selected: boolean; onPick: (p: Pick) => void; tip: TipHandlers }) {
   return (
-    <>
-      <div className="fixed inset-0 z-[55]" onClick={onClose} aria-hidden />
-      <div
-        role="dialog"
-        aria-label={`${day.weekday} ${day.day}, ${list.length} shifts`}
-        className={cx(s.pop, s.glass, "fixed z-[56] flex max-h-[min(440px,calc(100vh-24px))] flex-col overflow-hidden rounded-xl")}
-        data-state={open ? "open" : "closed"}
-        style={{ width: W, left, transformOrigin: `${Math.round(rect.left + rect.width / 2 - left)}px ${below ? "0px" : "100%"}`, ...(below ? { top: rect.bottom + 6 } : { bottom: vh - rect.top + 6 }) }}
-      >
-        <div className="flex shrink-0 items-center justify-between px-3 py-2.5">
-          <span className="text-[13.5px] font-semibold text-[#1a1816]">{day.weekday} {day.day} {partOfDay(sorted[0]!.startMin)} ({list.length} shifts)</span>
-          <button type="button" onClick={onClose} aria-label="Close" className={cx(s.btn, "flex size-6 items-center justify-center rounded-full text-[12px]")}>✕</button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
-          {sorted.map((sh) => (
-            <button
-              key={sh.id}
-              type="button"
-              onClick={(e) => onPick(sh, e.currentTarget)}
-              className={cx(s.card, catClass(sh), "!relative !block w-full !py-2")}
-            >
-              <span className="flex items-baseline justify-between gap-2">
-                <span className={s.cardTitle}>{sh.personName}</span>
-                <span className="shrink-0 text-[12.5px] font-semibold text-[#1a1816] [font-variant-numeric:tabular-nums]">{fmtRange(sh.startMin, sh.endMin)}</span>
-              </span>
-              <span className={cx(s.cardMeta, "block")}>{sh.staffName}, {sh.service}{sh.live ? ", Live EVV" : ""}</span>
-            </button>
-          ))}
-        </div>
-        <div className="shrink-0 p-2">
-          <Link href={day.dayHref} scroll={false} className={cx(s.btnInk, "flex h-9 items-center justify-center rounded-lg text-[13.5px] font-semibold")}>Open all {total} in Day Timeline</Link>
-        </div>
-      </div>
-    </>
+    <button
+      type="button"
+      data-selected={selected}
+      data-cancelled={sh.status === "cancelled"}
+      onClick={(e) => { tip.leave(); onPick({ shift: sh, el: e.currentTarget }); }}
+      onMouseEnter={(e) => { if (sh.status === "completed" && sh.visitId) prefetchNoteBytes(sh.visitId); tip.enter(sh, e.currentTarget, title); }}
+      onMouseLeave={tip.leave}
+      onFocus={(e) => tip.enter(sh, e.currentTarget, title)}
+      onBlur={tip.leave}
+      aria-label={`${title}, ${fmtSpan(sh.startMin, sh.endMin)}, ${sh.service}${sh.live ? ", live EVV" : ""}${sh.open ? ", needs a DSP" : ""}${sh.status === "missed" ? ", missed" : ""}${sh.unitsLeft != null ? `, ${sh.unitsLeft} units left` : ""}${sh.offered != null ? `, offered to ${sh.offered}` : ""}`}
+      className={cx(s.card, s.wcard, catClass(sh))}
+    >
+      <span className={s.wcardTop}>
+        <span className={s.wtime}>{fmtSpan(sh.startMin, sh.endMin)}</span>
+        <StatusPill sh={sh} nowMin={nowMin} />
+      </span>
+      <span className={s.cardTitle}>{title}</span>
+      <span className={s.cardMeta}>{sh.service}</span>
+    </button>
+  );
+}
+
+function RowMenu({ row, group, canManage, composeHref }: { row: SchedRow; group: "staff" | "client"; canManage: boolean; composeHref: string }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<button type="button" aria-label={`Actions for ${row.name}`} className={cx(s.press, s.kebab)} />}>
+        <MoreVertical size={16} aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className={cx(s.rowMenu, "w-auto min-w-48")}>
+        <DropdownMenuItem render={<Link href={row.href} />}>{group === "staff" ? "Open team record" : "Open client chart"}</DropdownMenuItem>
+        {canManage && <DropdownMenuItem render={<Link href={composeHref} scroll={false} />}>Schedule a visit</DropdownMenuItem>}
+        {group === "client" && <DropdownMenuItem render={<Link href={`/clients/${row.id}?tab=overview#authorizations`} />}>Authorizations</DropdownMenuItem>}
+        {group === "staff" && <DropdownMenuItem render={<Link href={`/staff/${row.id}?tab=compliance`} />}>Compliance</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
   );
 }

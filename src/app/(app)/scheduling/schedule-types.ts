@@ -38,8 +38,15 @@ export interface SchedShift {
   unitsLeft: number | null;
   /** An open first-to-claim offer: how many caregivers it went to. */
   offered: number | null;
-  /** Estimated drive from this caregiver's previous visit that day, set only when it is longer than the gap. */
-  driveIn: { mins: number; gapMins: number } | null;
+  /**
+   * Estimated drive from this caregiver's previous visit that day (another client). `tight` when the
+   * drive is longer than the gap: the Day timeline draws only those; the Team week draws every one.
+   */
+  driveIn: { mins: number; gapMins: number; tight: boolean } | null;
+  /** Units left on the authorization behind this shift, whatever the level (the tooltip shows it). */
+  authLeft: number | null;
+  /** Chicago minutes past midnight of the clock-in, for a live shift's running time. */
+  liveSinceMin: number | null;
 }
 
 export interface SchedRow {
@@ -49,6 +56,10 @@ export interface SchedRow {
   href: string;
   todayHours: number;
   weekHours: number;
+  /** Clients only: the active authorization with the fewest units left, for the rail's meter. */
+  auth?: { left: number; total: number } | null;
+  /** Weekdays (0 = Sunday) with an availability window; null when none is configured. */
+  availDays?: number[] | null;
 }
 
 export interface Suggestion { personId: string; name: string }
@@ -74,6 +85,24 @@ export function fmtRange(startMin: number, endMin: number) {
 }
 
 export const fmtTime = (min: number) => clock(min, true);
+
+/** One end of a card's range, never "Noon": "9 AM", "12:30". */
+function plain(min: number, withMeridiem: boolean) {
+  const m = ((min % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60), mm = m % 60;
+  const base = `${h % 12 === 0 ? 12 : h % 12}${mm ? `:${String(mm).padStart(2, "0")}` : ""}`;
+  return withMeridiem ? `${base} ${h < 12 ? "AM" : "PM"}` : base;
+}
+
+/** A shift card's single line: "9 AM–12 PM", "12:30–3:30 PM", "3–6 PM". The end is always whole. */
+export function fmtSpan(startMin: number, endMin: number) {
+  const a = ((startMin % 1440) + 1440) % 1440, b = ((endMin % 1440) + 1440) % 1440;
+  const same = (a < 720) === (b < 720) && b > a;
+  return same ? `${plain(a, false)}–${plain(b, true)}` : `${plain(a, true)}–${plain(b, true)}`;
+}
+
+/** "1h 42m", "38m": how long a live visit has run. */
+export const fmtElapsed = (mins: number) => { const m = Math.max(0, Math.round(mins)); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`; };
 
 /** Hour labels down the timeline: "8 AM", "Noon", "1 PM". */
 export const hourLabel = (h: number) => (h % 24 === 12 ? "Noon" : h % 24 === 0 ? "12 AM" : `${h % 12 === 0 ? 12 : h % 12} ${h % 24 < 12 ? "AM" : "PM"}`);

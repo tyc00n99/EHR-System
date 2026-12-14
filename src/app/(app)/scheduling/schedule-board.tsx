@@ -5,7 +5,8 @@ import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { rescheduleShift, restoreShift, shiftLiveStatus, type LiveInfo } from "./actions";
 import { PointAsk, type Anchor } from "./point-ask";
-import { DayTimeline, WeekStack, type Pick, type WeekDay } from "./schedule-grid";
+import { DayTimeline, WeekGrid, type Pick, type WeekDay } from "./schedule-grid";
+import { ShiftTip, useShiftTip } from "./shift-tip";
 import type { SchedRow, SchedShift, Suggestion } from "./schedule-types";
 
 /**
@@ -15,7 +16,7 @@ import type { SchedRow, SchedShift, Suggestion } from "./schedule-types";
 export function ScheduleBoard(props: {
   view: "daily" | "weekly";
   group: "staff" | "client";
-  filter: "all" | "open" | "live";
+  filter: "all" | "open" | "live" | "attention";
   date: string;
   today: string;
   nowMin: number;
@@ -27,6 +28,8 @@ export function ScheduleBoard(props: {
   suggestions: Record<string, Suggestion[]>;
   clients: Suggestion[];
   canManage: boolean;
+  /** The compose link for the page as it stands; a cell adds its row and day. */
+  composeBase: string;
 }) {
   const router = useRouter();
   const [picked, setPicked] = useState<{ shift: SchedShift; anchor: Anchor; locked: LiveInfo | null; move?: { startMin: number } } | null>(null);
@@ -34,6 +37,7 @@ export function ScheduleBoard(props: {
   const [moved, setMoved] = useState<Record<string, { from: string; startMin: number }>>({});
   const [, start] = useTransition();
   const [now, setNow] = useState(props.nowMin);
+  const { tip, handlers: tipHandlers } = useShiftTip();
   useEffect(() => {
     const t = window.setInterval(() => {
       const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
@@ -113,10 +117,23 @@ export function ScheduleBoard(props: {
           onPick={onPick}
           onMove={onMove}
           onLiveDrag={onLiveDrag}
+          tip={tipHandlers}
         />
       ) : (
-        <WeekStack days={props.weekDays} shifts={shifts} startHour={props.startHour} endHour={props.endHour} nowMin={now} selectedId={picked?.shift.id ?? null} onPick={onPick} />
+        <WeekGrid
+          days={props.weekDays}
+          rows={props.rows}
+          shifts={shifts}
+          group={props.group}
+          nowMin={now}
+          selectedId={picked?.shift.id ?? null}
+          canManage={props.canManage}
+          composeHref={(row, day) => { const u = new URLSearchParams(props.composeBase.split("?")[1] ?? ""); u.set("row", row); u.set("date", day); return `/scheduling?${u}`; }}
+          onPick={onPick}
+          tip={tipHandlers}
+        />
       )}
+      <ShiftTip tip={tip} nowMin={now} />
       {picked && (
         <PointAsk
           key={picked.shift.id + (picked.locked ? ":lock" : "") + (picked.move ? `:move${picked.move.startMin}` : "")}

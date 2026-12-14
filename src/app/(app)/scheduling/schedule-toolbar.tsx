@@ -5,65 +5,97 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
+import { FilterMenu } from "@/components/filter-menu";
 import s from "./schedule.module.css";
 
 /**
- * The schedule's header (Dec 12, 2026, Tycoon's Point & Ask reference). Top bar: Today, the
- * arrows, a round + for a new shift, Day | Week in the middle, search and the settings gear on the
- * right. Under it the date in Newsreader and two rails: Staff | Client (Day view only) and
- * All | Open N | Live N. Nothing else: no agency name, no counts, no badges.
+ * The schedule's header (Dec 14, 2026, Tycoon's "10 of 10" references, on top of the Dec 12 Point
+ * & Ask header). Row one: the title, an amber "N attention items" shortcut, Settings and Schedule
+ * visit. Row two: Clients | Team, the date group (arrows, Today, the range), Day | Week, then the
+ * Service and Status menus and the filter box. Everything is the URL; ← → and T move the dates at
+ * once (no transition on keyboard navigation), "/" focuses the filter.
  */
 
 export interface HeaderState {
   view: "daily" | "weekly";
   group: "staff" | "client";
-  filter: "all" | "open" | "live";
+  filter: "all" | "open" | "live" | "attention";
+  svc: "" | "ihs" | "hm" | "respite" | "other";
   q: string;
   title: string;
   prev: string;
   next: string;
   today: string;
-  links: Record<"daily" | "weekly" | "staff" | "client" | "all" | "open" | "live", string>;
+  links: Record<"daily" | "weekly" | "staff" | "client" | "all" | "open" | "live" | "attention", string>;
+  svcLinks: Record<"" | "ihs" | "hm" | "respite" | "other", string>;
   compose: string;
   openCount: number;
   liveCount: number;
+  attentionCount: number;
 }
 
 export function ScheduleHeader({ state, canManage }: { state: HeaderState; canManage: boolean }) {
+  const router = useRouter();
+  // High-frequency navigation: ← → and T jump straight to the new dates, never animated.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (document.querySelector("[role=dialog], [role=menu]")) return;
+      const to = e.key === "ArrowLeft" ? state.prev : e.key === "ArrowRight" ? state.next : e.key === "t" || e.key === "T" ? state.today : null;
+      if (!to) return;
+      e.preventDefault();
+      router.push(to, { scroll: false });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [router, state.prev, state.next, state.today]);
+
+  const statusOptions = [
+    { value: "all", label: "All visits" },
+    { value: "attention", label: "Needs attention", hint: String(state.attentionCount) },
+    { value: "open", label: "Open shifts", hint: String(state.openCount) },
+    { value: "live", label: "Live now", hint: String(state.liveCount) },
+  ];
+  const svcOptions = [
+    { value: "", label: "All services" },
+    { value: "ihs", label: "IHS" },
+    { value: "hm", label: "Homemaker" },
+    { value: "respite", label: "Respite and ICLS" },
+    { value: "other", label: "Other services" },
+  ];
+
   return (
-    <div className="shrink-0">
-      <div className="grid h-[52px] grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[#181615]/[0.07] px-1">
-        <div className="flex items-center gap-1.5">
-          <Link href={state.today} scroll={false} className={cx(s.btn, "flex h-8 items-center rounded-lg px-3 text-[13.5px] font-semibold")}>Today</Link>
-          <Link href={state.prev} scroll={false} aria-label="Previous" className={cx(s.btn, "flex size-8 items-center justify-center rounded-lg")}><Icon.chevronLeft size={15} /></Link>
-          <Link href={state.next} scroll={false} aria-label="Next" className={cx(s.btn, "flex size-8 items-center justify-center rounded-lg")}><Icon.chevronRight size={15} /></Link>
-          {canManage && (
-            <Link href={state.compose} scroll={false} aria-label="New shift" title="New shift" className={cx(s.btnInk, "ml-1 flex size-8 items-center justify-center rounded-full")}><Icon.plus size={16} /></Link>
-          )}
-        </div>
-        <Seg label="View" items={[{ key: "daily", label: "Day", href: state.links.daily }, { key: "weekly", label: "Week", href: state.links.weekly }]} active={state.view} />
-        <div className="flex items-center justify-end gap-2">
-          <Search value={state.q} />
-          {canManage && (
-            <Link href="/scheduling/settings" aria-label="Schedule settings" title="Schedule settings" className={cx(s.btn, "flex size-8 items-center justify-center rounded-lg")}><Icon.settings size={15} /></Link>
-          )}
-        </div>
+    <div className="shrink-0 px-1 pb-4 pt-1">
+      <div className="flex flex-wrap items-center gap-2.5 pb-5">
+        <h1 className={cx(s.title, "mr-auto")}>Schedule</h1>
+        {state.attentionCount > 0 && (
+          <Link href={state.filter === "attention" ? state.links.all : state.links.attention} scroll={false} aria-pressed={state.filter === "attention"} className={cx(s.press, s.attention)}>
+            <span className={s.attentionDot} aria-hidden />
+            {state.attentionCount} attention item{state.attentionCount === 1 ? "" : "s"}
+          </Link>
+        )}
+        {canManage && <Link href="/scheduling/settings" className={cx(s.press, s.btnLine)}>Settings</Link>}
+        {canManage && (
+          <Link href={state.compose} scroll={false} className={cx(s.press, s.btnGreen)}><Icon.plus size={16} />Schedule visit</Link>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 px-1 py-4">
-        <h1 className={cx(s.title, "mr-auto")}>{state.title}</h1>
-        {state.view === "daily" && (
-          <Seg label="Group by" items={[{ key: "staff", label: "Staff", href: state.links.staff }, { key: "client", label: "Client", href: state.links.client }]} active={state.group} />
-        )}
-        <Seg
-          label="Show"
-          items={[
-            { key: "all", label: "All", href: state.links.all },
-            { key: "open", label: <><span className={s.dot} style={{ background: "#d9594a" }} />Open {state.openCount}</>, href: state.links.open },
-            { key: "live", label: <><span className={s.dot} style={{ background: "#2f8a57" }} />Live {state.liveCount}</>, href: state.links.live },
-          ]}
-          active={state.filter}
-        />
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Seg label="Rows" items={[{ key: "client", label: "Clients", href: state.links.client }, { key: "staff", label: "Team", href: state.links.staff }]} active={state.group} />
+        <div className={s.dateGroup} role="group" aria-label="Dates">
+          <Link href={state.prev} scroll={false} aria-label="Previous (Left arrow)" className={cx(s.press, s.dateArrow)}><Icon.chevronLeft size={15} /></Link>
+          <Link href={state.today} scroll={false} aria-label="Today (T)" className={cx(s.press, s.todayChip)}>Today</Link>
+          <span className={s.dateLabel} aria-live="polite">{state.title}</span>
+          <Link href={state.next} scroll={false} aria-label="Next (Right arrow)" className={cx(s.press, s.dateArrow)}><Icon.chevronRight size={15} /></Link>
+        </div>
+        <Seg label="View" items={[{ key: "daily", label: "Day", href: state.links.daily }, { key: "weekly", label: "Week", href: state.links.weekly }]} active={state.view} />
+        <div className="ml-auto flex flex-wrap items-center gap-2.5">
+          <FilterMenu aria-label="Service" value={state.svc} options={svcOptions} align="end" onChange={(v) => router.push(state.svcLinks[v as HeaderState["svc"]], { scroll: false })} className={cx(s.press, s.menuBtn)} />
+          <FilterMenu aria-label="Status" value={state.filter} options={statusOptions} align="end" onChange={(v) => router.push(state.links[v as HeaderState["filter"]], { scroll: false })} className={cx(s.press, s.menuBtn)} />
+          <Search value={state.q} placeholder={state.group === "client" ? "Filter clients..." : "Filter team..."} />
+        </div>
       </div>
     </div>
   );
@@ -108,7 +140,7 @@ function Seg({ label, items, active }: { label: string; items: { key: string; la
           scroll={false}
           aria-current={current === it.key ? "true" : undefined}
           onClick={() => setPending({ from: active, to: it.key })}
-          className={s.segItem}
+          className={cx(s.press, s.segItem)}
         >
           {it.label}
         </Link>
@@ -117,8 +149,8 @@ function Seg({ label, items, active }: { label: string; items: { key: string; la
   );
 }
 
-/** "Search client, DSP, service…": narrows the shifts on screen; Enter or a pause applies it, "/" focuses it. */
-function Search({ value }: { value: string }) {
+/** The filter box: narrows the shifts on screen; Enter or a pause applies it, "/" focuses it (no keycap drawn). */
+function Search({ value, placeholder }: { value: string; placeholder: string }) {
   const router = useRouter();
   const [text, setText] = useState(value);
   const ref = useRef<HTMLInputElement>(null);
@@ -143,16 +175,16 @@ function Search({ value }: { value: string }) {
     <form
       role="search"
       onSubmit={(e) => { e.preventDefault(); window.clearTimeout(timer.current); apply(text.trim()); }}
-      className="own-focus flex h-8 w-[240px] max-md:w-[160px] items-center gap-2 rounded-lg bg-white px-2.5 ring-1 ring-[#181615]/10 focus-within:ring-2 focus-within:ring-[#181615]/25"
+      className={cx("own-focus", s.search)}
     >
-      <Icon.search size={14} className="shrink-0 text-[#8C857D]" />
+      <Icon.search size={15} className={s.searchIcon} />
       <input
         ref={ref}
         value={text}
         onChange={(e) => { const v = e.target.value; setText(v); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => apply(v.trim()), 350); }}
-        placeholder="Search client, DSP, service..."
-        aria-label="Search client, DSP or service"
-        className="min-w-0 flex-1 bg-transparent text-[13.5px] text-[#1A1816] outline-none placeholder:text-[#8C857D]"
+        placeholder={placeholder}
+        aria-label={`${placeholder.replace("...", "")}, press / to focus`}
+        className={s.searchInput}
       />
     </form>
   );
