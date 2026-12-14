@@ -43,6 +43,12 @@ export interface TranscribeInput {
   contentType: string;
   /** The language spoken. Default English. */
   language?: DictationLanguageCode;
+  /**
+   * Words this recording is likely to contain: the client's first or preferred name, the care
+   * team's first names and the client's medication names (see `buildVocabulary`). Never a last
+   * name, PMI, date of birth or address. Spellings only: a recogniser uses them as hints.
+   */
+  vocabulary?: string[];
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
 }
@@ -60,11 +66,52 @@ export function multilingualProvider(env: Env = process.env): MultilingualProvid
 export const MULTILINGUAL_NOT_SET_UP = "Dictation in this language is not set up for your agency yet. Ask your admin, or switch to English.";
 
 export const GEMINI_MODEL = "gemini-2.5-flash";
+/**
+ * The stronger model for languages with little speech data anywhere. Slower and costlier per
+ * clip, worth it where the fast model misses most. Generally available, so it falls under the
+ * agency's Google Cloud BAA (preview models do not).
+ */
+export const GEMINI_STRONG_MODEL = "gemini-2.5-pro";
+/** Somali, Hmong, Oromo and Karen: the low-resource languages that get the stronger model. */
+export const STRONG_MODEL_LANGUAGES: readonly DictationLanguageCode[] = ["so", "hmn", "om", "ksw"];
+
+const MODEL_ID = /^[a-z0-9][a-z0-9.\-]{2,63}$/;
+
+/**
+ * Which Gemini model transcribes this language. `MULTILINGUAL_STT_MODEL` overrides the fast one,
+ * `MULTILINGUAL_STRONG_MODEL` the strong one (for example when Google ships a newer GA model);
+ * anything that does not look like a model id is ignored.
+ */
+export function geminiModelFor(language: DictationLanguageCode, env: Env = process.env): string {
+  const strong = STRONG_MODEL_LANGUAGES.includes(language);
+  const override = (strong ? env.MULTILINGUAL_STRONG_MODEL : env.MULTILINGUAL_STT_MODEL)?.trim().toLowerCase();
+  if (override && MODEL_ID.test(override)) return override;
+  return strong ? GEMINI_STRONG_MODEL : GEMINI_MODEL;
+}
 
 /** The Vertex endpoint for a region; `global` has no regional host. */
-export function vertexGeminiUrl(project: string, region: string): string {
+export function vertexGeminiUrl(project: string, region: string, model: string = GEMINI_MODEL): string {
   const host = region === "global" ? "aiplatform.googleapis.com" : `${region}-aiplatform.googleapis.com`;
-  return `https://${host}/v1/projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(region)}/publishers/google/models/${GEMINI_MODEL}:generateContent`;
+  return `https://${host}/v1/projects/${encodeURIComponent(project)}/locations/${encodeURIComponent(region)}/publishers/google/models/${encodeURIComponent(model)}:generateContent`;
+}
+
+const VOCAB_TERM = /^[\p{L}\p{N}][\p{L}\p{N} .'\-]{0,39}$/u;
+const MAX_VOCAB = 40;
+
+/** Trim, dedupe and bound the hint list, dropping anything that is not a plain word or name. */
+export function cleanVocabulary(terms: readonly string[] | undefined): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of terms ?? []) {
+    const t = String(raw ?? "").replace(/\s+/g, " ").trim();
+    if (!t || !VOCAB_TERM.test(t)) continue;
+    const k = t.toLowerCase();
+    if (seen.has(k) || KEYTERMS.some((x) => x.toLowerCase() === k)) continue;
+    seen.add(k);
+    out.push(t);
+    if (out.length >= MAX_VOCAB) break;
+  }
+  return out;
 }
 
 /** Chirp is regional; a `global` region falls back to us-central1, where chirp_2 is served. */
@@ -74,24 +121,30 @@ export function chirpUrl(project: string, region: string): string {
 }
 
 /** The verbatim-only instruction sent with the audio. Exported for tests. */
-export function verbatimPrompt(language: DictationLanguageCode): string {
+export function verbatimPrompt(language: DictationLanguageCode, vocabulary: readonly string[] = []): string {
   const l = dictationLanguage(language);
   return [
     `Transcribe this recording exactly as spoken. The speaker is a home care worker in Minnesota speaking mostly ${l.englishName}${l.code === "en" ? "" : `, and may switch into English for some words`}.`,
     `Write the words in ${l.englishName} as they were said. Do not translate, summarise, correct, explain or add anything, and do not invent words that were not clearly said; write [unclear] where a word cannot be made out.`,
     `Keep English care terms, abbreviations, medication names and numbers exactly as spoken, for example: ${KEYTERMS.join(", ")}.`,
+    ...(vocabulary.length
+      ? [`Names and medications that may come up in this recording, with their correct spelling: ${vocabulary.join(", ")}. When you hear one of these, write it with this spelling. Never add one that was not said.`]
+      : []),
     "Return only the transcript text, with no heading, label, quotes or commentary. If nothing was said, return an empty response.",
   ].join("\n");
 }
 
-async function geminiTranscribe(cfg: GcpConfig, token: string, audio: ArrayBuffer, mime: string, language: DictationLanguageCode, fetchImpl: typeof fetch): Promise<TranscribeResult> {
+async function geminiTranscribe(cfg: GcpConfig, token: string, audio: ArrayBuffer, mime: string, language: DictationLanguageCode, vocabulary: string[], env: Env, fetchImpl: typeof fetch): Promise<TranscribeResult> {
+  const model = geminiModelFor(language, env);
+  const strong = model !== GEMINI_MODEL && STRONG_MODEL_LANGUAGES.includes(language);
   const body = {
-    contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: Buffer.from(audio).toString("base64") } }, { text: verbatimPrompt(language) }] }],
-    generationConfig: { temperature: 0, maxOutputTokens: 4096 },
+    contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: Buffer.from(audio).toString("base64") } }, { text: verbatimPrompt(language, vocabulary) }] }],
+    // The strong model always thinks a little; keep it short and leave room for the transcript.
+    generationConfig: strong ? { temperature: 0, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 256 } } : { temperature: 0, maxOutputTokens: 4096 },
   };
   let res: Response;
   try {
-    res = await fetchImpl(vertexGeminiUrl(cfg.project, cfg.region), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    res = await fetchImpl(vertexGeminiUrl(cfg.project, cfg.region, model), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
     console.error("[transcribe] multilingual service unreachable");
     return { status: 502, error: "Transcription is not reachable right now. Try again." };
@@ -105,8 +158,11 @@ async function geminiTranscribe(cfg: GcpConfig, token: string, audio: ArrayBuffe
   return { status: 200, text };
 }
 
-async function chirpTranscribe(cfg: GcpConfig, token: string, audio: ArrayBuffer, language: DictationLanguageCode, fetchImpl: typeof fetch): Promise<TranscribeResult> {
-  const body = { config: { autoDecodingConfig: {}, model: "chirp_2", languageCodes: [dictationLanguage(language).bcp47] }, content: Buffer.from(audio).toString("base64") };
+async function chirpTranscribe(cfg: GcpConfig, token: string, audio: ArrayBuffer, language: DictationLanguageCode, vocabulary: string[], fetchImpl: typeof fetch): Promise<TranscribeResult> {
+  const config: Record<string, unknown> = { autoDecodingConfig: {}, model: "chirp_2", languageCodes: [dictationLanguage(language).bcp47] };
+  // Speech adaptation: an inline phrase set biases Chirp toward this client's names and medications.
+  if (vocabulary.length) config.adaptation = { phraseSets: [{ inlinePhraseSet: { phrases: vocabulary.map((value) => ({ value })) } }] };
+  const body = { config, content: Buffer.from(audio).toString("base64") };
   let res: Response;
   try {
     res = await fetchImpl(chirpUrl(cfg.project, cfg.region), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -123,7 +179,7 @@ async function chirpTranscribe(cfg: GcpConfig, token: string, audio: ArrayBuffer
   return { status: 200, text };
 }
 
-async function googleTranscribe(audio: ArrayBuffer, mime: string, language: DictationLanguageCode, env: Env, fetchImpl: typeof fetch): Promise<TranscribeResult> {
+async function googleTranscribe(audio: ArrayBuffer, mime: string, language: DictationLanguageCode, vocabulary: string[], env: Env, fetchImpl: typeof fetch): Promise<TranscribeResult> {
   const provider = multilingualProvider(env);
   let cfg: GcpConfig | null;
   let token: string;
@@ -136,32 +192,33 @@ async function googleTranscribe(audio: ArrayBuffer, mime: string, language: Dict
     console.error(`[transcribe] multilingual sign-in: ${e instanceof GcpConfigError ? e.message : "failed"}`);
     return { status: 502, error: "Transcription could not sign in. Ask your admin to check the speech settings." };
   }
-  return provider === "gcp_chirp" ? chirpTranscribe(cfg, token, audio, language, fetchImpl) : geminiTranscribe(cfg, token, audio, mime, language, fetchImpl);
+  return provider === "gcp_chirp" ? chirpTranscribe(cfg, token, audio, language, vocabulary, fetchImpl) : geminiTranscribe(cfg, token, audio, mime, language, vocabulary, env, fetchImpl);
 }
 
-export function deepgramUrl(): string {
+export function deepgramUrl(vocabulary: readonly string[] = []): string {
   const q = new URLSearchParams({ model: "nova-3-medical", smart_format: "true", punctuate: "true", filler_words: "false", language: "en-US" });
-  for (const k of KEYTERMS) q.append("keyterm", k);
+  for (const k of [...KEYTERMS, ...vocabulary]) q.append("keyterm", k);
   return `https://api.deepgram.com/v1/listen?${q.toString()}`;
 }
 
-export async function transcribe({ user, audio, contentType, language = "en", env = process.env, fetchImpl = fetch }: TranscribeInput): Promise<TranscribeResult> {
+export async function transcribe({ user, audio, contentType, language = "en", vocabulary, env = process.env, fetchImpl = fetch }: TranscribeInput): Promise<TranscribeResult> {
   if (!user) return { status: 401, error: "Sign in first." };
   const type = (contentType || "").toLowerCase();
   if (!AUDIO.test(type)) return { status: 415, error: "Send the recording as audio." };
   if (audio.byteLength === 0) return { status: 400, error: "Nothing was recorded." };
   if (audio.byteLength > MAX_AUDIO_BYTES) return { status: 413, error: "That recording is too long to transcribe. Keep it under a few minutes." };
   const mime = type.split(";")[0];
+  const vocab = cleanVocabulary(vocabulary);
   // Anything but English goes only to the BAA-covered multilingual route, never to an English model.
-  if (language !== "en") return googleTranscribe(audio, mime, language, env, fetchImpl);
+  if (language !== "en") return googleTranscribe(audio, mime, language, vocab, env, fetchImpl);
   const key = env.DEEPGRAM_API_KEY?.trim();
   if (!key) {
-    if (multilingualProvider(env)) return googleTranscribe(audio, mime, "en", env, fetchImpl);
+    if (multilingualProvider(env)) return googleTranscribe(audio, mime, "en", vocab, env, fetchImpl);
     return { status: 501, error: "Transcription is done on this device.", fallback: true };
   }
   let res: Response;
   try {
-    res = await fetchImpl(deepgramUrl(), { method: "POST", headers: { Authorization: `Token ${key}`, "Content-Type": mime }, body: audio });
+    res = await fetchImpl(deepgramUrl(vocab), { method: "POST", headers: { Authorization: `Token ${key}`, "Content-Type": mime }, body: audio });
   } catch {
     console.error("[transcribe] Deepgram unreachable");
     return { status: 502, error: "Transcription is not reachable right now. Try again." };
