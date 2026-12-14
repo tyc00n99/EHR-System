@@ -9,7 +9,7 @@ Standard: **ASC X12N 837P (005010X222A1)**, **Minnesota Uniform Companion Guide 
 Before sending live production claims through Waystar or any MN MCO, verify these items against the official clearinghouse, payer, and licensed TR3 documents — **never guess default values in code**:
 1. **Waystar Clearinghouse IDs & Payer IDs:** Confirm `WAYSTAR_SUBMITTER_ID`, `WAYSTAR_RECEIVER_ID`, `CLAIM_PAYER_ID` (MN-ITS), and each MCO's `WAYSTAR_PAYER_ID_<PLAN>` (`BCMP`, `HPMP`, `MDMP`, `MOHP`, `HHMP`, `PWMP`, `SCMP`, `ICMP`) directly from Waystar's payer list.
 2. **Each MCO's Provider Manual:** Confirm `SBR09` claim filing indicator (`MC` vs plan-specific), MCO timely filing cutoff, corrected-claim window, appeal window, and whether MCO Elderly Waiver claims require an MCO auth number in `2300 REF*G1` instead of an MMIS SA number.
-3. **Licensed X12N 837P `005010X222A1` TR3 Edge Cases:** Reconcile `2000A PRV*BI` multi-location taxonomy codes, atypical provider `2010AA` vs `2010BB REF*G2` UMPI placement, and whether `2310B`/`2420A` rendering provider is required vs omitted when identical to billing provider on specific 245D waiver codes.
+3. **Licensed X12N 837P `005010X222A1` TR3 Edge Cases:** Reconcile `2000A PRV*BI` multi-location taxonomy codes and atypical provider `2010AA` vs `2010BB REF*G2` UMPI placement against the TR3 and Waystar's companion guide.
 4. **Q4 2026 MN DHS EVV Prepayment Validation:** Confirm the exact DHS-published claim-to-`EVVMSID` matching criteria and effective Date of Service before enabling hard billing holds for prepayment EVV matching.
 
 ---
@@ -28,7 +28,7 @@ Before sending live production claims through Waystar or any MN MCO, verify thes
 | **2010BB** | `NM1*PR` (+ **`REF*G2`**) | Payer: `NM1*PR*2*<PayerName>*****PI*<PayerID>`. **Atypical Provider UMPI:** Send 10-char **UMPI** as `REF*G2*<UMPI>`. |
 | **2300** | `CLM`, `REF*G1`, `REF*F8`, `HI` | `CLM*<PCN>*<TotalCharge>***<POS>:B:<1\|7\|8>*Y*A*Y*Y` (`PCN` <= 20 chars returns on 277CA & 835). **`REF*G1*<MMIS SA Number>`** links the Service Agreement. **`REF*F8*<Original TCN>`** is mandatory ONLY when `CLM05-3` is `7` or `8`. `HI*ABK:<PrimaryICD10NoDots>*ABF:<Secondary...>` (up to 12 codes; dots stripped). |
 | **2400** | `LX`, `SV1`, `DTP*472`, `REF*6R` | **One line per Date of Service:** `SV1*HC:<HCPCS>:<Mod1>:<Mod2>...*<LineCharge>*UN*<Units>***1`. `DTP*472*D8*<YYYYMMDD>` (single date, never `RD8` span). `REF*6R*<LineItemControlNumber>`. |
-| **2310B / 2420A** | `NM1*82` (+ `REF*G2`) | **Mandated individually** for **PCA/CFSS (`T1019`)**, **EIDBI**, and **NEMT** (`2420A` per line when workers differ, or `2310B` claim-level). For **standard 245D agency waiver codes**, agencies commonly bill under organizational NPI/UMPI without separate individual DSP UMPIs — `[VERIFY BEFORE GO-LIVE]` against the MHCP service manual & Waystar guide before sending or requiring `2420A` on 245D waiver lines. |
+| **2310B / 2420A** | `NM1*82` (+ `REF*G2`) | **Omit for standard 245D agency waiver services** (agency bills under organizational NPI/UMPI in `2010AA` / `2010BB REF*G2`; never place an organization in `2310D`/`2420D` `NM1*DQ`, which is Person-only `NM102 = 1`). **Require/emit individually ONLY** for individual-worker programs (**PCA/CFSS `T1019`**, **EIDBI**, **NEMT**). |
 
 ---
 

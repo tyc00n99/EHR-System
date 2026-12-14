@@ -13,7 +13,6 @@ description: >
   - Waystar clearinghouse payer IDs (`CLAIM_PAYER_ID`, `WAYSTAR_PAYER_ID_*`)
   - Individual MN MCO companion-guide rules (`SBR09` claim filing indicator, MCO timely filing/corrected-claim/appeal day windows, MCO prior-auth vs MMIS SA rules)
   - Licensed ASC X12N `837P (005010X222A1)` TR3 edge rules or multi-location taxonomy (`PRV*BI`) mappings
-  - Per-service individual rendering provider (`2420A`) requirements for 245D agency waiver codes
   - Unpublished **Q4 2026 MN DHS EVV prepayment claim-matching criteria** (how MMIS matches 837P claim lines to HHAX `EVVMSID`s and from which effective DOS)
   Surface these items explicitly as go-live setup blockers until reconciled against the official Waystar, MCO, and DHS documents.
 
@@ -71,8 +70,9 @@ Always verify real-time recipient eligibility, health plan enrollment, and Medic
 4. **Coding, POS & Member Identifiers:** Valid **8-digit numeric PMI**, valid ICD-10-CM diagnosis (`HI*ABK`, dots stripped), complete address (`N3`/`N4`), expected POS (`12` Home or `99` Community), and strict ratio-modifier parity (`UN` 1:2, `UP` 1:3, `UQ` 1:4, `UR` 1:5, `US` 1:6+ allowed **only** on shared care; never on `1:1`).
 5. **Overlap & Impossible-Day Integrity:** One caregiver cannot overlap minutes across two clients unless **both** visits are shared care with ratio modifiers; one client cannot have overlapping notes for the same `HCPCS`; caregiver daily hours `> 16 h` warn and `> 24 h` hard-block.
 6. **Rendering ID & Staff Qualifications (`§ 245D.09` / Ch. 245C):**
-   - **Individual Rendering Provider (`2420A` / `2310B`):** Required individually for **PCA/CFSS (`T1019`)**, **EIDBI**, and **NEMT** drivers. For **standard 245D agency waiver services** (IHS, Homemaker, Respite, Night Supervision), claims typically bill under the **agency's organizational NPI/UMPI** (`2010AA` / `2010BB REF*G2`) — individual DSPs do not generally require separate MPSE enrollment unless required by the specific service policy. **`[VERIFY BEFORE GO-LIVE]`**: Confirm per-code `2420A` requirements in the MHCP Provider Manual & Waystar guide before blocking 245D claims on missing individual caregiver UMPIs.
-   - **Internal Staff Compliance (Hard Audit Gate):** Clear **NETStudy 2.0** background study (Ch. 245C) **before** any direct contact on DOS, plus current **§ 245D.09, Subd. 5 annual training** covering statutory Subd. 4 topics (clauses 3–11) and competency *(245D specifies required **topics**, not a flat 12- or 24-hour general annual quota; specialized overlays such as Positive Supports carry their own hour rules)*.
+   - **Standard 245D Agency Waiver Services** (IHS, Homemaker, Respite, Night Supervision, ICLS, Adult Companion, Day/Employment, etc.): Agencies bill under the **organization's NPI/UMPI** (`2010AA NM1*85*2` / `2010BB REF*G2`), **NOT** under individual caregivers. **Omit Loop `2420A`/`2310B` (`NM1*82`)** and do **not** block or warn for missing caregiver NPI/UMPI on standard 245D agency waiver claims. **Never** place the organization in Loop `2310D`/`2420D` (`NM1*DQ` Supervising Provider) — X12 `005010X222A1` only allows `NM102 = 1` (Person).
+   - **Individual-Worker Programs Requiring `2420A`/`2310B` (`NM1*82*1`):** Only require/emit individual caregiver UMPI/NPI for programs mandating individual worker enrollment — **PCA/CFSS (`T1019`)**, **EIDBI**, and **NEMT** drivers.
+   - **Internal Staff Compliance (Hard Audit Gate):** Caregivers are tracked internally on the service note, HHAeXchange EVV, NETStudy 2.0, and `§ 256B.4912` records. Require a clear **NETStudy 2.0** background study (Ch. 245C) **before** any direct contact on DOS, plus current **§ 245D.09, Subd. 5 annual training** covering statutory Subd. 4 topics (clauses 3–11) and competency *(245D specifies required **topics**, not a flat 12- or 24-hour general annual quota; specialized overlays such as Positive Supports carry their own hour rules)*.
 
 ---
 
