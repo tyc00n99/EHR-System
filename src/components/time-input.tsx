@@ -155,15 +155,16 @@ function TimeList({ step, current, nearRef, onPick }: { step: number; current: s
  * Date and time together, submitting `YYYY-MM-DDTHH:MM` under `name`, exactly what
  * `<input type="datetime-local">` sent, so the actions that parse it are untouched.
  */
-export function DateTimeInput({ name, defaultValue = "", required, disabled, className }: { name: string; defaultValue?: string; required?: boolean; disabled?: boolean; className?: string }) {
+export function DateTimeInput({ name, defaultValue = "", required, disabled, className, onChange }: { name: string; defaultValue?: string; required?: boolean; disabled?: boolean; className?: string; onChange?: (e: { target: { value: string } }) => void }) {
   const [d0, t0 = ""] = defaultValue.split("T");
   const [date, setDate] = useState(d0 ?? "");
   const [time, setTime] = useState(t0.slice(0, 5));
+  const emit = (d: string, t: string) => onChange?.({ target: { value: d && t ? `${d}T${t}` : "" } });
   return (
     <div className={cx("flex gap-2", className)}>
       <input type="hidden" name={name} value={date && time ? `${date}T${time}` : ""} />
-      <DateInput value={date} onChange={(e) => setDate(e.target.value)} required={required} disabled={disabled} className="min-w-0 flex-1" aria-label="Date" />
-      <TimeInput value={time} onChange={(e) => setTime(e.target.value)} required={required} disabled={disabled} className="w-[132px] shrink-0" aria-label="Time" />
+      <DateInput value={date} onChange={(e) => { setDate(e.target.value); emit(e.target.value, time); }} required={required} disabled={disabled} className="min-w-0 flex-1" aria-label="Date" />
+      <TimeInput value={time} onChange={(e) => { setTime(e.target.value); emit(date, e.target.value); }} required={required} disabled={disabled} className="w-[132px] shrink-0" aria-label="Time" />
     </div>
   );
 }

@@ -7,11 +7,13 @@
  * Pure and dependency-free so the tests and the cron share it.
  */
 
-export type PushKind = "open_shift" | "shift_reminder";
+export type PushKind = "open_shift" | "shift_reminder" | "clock_out_reminder";
 
 export const PUSH_TEXT: Record<PushKind, { title: string; body: string; screen: "open-shifts" | "today" }> = {
   open_shift: { title: "EVVora", body: "New open shift available", screen: "open-shifts" },
   shift_reminder: { title: "EVVora", body: "Shift starting in 15 minutes", screen: "today" },
+  // Sent from EVV when the office asks a caregiver to finish an open shift on their phone.
+  clock_out_reminder: { title: "EVVora", body: "Please clock out of your shift", screen: "today" },
 };
 
 export interface ExpoPushMessage {

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { adapterFromEnv } from "@/evv/adapters";
 import { evvAudit } from "@/evv/audit";
@@ -14,6 +14,8 @@ import { acknowledgeException, addComment, assignException, markAcknowledged, ma
 import { processQueue, resubmitVisit } from "@/evv/submission";
 import { EvvError } from "@/evv/visits";
 import { sendSoon } from "@/evv/realtime";
+import { audited } from "@/db/audited";
+import { pushToStaff } from "@/lib/mobile/push";
 import { requireAbility } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/format";
 import { formToObject, type ActionState } from "@/lib/validation";
@@ -30,6 +32,32 @@ const failed = (e: unknown): ActionState => ({ message: e instanceof Error ? e.m
 
 export async function reviewVisitAction(visitId: string, note?: string): Promise<ActionState> {
   try { await markReviewed(await office("evv.review"), visitId, note); return done("Marked reviewed."); } catch (e) { return failed(e); }
+}
+
+/**
+ * Ask the caregiver on an open shift to clock out on their own phone (Dec 14, 2026). This is the
+ * compliance-safe path: the visit stays a live GPS shift, nothing about it changes (not
+ * `manualEntry`, not the clock times, not its status), and the office never closes it. It writes an
+ * EVV audit event and sends a fixed zero-PHI push plus an in-app message that names no client.
+ */
+export async function promptCaregiverClockOutAction(visitId: string): Promise<ActionState> {
+  try {
+    const ctx = await office("evv.review");
+    const v = schema.evvVisits;
+    const [visit] = await ctx.db.select({ id: v.id, staffId: v.staffId, status: v.status, clockInAt: v.clockInAt, clockOutAt: v.clockOutAt })
+      .from(v).where(and(eq(v.id, visitId), eq(v.organizationId, ctx.orgId))).limit(1);
+    if (!visit) return { message: "Visit not found." };
+    const open = visit.status === "in_progress" || (Boolean(visit.clockInAt) && !visit.clockOutAt && visit.status !== "completed");
+    if (!open) return { message: "This shift is already clocked out." };
+    const [login] = await ctx.db.select({ id: schema.users.id, active: schema.users.active }).from(schema.users).where(eq(schema.users.staffId, visit.staffId)).limit(1);
+    const pushed = await pushToStaff(ctx.db, "clock_out_reminder", [visit.staffId]);
+    const messaged = Boolean(login?.active && ctx.actorUserId && login.id !== ctx.actorUserId);
+    if (messaged) await audited(ctx.db, { userId: ctx.actorUserId! }).insert(schema.messages, { senderId: ctx.actorUserId!, recipientId: login!.id, body: "Please clock out of your open shift in EVVora so the visit stays verified. If you cannot, call the office.", kind: "text" });
+    await evvAudit(ctx, "visit.prompt_clock_out", visit.id, { staffId: visit.staffId, pushed, messaged });
+    revalidatePath("/evv");
+    const how = [pushed ? `a push to ${pushed} phone${pushed === 1 ? "" : "s"}` : "", messaged ? "an EVVora message" : ""].filter(Boolean).join(" and ");
+    return { ok: true, message: how ? `Clock-out prompt sent: ${how}. The shift stays open.` : "Logged the prompt, but this caregiver has no app or login to reach. Call them; the shift stays open." };
+  } catch (e) { return failed(e); }
 }
 
 export async function correctVisitAction(visitId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
