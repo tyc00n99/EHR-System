@@ -1047,3 +1047,29 @@ nav[data-instant="true"] .psb-glide { transition-duration: 0ms !important; }
 /* A 14px invisible bridge on the flyout's left edge, so a diagonal move from the Waystar icon
    into a lower row never crosses dead space and closes the menu. */
 .psb-fly::before { content: ""; position: absolute; top: 0; bottom: 0; left: -14px; width: 14px; }
+
+/* ---------- Pin-to-side split workspace (Dec 14, 2026) ----------
+   The slot's width is the only thing that moves: 200ms ease-out in (via @starting-style), 160ms
+   out, 220ms settle after a drag, nothing at all for keyboard changes or while dragging. The panel
+   inside keeps the full width, so its text never rewraps while the slot grows or shrinks. */
+.pin-slot { width: var(--pin-w); transition: width 200ms var(--ease-out); }
+@starting-style { .pin-slot { width: 0; } }
+.pin-slot[data-phase="closing"] { width: 0; transition-duration: 160ms; }
+.pin-slot[data-settling="true"] { transition: width 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+.pin-slot[data-instant="true"], .pin-slot[data-dragging="true"] { transition: none; }
+.pin-slot .pin-panel { width: var(--pin-w); }
+.pin-slot[data-dragging="true"] .pin-lip { opacity: 1; }
+.pin-press:active { transform: scale(0.97); }
+.pin-bar { transition: opacity 200ms var(--ease-out); }
+@starting-style { .pin-bar { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pin-slot, .pin-slot[data-settling="true"] { transition: opacity 160ms linear; }
+  @starting-style { .pin-slot { width: var(--pin-w); opacity: 0; } }
+  .pin-slot[data-phase="closing"] { width: var(--pin-w); opacity: 0; }
+  .pin-press:active { transform: none; }
+}
+/* The Messages pill and the toasts step left of the pane, so neither sits on its scroll or footer. */
+@media (min-width: 1024px) {
+  html[data-pin-open="true"] [data-messages-pill="right"] { right: calc(var(--pin-w) + 24px); }
+  html[data-pin-open="true"] [data-sonner-toaster][data-x-position="right"] { right: calc(var(--pin-w) + 24px) !important; }
+}

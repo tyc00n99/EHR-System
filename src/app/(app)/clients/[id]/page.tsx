@@ -6,6 +6,7 @@ import { Mail, Phone, SquarePen } from "@keyline-icons/react";
 import { MessageSquare, Plus } from "lucide-react";
 import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, Notice } from "@/components/kit";
 import { StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
+import { PinButton } from "@/components/pin-button";
 import { ClientProfile } from "./client-profile";
 import { ClientPhoto } from "./client-photo";
 import { getClientProfile, listProfileHistory } from "@/db/profile-queries";
@@ -217,6 +218,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           </span>
         </>}
         actions={<>
+          <PinButton type="client" id={id} />
           {packetPresets && <AuditPacketDialog personId={id} presets={packetPresets} />}
           {user.abilities.includes("schedule") && person.status !== "discharged" && (
             <Link href={`/scheduling/new?personId=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13px] font-medium text-[#1A1816] ring-1 ring-[#181615]/12 transition-[background-color,transform] duration-150 hover:bg-[#F6F6F7] active:scale-[0.97]">
