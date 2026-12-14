@@ -8,7 +8,7 @@ import { getOvertimeRules, getPayRules, listPaySchedules } from "@/db/pay-querie
 import { getPayrollSettings, payrollConnectionCards } from "@/db/payroll-queries";
 import { clearinghouseFromEnv, WaystarClearinghouse } from "@/billing/clearinghouse";
 import { ensureBillingDefaults, routePayerId } from "@/billing/claims";
-import { payerProfile } from "@/billing/profiles";
+import { latestProfile, payerProfile } from "@/billing/profiles";
 import { adapterFromEnv } from "@/evv/adapters";
 import { getPolicy, getProfile, getRules, makeCtx } from "@/evv/context";
 import { SUBMISSION } from "@/evv/labels";
@@ -149,10 +149,18 @@ async function EvvSection({ status, orgId, userId }: { status: ServiceStatus; or
   );
 }
 
+/** A plan whose Minnesota contract has ended (UCare after 09/30/2026) is not offered for new billing. */
+const ended = (profileKey: string) => { const last = latestProfile(profileKey)?.lastDateOfService; return Boolean(last && last < new Date().toISOString().slice(0, 10)); };
+
 async function WaystarSection({ status, orgId, userId }: { status: ServiceStatus; orgId: string; userId: string }) {
   const db = await getDb();
   const { provider } = await ensureBillingDefaults(db, orgId, { userId });
-  const rows = await db.select().from(schema.payers).where(and(eq(schema.payers.organizationId, orgId), eq(schema.payers.active, true)));
+  const [all, [org]] = await Promise.all([
+    db.select().from(schema.payers).where(eq(schema.payers.organizationId, orgId)),
+    db.select({ mcoEwBilling: schema.organizations.mcoEwBilling }).from(schema.organizations).where(eq(schema.organizations.id, orgId)),
+  ]);
+  const rows = all.filter((p) => p.active);
+  const mco = { on: Boolean(org?.mcoEwBilling), plans: all.filter((p) => p.kind === "mco" && (p.active || !ended(p.profileKey))).map((p) => ({ id: p.id, name: p.name, active: p.active })).sort((a, b) => a.name.localeCompare(b.name)) };
   const ch = clearinghouseFromEnv();
   const live = ch instanceof WaystarClearinghouse ? ch.config : null;
   const env = {
@@ -166,7 +174,7 @@ async function WaystarSection({ status, orgId, userId }: { status: ServiceStatus
     const prof = profileOrNull(p.profileKey, p.profileVersion);
     return { id: p.id, name: p.name, kind: p.kind, rowPayerId: p.clearinghousePayerId, routed: prof ? routePayerId(p.clearinghousePayerId, prof, ch.config) : "", verified: Boolean(prof?.verified), profileFound: Boolean(prof) };
   }).sort((a, b) => (ORDER.includes(rows.find((r) => r.id === b.id)!.key) ? 1 : 0) - (ORDER.includes(rows.find((r) => r.id === a.id)!.key) ? 1 : 0) || a.name.localeCompare(b.name));
-  return <WaystarPane status={status} env={env} payers={payers}
+  return <WaystarPane status={status} env={env} payers={payers} mco={mco}
     provider={{ legalName: provider.legalName, npi: provider.npi, taxonomy: provider.taxonomy, payToAddress1: provider.payToAddress1, payToCity: provider.payToCity, payToState: provider.payToState, payToZip: provider.payToZip }} />;
 }
 

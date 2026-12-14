@@ -30,6 +30,10 @@ export const SERVICE_CODES: ServiceCode[] = [
   { code: "S5130", modifiers: ["TG"], label: "Homemaker, assistance with personal cares", serviceTypeId: "homemaker" },
   { code: "S5135", modifiers: [], label: "Adult companion services", serviceTypeId: "adult-companion" },
   { code: "S5135", modifiers: ["UA"], label: "Night supervision services", serviceTypeId: "night-supervision" },
+  { code: "S5135", modifiers: ["UA", "U1"], label: "Night supervision, 1:1 awake", serviceTypeId: "night-supervision" },
+  { code: "S5135", modifiers: ["UA", "U2"], label: "Night supervision, 1:1 asleep", serviceTypeId: "night-supervision" },
+  { code: "S5135", modifiers: ["UA", "UN", "U1"], label: "Night supervision, 1:2 awake", serviceTypeId: "night-supervision" },
+  { code: "S5135", modifiers: ["UA", "UN", "U2"], label: "Night supervision, 1:2 asleep", serviceTypeId: "night-supervision" },
   { code: "H2011", modifiers: [], label: "24-hour emergency assistance", serviceTypeId: "emergency-assistance" },
   { code: "H2015", modifiers: ["U3"], label: "Individual community living support (ICLS)", serviceTypeId: "icls" },
   { code: "H2019", modifiers: [], label: "Positive support by analyst", serviceTypeId: "positive-support" },
@@ -60,8 +64,8 @@ export interface Modifier {
 /** Modifiers that appear on 245D service lines in DHS-3945, with the meaning DHS uses them for. */
 export const MODIFIERS: Modifier[] = [
   { code: "UC", meaning: "Waiver service (DHS-defined)" },
-  { code: "U1", meaning: "Employment development, plan phase" },
-  { code: "U2", meaning: "Employment exploration / life sharing" },
+  { code: "U1", meaning: "Night supervision awake (S5135 UA) / employment development, plan phase / CDCS" },
+  { code: "U2", meaning: "Night supervision asleep (S5135 UA) / employment exploration / life sharing" },
   { code: "U3", meaning: "With training / ICLS / employment development" },
   { code: "U4", meaning: "Delivered remotely" },
   { code: "U5", meaning: "Adult companion, remote" },

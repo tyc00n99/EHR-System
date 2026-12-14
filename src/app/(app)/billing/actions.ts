@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { audited } from "@/db/audited";
 import { billingExclusions, billingUnitCaps, claims, denialWorkups, remittanceClaims, serviceAgreements, users, visitEdits, visits } from "@/db/schema";
-import { applyRemittance, billableLines, pollClaimStatus, prepareCorrection, resubmitRejected, runClaims, submitCorrected, submitVoid, voidBatch, type CorrectionFixes } from "@/billing/claims";
+import { applyRemittance, billableLines, pollClaimStatus, prepareCorrection, rebillDenied, resubmitRejected, runClaims, submitCorrected, submitVoid, voidBatch, type CorrectionFixes } from "@/billing/claims";
 import { clearinghouseFromEnv } from "@/billing/clearinghouse";
 import { billingEvent } from "@/billing/events";
 import { holdKind } from "@/billing/scrub";
@@ -348,7 +348,22 @@ export async function resendVoid(raw: z.input<typeof VoidInput>): Promise<Result
   const r = await submitVoid(db, { orgId, actor: { userId: user.id }, adapter: clearinghouseFromEnv(), claimId: d.claimId, remittanceClaimId: d.remittanceClaimId, note: d.note ?? null });
   revalidatePath("/billing");
   if (!r.ok) return { ok: false, message: r.problems.join("; ") };
-  return { ok: true, message: "Void (Freq 8) sent via Waystar. The claim's units are back on the authorization." };
+  return { ok: true, message: "Void (Freq 8) sent via Waystar. The claim's units go back on the authorization once the payer's 835 confirms the reversal." };
+}
+
+/** Bills a claim the payer denied outright (CLP02 4) again as a new frequency 1 claim with a new CLM01. */
+export async function resendNewClaim(raw: z.input<typeof ResendInput>): Promise<Result> {
+  const user = await requireAbility("billing");
+  const parsed = ResendInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the fields." };
+  const d = parsed.data;
+  const db = await getDb();
+  const orgId = user.organizationId;
+  if (!(await remitBelongs(db, orgId, d.remittanceClaimId, d.claimId))) return { ok: false, message: "That remittance does not belong to this claim." };
+  const r = await rebillDenied(db, { orgId, actor: { userId: user.id }, adapter: clearinghouseFromEnv(), claimId: d.claimId, remittanceClaimId: d.remittanceClaimId, note: d.note ?? null, fixes: fixesOf(d) });
+  revalidatePath("/billing");
+  if (!r.ok) return { ok: false, message: r.problems.join("; ") };
+  return { ok: true, message: `New claim (Freq 1) sent via Waystar for $${(r.totalCents / 100).toFixed(2)}.` };
 }
 
 /** Fixes a claim Waystar or the payer's front end rejected before adjudication and sends it again as frequency 1. */

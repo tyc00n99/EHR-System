@@ -7,7 +7,7 @@ import { cx } from "@/components/kit";
 import { SelectMenu } from "@/components/select-menu";
 import type { DenialRow } from "@/billing/workspace";
 import { payerChips } from "@/billing/mn-payers";
-import { resendCorrected, resendRejected, resendVoid } from "./actions";
+import { resendCorrected, resendNewClaim, resendRejected, resendVoid } from "./actions";
 import { Alert, CARD, Chip, Drawer, Fact, Inset, MONO, IDENT, PRIMARY, Pill, Row, TONAL, Table, day, dob, longDay, money, neighbours } from "./parts";
 import type { Mark } from "@/billing/workspace";
 
@@ -126,7 +126,7 @@ function DenialDrawer({ row, canResend, onClose, onPrev, onNext }: { row: Denial
   const router = useRouter();
   const [busy, start] = useTransition();
   const resubmit = row.kind === "rejected" && !row.icn;
-  const [type, setType] = useState(resubmit ? "1" : row.posture === "APPEAL" ? "appeal" : "7");
+  const [type, setType] = useState(resubmit ? "1" : row.posture === "APPEAL" ? "appeal" : row.newClaimFirst ? "new" : "7");
   const [confirmVoid, setConfirmVoid] = useState(false);
   const [agreement, setAgreement] = useState(row.agreementNumber);
   const [rendering, setRendering] = useState(row.renderingId);
@@ -140,10 +140,15 @@ function DenialDrawer({ row, canResend, onClose, onPrev, onNext }: { row: Denial
 
   const codes = [row.carc, row.rarc].filter(Boolean).join(" / ");
   const kicker = row.kind === "rejected" ? "Waystar rejection" : `835 ${row.shortPaid ? "short pay" : "denial"}${codes ? ` — CARC ${row.carc}${row.rarc ? ` / RARC ${row.rarc}` : ""}` : ""}`;
-  const canFix = (row.kind === "denied" && !!row.icn) || row.kind === "rejected";
+  const canFix = (row.kind === "denied" && (!!row.icn || row.trueDenial)) || row.kind === "rejected";
   const types = resubmit
     ? [{ value: "1", label: "Corrected — Freq 1 (Waystar Resubmit)" }]
-    : [{ value: "7", label: "Corrected — Freq 7 (REF*F8)" }, ...(row.voidable ? [{ value: "8", label: "Void — Freq 8" }] : []), { value: "appeal", label: "Appeal" }];
+    : [
+        ...(row.trueDenial ? [{ value: "new", label: "New claim — Freq 1 (new CLM01)" }] : []),
+        { value: "7", label: row.trueDenial && row.newClaimFirst ? "Corrected — Freq 7 (DHS may hold up to 90 days)" : "Corrected — Freq 7 (REF*F8)" },
+        ...(row.voidable ? [{ value: "8", label: "Void — Freq 8" }] : []),
+        { value: "appeal", label: "Appeal" },
+      ];
   const field = "h-9 w-[150px] rounded-[9px] bg-white px-2.5 text-right text-[16px] text-[#1A1816] outline-none focus:ring-2 focus:ring-[#B85A3F]/25 sm:text-[13.5px]";
 
   const parsedUnits = row.lines.map((l) => ({ ...l, next: Number(lineUnits[l.ref] || 0) }));
@@ -165,6 +170,7 @@ function DenialDrawer({ row, canResend, onClose, onPrev, onNext }: { row: Denial
     start(async () => {
       if (type === "8") done(await resendVoid({ claimId: row.id, remittanceClaimId: row.remittanceClaimId }));
       else if (type === "1") done(await resendRejected(fixes()));
+      else if (type === "new") done(await resendNewClaim(fixes()));
       else done(await resendCorrected(fixes()));
     });
   };
@@ -231,7 +237,7 @@ function DenialDrawer({ row, canResend, onClose, onPrev, onNext }: { row: Denial
   };
 
   const disabled = !canResend || !canFix || type === "appeal" || busy || (type !== "8" && unitsInvalid);
-  const buttonLabel = busy ? "Sending…" : type === "8" ? (confirmVoid ? "Confirm Void" : "Void Claim") : type === "1" ? "Resubmit" : "Resend Corrected";
+  const buttonLabel = busy ? "Sending…" : type === "8" ? (confirmVoid ? "Confirm Void" : "Void Claim") : type === "1" ? "Resubmit" : type === "new" ? "Send New Claim" : "Resend Corrected";
 
   return (
     <Drawer label={row.kind === "rejected" ? "Waystar rejection" : "835 denial"} kicker={kicker} tone="danger" title={row.personName}
@@ -264,7 +270,7 @@ function DenialDrawer({ row, canResend, onClose, onPrev, onNext }: { row: Denial
         )}
       </Inset>
       {canFix && (
-        <Inset title={type === "8" ? "Void (837P Freq 8)" : type === "1" ? "Fix & Resubmit (837P Freq 1)" : "Fix & Resubmit (837P Freq 7)"}>
+        <Inset title={type === "8" ? "Void (837P Freq 8)" : type === "1" ? "Fix & Resubmit (837P Freq 1)" : type === "new" ? "Fix & Bill Again (837P Freq 1, new CLM01)" : "Fix & Resubmit (837P Freq 7)"}>
           {type === "8" ? (
             <p className="py-[5px] text-[13.5px] text-[#46413C]">A void sends the claim exactly as billed, citing the original ICN, and asks the payer to cancel it.</p>
           ) : (

@@ -35,11 +35,11 @@ async function note() {
   return v;
 }
 
-test("ensureBillingDefaults adds the four Minnesota MCOs beside MN-ITS, once", async () => {
+test("ensureBillingDefaults adds the Minnesota MCOs beside MN-ITS, once", async () => {
   await ensureBillingDefaults(w.db, w.a.orgId, admin());
   await ensureBillingDefaults(w.db, w.a.orgId, admin());
   const keys = (await w.db.select({ key: schema.payers.key }).from(schema.payers).where(eq(schema.payers.organizationId, w.a.orgId))).map((p) => p.key).sort();
-  assert.deepEqual(keys, ["mhcp-ffs", "mn-blueplus", "mn-healthpartners", "mn-medica", "mn-ucare"]);
+  assert.deepEqual(keys, ["mhcp-ffs", "mn-blueplus", "mn-healthpartners", "mn-hhmp", "mn-icmp", "mn-medica", "mn-mohp", "mn-pwmp", "mn-scmp", "mn-ucare"]);
 });
 
 test("999 → 277CA → 835 denial → corrected claim (Freq 7, REF*F8)", async () => {

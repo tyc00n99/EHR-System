@@ -64,11 +64,14 @@ test("authorization: expired, outside dates, wrong code, exhausted, and earlier 
   assert.deepEqual(ids(facts({ unitsUsed: 92 })), [], "exactly enough is enough");
 });
 
-test("signatures, returned notes and rendering IDs hold billing", () => {
+test("signatures and returned notes hold billing; a caregiver ID is needed only on T1019", () => {
   assert.deepEqual(ids(facts({ staffSignedAt: null })), ["caregiver_signature:block"]);
   assert.deepEqual(ids(facts({ clientSignedAt: null })), ["client_signature:block"]);
   assert.deepEqual(ids(facts({ returnedAt: signed })), ["note_returned:block"]);
-  assert.deepEqual(ids(facts({ renderingId: "" })), ["rendering_id:block"]);
+  assert.deepEqual(ids(facts({ renderingId: "" })), [], "245D agency waiver lines bill under the agency: no block, no warning");
+  const pca = { serviceCode: "T1019", modifiers: [], agreement: { ...facts().agreement, serviceCode: "T1019", modifiers: [] } };
+  assert.deepEqual(ids(facts({ ...pca, renderingId: "" })), ["rendering_id:block"]);
+  assert.deepEqual(ids(facts({ ...pca })), []);
   assert.equal(readiness(facts({ staffSignedAt: null }))[0].fix, "?visit=v1", "the fix opens the note");
 });
 
@@ -300,4 +303,18 @@ test("a copied note warns by default and holds when the agency says so; missing 
   const missing = await line(v.id);
   assert.ok(missing.warnings.some((c) => c.id === "client_plan_docs" && c.fix === `/clients/${w.a.personId}?tab=documents`));
   await w.db.update(schema.clientDocuments).set({ archivedAt: null }).where(eq(schema.clientDocuments.category, "support_plan"));
+});
+
+test("UCare coverage holds dates of service after 09/30/2026; earlier dates still bill", () => {
+  const ucare = { payerLastDate: { name: "UCare", lastDate: "2026-09-30" } };
+  assert.deepEqual(ids(facts({ ...ucare, date: "2026-09-30" })), []);
+  assert.deepEqual(ids(facts({ ...ucare, date: "2026-10-01" })), ["payer_ended:block"]);
+});
+
+test("timely filing warns within 60 days of the 12-month limit and after it, never blocks", () => {
+  assert.deepEqual(ids(facts({ today: "2027-07-01" })), []);
+  assert.deepEqual(ids(facts({ today: "2027-08-01" })), ["timely_filing:warn"]);
+  assert.match(readiness(facts({ today: "2027-08-01" }))[0].message, /2027-09-10 \(40 days left\)/);
+  assert.deepEqual(ids(facts({ today: "2027-09-11" })), ["timely_filing:warn"]);
+  assert.match(readiness(facts({ today: "2027-09-11" }))[0].message, /Past the 12-month filing limit/);
 });

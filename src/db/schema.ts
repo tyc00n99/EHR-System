@@ -159,6 +159,13 @@ export const organizations = pgTable("organizations", {
    */
   orientationBlocksScheduling: boolean("orientation_blocks_scheduling").notNull().default(true),
   /**
+   * Minnesota MCO billing (Dec 14, 2026). Off for every agency by default: the four disability waivers
+   * and Alternative Care are carved out of managed care and always bill MN DHS (MN-ITS FFS). Only an
+   * agency contracted for Elderly Waiver under MSHO or MSC+ turns this on and then enables the plans
+   * it contracts with (`payers.active`). Off, no claim routes to an MCO.
+   */
+  mcoEwBilling: boolean("mco_ew_billing").notNull().default(false),
+  /**
    * Agency migration (Dec 12, 2026): the system the agency is moving from (caretap, hhaexchange,
    * csv) and the day the switch happens. Both are only labels for /clients/migrate.
    */

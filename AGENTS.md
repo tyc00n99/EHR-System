@@ -847,13 +847,31 @@ Tycoon's spec. `/me`'s pay card now says shift by shift what is ready for payrol
 - Payer chips are the payers present in the rows, ordered by `MN_PAYER_ORDER` in `src/billing/mn-payers.ts`. Molina, Hennepin Health, PrimeWest and South Country are recognised by name for labels only; none has a billing profile or payer ID, by design. UCare shows only when UCare denials exist. Denials sort by urgent cutoff (default), highest dollars or newest; `appealDaysLeft` drives an amber badge at 14 days or fewer and red at 3 or fewer or past.
 - Billing `PRIMARY` / `TONAL` / `Chip` press to 0.97 and stand still under reduced motion.
 
-<!-- BEGIN:nextjs-agent-rules -->
+## Minnesota billing rules from the Dec 14 audit (December 14, 2026)
+Fixes the six high-severity gaps in `docs/billing-audit-2026-12-14.md`, following `.claude/skills/mn-dhs-245d-billing` (which overrides provider-denial-workup).
+- **Rendering provider:** standard 245D agency waiver lines bill under the agency's 2010AA / 2010BB REF*G2 and carry **no 2420A**; a missing caregiver NPI/UMPI neither blocks nor warns on them. Only `INDIVIDUAL_RENDERING_CODES` in `x12-837p.ts` (T1019 today; add EIDBI and NEMT codes there before billing those programs) emit NM1*82 and hold on a missing worker ID. The agency is never put in 2310D/2420D NM1*DQ.
+- **Payers:** UCare (`UCARE_V1`, `lastDateOfService` 2026-09-30) holds later dates of service with `payer_ended`. Medica One (MOHP), Hennepin Health (HHMP), PrimeWest (PWMP), South Country (SCMP) and Itasca (ICMP) have profiles; their Waystar payer IDs come only from `WAYSTAR_PAYER_ID_<initials>` and a missing one refuses the file. Their SBR09 and windows inherit the MHCP profile and stay unverified until each plan's guide is read. Molina has no profile and stays unrouted.
+- **Denials:** CLP02 4 is the only true denial. A claim processed at $0 is "paid" at $0, keeps its units and is fixed with Freq 7 or 8. A true denial can be billed again with `rebillDenied` (Freq 1, new CLM01, no REF*F8; the old CLM01 and ICN stay on the claim version), offered first on MHCP fee-for-service.
+- **Timely filing:** `timely_filing` warns 60 days before, and after, 12 months from the date of service. It never blocks, and MCO limits are not checked.
+- **Night supervision:** S5135 UA U1 / UA U2 / UA UN U1 / UA UN U2 are in `hcpcs.ts` and the EVV seed; migration 0071 adds the EVV rules to existing agencies. HHAX's MIWS table still lists only S5135:UA, and whether HHAX takes the U1/U2 forms is unconfirmed.
+- Still untouched until Tycoon sends the docs: Waystar/MCO companion-guide items and DHS's Q4 2026 prepayment EVV match rules.
+
+## Disability waiver carve-out and opt-in MCO billing (December 14, 2026)
+Tycoon's rule, also in `.claude/skills/mn-dhs-245d-billing`.
+- `resolvePayer(coverage, routing)` in `src/billing/readiness.ts` checks the carve-out first: BI, CAC, CADI, DD and AC (`CARVED_OUT_WAIVERS`) always bill the agency's MN DHS (MN-ITS FFS) payer, even when the coverage names or links an MCO. Elderly Waiver, or coverage with no waiver, bills an MCO only when that plan is enabled; a named or linked plan that is not enabled is held (`unroutedReason` says why and points to Settings), never sent to DHS. Fee-for-service EW still bills DHS.
+- "Enabled" = `organizations.mco_ew_billing` on **and** the plan's `payers.active`. `ensureBillingDefaults` seeds every MN MCO with `active: false`; migration 0073 adds the column (default false) and switched every existing `kind = 'mco'` payer off.
+- Settings, Waystar Billing, Payers: the "Bill Minnesota MCOs directly for Elderly Waiver (MSHO / MSC+)" switch (`saveMcoBillingAction`, audited) reveals one switch per plan; turning it off switches every MCO off again. Plans whose contract ended (UCare) are not offered.
+- The demo seed bills all three clients to MN DHS; Maren's and Devon's MCO cards are only in the coverage notes.
+- AC is in the carve-out set, but `waiver_program` has no AC value yet, so AC coverage cannot be recorded until it is added.
+
 ## CI and production guardrails (December 14, 2026)
 - **`.github/workflows/ci.yml` is the merge gate**: on every pull request and push to main, `npm ci`, `npm run typecheck`, `npm run lint` and the test suite on Node 20 and 22, plus `npm ci && npm run typecheck` in `apps/mobile`. `DATABASE_URL` is forced empty, so tests run on in-memory PGlite; no secret is used. Node 20's test runner does not expand quoted globs, so its job lets the shell expand them; `npm test` runs on 22.
 - `apps/mobile/.npmrc` sets `legacy-peer-deps=true`: the Expo lockfile was resolved that way, and `npm ci` refuses it otherwise (react-dom 19.3 vs react 19.2 peer).
 - **PDF fonts are traced by area, not by route.** `next.config.ts` maps `PDF_ROUTE_GLOBS` (`/clients/**`, `/reports/**`, `/visits/**`, `/staff/**`, `/incidents/**`, `/billing/**`, `/me/**`, `/payroll/**`) to `./src/fonts/**/*`. Keys are picomatch globs matched against the normalized route (Next's `collect-build-traces.js`, `contains: true`). `src/evv/__tests__/pdf-tracing.test.ts` walks the import graph from every `route.ts` and `page.tsx` and fails when anything reaching `@react-pdf` or `registerPdfFonts` sits outside those globs: add the area to `PDF_ROUTE_GLOBS`, never a one-off route.
 - **`src/evv/__tests__/tenant-isolation.test.ts`** reads the catalog and fails if any table with `organization_id` lacks row-level security and the `tenant_isolation` policy (`stripe_webhook_events` is the one deliberate exception, `SYSTEM_ONLY`). It then sweeps every such table both ways, checks direct id lookups through each agency's handle and `runWithTenant`, and the newest readers (pinned snapshots, `packetFacts`, `loadBillingWorkspace` denials). A new agency table ships with its policy in the same migration, or this test fails.
 - Some tables (`claim_batches`, `claims`, `remittances`, `remittance_claims`, `denial_workups`) have no `organization_id` default: inserts must pass it. Tests that import a module pulling in `@react-pdf/renderer` without rendering stub it through `Module._load` (tsx cannot load its hyphenation package).
+
+<!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
 

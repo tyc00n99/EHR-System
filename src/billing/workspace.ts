@@ -152,6 +152,12 @@ export interface DenialRow {
   shortPaid: boolean;
   /** False for a true denial (835 CLP02 4) or a pre-adjudication rejection: nothing was paid, so there is nothing to void. */
   voidable: boolean;
+  /**
+   * The payer denied the claim outright (835 CLP02 4): it can be billed again as a new Freq 1 claim
+   * with a new CLM01. Offered first on MHCP fee-for-service (`newClaimFirst`), as DHS recommends.
+   */
+  trueDenial: boolean;
+  newClaimFirst: boolean;
   /** "denied" from an 835, "rejected" by a 999 or 277CA before the payer adjudicated it. */
   kind: "denied" | "rejected";
 }
@@ -212,7 +218,7 @@ const KICKER: Partial<Record<RuleId, string>> = {
   caregiver_overlap: "Held — Caregiver overlap", duplicate_service: "Held — Duplicate service", impossible_day: "Held — Implausible day",
   impossible_travel: "Held — Impossible travel", note_similarity: "Held — Note similarity", client_plan_docs: "Held — 245D plan documents",
   staff_background: "Held — NetStudy clearance", staff_training: "Held — Annual training", rendering_id: "Held — Rendering ID",
-  coverage: "Held — No coverage", payer: "Held — Payer not linked", diagnosis: "Held — No diagnosis", pmi: "Held — PMI", client_address: "Held — Client address",
+  coverage: "Held — No coverage", payer: "Held — Payer not linked", payer_ended: "Held — Payer contract ended", diagnosis: "Held — No diagnosis", pmi: "Held — PMI", client_address: "Held — Client address",
   manual_evidence: "Held — Manual entry", evv_no_record: "Held — No EVV record", evv_not_accepted: "Held — EVV not accepted", evv_rejected: "Held — EVV rejected",
 };
 
@@ -238,7 +244,7 @@ function checksFor(l: BillableLine, evvCode: string | null): Check[] {
   const out: Check[] = [
     { label: "HHAeXchange", value: evv.tone === "quiet" ? evv.label : `${evv.tone === "danger" ? "Rejected " : ""}${evv.label}`, tone: evv.tone },
     { label: "Auth Balance", value: by("authorization").state === "pass" ? "Verified" : by("authorization").detail, tone: tone(by("authorization").state) },
-    { label: "Rendering UMPI", value: by("staff").state === "pass" ? "Verified" : by("staff").detail, tone: tone(by("staff").state) },
+    { label: "Staff qualification", value: by("staff").state === "pass" ? "Verified" : by("staff").detail, tone: tone(by("staff").state) },
     { label: "HCPCS & POS", value: by("coding").state === "pass" ? "Verified" : by("coding").detail, tone: tone(by("coding").state) },
     { label: "Caregiver Overlap", value: by("overlap").state === "pass" ? "None" : by("overlap").detail, tone: tone(by("overlap").state) },
     { label: "Client Signature", value: by("signature").state === "pass" ? "Signed" : by("signature").detail, tone: tone(by("signature").state) },
@@ -394,6 +400,8 @@ export async function loadBillingWorkspace(db: Db, orgId: string, range: { start
       status: worked ? { label: "Appeal drafted", tone: "warn" } : { label: "Action needed", tone: "danger" },
       shortPaid, kind: rejected ? "rejected" : "denied",
       voidable: !rejected && !!rem && rem.rc.statusCode !== "4",
+      trueDenial: !rejected && r.c.status === "denied" && rem?.rc.statusCode === "4",
+      newClaimFirst: !rejected && r.c.status === "denied" && rem?.rc.statusCode === "4" && payer?.profileKey === "mhcp-ffs",
     });
   }
   denials.sort((a, b) => b.date.localeCompare(a.date));

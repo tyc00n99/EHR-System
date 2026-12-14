@@ -127,7 +127,8 @@ async function main() {
   if (!existingOrg) {
     await w.update(billingProviders, provider.id, { legalName: "Sonder Homecare LLC", taxonomy: "251E00000X", payToAddress1: "PO Box 24510", payToCity: "Minneapolis", payToState: "MN", payToZip: "55424" });
   }
-  // Three payers, one per funding pattern. All three bill on the reviewed MHCP profile, the only one in src/billing/profiles.
+  // One payer: MN DHS (MN-ITS FFS). The disability waivers are carved out of managed care, so a 245D agency
+  // bills every waiver claim to DHS even for a client with an MCO card (Dec 14, 2026); MN MCOs stay off.
   const payerRow = async (key: string, name: string, kind: string, clearinghousePayerId: string, existing?: typeof defaultPayer) => {
     if (existing) return w.update(payers, existing.id, { name, clearinghousePayerId: existing.clearinghousePayerId ?? clearinghousePayerId });
     const [found] = await db.select().from(payers).where(and(eq(payers.organizationId, org.id), eq(payers.key, key)));
@@ -135,8 +136,6 @@ async function main() {
     return w.insert(payers, { organizationId: org.id, key, name, kind, profileKey: DEFAULT_PROFILE.key, profileVersion: DEFAULT_PROFILE.version, clearinghousePayerId, isDefault: false });
   };
   const payerDhs = await payerRow(DEFAULT_PROFILE.key, "MN DHS (MN–ITS FFS)", "medicaid_ffs", "SAMPLEMNDHS", defaultPayer);
-  const payerUcare = await payerRow("ucare", "UCare (PMAP / SNBC MCO)", "mco", "SAMPLEUCARE");
-  const payerBlue = await payerRow("blueplus", "BluePlus (MSC+ / MSHO MCO)", "mco", "SAMPLEBLUEPLUS");
   if (!(await db.select().from(paySchedules).limit(1)).length) {
     await w.insert(paySchedules, { effectiveFrom: PAY_RULES[0].effectiveFrom, frequency: "biweekly", anchorDate: PAY_RULES[0].anchorDate });
   }
@@ -326,7 +325,7 @@ async function main() {
   await w.insert(clientContacts, { personId: maren.id, name: "Erik Solberg", relationship: "Brother, supported decision maker", phone: "(651) 555-0188", email: "erik.solberg@example.com", isPrimary: true, isLegalRepresentative: false, notes: "Maren makes her own decisions; Erik supports her with paperwork and appointments" });
   await w.insert(clientContacts, { personId: maren.id, name: "Renee Vang", relationship: "Care coordinator, UCare", phone: "(612) 555-0131", email: "renee.vang@example.com", isPrimary: false, isLegalRepresentative: false, notes: "Authorizations and the annual assessment" });
   await w.insert(clientContacts, { personId: maren.id, name: "Dr. Lauren Petrakis", relationship: "Primary care physician", phone: "(651) 555-0122", email: "lpetrakis.clinic@example.com", isPrimary: false, isLegalRepresentative: false, notes: "Prescribes levetiracetam and sertraline" });
-  await w.insert(clientFundingSources, { personId: maren.id, payer: "UCare (PMAP / SNBC MCO)", payerId: payerUcare.id, waiver: "BI", memberId: "UC4418820931", priority: "primary", startDate: "2025-03-01", notes: "BI waiver services authorized by the UCare care coordinator" });
+  await w.insert(clientFundingSources, { personId: maren.id, payer: "MN DHS (MN–ITS FFS)", payerId: payerDhs.id, waiver: "BI", memberId: maren.pmi, priority: "primary", startDate: "2025-03-01", notes: "BI waiver, carved out of managed care; medical care through Medica One" });
   await w.insert(clientLocations, { personId: maren.id, type: "home", posCode: "12", label: "Home", address1: "1065 Grand Ave", address2: "Unit 2", city: "St. Paul", state: "MN", zip: "55105", isDefault: true, lat: maren.home.lat, lng: maren.home.lng, ivrPhone: "651-555-0160" });
   await w.insert(clientLocations, { personId: maren.id, type: "community", posCode: "99", label: "Grocery store, Snelling Ave", address1: "1566 Selby Ave", city: "St. Paul", state: "MN", zip: "55104", isDefault: false, lat: 44.9466, lng: -93.1667 });
   for (const d of [1, 2, 3, 4, 5, 6]) await w.insert(clientAvailability, { personId: maren.id, weekday: d, startTime: "09:00", endTime: "17:00", startDate: "2025-03-01", notes: "Rests after 5 pm; fatigue with TBI" });
@@ -357,7 +356,7 @@ async function main() {
   await w.insert(clientContacts, { personId: devon.id, name: "Denise Brooks", relationship: "Mother, legal guardian", phone: "(952) 555-0171", email: "denise.brooks@example.com", isPrimary: true, isLegalRepresentative: true, notes: "Signs the support plan; prefers text after 5 pm" });
   await w.insert(clientContacts, { personId: devon.id, name: "Marcus Lindgren", relationship: "County case manager, Hennepin County", phone: "(612) 555-0144", email: "marcus.lindgren@example.com", isPrimary: false, isLegalRepresentative: false, notes: "DD waiver case manager" });
   await w.insert(clientContacts, { personId: devon.id, name: "Mobile crisis team", relationship: "Crisis contact", phone: "(612) 555-0199", email: null, isPrimary: false, isLegalRepresentative: false, notes: "Per the positive support transition plan, after the guardian" });
-  await w.insert(clientFundingSources, { personId: devon.id, payer: "BluePlus (MSC+ / MSHO MCO)", payerId: payerBlue.id, waiver: "DD", memberId: "BPX77120044", priority: "primary", startDate: "2025-03-15", notes: "Authorizations through the BluePlus care coordinator" });
+  await w.insert(clientFundingSources, { personId: devon.id, payer: "MN DHS (MN–ITS FFS)", payerId: payerDhs.id, waiver: "DD", memberId: devon.pmi, priority: "primary", startDate: "2025-03-15", notes: "DD waiver, carved out of managed care; medical care through Blue Plus" });
   await w.insert(clientLocations, { personId: devon.id, type: "home", posCode: "12", label: "Home", address1: "9800 Lyndale Ave S", address2: "Apt 214", city: "Bloomington", state: "MN", zip: "55420", isDefault: true, lat: devon.home.lat, lng: devon.home.lng, ivrPhone: "952-555-0150" });
   await w.insert(clientLocations, { personId: devon.id, type: "community", posCode: "99", label: "Bloomington Civic Plaza", address1: "1800 W Old Shakopee Rd", city: "Bloomington", state: "MN", zip: "55431", isDefault: false, lat: 44.8206, lng: -93.3029 });
   for (const d of [0, 1, 2, 3, 4, 5, 6]) await w.insert(clientAvailability, { personId: devon.id, weekday: d, startTime: "06:00", endTime: "21:00", startDate: "2025-03-15" });
@@ -679,7 +678,7 @@ async function main() {
 
   /* ================================================================ 6. billing history */
   const clearinghouse = new MockClearinghouse({ submitterId: "EVVORATEST", receiverId: "MOCKCH", receiverName: "WAYSTAR", usage: "T", payerId: "MOCKPAYER", payerName: "MINNESOTA DEPARTMENT OF HUMAN SERVICES" });
-  const payerOf = new Map([[hal.id, payerDhs], [maren.id, payerUcare], [devon.id, payerBlue]]);
+  const payerOf = new Map([[hal.id, payerDhs], [maren.id, payerDhs], [devon.id, payerDhs]]);
   const periodOf = (v: Seeded) => payPeriodContaining(centralDate(v.start), PAY_RULES);
   const pinnedOut = (v: Seeded) => ["unsigned", "returned", "rejected", "newest", "denied"].includes(v.spec.flag ?? "");
   const older = seeded.filter((v) => periodOf(v).startDate < currentPeriod.startDate && !pinnedOut(v));
@@ -692,7 +691,7 @@ async function main() {
   /** Bills the given notes, one batch per payer, as if sent on `at`. Returns the new batch ids. */
   const bill = async (vs: Seeded[], at: Date) => {
     const ids: string[] = [];
-    for (const p of [payerDhs, payerUcare, payerBlue]) {
+    for (const p of [payerDhs]) {
       const mine = vs.filter((v) => payerOf.get(v.spec.client.id)!.id === p.id).map((v) => v.id);
       if (!mine.length) continue;
       const r = await runClaims(db, { orgId: org.id, actor: { userId: adminUser.id }, adapter: clearinghouse, visitIds: mine, method: "clearinghouse", now: at });
@@ -707,7 +706,7 @@ async function main() {
   let eft = 7120041;
   const remit = async (batches: string[], paidOn: string, deny?: { pcnClaimId: string; icn: string }) => {
     const rows = await db.select().from(claims).where(inArray(claims.batchId, batches.length ? batches : ["00000000-0000-0000-0000-000000000000"]));
-    for (const p of [payerDhs, payerUcare, payerBlue]) {
+    for (const p of [payerDhs]) {
       const mine = rows.filter((c) => c.payerId === p.id);
       if (!mine.length) continue;
       const ymd = paidOn.replace(/-/g, "");
