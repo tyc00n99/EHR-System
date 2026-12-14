@@ -53,6 +53,8 @@ export interface PayrollDirectoryRow {
   readyHours: number;
   readyOvertimeHours: number;
   readyPay: number;
+  /** The overtime part of readyPay (overtime hours at the rate that day times the multiplier); the rest is regular pay. */
+  readyOvertimePay: number;
   heldCount: number;
   /** Hours on held shifts that are clocked out (a still-open shift has no hours yet). */
   heldHours: number;
@@ -106,7 +108,7 @@ export function buildPayrollDirectory({ staff, period, rules }: { staff: Payroll
       endDate: addDays(w, 6) > period.endDate ? period.endDate : addDays(w, 6),
       hours: 0, overtimeHours: 0, pay: 0, readyHours: 0, tone: "empty", shifts: [],
     }));
-    let readyHours = 0, readyOt = 0, readyPay = 0, heldCount = 0, heldHours = 0, heldPay = 0, open = false;
+    let readyHours = 0, readyOt = 0, readyPay = 0, readyOtPay = 0, heldCount = 0, heldHours = 0, heldPay = 0, open = false;
     let unsignedVisitId: string | null = null;
     const reasons: HoldReason[] = [];
     const clients = new Map<string, string>();
@@ -125,7 +127,7 @@ export function buildPayrollDirectory({ staff, period, rules }: { staff: Payroll
         if (l.held.includes("open")) open = true;
         if (!unsignedVisitId && (l.held.includes("client_unsigned"))) unsignedVisitId = l.note.id;
       } else {
-        readyHours += l.hours ?? 0; readyOt += l.overtimeHours; readyPay += l.pay ?? 0; week.readyHours += l.hours ?? 0;
+        readyHours += l.hours ?? 0; readyOt += l.overtimeHours; readyPay += l.pay ?? 0; readyOtPay += l.overtimeHours * l.rate * rules.multiplier; week.readyHours += l.hours ?? 0;
       }
     }
     for (const w of weeks) {
@@ -138,7 +140,7 @@ export function buildPayrollDirectory({ staff, period, rules }: { staff: Payroll
       staffId: s.staffId, name: `${s.firstName} ${s.lastName}`.trim(), title: s.title, rate: round2(rateOn(sorted, period.endDate)), exempt: s.exempt,
       payrollExternalId: s.payrollExternalId?.trim() || null,
       clients: [...clients].map(([id, name]) => ({ id, name })),
-      readyHours: round2(readyHours), readyOvertimeHours: round2(readyOt), readyPay: round2(readyPay),
+      readyHours: round2(readyHours), readyOvertimeHours: round2(readyOt), readyPay: round2(readyPay), readyOvertimePay: round2(readyOtPay),
       heldCount, heldHours: round2(heldHours), heldPay: round2(heldPay), heldReasons: [...new Set(reasons)], open,
       pushable: !open && readyHours > 0,
       loadPct: rules.weeklyHours > 0 ? Math.min(100, Math.round((busiest / rules.weeklyHours) * 100)) : 0,

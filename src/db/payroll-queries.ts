@@ -7,7 +7,8 @@ import { aggregatePayroll, asProvider, pushableLines, type PayrollStaffInput, ty
 import { workweekStart, type PayNote } from "@/lib/pay";
 import { currentPayPeriod, shiftPayPeriod, type PayPeriod, type PayRule } from "@/lib/pay-period";
 import { fromLocalInput } from "@/lib/format";
-import { buildPayrollDirectory } from "@/lib/payroll-directory";
+import { buildPayrollDirectory, type PayrollDirectoryRow } from "@/lib/payroll-directory";
+import type { BatchInfo, PushRecord } from "@/lib/payroll-register";
 
 /** The agency's payroll provider settings. */
 export async function getPayrollSettings(): Promise<{ provider: PayrollProvider | null; adpCompanyCode: string | null; adpBatchId: string }> {
@@ -160,4 +161,42 @@ export async function payrollCatchUpNotice(rules: PayRule[]): Promise<{ period: 
     if (c?.pending.length) return { period: p.startDate, count: c.pending.length };
   }
   return null;
+}
+
+/**
+ * Everything the Payroll Register and Pay Stub PDFs need for one period (Dec 14, 2026): the directory
+ * rows (with client names, as the Payroll page has them), the newest snapshot that is not void, and
+ * which caregivers on it reached payroll, when and by whom.
+ */
+export async function payrollPdfContext(period: PayPeriod): Promise<{ rows: PayrollDirectoryRow[]; batch: BatchInfo | null; pushes: PushRecord[] }> {
+  const db = await getDb();
+  const B = schema.payrollBatches, L = schema.payrollBatchLines;
+  const [{ rows }, [b]] = await Promise.all([
+    payrollDirectory(period),
+    db.select().from(B).where(and(eq(B.periodStart, period.startDate), eq(B.periodEnd, period.endDate), ne(B.status, "void"))).orderBy(desc(B.lockedAt)).limit(1),
+  ]);
+  if (!b) return { rows, batch: null, pushes: [] };
+  const lines = await db.select({ staffId: L.staffId, pushedAt: L.pushedAt, pushedBy: L.pushedBy }).from(L).where(eq(L.batchId, b.id));
+  return {
+    rows,
+    batch: { provider: b.provider, lockedAt: b.lockedAt, lockedBy: b.lockedBy, staffIds: lines.map((l) => l.staffId) },
+    pushes: lines.filter((l) => l.pushedAt).map((l) => ({ staffId: l.staffId, pushedAt: l.pushedAt as Date, pushedBy: l.pushedBy })),
+  };
+}
+
+const ROLE_LABEL: Record<string, string> = { admin: "Admin", supervisor: "Supervisor", dsp: "Caregiver" };
+
+/** Who signs the authorization stamp: their name, role and saved signature style. */
+export async function payrollSigner(userId: string | null): Promise<{ name: string; role: string; style: string | null } | null> {
+  if (!userId) return null;
+  const db = await getDb();
+  const [r] = await db.select({ email: schema.users.email, role: schema.users.role, first: schema.staff.firstName, last: schema.staff.lastName, style: schema.staff.signatureStyle })
+    .from(schema.users).leftJoin(schema.staff, eq(schema.users.staffId, schema.staff.id)).where(eq(schema.users.id, userId)).limit(1);
+  if (!r) return null;
+  return { name: r.first ? `${r.first} ${r.last}`.trim() : r.email, role: ROLE_LABEL[r.role] ?? r.role, style: r.style };
+}
+
+/** The register's letterhead line: street, city, state, and the 245D license when one is on file. Commas only. */
+export function agencyAddressLine(org: { address1: string | null; city: string | null; state: string | null; licenseNumber: string | null }) {
+  return [org.address1, org.city, org.state, org.licenseNumber ? `245D License #${org.licenseNumber}` : null].filter((x) => x && x.trim()).join(", ");
 }
