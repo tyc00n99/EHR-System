@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
-import { lockPayrollBatch, markBatchExported, voidPayrollBatch } from "@/db/payroll-batches";
+import { ensureBatchLines, findActiveBatch, lockPayrollBatch, markBatchExported, markLinesPushed, pushedStaffIds, voidPayrollBatch } from "@/db/payroll-batches";
 import { getPayRules } from "@/db/pay-queries";
 import { getPayrollSettings, payrollForPeriod } from "@/db/payroll-queries";
 import { requireAbility } from "@/lib/auth";
@@ -11,6 +11,10 @@ import { asProvider, exportProblems, pushableLines } from "@/lib/payroll-export"
 import { PayrollReconnectError } from "@/lib/payroll-oauth";
 import { PayrollPhiError } from "@/lib/payroll-phi-guard";
 import { assignQuickBooksEmployee, canPushPayroll, pushBatchToQuickBooks, syncQuickBooksEmployees } from "@/lib/quickbooks-payroll";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const cleanIds = (ids: string[]) => [...new Set(ids.filter((x) => typeof x === "string" && UUID.test(x)))];
+const hasHours = (l: { regularHours: number; overtimeHours: number }) => l.regularHours > 0 || l.overtimeHours > 0;
 
 export type LockResult = { ok: true; batchId: string; created: boolean } | { ok: false; error: string };
 
@@ -100,16 +104,22 @@ export type PushActionResult = { ok: true; message: string; complete: boolean; b
  * Approve, Lock & Push to QuickBooks, and Retry failed lines. The same call: lines already in
  * QuickBooks are skipped, so pressing it twice never adds hours twice.
  */
-export async function pushPayrollToQuickBooks(periodStart: string, includeHeld: boolean): Promise<PushActionResult> {
+export async function pushPayrollToQuickBooks(periodStart: string, includeHeld: boolean, staffIds?: string[]): Promise<PushActionResult> {
   const user = await pushUser();
   if (!user) return { ok: false, error: NEEDS_BOTH };
   const period = payPeriodFromParam(periodStart, await getPayRules());
   if (period.startDate !== periodStart) return { ok: false, error: "That is not the start of a pay period." };
-  const lines = pushableLines((await payrollForPeriod(period, includeHeld)).lines);
+  const only = staffIds ? cleanIds(staffIds) : null;
+  if (only && !only.length) return { ok: false, error: "Tick the caregivers to push." };
+  // Still clocked in never reaches payroll, even if the id was sent anyway.
+  const all = pushableLines((await payrollForPeriod(period, includeHeld)).lines).filter(hasHours);
+  const lines = only ? all.filter((l) => only.includes(l.staffId)) : all;
+  if (only && !lines.length) return { ok: false, error: "None of those caregivers has cleared hours to push." };
   try {
-    const r = await pushBatchToQuickBooks({ periodStart: period.startDate, periodEnd: period.endDate, includeHeld, actorUserId: user.id, lines });
+    const r = await pushBatchToQuickBooks({ periodStart: period.startDate, periodEnd: period.endDate, includeHeld, actorUserId: user.id, lines, only: only ? lines.map((l) => l.staffId) : undefined });
     revalidatePath("/reports/payroll");
     revalidatePath("/settings");
+    revalidatePath("/", "layout");
     if (!r.ok) return { ok: false, error: r.error };
     const message = r.complete
       ? (r.sent ? `Pushed ${r.entries} ${r.entries === 1 ? "entry" : "entries"} to QuickBooks.` : "Already in QuickBooks. Nothing was sent twice.")
@@ -120,7 +130,7 @@ export async function pushPayrollToQuickBooks(periodStart: string, includeHeld: 
   }
 }
 
-export type CloseResult = { ok: true; created: boolean; excluded: number } | { ok: false; error: string };
+export type CloseResult = { ok: true; created: boolean; added: number; excluded: number } | { ok: false; error: string };
 
 /**
  * Close period (Dec 14, 2026): locks the cleared payroll for the period in the agency's default
@@ -139,10 +149,45 @@ export async function closePayPeriod(periodStart: string, providerRaw: string): 
   if (!lines.some((l) => l.regularHours > 0 || l.overtimeHours > 0)) return { ok: false, error: "There are no cleared hours to close for this pay period." };
   const problems = exportProblems(provider, lines, { periodStart: period.startDate, periodEnd: period.endDate, adpCompanyCode: settings.adpCompanyCode });
   if (problems.length) return { ok: false, error: problems.map((p) => p.message).join(" ") };
-  const { created } = await lockPayrollBatch(await getDb(), user.id, {
+  const { created, added } = await ensureBatchLines(await getDb(), user.id, {
     periodStart: period.startDate, periodEnd: period.endDate, provider, includeHeld: false, lines,
     companyCode: provider === "adp" ? settings.adpCompanyCode : null, providerBatchId: provider === "adp" ? settings.adpBatchId : null,
   });
   revalidatePath("/reports/payroll");
-  return { ok: true, created, excluded: all.length - lines.length };
+  revalidatePath("/", "layout");
+  return { ok: true, created, added: added.length, excluded: all.length - lines.length };
+}
+
+export type ExportPickedResult = { ok: true; batchId: string; staff: string[] } | { ok: false; error: string };
+
+/**
+ * Push to payroll without QuickBooks (Dec 14, 2026): the ticked caregivers are added to the period's
+ * snapshot, marked as sent, and the browser downloads a file of just them from that snapshot. A
+ * caregiver already sent this period is left out, so the catch-up file never pays anyone twice.
+ */
+export async function exportPayrollCaregivers(periodStart: string, providerRaw: string, staffIds: string[]): Promise<ExportPickedResult> {
+  const user = await requireAbility("view_pay");
+  const provider = asProvider(providerRaw);
+  if (!provider) return { ok: false, error: "Choose a payroll format." };
+  const period = payPeriodFromParam(periodStart, await getPayRules());
+  if (period.startDate !== periodStart) return { ok: false, error: "That is not the start of a pay period." };
+  const only = cleanIds(staffIds);
+  const db = await getDb();
+  const existing = await findActiveBatch(db, period.startDate, period.endDate, provider);
+  const done = existing ? await pushedStaffIds(db, existing.id) : new Set<string>();
+  const lines = pushableLines((await payrollForPeriod(period, false)).lines).filter((l) => hasHours(l) && only.includes(l.staffId) && !done.has(l.staffId));
+  if (!lines.length) return { ok: false, error: "Everyone ticked is already in payroll for this period, or has no cleared hours." };
+  const settings = await getPayrollSettings();
+  const problems = exportProblems(provider, lines, { periodStart: period.startDate, periodEnd: period.endDate, adpCompanyCode: settings.adpCompanyCode });
+  if (problems.length) return { ok: false, error: problems.map((p) => p.message).join(" ") };
+  const { batch } = await ensureBatchLines(db, user.id, {
+    periodStart: period.startDate, periodEnd: period.endDate, provider, includeHeld: false, lines,
+    companyCode: provider === "adp" ? settings.adpCompanyCode : null, providerBatchId: provider === "adp" ? settings.adpBatchId : null,
+  });
+  const staff = lines.map((l) => l.staffId);
+  await markLinesPushed(db, user.id, batch.id, staff);
+  await markBatchExported(db, user.id, batch.id);
+  revalidatePath("/reports/payroll");
+  revalidatePath("/", "layout");
+  return { ok: true, batchId: batch.id, staff };
 }

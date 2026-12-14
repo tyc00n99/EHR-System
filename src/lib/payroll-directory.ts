@@ -54,6 +54,8 @@ export interface PayrollDirectoryRow {
   readyOvertimeHours: number;
   readyPay: number;
   heldCount: number;
+  /** Hours on held shifts that are clocked out (a still-open shift has no hours yet). */
+  heldHours: number;
   heldPay: number;
   heldReasons: HoldReason[];
   open: boolean;
@@ -104,7 +106,7 @@ export function buildPayrollDirectory({ staff, period, rules }: { staff: Payroll
       endDate: addDays(w, 6) > period.endDate ? period.endDate : addDays(w, 6),
       hours: 0, overtimeHours: 0, pay: 0, readyHours: 0, tone: "empty", shifts: [],
     }));
-    let readyHours = 0, readyOt = 0, readyPay = 0, heldCount = 0, heldPay = 0, open = false;
+    let readyHours = 0, readyOt = 0, readyPay = 0, heldCount = 0, heldHours = 0, heldPay = 0, open = false;
     let unsignedVisitId: string | null = null;
     const reasons: HoldReason[] = [];
     const clients = new Map<string, string>();
@@ -119,7 +121,7 @@ export function buildPayrollDirectory({ staff, period, rules }: { staff: Payroll
       week.hours += l.hours ?? 0; week.overtimeHours += l.overtimeHours; week.pay += l.pay ?? 0;
       if (l.note.clientName) clients.set(l.note.personId, l.note.clientName);
       if (held) {
-        heldCount++; heldPay += l.pay ?? 0; reasons.push(...l.held);
+        heldCount++; heldHours += l.hours ?? 0; heldPay += l.pay ?? 0; reasons.push(...l.held);
         if (l.held.includes("open")) open = true;
         if (!unsignedVisitId && (l.held.includes("client_unsigned"))) unsignedVisitId = l.note.id;
       } else {
@@ -137,7 +139,7 @@ export function buildPayrollDirectory({ staff, period, rules }: { staff: Payroll
       payrollExternalId: s.payrollExternalId?.trim() || null,
       clients: [...clients].map(([id, name]) => ({ id, name })),
       readyHours: round2(readyHours), readyOvertimeHours: round2(readyOt), readyPay: round2(readyPay),
-      heldCount, heldPay: round2(heldPay), heldReasons: [...new Set(reasons)], open,
+      heldCount, heldHours: round2(heldHours), heldPay: round2(heldPay), heldReasons: [...new Set(reasons)], open,
       pushable: !open && readyHours > 0,
       loadPct: rules.weeklyHours > 0 ? Math.min(100, Math.round((busiest / rules.weeklyHours) * 100)) : 0,
       weeks, unsignedVisitId,

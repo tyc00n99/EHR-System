@@ -221,3 +221,53 @@ test("push refuses while a caregiver with hours is not matched to a roster emplo
   const batches = await w.db.select().from(schema.payrollBatches);
   assert.equal(batches.length, 0, "nothing is locked either");
 });
+
+test("push only the ticked caregivers, then catch up later without sending anyone twice", async () => {
+  const { w, input } = await pushWorld();
+  let seq = 9100;
+  const { f, calls } = fakeFetch((url, init) => {
+    if (!url.includes("/timeactivity?")) return { status: 404 };
+    void init;
+    return { status: 200, headers: { intuit_tid: `1-ok-${seq + 1}` }, body: { TimeActivity: { Id: String(++seq) } } };
+  });
+  const deps = { db: w.db, fetch: f, now: w.now, config: qbo };
+  const [a, b, c] = input.lines;
+  const L = schema.payrollBatchLines;
+  const posted = () => calls.filter((x) => x.url.includes("/timeactivity?")).map((x) => JSON.parse(String(x.init.body)).EmployeeRef.value as string);
+
+  // Two of three ticked: only they are locked into the snapshot and sent.
+  const first = await pushBatchToQuickBooks({ ...input, lines: [a, b], only: [a.staffId, b.staffId] }, deps);
+  assert.ok(first.ok && first.complete);
+  assert.deepEqual(posted().sort(), ["104", "104", "108"]);
+  let rows = await w.db.select().from(L);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((r) => r.pushedAt), "each sent caregiver is marked as in payroll");
+  let [batch] = await w.db.select().from(schema.payrollBatches);
+  assert.equal(batch.status, "pushed", "everyone in the snapshot is in QuickBooks");
+
+  // The third clears later. The catch-up push adds only them; ticking an already-sent caregiver again sends nothing for them.
+  const second = await pushBatchToQuickBooks({ ...input, lines: [a, c], only: [a.staffId, c.staffId] }, deps);
+  assert.ok(second.ok && second.complete);
+  assert.deepEqual(posted().sort(), ["104", "104", "108", "112"], "only 112 went out");
+  rows = await w.db.select().from(L);
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every((r) => r.pushedAt));
+  [batch] = await w.db.select().from(schema.payrollBatches);
+  assert.equal(batch.status, "pushed");
+  assert.equal(Number(batch.totalRegularHours), 107.5, "totals follow the added line");
+});
+
+test("closing after a partial push adds only the caregivers not yet in the snapshot", async () => {
+  const { w, input } = await pushWorld();
+  const { ensureBatchLines, markLinesPushed, pushedStaffIds } = await import("../../db/payroll-batches");
+  const [a, b] = input.lines;
+  const base = { periodStart: input.periodStart, periodEnd: input.periodEnd, provider: "gusto" as const, includeHeld: false };
+  const one = await ensureBatchLines(w.db, w.a.adminUserId, { ...base, lines: [a] });
+  assert.equal(one.created, true);
+  await markLinesPushed(w.db, w.a.adminUserId, one.batch.id, [a.staffId]);
+  const two = await ensureBatchLines(w.db, w.a.adminUserId, { ...base, lines: [a, b] });
+  assert.equal(two.created, false);
+  assert.deepEqual(two.added, [b.staffId], "a caregiver already in the snapshot keeps their frozen line");
+  const done = await pushedStaffIds(w.db, one.batch.id);
+  assert.deepEqual([...done], [a.staffId]);
+});

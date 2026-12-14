@@ -44,7 +44,11 @@ export interface PipelineCounts {
   paidBill: string | null;
 }
 
-export interface PayPeriodCard { day: number; days: number; label: string }
+export interface PayPeriodCard {
+  day: number; days: number; label: string;
+  /** A locked period with caregivers cleared since and not yet in payroll (Dec 14, 2026). */
+  catchUp?: { period: string; count: number } | null;
+}
 
 type Stage = 1 | 2 | 3;
 const STAGE: Record<Stage, { name: string; chip: string; title: string; rail: string; icon: string; tick: string; ring: string }> = {
@@ -418,10 +422,12 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
                   <div className={cx("h-full rounded-full", onPay ? "bg-[#B85A3F]" : "bg-[#231F1D]")} style={{ width: `${pct}%` }} />
                 </div>
                 <div className="mt-2 text-[12px] text-[#68625A] [font-variant-numeric:tabular-nums]">{pay.label}</div>
-                {payHref === "/reports/payroll" && <div className="mt-1 text-[12px] font-semibold text-[#156B45]">Close &amp; push &rarr;</div>}
+                {payHref === "/reports/payroll" && (pay.catchUp
+                  ? <div className="mt-1 flex items-center gap-1.5 text-[12px] font-semibold text-warn [font-variant-numeric:tabular-nums]"><span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warn" />{pay.catchUp.count} cleared, not pushed &rarr;</div>
+                  : <div className="mt-1 text-[12px] font-semibold text-[#156B45]">Close &amp; push &rarr;</div>)}
               </div>
             );
-            return canPay ? <Link href={payHref} onClick={onNavigate} aria-current={onPay ? "page" : undefined} className="block">{card}</Link> : card;
+            return canPay ? <Link href={pay.catchUp && payHref === "/reports/payroll" ? `/reports/payroll?period=${pay.catchUp.period}` : payHref} onClick={onNavigate} aria-current={onPay ? "page" : undefined} className="block">{card}</Link> : card;
           })()}
         </div>
 

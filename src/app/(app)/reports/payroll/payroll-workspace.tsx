@@ -3,19 +3,21 @@
 import "@/components/directory/directory.css";
 import "./payroll.css";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Lock, Minus, Search } from "lucide-react";
-import { Facepile, MiniProgressBar, PersonAvatar, StatusPill } from "@/components/directory/directory-ui";
+import { Check as CheckIcon, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Lock, Minus, Search } from "lucide-react";
+import { PersonAvatar, StatusPill } from "@/components/directory/directory-ui";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { initialsOf, personTone } from "@/lib/person-palette";
 import { PayrollIdField } from "@/components/payroll-id-field";
 import { fmtMoney } from "@/lib/format";
 import { HOLD_LABEL } from "@/lib/pay";
 import { holdPhrase, type PayrollDirectoryRow, type PayrollDirectoryTotals, type PayrollShift, type PayrollWeek } from "@/lib/payroll-directory";
 import type { PayrollProvider } from "@/lib/payroll-export";
 import { cn } from "@/lib/utils";
-import { closePayPeriod, pushPayrollToQuickBooks, voidPayrollBatchAction } from "./actions";
-import { PushButton, QboEmployeeSelect, SyncRosterButton } from "./close-controls";
+import { closePayPeriod, exportPayrollCaregivers, pushPayrollToQuickBooks, voidPayrollBatchAction } from "./actions";
+import { QboEmployeeSelect, SyncRosterButton } from "./close-controls";
 
 export interface PayrollPeriodView {
   startDate: string;
@@ -46,8 +48,6 @@ const FORMATS: { format: PayrollProvider; label: string }[] = [
 ];
 const FORMAT_NAME: Record<PayrollProvider, string> = { quickbooks: "QuickBooks Payroll CSV", gusto: "Gusto format", adp: "ADP Run format", standard: "Standard EVVora CSV" };
 
-/** "Senior Direct Support Professional" reads "Senior DSP", so the subtitle holds one line. */
-const compactTitle = (t: string | null) => t?.replace(/direct support professional/gi, "DSP").replace(/\s+/g, " ").trim() || null;
 const h1 = (n: number) => `${n.toFixed(1)} h`;
 const DAY = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const SHORT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -263,10 +263,10 @@ function ShiftRow({ s }: { s: PayrollShift }) {
       <div className="font-medium text-[var(--text-strong)]">{day(s.date)}</div>
       <div className="min-w-0">
         <div className="text-[var(--text-strong)]">{s.clientName || "Client"}</div>
-        <div className={cn("text-[13.5px]", open ? "text-[var(--danger)]" : reason ? "text-[var(--warn)]" : "text-[var(--text-muted)]")}>{reason ?? s.service}</div>
+        <div className={cn("text-[13px]", open ? "text-[var(--danger)]" : reason ? "text-[var(--warn)]" : "text-[var(--text-muted)]")}>{reason ?? s.service}</div>
       </div>
       <div className="pr-col-h text-right">{s.hours == null ? "Open" : h1(s.hours)}</div>
-      <div className={cn("pr-col-ot text-right", s.overtimeHours > 0 ? "text-[var(--accent-clay-text)]" : "text-[var(--text-hint)]")}>{s.overtimeHours > 0 ? `${h1(s.overtimeHours)} OT` : "–"}</div>
+      <div className={cn("pr-col-ot text-right", s.overtimeHours > 0 ? "text-[var(--warn)]" : "text-[var(--text-hint)]")}>{s.overtimeHours > 0 ? `${h1(s.overtimeHours)} OT` : "–"}</div>
       <div className="text-right text-[var(--text-strong)]">{s.pay == null ? "–" : fmtMoney(s.pay)}</div>
     </div>
   );
@@ -279,13 +279,112 @@ function WeekColumn({ w }: { w: PayrollWeek }) {
         <div><span className="font-semibold text-[var(--text-strong)]">Week {w.index}</span><span className="ml-3 text-[var(--text-muted)]">{short(w.startDate)} – {short(w.endDate)}</span></div>
         <div className="text-[var(--text-muted)]">{h1(w.hours)}{w.overtimeHours > 0 ? `, ${h1(w.overtimeHours)} OT` : ""}, {fmtMoney(w.pay)}</div>
       </div>
-      {w.shifts.length ? w.shifts.map((s) => <ShiftRow key={s.visitId} s={s} />) : <div className="px-2.5 py-4 text-[14.5px] text-[var(--text-muted)]">No shifts logged in Week {w.index} yet.</div>}
+      {w.shifts.length ? w.shifts.map((s) => <ShiftRow key={s.visitId} s={s} />) : <div className="px-2.5 py-3 text-[14px] text-[var(--text-muted)]">No shifts logged in Week {w.index} yet.</div>}
+    </div>
+  );
+}
+
+/** One client avatar with the name on hover (a portaled tooltip, so the clipped strip cannot cut it). */
+function ClientAvatar({ id, name, hidden }: { id: string; name: string; hidden?: boolean }) {
+  const t = personTone(id, name);
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span tabIndex={hidden ? -1 : 0} aria-label={name} aria-hidden={hidden} data-hidden={hidden ? "true" : undefined} className="pr-cav own-focus" style={{ background: t.bg, color: t.ink }} onClick={(e) => e.stopPropagation()} />}
+      >
+        {initialsOf(name)}
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>{name}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+const SLOT = 30;
+const WINDOW = 3;
+
+/**
+ * Clients: two avatars and a "+3" chip. Pressing the chip slides the strip sideways to the next
+ * clients without opening the row; the ‹ button slides back to the start.
+ */
+function ClientStrip({ clients }: { clients: { id: string; name: string }[] }) {
+  const [offset, setOffset] = useState(0);
+  if (!clients.length) return <span className="text-[13px] text-[var(--text-hint)]">–</span>;
+  if (clients.length === 1) {
+    const c = clients[0];
+    const t = personTone(c.id, c.name);
+    return (
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="pr-cav" style={{ background: t.bg, color: t.ink }} aria-hidden="true">{initialsOf(c.name)}</span>
+        <span className="truncate text-[13.5px] text-[var(--text)]">{c.name}</span>
+      </div>
+    );
+  }
+  const n = clients.length;
+  const rest = n - offset;
+  // Two at a time, so a third client shows as "+1" rather than crowding the chip out.
+  const shown = Math.min(rest, WINDOW - 1);
+  const more = rest - shown;
+  return (
+    <div className="pr-cstrip" onClick={(e) => e.stopPropagation()}>
+      <button type="button" aria-label="Back to the first clients" data-shown={offset > 0} tabIndex={offset > 0 ? 0 : -1} className="pr-cback own-focus" onClick={(e) => { e.stopPropagation(); setOffset(0); }}>
+        <ChevronLeft className="size-3.5" strokeWidth={2.4} />
+      </button>
+      <div className="pr-cview" style={{ width: WINDOW * SLOT }}>
+        <div className="pr-ctrack" style={{ transform: `translateX(${-offset * SLOT}px)` }}>
+          {clients.map((c, i) => <ClientAvatar key={c.id} id={c.id} name={c.name} hidden={i < offset || i >= offset + shown} />)}
+        </div>
+        {more > 0 && (
+          <button type="button" className="pr-cmore own-focus num" style={{ left: shown * SLOT }} aria-label={`Show ${more} more ${more === 1 ? "client" : "clients"}`} onClick={(e) => { e.stopPropagation(); setOffset(offset + shown); }}>
+            +{more}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One workweek's hours with the overtime line drawn on the bar. The bar runs to a quarter past the
+ * line, so the line sits at 80% of the track; a week past it turns amber.
+ */
+function WeekHours({ w, weeklyHours, exempt }: { w: PayrollWeek; weeklyHours: number; exempt: boolean }) {
+  const scale = Math.max(weeklyHours * 1.25, w.hours, 1);
+  const over = !exempt && weeklyHours > 0 && w.hours > weeklyHours;
+  return (
+    <div className="pr-wk num" title={exempt ? `${h1(w.hours)}, exempt from overtime` : `${h1(w.hours)} against the ${weeklyHours} h overtime line`}>
+      <div className={cn("text-[14px]", w.shifts.length ? (over ? "font-medium text-[var(--warn)]" : "text-[var(--text-strong)]") : "text-[var(--text-hint)]")}>{w.shifts.length ? h1(w.hours) : "–"}</div>
+      <div className="pr-wkbar" data-over={over}>
+        <span className="pr-wkfill" style={{ width: `${Math.min(100, (w.hours / scale) * 100)}%` }} />
+        {weeklyHours > 0 && <span className="pr-wkline" style={{ left: `${(weeklyHours / scale) * 100}%` }} aria-hidden="true" />}
+      </div>
+    </div>
+  );
+}
+
+function InPayrollMark() {
+  return (
+    <span role="checkbox" aria-checked={false} aria-disabled="true" aria-label="Already in payroll for this period" title="Already in payroll for this period" className="pr-lock pr-done" onClick={(e) => e.stopPropagation()}>
+      <CheckIcon className="size-3.5" strokeWidth={2.4} />
+    </span>
+  );
+}
+
+/** A locked period with caregivers cleared since and not yet in payroll. One button sends just them. */
+function CatchUpNotice({ names, onPush, pushing, disabled }: { names: string[]; onPush: () => void; pushing: boolean; disabled?: string }) {
+  const who = names.length <= 3 ? (names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`) : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-[color-mix(in_srgb,var(--warn)_22%,transparent)] bg-[var(--warn-soft)] px-4 py-3 text-[14px] text-[var(--warn)] num">
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[var(--warn)]" />
+      <span><span className="font-medium">Unpushed payroll is available for this period.</span> {names.length} {names.length === 1 ? "caregiver is" : "caregivers are"} cleared and not yet in payroll: {who}.</span>
+      <button type="button" className="pr-btn pr-btn-sm pr-btn-dark ml-auto" disabled={pushing || Boolean(disabled)} title={disabled} onClick={onPush}>
+        {pushing ? "Pushing…" : `Push ${names.length} ${names.length === 1 ? "caregiver" : "caregivers"}`}
+      </button>
     </div>
   );
 }
 
 export function PayrollWorkspace({
-  period, rows, totals, weeklyHours, provider, qboConnected, roster, matched, idLabel, batch, canPush, canVoid, canEditIds, approveTimeUrl,
+  period, rows, totals, weeklyHours, provider, qboConnected, roster, matched, idLabel, batch, pushed, pending, canPush, canVoid, canEditIds, approveTimeUrl,
 }: {
   period: PayrollPeriodView;
   rows: PayrollDirectoryRow[];
@@ -297,6 +396,10 @@ export function PayrollWorkspace({
   matched: string[];
   idLabel: string;
   batch: PayrollBatchView | null;
+  /** Caregivers whose hours already reached payroll this period. */
+  pushed: string[];
+  /** Locked period only: cleared caregivers not yet in payroll. */
+  pending: string[];
   canPush: boolean;
   canVoid: boolean;
   canEditIds: boolean;
@@ -309,6 +412,7 @@ export function PayrollWorkspace({
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [pushing, startPush] = useTransition();
   const matchedSet = useMemo(() => new Set(matched), [matched]);
+  const pushedSet = useMemo(() => new Set(pushed), [pushed]);
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -316,43 +420,48 @@ export function PayrollWorkspace({
       const held = r.open || r.heldCount > 0;
       if (tab === "cleared" && held) return false;
       if (tab === "hold" && !held) return false;
-      return !needle || r.name.toLowerCase().includes(needle) || (r.title ?? "").toLowerCase().includes(needle);
+      return !needle || r.name.toLowerCase().includes(needle) || r.clients.some((c) => c.name.toLowerCase().includes(needle));
     });
   }, [rows, tab, q]);
 
-  // Only pushable rows can ever be ticked; a still-clocked-in caregiver is skipped by Select all.
-  const pushableIds = useMemo(() => new Set(rows.filter((r) => r.pushable).map((r) => r.staffId)), [rows]);
-  const selected = useMemo(() => rows.filter((r) => picked.has(r.staffId) && pushableIds.has(r.staffId)), [rows, picked, pushableIds]);
-  const selectable = visible.filter((r) => r.pushable);
+  // Only rows that can still go to payroll may be ticked: never someone clocked in, never someone already sent.
+  const canTick = (r: PayrollDirectoryRow) => r.pushable && !pushedSet.has(r.staffId);
+  const selected = rows.filter((r) => picked.has(r.staffId) && canTick(r));
+  const selectable = visible.filter(canTick);
   const allOn = selectable.length > 0 && selectable.every((r) => picked.has(r.staffId));
   const someOn = selectable.some((r) => picked.has(r.staffId));
   const selPay = selected.reduce((n, r) => n + r.readyPay, 0);
   const staffParam = selected.map((r) => r.staffId).join(",");
+  const weekCount = rows[0]?.weeks.length ?? 2;
 
   const toggle = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
   const anyOpen = visible.some((r) => openIds.has(r.staffId));
   const hasSelection = selected.length > 0;
-  const unmatched = qboConnected ? rows.filter((r) => r.pushable && !matchedSet.has(r.staffId)) : [];
-  const pushedToQbo = batch?.provider === "quickbooks" && batch.status === "pushed";
-  const partialQbo = batch?.provider === "quickbooks" && batch.status !== "pushed" && batch.sentParts > 0;
+  const unmatched = qboConnected ? rows.filter((r) => canTick(r) && !matchedSet.has(r.staffId)) : [];
+  const pushedToQbo = batch?.provider === "quickbooks" && batch.status === "pushed" && pending.length === 0;
+  const pendingRows = rows.filter((r) => pending.includes(r.staffId));
 
-  const push = () => startPush(async () => {
-    if (!qboConnected) {
-      download(`/reports/payroll.csv?period=${period.startDate}&format=${provider}&staff=${staffParam}`);
-      toast.message(`QuickBooks Online is not connected, so the ${FORMAT_NAME[provider]} for ${selected.length === 1 ? "this caregiver" : `these ${selected.length} caregivers`} downloaded instead. Connect it under Settings, Pay.`);
-      return;
+  /** Sends exactly these caregivers: to QuickBooks when connected, otherwise as a file of just them. */
+  const pushIds = (ids: string[]) => startPush(async () => {
+    if (qboConnected) {
+      const r = await pushPayrollToQuickBooks(period.startDate, false, ids);
+      if (!r.ok) toast.error(r.error);
+      else if (r.complete) toast.success(r.message);
+      else toast.warning(r.message);
+    } else {
+      const r = await exportPayrollCaregivers(period.startDate, provider, ids);
+      if (!r.ok) { toast.error(r.error); return; }
+      download(`/reports/payroll.csv?batchId=${r.batchId}&staff=${r.staff.join(",")}`);
+      toast.success(`${FORMAT_NAME[provider]} for ${r.staff.length === 1 ? "1 caregiver" : `${r.staff.length} caregivers`} downloaded and marked as in payroll. QuickBooks Online is not connected; connect it under Settings, Pay to push directly.`);
     }
-    // QuickBooks takes one snapshot per period, so the push carries every cleared caregiver, not only those ticked.
-    const r = await pushPayrollToQuickBooks(period.startDate, false);
-    if (!r.ok) toast.error(r.error);
-    else if (r.complete) toast.success(selected.length < totals.pushable ? `${r.message} QuickBooks receives the whole cleared period, all ${totals.pushable} caregivers.` : r.message);
-    else toast.warning(r.message);
     setPicked(new Set());
     router.refresh();
   });
+  const pushBlocked = qboConnected && !canPush ? "Pushing needs both the Settings and View pay abilities" : undefined;
 
   return (
-    <div className="pr ux-dir ux-scope mx-auto w-full max-w-[1520px] pb-20 pt-2">
+    <TooltipProvider delay={150}>
+    <div className="pr ux-dir ux-scope mx-auto w-full max-w-[1520px] pb-20 pt-2" style={{ "--pr-weeks": weekCount } as CSSProperties}>
       {/* Header: title, period stepper, status. No summary line underneath. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -371,26 +480,21 @@ export function PayrollWorkspace({
         </div>
       </div>
 
-      {pushedToQbo && (
+      {pendingRows.length > 0 && <CatchUpNotice names={pendingRows.map((r) => r.name)} pushing={pushing} disabled={pushBlocked} onPush={() => pushIds(pendingRows.map((r) => r.staffId))} />}
+      {pushedToQbo && batch && (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] border border-[var(--ok-line)] bg-[var(--ok-soft)] px-4 py-3 text-[14px] text-[var(--ok)] num">
           <span className="font-medium">Pushed to QuickBooks Online, {batch.sentParts} {batch.sentParts === 1 ? "entry" : "entries"} in batch {batch.label}{batch.pushedBy ? `, by ${batch.pushedBy}` : ""}.</span>
           <a href={approveTimeUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline">Approve time in QuickBooks <ExternalLink className="size-3.5" /></a>
         </div>
       )}
-      {partialQbo && (
-        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] bg-[var(--warn-soft)] px-4 py-3 text-[14px] text-[var(--warn)] num">
-          <span className="font-medium">{batch.sentParts} entries are in QuickBooks; {batch.remainingLines} {batch.remainingLines === 1 ? "caregiver is" : "caregivers are"} not yet. Retry sends only what is missing.</span>
-          {canPush && <span className="ml-auto"><PushButton periodStart={period.startDate} includeHeld={false} retry={batch.remainingLines} /></span>}
-        </div>
-      )}
-      {unmatched.length > 0 && !pushedToQbo && (
+      {unmatched.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[12px] bg-[var(--warn-soft)] px-4 py-3 text-[14px] text-[var(--warn)]">
           <span>{unmatched.length === 1 ? `${unmatched[0].name} is` : `${unmatched.length} caregivers are`} not matched to a QuickBooks employee yet. Open the row to pick one before pushing.</span>
           {canPush && <span className="ml-auto"><SyncRosterButton /></span>}
         </div>
       )}
 
-      {/* The hairline filter row morphs into the forest-tint selection bar while caregivers are ticked. */}
+      {/* The filter row morphs into the selection bar while caregivers are ticked. */}
       <div className="pr-bar">
         <div className="pr-filters" data-shown={!hasSelection} aria-hidden={hasSelection}>
           <UnderlineTabs
@@ -407,7 +511,7 @@ export function PayrollWorkspace({
             <label className="pr-search">
               <Search aria-hidden="true" className="size-4" />
               <span className="sr-only">Filter caregivers</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }} placeholder="Filter caregivers…" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }} placeholder="Filter caregivers or clients…" />
             </label>
           </div>
         </div>
@@ -417,112 +521,121 @@ export function PayrollWorkspace({
           <span className="ml-auto flex flex-wrap items-center gap-2">
             <a className="pr-btn pr-btn-sm" href={`/reports/payroll/stubs.pdf?period=${period.startDate}&staff=${staffParam}`} download tabIndex={hasSelection ? 0 : -1}>Download stubs PDF</a>
             <a className="pr-btn pr-btn-sm" href={`/reports/payroll.csv?period=${period.startDate}&format=${provider}&staff=${staffParam}`} download tabIndex={hasSelection ? 0 : -1}>Export CSV</a>
-            <button type="button" className="pr-btn pr-btn-sm pr-btn-forest" disabled={pushing || (qboConnected && !canPush)} title={qboConnected && !canPush ? "Pushing needs both the Settings and View pay abilities" : undefined} onClick={push} tabIndex={hasSelection ? 0 : -1}>{pushing ? "Pushing…" : "Push to payroll"}</button>
+            <button type="button" className="pr-btn pr-btn-sm pr-btn-forest" disabled={pushing || Boolean(pushBlocked)} title={pushBlocked} onClick={() => pushIds(selected.map((r) => r.staffId))} tabIndex={hasSelection ? 0 : -1}>{pushing ? "Pushing…" : `Push ${selected.length} to payroll`}</button>
             <button type="button" className="pr-btn pr-btn-sm pr-btn-text" onClick={() => setPicked(new Set())} tabIndex={hasSelection ? 0 : -1}>Clear</button>
           </span>
         </div>
       </div>
 
-      <div role="table" aria-label="Payroll by caregiver" className="overflow-x-clip">
-        <div role="row" className="pr-grid pr-head">
-          <div role="columnheader">
-            <Check state={allOn ? "checked" : someOn ? "mixed" : "unchecked"} label="Select all cleared caregivers" onChange={() => setPicked(allOn ? new Set() : new Set(selectable.map((r) => r.staffId)))} />
+      <div className="pr-frame">
+        <div role="table" aria-label="Payroll by caregiver" className="pr-table">
+          <div role="row" className="pr-grid pr-head">
+            <div role="columnheader">
+              <Check state={allOn ? "checked" : someOn ? "mixed" : "unchecked"} label="Select all cleared caregivers" onChange={() => setPicked(allOn ? new Set() : new Set(selectable.map((r) => r.staffId)))} />
+            </div>
+            <div role="columnheader">Caregiver</div>
+            <div role="columnheader" className="pr-col-clients">Clients</div>
+            {Array.from({ length: weekCount }, (_, i) => <div key={i} role="columnheader" className="pr-col-wk">Wk {i + 1}</div>)}
+            <div role="columnheader" className="pr-right">Total hours</div>
+            <div role="columnheader" className="pr-right pr-col-ot">OT</div>
+            <div role="columnheader" className="pr-right">Gross pay</div>
+            <div role="columnheader" className="pr-col-status">Status</div>
+            <div role="columnheader" className="pr-col-actions"><span className="sr-only">Actions</span></div>
           </div>
-          <div role="columnheader">Caregiver</div>
-          <div role="columnheader" className="pr-col-clients">Clients</div>
-          <div role="columnheader" className="pr-col-hours">Hours</div>
-          <div role="columnheader" className="pr-right">Gross pay</div>
-          <div role="columnheader" className="pr-col-status">Status</div>
-          <div role="columnheader" className="pr-col-actions"><span className="sr-only">Actions</span></div>
-        </div>
 
-        {visible.length === 0 && (
-          <div className="px-2 py-10 text-[14.5px] text-[var(--text-muted)]">{rows.length === 0 ? "No shifts in this pay period yet." : q ? "No caregiver matches that filter." : tab === "hold" ? "Nothing on hold. Every caregiver with shifts is cleared." : "No cleared caregivers yet."}</div>
-        )}
+          {visible.length === 0 && (
+            <div className="px-4 py-10 text-[14px] text-[var(--text-muted)]">{rows.length === 0 ? "No shifts in this pay period yet." : q ? "No caregiver matches that filter." : tab === "hold" ? "Nothing on hold. Every caregiver with shifts is cleared." : "No cleared caregivers yet."}</div>
+          )}
 
-        {visible.map((r) => {
-          const isOpen = openIds.has(r.staffId);
-          const isPicked = picked.has(r.staffId) && r.pushable;
-          const wk = r.weeks.map((w) => `Wk ${w.index} ${h1(w.readyHours)}`).join(", ");
-          const ot = r.readyOvertimeHours > 0;
-          const needsQbo = qboConnected && r.pushable && !matchedSet.has(r.staffId);
-          const needsId = provider === "adp" && r.pushable && !r.payrollExternalId;
-          return (
-            <div role="rowgroup" key={r.staffId} className="pr-row" data-open={isOpen} data-selected={isPicked}>
-              <div
-                role="row"
-                tabIndex={0}
-                aria-expanded={isOpen}
-                className="pr-grid pr-row-main own-focus"
-                onClick={() => setOpenIds((s) => toggle(s, r.staffId))}
-                onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); setOpenIds((s) => toggle(s, r.staffId)); } }}
-              >
-                <div role="cell">{r.open ? <ClockedInLock /> : r.pushable ? <Check state={isPicked ? "checked" : "unchecked"} label={`Select ${r.name}`} onChange={() => setPicked((s) => toggle(s, r.staffId))} /> : <span className="pr-lock" aria-hidden="true" />}</div>
-                <div role="cell" className="flex min-w-0 items-center gap-3">
-                  <PersonAvatar name={r.name} toneKey={r.staffId} size={46} />
-                  <div className="min-w-0">
-                    <Link href={`/staff/${r.staffId}?tab=pay&period=${period.startDate}`} onClick={(e) => e.stopPropagation()} className="block text-[16px] font-medium text-[var(--text-strong)] hover:underline">{r.name}</Link>
-                    <div className="text-[14px] leading-[1.35] text-[var(--text-muted)] num">{[compactTitle(r.title), r.exempt ? "Exempt" : `${fmtMoney(r.rate)}/hr`].filter(Boolean).join(", ")}</div>
+          {visible.map((r) => {
+            const isOpen = openIds.has(r.staffId);
+            const isPicked = picked.has(r.staffId) && canTick(r);
+            const inPayroll = pushedSet.has(r.staffId);
+            const needsQbo = qboConnected && r.pushable && !inPayroll && !matchedSet.has(r.staffId);
+            const needsId = provider === "adp" && r.pushable && !r.payrollExternalId;
+            return (
+              <div role="rowgroup" key={r.staffId} className="pr-row" data-open={isOpen} data-selected={isPicked}>
+                <div
+                  role="row"
+                  tabIndex={0}
+                  aria-expanded={isOpen}
+                  className="pr-grid pr-row-main own-focus"
+                  onClick={() => setOpenIds((s) => toggle(s, r.staffId))}
+                  onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); setOpenIds((s) => toggle(s, r.staffId)); } }}
+                >
+                  <div role="cell">{r.open ? <ClockedInLock /> : inPayroll ? <InPayrollMark /> : r.pushable ? <Check state={isPicked ? "checked" : "unchecked"} label={`Select ${r.name}`} onChange={() => setPicked((s) => toggle(s, r.staffId))} /> : <span className="pr-lock" aria-hidden="true" />}</div>
+                  <div role="cell" className="flex min-w-0 items-center gap-2.5">
+                    <PersonAvatar name={r.name} toneKey={r.staffId} size={28} />
+                    <div className="min-w-0">
+                      <Link href={`/staff/${r.staffId}?tab=pay&period=${period.startDate}`} onClick={(e) => e.stopPropagation()} className="block truncate text-[14px] font-semibold text-[var(--text-strong)] hover:underline">{r.name}</Link>
+                      <div className="text-[13px] leading-[1.3] text-[var(--text-muted)] num">{r.exempt ? "Exempt" : `${fmtMoney(r.rate)}/hr`}</div>
+                    </div>
+                  </div>
+                  <div role="cell" className="pr-col-clients min-w-0"><ClientStrip clients={r.clients} /></div>
+                  {Array.from({ length: weekCount }, (_, i) => {
+                    const w = r.weeks[i];
+                    return <div key={i} role="cell" className="pr-col-wk">{w ? <WeekHours w={w} weeklyHours={weeklyHours} exempt={r.exempt} /> : <span className="text-[var(--text-hint)]">–</span>}</div>;
+                  })}
+                  <div role="cell" className="pr-right num">
+                    <div className="text-[14px] text-[var(--text-strong)]">{h1(r.readyHours)}</div>
+                    {r.heldHours > 0 && <div className="text-[13px] text-[var(--warn)]">{h1(r.heldHours)} held</div>}
+                  </div>
+                  <div role="cell" className={cn("pr-right pr-col-ot num text-[14px]", r.readyOvertimeHours > 0 ? "font-medium text-[var(--warn)]" : "text-[var(--text-hint)]")}>{r.exempt ? <span className="text-[13px] text-[var(--text-muted)]">Exempt</span> : r.readyOvertimeHours > 0 ? h1(r.readyOvertimeHours) : "–"}</div>
+                  <div role="cell" className="pr-right num">
+                    {r.open ? <span className="text-[14px] font-medium text-[var(--text-muted)]">On hold</span> : <span className="text-[14px] font-semibold text-[var(--text-strong)]">{fmtMoney(r.readyPay)}</span>}
+                  </div>
+                  <div role="cell" className="pr-col-status min-w-0 num">
+                    {r.open ? (
+                      <><StatusPill tone="danger" dot>Still clocked in</StatusPill><div className="mt-0.5 text-[13px] text-[var(--text-muted)]">Cannot push until clocked out</div></>
+                    ) : inPayroll ? (
+                      <StatusPill tone="ok" dot>In payroll</StatusPill>
+                    ) : r.heldCount > 0 ? (
+                      <><StatusPill tone="warn" dot>{r.heldCount} {r.heldCount === 1 ? "hold" : "holds"}</StatusPill><div className="mt-0.5 truncate text-[13px] text-[var(--text-muted)]" title={`${fmtMoney(r.heldPay)} held (${holdPhrase(r.heldReasons)})`}>{fmtMoney(r.heldPay)} held ({holdPhrase(r.heldReasons)})</div></>
+                    ) : (
+                      <StatusPill tone="ok" dot>Cleared</StatusPill>
+                    )}
+                  </div>
+                  <div role="cell" className="pr-col-actions pr-actions">
+                    {r.unsignedVisitId && !r.open && <TextLinkButton visitId={r.unsignedVisitId} />}
+                    <span className="pr-chev" aria-hidden="true"><ChevronRight className="size-4" /></span>
                   </div>
                 </div>
-                <div role="cell" className="pr-col-clients min-w-0"><Facepile people={r.clients} max={2} /></div>
-                <div role="cell" className="pr-col-hours num">
-                  <div className="text-[15px] text-[var(--text-strong)]">{h1(r.readyHours)} ready</div>
-                  <div className="my-1.5 w-[86%] max-w-[240px]" title={`Busiest week against the ${weeklyHours} h overtime line`}><MiniProgressBar pct={r.loadPct} tone={ot ? "clay" : "accent"} /></div>
-                  <div className={cn("text-[13.5px]", ot ? "text-[var(--accent-clay-text)]" : "text-[var(--text-muted)]")}>{r.exempt ? `Exempt, ${wk}` : wk}</div>
-                </div>
-                <div role="cell" className="pr-right num">
-                  {r.open ? <span className="text-[16px] font-medium text-[var(--text-muted)]">On hold</span> : <div className="text-[16px] font-semibold text-[var(--text-strong)]">{fmtMoney(r.readyPay)}</div>}
-                  {!r.open && ot && <div className="text-[13.5px] text-[var(--accent-clay-text)]">+{h1(r.readyOvertimeHours)} OT</div>}
-                </div>
-                <div role="cell" className="pr-col-status min-w-0 num">
-                  {r.open ? (
-                    <><StatusPill tone="danger" dot>Still clocked in</StatusPill><div className="mt-1 text-[13.5px] text-[var(--text-muted)]">Cannot push until clocked out</div></>
-                  ) : r.heldCount > 0 ? (
-                    <><StatusPill tone="warn" dot>{r.heldCount} {r.heldCount === 1 ? "hold" : "holds"}</StatusPill><div className="mt-1 text-[13.5px] leading-[1.4] text-[var(--text-muted)]">{fmtMoney(r.heldPay)} held ({holdPhrase(r.heldReasons)})</div></>
-                  ) : (
-                    <StatusPill tone="ok" dot>Cleared</StatusPill>
-                  )}
-                </div>
-                <div role="cell" className="pr-col-actions pr-actions">
-                  {r.unsignedVisitId && !r.open && <TextLinkButton visitId={r.unsignedVisitId} />}
-                  {!r.open && r.heldCount === 0 && r.readyHours > 0 && (
-                    <a className="pr-btn pr-btn-sm pr-stub" href={`/reports/payroll/stubs.pdf?period=${period.startDate}&staff=${r.staffId}`} download onClick={(e) => e.stopPropagation()}>Stub PDF</a>
-                  )}
-                  <span className="pr-chev" aria-hidden="true"><ChevronRight className="size-[18px]" /></span>
-                </div>
-              </div>
-              <div className="pr-acc" aria-hidden={!isOpen}>
-                <div>
-                  <div className="pr-well">
-                    <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-                      {r.weeks.map((w) => <WeekColumn key={w.index} w={w} />)}
-                    </div>
-                    {(needsQbo || needsId) && (
-                      <div className="mt-5 flex flex-wrap items-center gap-3 text-[14px] text-[var(--text-muted)]" onClick={(e) => e.stopPropagation()}>
+                <div className="pr-acc" aria-hidden={!isOpen}>
+                  <div>
+                    <div className="pr-well">
+                      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+                        {r.weeks.map((w) => <WeekColumn key={w.index} w={w} />)}
+                      </div>
+                      <div className="mt-4 flex flex-wrap items-center gap-3 text-[14px] text-[var(--text-muted)]" onClick={(e) => e.stopPropagation()}>
+                        {!r.open && r.readyHours > 0 && (
+                          <a className="pr-btn pr-btn-sm" href={`/reports/payroll/stubs.pdf?period=${period.startDate}&staff=${r.staffId}`} download tabIndex={isOpen ? 0 : -1}>Stub PDF</a>
+                        )}
                         {needsQbo && (canPush ? <><span>QuickBooks employee</span><QboEmployeeSelect staffId={r.staffId} roster={roster} /></> : <span className="text-[var(--warn)]">Not matched to a QuickBooks employee.</span>)}
                         {needsId && <><span>{idLabel}</span><PayrollIdField staffId={r.staffId} value={r.payrollExternalId} label={idLabel} canEdit={canEditIds} inline /></>}
                       </div>
-                    )}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
 
-        {rows.length > 0 && (
-          <div role="row" className="pr-grid pr-foot num">
-            <div role="cell" />
-            <div role="cell">Cleared total ({totals.pushable} pushable)</div>
-            <div role="cell" className="pr-col-clients" />
-            <div role="cell" className="pr-col-hours">{h1(totals.hours)} cleared ({h1(totals.overtimeHours)} OT)</div>
-            <div role="cell" className="pr-right font-semibold">{fmtMoney(totals.pay)}</div>
-            <div role="cell" className="pr-col-status text-[var(--text-muted)]">{totals.holds} open {totals.holds === 1 ? "hold" : "holds"}</div>
-            <div role="cell" className="pr-col-actions" />
-          </div>
-        )}
+          {rows.length > 0 && (
+            <div role="row" className="pr-grid pr-foot num">
+              <div role="cell" />
+              <div role="cell">Cleared total, {totals.pushable} pushable</div>
+              <div role="cell" className="pr-col-clients" />
+              {Array.from({ length: weekCount }, (_, i) => <div key={i} role="cell" className="pr-col-wk" />)}
+              <div role="cell" className="pr-right">{h1(totals.hours)}</div>
+              <div role="cell" className="pr-right pr-col-ot">{totals.overtimeHours > 0 ? h1(totals.overtimeHours) : "–"}</div>
+              <div role="cell" className="pr-right font-semibold">{fmtMoney(totals.pay)}</div>
+              <div role="cell" className="pr-col-status text-[var(--text-muted)]">{totals.holds} open {totals.holds === 1 ? "hold" : "holds"}</div>
+              <div role="cell" className="pr-col-actions" />
+            </div>
+          )}
+        </div>
       </div>
     </div>
+    </TooltipProvider>
   );
 }

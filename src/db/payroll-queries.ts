@@ -1,11 +1,11 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { getDb, schema } from "./index";
 import { getOrganization } from "./queries";
 import { getOvertimeRules } from "./pay-queries";
-import { aggregatePayroll, asProvider, type PayrollStaffInput, type PayrollProvider } from "@/lib/payroll-export";
+import { aggregatePayroll, asProvider, pushableLines, type PayrollStaffInput, type PayrollProvider } from "@/lib/payroll-export";
 import { workweekStart, type PayNote } from "@/lib/pay";
-import type { PayPeriod } from "@/lib/pay-period";
+import { currentPayPeriod, shiftPayPeriod, type PayPeriod, type PayRule } from "@/lib/pay-period";
 import { fromLocalInput } from "@/lib/format";
 import { buildPayrollDirectory } from "@/lib/payroll-directory";
 
@@ -131,4 +131,33 @@ export async function payrollConnectionCards(): Promise<PayrollConnectionCard[]>
       })() : null,
     };
   });
+}
+
+/**
+ * Catch-up (Dec 14, 2026): on a period that already has a payroll snapshot, the caregivers who are
+ * cleared now and have not reached payroll yet. Someone still clocked in is never counted: they are
+ * not pushable until the visit is clocked out at the client's home.
+ */
+export async function payrollCatchUp(period: PayPeriod): Promise<{ batchId: string; pending: string[] } | null> {
+  const db = await getDb();
+  const B = schema.payrollBatches;
+  const [batch] = await db.select({ id: B.id }).from(B)
+    .where(and(eq(B.periodStart, period.startDate), eq(B.periodEnd, period.endDate), ne(B.status, "void")))
+    .orderBy(desc(B.lockedAt)).limit(1);
+  if (!batch) return null;
+  const L = schema.payrollBatchLines;
+  const pushed = new Set((await db.select({ staffId: L.staffId, at: L.pushedAt }).from(L).where(eq(L.batchId, batch.id))).filter((r) => r.at).map((r) => r.staffId));
+  const { lines } = await payrollForPeriod(period, false);
+  const pending = pushableLines(lines).filter((l) => (l.regularHours > 0 || l.overtimeHours > 0) && !pushed.has(l.staffId)).map((l) => l.staffId);
+  return { batchId: batch.id, pending };
+}
+
+/** For the sidebar's Pay period card: the current or last period with someone cleared and not yet pushed. */
+export async function payrollCatchUpNotice(rules: PayRule[]): Promise<{ period: string; count: number } | null> {
+  const current = currentPayPeriod(rules);
+  for (const p of [shiftPayPeriod(current, -1, rules), current]) {
+    const c = await payrollCatchUp(p);
+    if (c?.pending.length) return { period: p.startDate, count: c.pending.length };
+  }
+  return null;
 }

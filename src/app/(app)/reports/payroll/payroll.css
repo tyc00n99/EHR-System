@@ -3,7 +3,8 @@
 
 .pr {
   --pr-ease: var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
-  --pr-cols: 36px minmax(210px, 1.35fr) minmax(170px, 1.05fr) minmax(190px, 1.1fr) 118px minmax(210px, 1.35fr) 132px;
+  /* check, caregiver, clients, one column per workweek, total, OT, gross pay, status, actions */
+  --pr-cols: 28px minmax(170px, 1.15fr) 112px repeat(var(--pr-weeks, 2), minmax(86px, 0.62fr)) 100px 64px 100px minmax(200px, 1.4fr) 96px;
   color: var(--text);
 }
 .pr .num { font-variant-numeric: tabular-nums; }
@@ -86,13 +87,18 @@
 .pr-select .pr-check[data-state="mixed"], .pr-select .pr-check[data-state="checked"] { border-color: var(--ok); background: var(--ok); }
 .pr-lock { display: grid; width: 16px; height: 16px; place-items: center; color: var(--text-hint); cursor: not-allowed; }
 
-/* Unboxed table */
-.pr-grid { display: grid; grid-template-columns: var(--pr-cols); align-items: center; column-gap: 16px; padding: 0 8px; }
-.pr-head { min-height: 50px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+/* The Notes table's frame: one bordered card, a grey header row, compact rows (Dec 14, 2026) */
+.pr-frame { margin-top: 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.pr-table { overflow-x: auto; }
+.pr-grid { display: grid; grid-template-columns: var(--pr-cols); align-items: center; column-gap: 14px; padding: 0 14px; min-width: 1060px; }
+.pr-head { min-height: 42px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: var(--text-muted); }
 .pr-row { border-bottom: 1px solid var(--line); }
-.pr-row-main { min-height: 86px; padding-top: 14px; padding-bottom: 14px; cursor: pointer; transition: background-color 160ms var(--pr-ease); }
-.pr-row-main:hover, .pr-row[data-open="true"] .pr-row-main { background: var(--well); }
-.pr-row[data-selected="true"] .pr-row-main { background: color-mix(in srgb, var(--ok-soft) 55%, transparent); }
+.pr-row:last-of-type { border-bottom: 0; }
+.pr-row-main { min-height: 56px; padding-top: 8px; padding-bottom: 8px; background: var(--card); cursor: pointer; transition: background-color 160ms var(--pr-ease); }
+.pr-row-main:hover { background: color-mix(in srgb, var(--panel) 55%, var(--card)); }
+/* Open: the caregiver row stays white and the shifts sit in a grey well under it. */
+.pr-row[data-open="true"] .pr-row-main { background: var(--card); }
+.pr-row[data-selected="true"] .pr-row-main { background: color-mix(in srgb, var(--ok-soft) 55%, var(--card)); }
 .pr-right { text-align: right; justify-self: end; }
 .pr-chev { display: grid; width: 28px; height: 28px; place-items: center; color: var(--text-muted); transition: transform 240ms var(--pr-ease), color 160ms var(--pr-ease); }
 .pr-row[data-open="true"] .pr-chev { transform: rotate(90deg); color: var(--text-strong); }
@@ -107,41 +113,57 @@
 .pr-swap { display: inline-grid; }
 .pr-swap > * { grid-area: 1 / 1; transition: opacity 180ms var(--pr-ease), filter 180ms var(--pr-ease); }
 .pr-swap > [data-shown="false"] { opacity: 0; filter: blur(2px); }
-.pr-foot { min-height: 60px; background: var(--well); font-size: 15px; color: var(--text-strong); }
+.pr-foot { min-height: 48px; border-top: 1px solid var(--line); background: var(--panel); font-size: 14px; color: var(--text-strong); }
 
 /* Interruptible accordion: rows grow from 0fr to 1fr, the inner DOM stays mounted */
 .pr-acc { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 240ms var(--pr-ease); }
 .pr-row[data-open="true"] .pr-acc { grid-template-rows: 1fr; }
 .pr-acc > div { min-height: 0; overflow: hidden; }
-.pr-well { background: var(--well); padding: 18px 40px 24px; opacity: 0; transition: opacity 200ms var(--pr-ease); }
+.pr-well { border-top: 1px solid var(--line); background: var(--panel); padding: 16px 42px 18px; opacity: 0; transition: opacity 200ms var(--pr-ease); }
 .pr-row[data-open="true"] .pr-well { opacity: 1; }
 .pr-week { position: relative; padding-left: 22px; }
 .pr-week::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2.5px; border-radius: 2px; background: var(--rule-strong); }
 .pr-week[data-tone="ok"]::before { background: var(--ok); }
 .pr-week[data-tone="warn"]::before { background: var(--warn); }
 .pr-week[data-tone="danger"]::before { background: var(--danger); }
-.pr-week-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
-.pr-shift { display: grid; grid-template-columns: 98px minmax(0, 1fr) 50px 66px 78px; column-gap: 10px; align-items: start; padding: 12px 10px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.pr-week-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--rule-strong); font-size: 14px; }
+.pr-shift { display: grid; grid-template-columns: 98px minmax(0, 1fr) 50px 66px 78px; column-gap: 10px; align-items: start; padding: 9px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
 .pr-shift:last-child { border-bottom: 0; }
 .pr-shift[data-tone="warn"] { background: var(--warn-soft); }
 .pr-shift[data-tone="danger"] { background: var(--danger-soft); }
 
-@media (max-width: 1100px) {
-  .pr { --pr-cols: 32px minmax(190px, 1.4fr) minmax(170px, 1.1fr) 110px minmax(180px, 1.2fr) 110px; }
-  .pr .pr-col-clients { display: none; }
-  .pr-well { padding: 16px 20px 20px; }
-}
 @media (max-width: 760px) {
-  .pr { --pr-cols: 28px minmax(0, 1fr) 104px; }
-  .pr .pr-col-hours, .pr .pr-col-status, .pr .pr-col-actions { display: none; }
+  .pr-well { padding: 14px 16px 16px; }
   .pr-shift { grid-template-columns: 88px minmax(0, 1fr) 70px; }
   .pr-shift .pr-col-ot, .pr-shift .pr-col-h { display: none; }
   .pr-search { width: 100%; }
 }
 
+/* Weekly hours: the bar runs to a quarter past the overtime line, which is drawn at its setting */
+.pr-wk { display: flex; flex-direction: column; gap: 5px; max-width: 120px; }
+.pr-wkbar { position: relative; height: 4px; border-radius: 999px; background: var(--panel); }
+.pr-wkfill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--text-strong); transition: width 300ms var(--pr-ease), background-color 160ms var(--pr-ease); }
+.pr-wkbar[data-over="true"] .pr-wkfill { background: var(--warn); }
+.pr-wkline { position: absolute; top: -3px; bottom: -3px; width: 1.5px; margin-left: -0.75px; border-radius: 1px; background: var(--text-muted); }
+.pr-wkbar[data-over="true"] .pr-wkline { background: var(--card); box-shadow: 0 0 0 0.5px var(--warn); }
+
+/* Clients: two avatars and a "+3" chip; the strip slides sideways to show the rest */
+.pr-cstrip { display: flex; align-items: center; }
+.pr-cback { display: grid; flex: none; width: 0; height: 22px; margin-right: 0; overflow: hidden; place-items: center; border-radius: 6px; color: var(--text-muted); opacity: 0; pointer-events: none; transition: width 260ms var(--pr-ease), margin-right 260ms var(--pr-ease), opacity 160ms var(--pr-ease), background-color 160ms var(--pr-ease), color 160ms var(--pr-ease); }
+.pr-cback[data-shown="true"] { width: 22px; margin-right: 2px; opacity: 1; pointer-events: auto; }
+.pr-cback:hover { background: var(--hover); color: var(--text-strong); }
+.pr-cview { position: relative; height: 28px; overflow: hidden; }
+.pr-ctrack { display: flex; height: 100%; align-items: center; transition: transform 260ms var(--pr-ease); }
+.pr-cav { display: grid; flex: none; width: 26px; height: 26px; margin-right: 4px; place-items: center; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; cursor: default; transition: opacity 200ms var(--pr-ease); }
+.pr-cav[data-hidden="true"] { opacity: 0; pointer-events: none; }
+.pr-cmore { position: absolute; top: 1px; display: grid; min-width: 26px; height: 26px; padding: 0 5px; place-items: center; border-radius: 999px; background: var(--panel); color: var(--text-strong); font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 160ms var(--pr-ease), left 260ms var(--pr-ease), transform 160ms var(--pr-ease); }
+.pr-cmore:hover { background: var(--line); }
+.pr-cmore:active { transform: scale(0.97); }
+.pr-done { color: var(--ok); }
+
 /* Reduced motion: no travel or scale, only gentle opacity and colour */
 @media (prefers-reduced-motion: reduce) {
-  .pr-btn, .pr-check, .pr-minus, .pr-chev, .pr-stub, .pr-underline, .pr-pop, .pr-pop[data-open="true"], .pr-bar > *, .pr-acc, .pr-well, .pr-swap > * {
+  .pr-btn, .pr-check, .pr-minus, .pr-chev, .pr-stub, .pr-underline, .pr-pop, .pr-pop[data-open="true"], .pr-bar > *, .pr-acc, .pr-well, .pr-swap > *, .pr-ctrack, .pr-cmore, .pr-wkfill {
     transition-property: opacity, color, background-color, border-color;
     transition-duration: 180ms;
     transition-timing-function: ease;

@@ -40,6 +40,14 @@ export default async function PayrollPage({ searchParams }: PageProps<"/reports/
   const roster = coverage?.roster ?? [];
   const rosterIds = new Set(roster.map((r) => r.id));
 
+  // Who already reached payroll this period, from the snapshot in the format being pushed (Dec 14, 2026).
+  const pushBatch = live.find((b) => b.provider === provider) ?? closed;
+  const pushedRows = pushBatch ? await db.select({ staffId: schema.payrollBatchLines.staffId, at: schema.payrollBatchLines.pushedAt }).from(schema.payrollBatchLines).where(eq(schema.payrollBatchLines.batchId, pushBatch.id)) : [];
+  const pushed = pushedRows.filter((r) => r.at).map((r) => r.staffId);
+  const pushedSet = new Set(pushed);
+  // A locked period with caregivers cleared since and not yet in payroll: the catch-up notice.
+  const pending = pushBatch ? dir.rows.filter((r) => r.pushable && !pushedSet.has(r.staffId)).map((r) => r.staffId) : [];
+
   // QuickBooks push progress on the closed snapshot, kept from the old close screen.
   const qboBatch = live.find((b) => b.provider === "quickbooks") ?? null;
   const syncRows = qboBatch ? await db.select().from(schema.payrollBatchLines).where(eq(schema.payrollBatchLines.batchId, qboBatch.id)).orderBy(asc(schema.payrollBatchLines.lastName)) : [];
@@ -82,6 +90,8 @@ export default async function PayrollPage({ searchParams }: PageProps<"/reports/
       matched={dir.rows.filter((r) => rosterIds.has(r.payrollExternalId ?? "")).map((r) => r.staffId)}
       idLabel={PAYROLL_ID_LABEL[provider]}
       batch={batch}
+      pushed={pushed}
+      pending={pending}
       canPush={canPushPayroll(user.abilities)}
       canVoid={user.abilities.includes("settings")}
       canEditIds={user.abilities.includes("manage_staff")}
