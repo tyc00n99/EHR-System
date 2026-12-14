@@ -785,6 +785,17 @@ Built to Tycoon's three Payroll PNGs, then reshaped like the Notes table the sam
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Compliance hub, Option 3 Unified Audit Matrix (December 14, 2026)
+Built to Tycoon's eight Option 3 PNGs. `/compliance` (`review`) is one page with `?view=staff|clients|notes`, `?filter=all|late|undocumented|due30` and `?q=`; the view, filter and search switch client-side and mirror to the URL with `replaceState`.
+- **No rule lives on this page.** Staff cells come from `buildPersonnelFile` (the 13 licensor items; `undocumented` prints "No PDF"), client cells from `buildDocumentChecklist` over the agency's required document types, and the reshaping (cell words, filters, ribbon counts, readiness) is the pure `src/lib/compliance-hub.ts` (tested in `compliance-hub.test.ts`). `evaluateCompliance` no longer feeds this page; it still drives the roster dot and the Review queue.
+- Readiness = satisfied licensor items (OK or due soon) across active staff plus required client documents that are on file and not overdue, over all of them. The ribbon's four pillars (NETStudy & PDFs, Staff Training, Client 245D, Note Audit Flags) count from the same data.
+- **CPR Policy** is the agency's own column, not a licensor item: a `cpr` credential, or an `other` one with CPR in its note or document title (how the seed files it). Unrecorded CPR reads "None" in grey and never counts toward readiness.
+- Every fix links to the audited form that already records it: `/staff/[id]?tab=compliance&item=<key>&record=1` for staff, the client Documents tab for client files. Nothing on this page writes.
+- **Admin tasks are the Note Audit Flags view.** `/tasks` redirects to `/compliance?view=notes` keeping `task` and `tab`; the gear's "Admin tasks" entry is gone; task actions and the note-similarity revalidations now revalidate `/compliance`. `TaskActions` is reused.
+- Export DHS Packet is `/compliance/packet.csv`: one line per staff item and client document with status, due date and file name, logged as a PHI `export`.
+- Colours are `--cp-*` in `compliance/compliance.css` (on `:root` so portaled popovers and the drawer read them). Cell popovers are Base UI popovers (portaled, collision-clamped, so the matrix never moves); the ribbon popover is absolutely positioned inside its cell; the staff drawer is a Base UI dialog. Titles inside them render as `<div>` (the global `h2` rule would turn them serif).
+- Statute citations show in the cell popover and the drawer because Tycoon asked for them here, against the Sept 24 "no statute numbers on screen" rule; the rest of the app is unchanged.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
