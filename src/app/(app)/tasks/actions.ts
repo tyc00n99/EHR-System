@@ -19,7 +19,7 @@ export async function resolveTask(taskId: string, note: string): Promise<{ ok?: 
   if (!t) return { message: "Task not found." };
   if (t.status === "resolved") return { message: "Already resolved." };
   await audited(db, { userId: user.id }).update(adminTasks, t.id, { status: "resolved", resolutionNote: text.slice(0, 4000), resolvedAt: new Date(), resolvedBy: user.id });
-  revalidatePath("/tasks");
+  revalidatePath("/compliance");
   return { ok: true, message: "Marked coached and resolved." };
 }
 
@@ -30,7 +30,7 @@ export async function saveTaskNote(taskId: string, note: string): Promise<{ ok?:
   const [t] = await db.select().from(adminTasks).where(eq(adminTasks.id, taskId)).limit(1);
   if (!t) return { message: "Task not found." };
   await audited(db, { userId: user.id }).update(adminTasks, t.id, { resolutionNote: note.trim().slice(0, 4000) || null });
-  revalidatePath("/tasks");
+  revalidatePath("/compliance");
   return { ok: true, message: "Saved." };
 }
 
@@ -41,6 +41,6 @@ export async function returnFlaggedNote(taskId: string, reason: string): Promise
   const [t] = await db.select().from(adminTasks).where(eq(adminTasks.id, taskId)).limit(1);
   if (!t?.visitId) return { message: "This task has no note to return." };
   const r = await returnNote(t.visitId, reason.trim() || "Audit protection: this narrative closely matches an earlier note. Rewrite it with details specific to this visit.");
-  revalidatePath("/tasks");
+  revalidatePath("/compliance");
   return { ok: /Returned/.test(r.message ?? ""), message: r.message ?? "Could not return the note." };
 }

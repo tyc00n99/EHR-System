@@ -72,7 +72,7 @@ export async function clockIn(input: ClockInInput): Promise<ClockResult> {
 export async function clockOut(input: ClockOutInput): Promise<ClockResult> {
   const user = await requireUser();
   const r = await performClockOut(user, input);
-  if (r.ok) { revalidatePath("/clock"); revalidatePath("/"); revalidatePath("/visits"); revalidatePath("/scheduling"); revalidatePath("/me"); revalidatePath("/tasks"); }
+  if (r.ok) { revalidatePath("/clock"); revalidatePath("/"); revalidatePath("/visits"); revalidatePath("/scheduling"); revalidatePath("/me"); revalidatePath("/compliance"); }
   return r;
 }
 

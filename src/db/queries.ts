@@ -333,6 +333,15 @@ export async function listDocumentTypes() {
   return db.select().from(documentTypes).orderBy(documentTypes.sortOrder, documentTypes.createdAt);
 }
 
+/** Every live (not archived) client document, keyed by person, for the Compliance hub's client matrix. */
+export async function listLiveClientDocumentsByPerson() {
+  const db = await getDb();
+  const rows = await db.select().from(clientDocuments).where(isNull(clientDocuments.archivedAt));
+  const map = new Map<string, typeof rows>();
+  for (const r of rows) map.set(r.personId, [...(map.get(r.personId) ?? []), r]);
+  return map;
+}
+
 export async function listClientDocuments(personId: string) {
   const db = await getDb();
   return db
