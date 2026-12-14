@@ -5,25 +5,34 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
-import type { QueueRow } from "@/billing/workspace";
+import { ShieldCheck } from "lucide-react";
+import type { RuleId } from "@/billing/rules";
+import type { QueueRow, ShieldSummary } from "@/billing/workspace";
 import { capToRemaining, excludeLine, includeLine } from "./actions";
 import { Alert, CARD, Chip, Drawer, Fact, Inset, MONO, IDENT, PRIMARY, Pill, Row, TONAL, Table, day, dob, money, neighbours } from "./parts";
 
 const ATTENTION = "attention";
+/** The rules only the Audit Shield adds; each gets a chip when a line trips it. */
+const SHIELD_CHIPS: { id: RuleId; label: string }[] = [
+  { id: "impossible_travel", label: "Impossible travel" },
+  { id: "note_similarity", label: "Similar notes" },
+  { id: "client_plan_docs", label: "Plan documents" },
+];
 
 /** Queue: unclaimed lines in the date range, held ones pinned on top, with the 837P inspector beside. */
-export function QueueTab({ rows }: { rows: QueueRow[] }) {
+export function QueueTab({ rows, shield }: { rows: QueueRow[]; shield: ShieldSummary }) {
   const attention = rows.filter((r) => r.attention).length;
   const codes = useMemo(() => [...new Set(rows.map((r) => r.code.split(" ")[0]))].sort(), [rows]);
   const [filter, setFilter] = useState<string>(attention ? ATTENTION : "all");
   const [open, setOpen] = useState<string | null>(null);
-  const shown = rows.filter((r) => filter === "all" ? true : filter === ATTENTION ? r.attention : r.code.startsWith(filter));
+  const shown = rows.filter((r) => filter === "all" ? true : filter === ATTENTION ? r.attention : filter.startsWith("rule:") ? r.shieldRules.includes(filter.slice(5) as RuleId) : r.code.startsWith(filter));
   const row = shown.find((r) => r.id === open) ?? null;
   const nav = neighbours(shown, open, setOpen);
 
   return (
     <div className={cx("grid min-h-0 flex-1 items-start gap-[18px]", row ? "grid-cols-1 xl:grid-cols-[minmax(0,1fr)_416px]" : "grid-cols-1")}>
       <div className={cx(CARD, "min-w-0 p-3 sm:p-4")}>
+        <ShieldStrip shield={shield} filter={filter} setFilter={setFilter} />
         <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
           <Chip on={filter === ATTENTION} onClick={() => setFilter(ATTENTION)} dot={attention > 0}>Needs attention ({attention})</Chip>
           <Chip on={filter === "all"} onClick={() => setFilter("all")}>All {rows.length}</Chip>
@@ -56,6 +65,36 @@ export function QueueTab({ rows }: { rows: QueueRow[] }) {
         )}
       </div>
       {row && <Inspector row={row} onClose={() => setOpen(null)} {...nav} />}
+    </div>
+  );
+}
+
+/**
+ * The Audit Shield strip: how many open lines pass every record rule, how many do not, and a chip per
+ * shield rule that is tripping. Quiet when clean; counts are figures, never a wall of red.
+ */
+function ShieldStrip({ shield, filter, setFilter }: { shield: ShieldSummary; filter: string; setFilter: (f: string) => void }) {
+  const total = shield.clean + shield.flagged;
+  const chips = SHIELD_CHIPS.filter((c) => (shield.byRule[c.id] ?? 0) > 0);
+  return (
+    <div role="group" aria-label="Audit Shield" className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[12px] bg-[#F6F6F7] px-3 py-2.5">
+      <div className="flex items-center gap-2 text-[13.5px] font-medium text-[#1A1816]">
+        <ShieldCheck aria-hidden className="size-4 text-[#68625A]" />Audit Shield
+      </div>
+      <div className="flex items-center gap-3 text-[13px] text-[#46413C] tabular-nums">
+        <span><span className="font-medium text-[#1A1816]">{shield.clean}</span> clean</span>
+        <span><span className={cx("font-medium", shield.flagged ? "text-[#9A5B13]" : "text-[#1A1816]")}>{shield.flagged}</span> flagged</span>
+        {total > 0 && <span className="text-[#8C857D]">of {total} open lines</span>}
+      </div>
+      {chips.length > 0 && (
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
+          {chips.map((c) => (
+            <Chip key={c.id} on={filter === `rule:${c.id}`} onClick={() => setFilter(filter === `rule:${c.id}` ? "all" : `rule:${c.id}`)}>
+              {c.label} <span className="tabular-nums">{shield.byRule[c.id]}</span>
+            </Chip>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

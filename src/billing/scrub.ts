@@ -14,7 +14,7 @@ export const POINTS: { key: PointKey; label: string }[] = [
   { key: "evv", label: "21st Century Cures EVV" },
   { key: "authorization", label: "MMIS Service Agreement" },
   { key: "coding", label: "HCPCS, Modifier & POS" },
-  { key: "overlap", label: "Staff Overlap / Impossible Day" },
+  { key: "overlap", label: "Staff Overlap / Impossible Day & Travel" },
   { key: "staff", label: "Staff Qualification" },
 ];
 
@@ -24,7 +24,8 @@ export const POINT_OF: Partial<Record<RuleId, PointKey>> = {
   manual_evidence: "evv", evv_no_record: "evv", evv_not_accepted: "evv", evv_rejected: "evv", evv_noncompliant: "evv", evv_review: "evv", evv_exceptions: "evv",
   authorization_status: "authorization", authorization_dates: "authorization", authorization_units: "authorization", coverage: "authorization", payer: "authorization", subscriber: "authorization",
   authorization_code: "coding", place_of_service: "coding", ratio_modifier: "coding", units: "coding", pmi: "coding", diagnosis: "coding", client_address: "coding",
-  caregiver_overlap: "overlap", duplicate_service: "overlap", impossible_day: "overlap",
+  caregiver_overlap: "overlap", duplicate_service: "overlap", impossible_day: "overlap", impossible_travel: "overlap",
+  note_similarity: "signature", client_plan_docs: "authorization",
   rendering_id: "staff", staff_background: "staff", staff_training: "staff",
 };
 

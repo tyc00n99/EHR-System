@@ -37,6 +37,9 @@ import { CareTeamManager } from "./care-team-manager";
 import { type AuthorizationItem } from "./authorizations-panel";
 import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { VisitSheet } from "../../visits/record/visit-sheet";
+import { AuditPacketDialog } from "./audit-packet-dialog";
+import { getPayRules } from "@/db/pay-queries";
+import { payPeriodContaining, shiftPayPeriod } from "@/lib/pay-period";
 
 const SEX: Record<string, string> = { female: "Female", male: "Male", nonbinary: "Non-binary", other: "Other", undisclosed: "Undisclosed" };
 
@@ -96,6 +99,16 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   // The MAR shows one week at a time (Sept 22, 2026, user's pick "D"): `?week=` is the Monday. Month
   // totals are for the month that Monday falls in.
   const todayIso = isoDay(0);
+  const packetPresets = user.abilities.includes("review") ? await (async () => {
+    const rules = await getPayRules();
+    const cur = payPeriodContaining(todayIso, rules);
+    const last = shiftPayPeriod(cur, -1, rules);
+    return [
+      { label: "Last pay period", from: last.startDate, to: last.endDate },
+      { label: "Current pay period", from: cur.startDate, to: todayIso < cur.endDate ? todayIso : cur.endDate },
+      { label: "Last 30 days", from: isoDay(-29), to: todayIso },
+    ];
+  })() : null;
   const mondayOf = (iso: string) => { const d = new Date(`${iso}T12:00:00Z`); const back = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - back); return d.toISOString().slice(0, 10); };
   const addDays = (iso: string, n: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const week = mondayOf(typeof sp.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.week) ? sp.week : todayIso);
@@ -204,6 +217,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           </span>
         </>}
         actions={<>
+          {packetPresets && <AuditPacketDialog personId={id} presets={packetPresets} />}
           {user.abilities.includes("schedule") && person.status !== "discharged" && (
             <Link href={`/scheduling/new?personId=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13px] font-medium text-[#1A1816] ring-1 ring-[#181615]/12 transition-[background-color,transform] duration-150 hover:bg-[#F6F6F7] active:scale-[0.97]">
               <Plus className="size-3.5" aria-hidden="true" />
