@@ -15,7 +15,7 @@ export default async function SitePage({ params }: PageProps<"/sites/[id]">) {
   if (!site) notFound();
   return (
     <div>
-      <PageHeader eyebrow={<><Crumb href="/sites">Sites and programs</Crumb><CrumbSep /><Crumb>{site.name}</Crumb></>} icon={<PageIcon text={site.name[0]} />} title={site.name} meta={<span>{TYPE_LABEL[site.type]}</span>} />
+      <PageHeader eyebrow={<><Crumb href="/settings?tab=sites">Sites and programs</Crumb><CrumbSep /><Crumb>{site.name}</Crumb></>} icon={<PageIcon text={site.name[0]} />} title={site.name} meta={<span>{TYPE_LABEL[site.type]}</span>} />
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <Card title="Site" padded>
           <Properties labelWidth={110} items={[

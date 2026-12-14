@@ -14,20 +14,20 @@ import "./settings.css";
  * Linear split sheet on the right. The sheet's header carries the section's one-line description and
  * the single "Last updated" stamp; the active pane is rendered by the server and passed in.
  */
-export function SettingsShell({ current, org, statuses, lastUpdated, children }: { current: SectionKey; org: { name: string; license: string | null; userName: string }; statuses: Record<ServiceKey, ServiceStatus>; lastUpdated: string | null; children: ReactNode }) {
+export function SettingsShell({ current, allowed, org, statuses, lastUpdated, children }: { current: SectionKey; allowed: SectionKey[]; org: { name: string; license: string | null; userName: string }; /** Null for a login without the Settings ability: no connection ribbon. */ statuses: Record<ServiceKey, ServiceStatus> | null; lastUpdated: string | null; children: ReactNode }) {
   const section = sectionOf(current);
-  const health = Object.fromEntries(Object.entries(statuses).map(([k, v]) => [k, v.tone])) as Record<ServiceKey, Health>;
+  const health = statuses ? Object.fromEntries(Object.entries(statuses).map(([k, v]) => [k, v.tone])) as Record<ServiceKey, Health> : null;
   useFocusFromSearch();
   return (
     <DirtyProvider>
       <div className="-mx-4 -mb-24 -mt-5 min-h-[calc(100%+44px)] bg-[var(--st-canvas)] px-4 pb-32 pt-5 md:-mx-8 md:-mt-6 md:px-8 md:pt-6">
         <div className="grid min-w-0 gap-5 lg:grid-cols-[272px_minmax(0,1fr)] lg:gap-6">
           <aside className="min-w-0 self-start lg:sticky lg:top-6 lg:z-20">
-            <SettingsSidebar current={current} org={org} health={health} />
+            <SettingsSidebar current={current} org={org} health={health} allowed={allowed} />
           </aside>
           <div className="min-w-0">
-            <ConnectionRibbon key={current} group={section.group} title={section.label} initial={statuses} />
-            <div className="mt-4 rounded-2xl border border-[var(--st-line)] bg-[var(--st-sheet)] px-5 pb-5 md:px-7 md:pb-7">
+            {statuses && <ConnectionRibbon key={current} group={section.group} title={section.label} initial={statuses} />}
+            <div className={`${statuses ? "mt-4 " : ""}rounded-2xl border border-[var(--st-line)] bg-[var(--st-sheet)] px-5 pb-5 md:px-7 md:pb-7`}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[var(--st-line)] py-5">
                 <p className="max-w-[65ch] text-[14.5px] text-[var(--st-ink2)]">{section.description}</p>
                 {lastUpdated && <p className="text-[13px] text-[var(--st-ink2)]">{lastUpdated}</p>}

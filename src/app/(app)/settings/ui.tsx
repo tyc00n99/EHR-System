@@ -12,12 +12,15 @@ export const cx = (...p: (string | false | null | undefined)[]) => p.filter(Bool
 export const FIELD = "h-10 w-full min-w-0 rounded-lg border border-[var(--st-line2)] bg-[var(--st-sheet)] px-3 text-[16px] text-[var(--st-ink)] placeholder:text-[var(--st-hint)] transition-[border-color,box-shadow] duration-150 hover:border-[var(--st-line-hover)] focus:border-[var(--st-green)] focus:outline-none focus:ring-2 focus:ring-[var(--st-green-soft)] disabled:bg-[var(--st-canvas)] disabled:text-[var(--st-ink2)] sm:text-[14px] own-focus";
 
 /** One split row: a title and why it matters on the left, the fields on the right. */
-export function SplitRow({ id, title, description, children, last, wide }: { id: string; title: string; description?: ReactNode; children: ReactNode; last?: boolean; /** Always stack the label above, for tables that need the full width, for tables that need the width. */ wide?: boolean }) {
+export function SplitRow({ id, title, description, children, last, wide, action }: { id: string; title: string; description?: ReactNode; children: ReactNode; last?: boolean; /** Always stack the label above, for tables that need the full width. */ wide?: boolean; /** A button beside the title (wide rows only). */ action?: ReactNode }) {
   return (
     <section id={id} className={cx("grid scroll-mt-24 gap-5 pt-7", wide ? "" : "md:grid-cols-[210px_minmax(0,1fr)] md:gap-10", last ? "" : "border-b border-[var(--st-line)] pb-7")}>
-      <div className="min-w-0">
-        <div role="heading" aria-level={2} className="text-[15px] font-semibold text-[var(--st-ink)]">{title}</div>
-        {description && <p className="mt-1 max-w-[65ch] text-[13.5px] leading-[1.45] text-[var(--st-ink2)]">{description}</p>}
+      <div className={cx("min-w-0", Boolean(action) && "flex flex-wrap items-start justify-between gap-3")}>
+        <div className="min-w-0">
+          <div role="heading" aria-level={2} className="text-[15px] font-semibold text-[var(--st-ink)]">{title}</div>
+          {description && <p className="mt-1 max-w-[65ch] text-[13.5px] leading-[1.45] text-[var(--st-ink2)]">{description}</p>}
+        </div>
+        {action}
       </div>
       <div className="min-w-0">{children}</div>
     </section>

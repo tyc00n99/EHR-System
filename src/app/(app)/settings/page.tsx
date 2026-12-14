@@ -3,7 +3,7 @@ import { getTableName, type Table } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Notice } from "@/components/kit";
 import { getDb, schema } from "@/db";
-import { getOrganization, listDocumentTypes, listPeople, listRoleAbilities, listStaff } from "@/db/queries";
+import { getOrganization, listAudit, listDocumentTypes, listPeople, listRoleAbilities, listSitesWithPrograms, listStaff } from "@/db/queries";
 import { getOvertimeRules, getPayRules, listPaySchedules } from "@/db/pay-queries";
 import { getPayrollSettings, payrollConnectionCards } from "@/db/payroll-queries";
 import { clearinghouseFromEnv, WaystarClearinghouse } from "@/billing/clearinghouse";
@@ -14,21 +14,24 @@ import { getPolicy, getProfile, getRules, makeCtx } from "@/evv/context";
 import { SUBMISSION } from "@/evv/labels";
 import { listLiveInRelationships } from "@/evv/live-in";
 import { recentSubmissions } from "@/evv/review";
-import { requireAbility } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { CODE_ROTATION_DAYS } from "@/lib/client-code";
-import { fmtDate, fullName } from "@/lib/format";
+import { fmtDate, fmtDateTime, fullName } from "@/lib/format";
 import { currentPayPeriod } from "@/lib/pay-period";
 import { OFFICE_POLICY } from "@/lib/session-policy";
 import { signingCodeMessage, smsConfigured, twilioBaaSigned } from "@/lib/sms";
 import { DocumentTypesEditor } from "./document-types";
 import { OrgForm } from "./org-form";
 import { OvertimeForm, PayScheduleEditor } from "./pay-settings";
+import { AuditPane, type AuditRow } from "./panes/audit-pane";
 import { EvvPane } from "./panes/evv-pane";
 import { QuickBooksPane } from "./panes/quickbooks-pane";
+import { ServicesPane } from "./panes/services-pane";
+import { SitesPane } from "./panes/sites-pane";
 import { SmsPane } from "./panes/sms-pane";
 import { WaystarPane } from "./panes/waystar-pane";
 import { RolesEditor } from "./roles-editor";
-import { SECTION_KEYS, type SectionKey, type ServiceKey } from "./sections";
+import { allowedSections, SECTION_KEYS, type SectionKey, type ServiceKey } from "./sections";
 import { serviceStatus, type ServiceStatus } from "./service-status";
 import { SettingsShell } from "./settings-shell";
 import { SubscriptionCard } from "./subscription-card";
@@ -45,10 +48,13 @@ const TABLES: Record<SectionKey, Table[]> = {
   waystar: [schema.billingProviders, schema.payers],
   quickbooks: [schema.payrollConnections, schema.organizations],
   sms: [schema.people],
+  sites: [schema.sites, schema.programs],
+  services: [],
+  audit: [],
 };
 
 async function lastUpdated(section: SectionKey, orgId: string): Promise<string | null> {
-  if (section === "sms") return null;
+  if (!TABLES[section].length || section === "sms") return null;
   const db = await getDb();
   const a = schema.auditLog;
   const [row] = await db.select({ at: a.at, actor: a.actorUserId }).from(a)
@@ -66,24 +72,30 @@ async function lastUpdated(section: SectionKey, orgId: string): Promise<string |
 const profileOrNull = (key: string, version: string) => { try { return payerProfile(key, version); } catch { return null; } };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
-  const user = await requireAbility("settings");
+  const user = await requireUser();
+  // Settings opens with the Settings ability; a login with only Sites & programs (supervisors by default)
+  // gets just the Sites & programs and 245D services sections.
+  const allowed = allowedSections(user.abilities);
+  if (!allowed.length) redirect("/?denied=1");
+  const full = user.abilities.includes("settings");
   const sp = await searchParams;
   const raw = typeof sp.tab === "string" ? sp.tab : "";
   // The old Integrations tab held the HHAeXchange connection; Waystar now has its own section.
-  if (raw === "integrations") redirect("/settings?tab=evv");
-  const tab: SectionKey = (SECTION_KEYS as string[]).includes(raw) ? (raw as SectionKey) : "organization";
+  if (raw === "integrations" && full) redirect("/settings?tab=evv");
+  if (raw && (SECTION_KEYS as string[]).includes(raw) && !allowed.includes(raw as SectionKey)) redirect(full ? "/settings" : "/?denied=1");
+  const tab: SectionKey = allowed.includes(raw as SectionKey) ? (raw as SectionKey) : allowed[0];
   const orgId = user.organizationId;
   const keys: ServiceKey[] = ["waystar", "evv", "quickbooks", "sms"];
   const [org, statusList, updated] = await Promise.all([
     getOrganization(),
-    Promise.all(keys.map((k) => serviceStatus(k, orgId, user.id))),
+    full ? Promise.all(keys.map((k) => serviceStatus(k, orgId, user.id))) : Promise.resolve(null),
     lastUpdated(tab, orgId),
   ]);
-  const statuses = Object.fromEntries(statusList.map((s) => [s.key, s])) as Record<ServiceKey, ServiceStatus>;
+  const statuses = statusList ? Object.fromEntries(statusList.map((s) => [s.key, s])) as Record<ServiceKey, ServiceStatus> : null;
   const userName = user.staffName ?? user.email.split("@")[0];
 
   return (
-    <SettingsShell current={tab} org={{ name: org.name, license: org.licenseNumber ?? null, userName }} statuses={statuses} lastUpdated={updated}>
+    <SettingsShell current={tab} allowed={allowed} org={{ name: org.name, license: org.licenseNumber ?? null, userName }} statuses={statuses} lastUpdated={updated}>
       {tab === "organization" && (
         <>
           <OrgForm org={org} sessionHours={OFFICE_POLICY.absoluteMs / 3_600_000} />
@@ -92,19 +104,33 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       )}
       {tab === "roles" && <RolesEditor overrides={await listRoleAbilities()} />}
       {tab === "documents" && <DocumentTypesEditor types={await listDocumentTypes()} />}
+      {tab === "sites" && <SitesPane sites={await listSitesWithPrograms()} />}
+      {tab === "services" && <ServicesPane />}
       {tab === "pay" && <PayPane />}
-      {tab === "evv" && <EvvSection status={statuses.evv} orgId={orgId} userId={user.id} />}
-      {tab === "waystar" && <WaystarSection status={statuses.waystar} orgId={orgId} userId={user.id} />}
-      {tab === "quickbooks" && (
+      {tab === "audit" && <AuditPane rows={await auditRows()} />}
+      {statuses && tab === "evv" && <EvvSection status={statuses.evv} orgId={orgId} userId={user.id} />}
+      {statuses && tab === "waystar" && <WaystarSection status={statuses.waystar} orgId={orgId} userId={user.id} />}
+      {statuses && tab === "quickbooks" && (
         <>
           {sp.payrollConnected && (sp.payrollConnected === "quickbooks" || sp.payrollConnected === "gusto") && <div className="pt-5"><Notice tone="ok">{sp.payrollConnected === "quickbooks" ? "QuickBooks Online" : "Gusto"} is connected.</Notice></div>}
           {typeof sp.payrollError === "string" && <div className="pt-5"><Notice tone="warn">{sp.payrollError.slice(0, 160)}</Notice></div>}
           <QuickBooksSection status={statuses.quickbooks} canViewPay={user.abilities.includes("view_pay")} />
         </>
       )}
-      {tab === "sms" && <SmsSection status={statuses.sms} orgName={org.name} />}
+      {statuses && tab === "sms" && <SmsSection status={statuses.sms} orgName={org.name} />}
     </SettingsShell>
   );
+}
+
+/** The newest 300 audit entries, reduced to what the log shows: never a before or after value, only changed field names. */
+async function auditRows(): Promise<AuditRow[]> {
+  const rows = await listAudit(300);
+  return rows.map(({ entry: a, actorEmail }) => {
+    const before = (a.before ?? {}) as Record<string, unknown>;
+    const after = (a.after ?? {}) as Record<string, unknown>;
+    const changed = a.action === "update" ? Object.keys(after).filter((k) => k !== "updatedAt" && JSON.stringify(before[k]) !== JSON.stringify(after[k])) : [];
+    return { id: String(a.id), when: fmtDateTime(a.at), actor: actorEmail ?? null, action: a.action, table: a.tableName, record: a.recordId?.slice(0, 8) ?? "", changed: changed.join(", ") };
+  });
 }
 
 async function PayPane() {

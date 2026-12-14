@@ -77,8 +77,9 @@ export function gearGroups(abilities: readonly string[]): GearGroup[] {
     ] : []),
   ];
   const setUpItems: GearGroup["items"] = [
-    ...(has("manage_sites") ? [{ href: "/sites", label: "Sites & programs", icon: "sites" as IconName }, { href: "/services", label: "245D services", icon: "catalog" as IconName }] : []),
-    ...(has("settings") ? [{ href: "/settings", label: "Settings", icon: "settings" as IconName }, { href: "/audit", label: "Audit log", icon: "history" as IconName }] : []),
+    // One door (Dec 14, 2026): Sites & programs, 245D services and the audit log are Settings sections now.
+    // A login with only manage_sites opens Settings on Sites & programs.
+    ...(has("settings") || has("manage_sites") ? [{ href: has("settings") ? "/settings" : "/settings?tab=sites", label: "Settings", icon: "settings" as IconName }] : []),
   ];
   return [{ label: "Run the agency", items: runItems }, { label: "Set up", items: setUpItems }].filter((g) => g.items.length > 0);
 }

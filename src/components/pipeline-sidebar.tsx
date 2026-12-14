@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Compass, FileText, LogOut, Menu, PanelLeft, Settings, User } from "lucide-react";
+import { Compass, LogOut, Menu, PanelLeft, Settings, User } from "lucide-react";
 import { SIDEBAR_COOKIE, type DockPref } from "@/lib/sidebar-pref";
 import { billingTabOf, INSTANT_NAV_EVENT, isPlainClick, switchBillingTab, type BillingTab } from "@/lib/billing-nav";
 import { Avatar, cx } from "@/components/kit";
@@ -469,7 +469,6 @@ function AccountMenu({ userName, email, role, logout, onNavigate, compact = fals
         <DropdownMenuGroup><DropdownMenuLabel><div className="truncate text-[13px] font-medium text-text-strong">{userName}</div><div className="truncate text-[13px] font-normal text-muted-foreground">{email}</div></DropdownMenuLabel></DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem render={<Link href="/me" onClick={onNavigate} />}><User className="size-4" /> My profile</DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/services" onClick={onNavigate} />}><FileText className="size-4" /> 245D service types</DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/?tour=1" onClick={onNavigate} />}><Compass className="size-4" /> Take the tour</DropdownMenuItem>
         <DropdownMenuSeparator />
         {logout

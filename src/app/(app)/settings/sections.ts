@@ -4,22 +4,30 @@
  * a result scrolls to.
  */
 
-export type SectionKey = "organization" | "roles" | "documents" | "pay" | "evv" | "waystar" | "quickbooks" | "sms";
+export type SectionKey = "organization" | "roles" | "documents" | "sites" | "services" | "pay" | "evv" | "waystar" | "quickbooks" | "sms" | "audit";
 export type ServiceKey = "waystar" | "evv" | "quickbooks" | "sms";
 export type Health = "ok" | "warn" | "off";
 
-export const SECTIONS: { key: SectionKey; label: string; group: string; description: string; icon: "building" | "shield" | "file" | "clock" | "pulse" | "receipt" | "wallet" | "message" }[] = [
-  { key: "organization", label: "Organization", group: "Agency", description: "License holder details, identifiers, and security", icon: "building" },
-  { key: "roles", label: "Roles & Permissions", group: "Agency", description: "Supervisor and direct support capabilities", icon: "shield" },
-  { key: "documents", label: "Client Documents", group: "Agency", description: "245D required checklist and renewal cadences", icon: "file" },
-  { key: "pay", label: "Pay & Overtime", group: "Payroll & Time", description: "Pay periods and overtime rules", icon: "clock" },
-  { key: "evv", label: "EVV & HHAeXchange", group: "Compliance & Billing", description: "MN aggregator, geofence, and HCPCS rules", icon: "pulse" },
-  { key: "waystar", label: "Waystar Billing", group: "Compliance & Billing", description: "837P SFTP clearinghouse and payer routes", icon: "receipt" },
-  { key: "quickbooks", label: "QuickBooks Payroll", group: "Connected Services", description: "Payroll export, mapping, and connected accounts", icon: "wallet" },
-  { key: "sms", label: "SMS Notifications", group: "Connected Services", description: "Twilio signing-code texts and client consent", icon: "message" },
+export const SECTIONS: { key: SectionKey; label: string; group: string; description: string; icon: "building" | "shield" | "file" | "clock" | "pulse" | "receipt" | "wallet" | "message" | "sites" | "services" | "history"; /** Who may open it: Settings itself, or Sites & programs (supervisors keep this one). */ gate: "settings" | "manage_sites" }[] = [
+  { key: "organization", label: "Organization", group: "Agency", description: "License holder details, identifiers, and security", icon: "building", gate: "settings" },
+  { key: "roles", label: "Roles & Permissions", group: "Agency", description: "Supervisor and direct support capabilities", icon: "shield", gate: "settings" },
+  { key: "documents", label: "Client Documents", group: "Agency", description: "245D required checklist and renewal cadences", icon: "file", gate: "settings" },
+  { key: "sites", label: "Sites & programs", group: "Agency", description: "Licensed sites and the 245D programs delivered at each", icon: "sites", gate: "manage_sites" },
+  { key: "services", label: "245D services", group: "Agency", description: "Every service type the 245D license governs, with its waivers and planning track", icon: "services", gate: "manage_sites" },
+  { key: "pay", label: "Pay & Overtime", group: "Payroll & Time", description: "Pay periods and overtime rules", icon: "clock", gate: "settings" },
+  { key: "evv", label: "EVV & HHAeXchange", group: "Compliance & Billing", description: "MN aggregator, geofence, and HCPCS rules", icon: "pulse", gate: "settings" },
+  { key: "waystar", label: "Waystar Billing", group: "Compliance & Billing", description: "837P SFTP clearinghouse and payer routes", icon: "receipt", gate: "settings" },
+  { key: "quickbooks", label: "QuickBooks Payroll", group: "Connected Services", description: "Payroll export, mapping, and connected accounts", icon: "wallet", gate: "settings" },
+  { key: "sms", label: "SMS Notifications", group: "Connected Services", description: "Twilio signing-code texts and client consent", icon: "message", gate: "settings" },
+  { key: "audit", label: "Audit log", group: "Security", description: "Every write, sign-in, reveal and export, with who did it and when", icon: "history", gate: "settings" },
 ];
 
-export const GROUPS = ["Agency", "Payroll & Time", "Compliance & Billing", "Connected Services"] as const;
+export const GROUPS = ["Agency", "Payroll & Time", "Compliance & Billing", "Connected Services", "Security"] as const;
+
+/** The sections this login may open: everything with Settings, Sites & programs and 245D services with manage_sites. */
+export function allowedSections(abilities: readonly string[]): SectionKey[] {
+  return SECTIONS.filter((s) => abilities.includes(s.gate) || (s.key === "services" && abilities.includes("settings"))).map((s) => s.key);
+}
 
 export const SECTION_KEYS = SECTIONS.map((s) => s.key);
 export const sectionOf = (key: string) => SECTIONS.find((s) => s.key === key) ?? SECTIONS[0];
@@ -60,13 +68,20 @@ export const SEARCH_INDEX: SearchEntry[] = [
   { title: "QuickBooks mapping and CSV export", section: "quickbooks", anchor: "qb-mapping", keywords: "quickbooks payroll csv export adp gusto mapping overtime" },
   { title: "QuickBooks connected accounts", section: "quickbooks", anchor: "qb-accounts", keywords: "quickbooks gusto oauth connect roster sync" },
   { title: "Twilio SMS template", section: "sms", anchor: "sms-policy", keywords: "twilio sms text template signing code rotation" },
+  { title: "Sites and licensed locations", section: "sites", anchor: "sites-list", keywords: "site sites location office residential day services in-home license address new site" },
+  { title: "Programs at each site", section: "sites", anchor: "sites-list", keywords: "program programs service type site active" },
+  { title: "245D services catalog", section: "services", anchor: "services-basic", keywords: "245d services service types catalog basic respite in-home supervision" },
+  { title: "Intensive services and outcome-based planning", section: "services", anchor: "services-intensive", keywords: "245d services intensive outcome planning residential day employment intervention waiver" },
+  { title: "Audit log", section: "audit", anchor: "audit-log", keywords: "audit log history trail who changed insert update delete" },
+  { title: "SSN reveal and record views", section: "audit", anchor: "audit-log", keywords: "ssn reveal signing code view export sign-in login phi access" },
   { title: "Client SMS consent roster", section: "sms", anchor: "sms-consent", keywords: "consent roster clients phone text" },
 ];
 
-export function searchSettings(q: string): SearchEntry[] {
+export function searchSettings(q: string, allowed?: readonly SectionKey[]): SearchEntry[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   return SEARCH_INDEX.filter((e) => {
+    if (allowed && !allowed.includes(e.section)) return false;
     const hay = `${e.title} ${e.keywords} ${sectionOf(e.section).label}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   }).slice(0, 8);

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { Compass, LogOut, Settings, User, FileText } from "lucide-react";
+import { Compass, LogOut, Settings, User } from "lucide-react";
 import { CommandPalette, type PaletteEntry } from "@/components/command-palette";
 import { CornerHub, HereChip, HomeLink, HubProvider } from "@/components/corner-hub";
 import { Icon } from "@/components/icons";
@@ -40,7 +40,7 @@ const ROLE_LABEL = { admin: "Admin", supervisor: "Supervisor", dsp: "Caregiver" 
 export function AppShell({ user, orgName, counts, unread, palette, pipeline, children }: { user: CurrentUser; orgName: string; counts: NavCounts; unread: number; palette: PaletteEntry[]; pipeline: { counts: PipelineCounts; pay: PayPeriodCard } | null; children: ReactNode }) {
   const gear = gearGroups(user.abilities);
   // EVVora platform staff get the founder console; an agency's own logins never see it.
-  if (user.isPlatformAdmin) gear.push({ label: "EVVora platform", items: [{ href: "/admin/agencies", label: "Agencies", icon: "sites" }] });
+  if (user.isPlatformAdmin) gear.push({ label: "EVVora platform", items: [{ href: "/admin/agencies", label: "Agencies", icon: "globe" }] });
   if (pipeline) return <OfficeShell user={user} orgName={orgName} unread={unread} palette={palette} pipeline={pipeline} gear={gear}>{children}</OfficeShell>;
   const names = palette.map((p) => ({ href: p.href, label: p.label }));
   // Caregivers on a phone get the three-tab bar (Shift, My Hub, Messages) in place of the hub and the pill.
@@ -96,7 +96,6 @@ export function AppShell({ user, orgName, counts, unread, palette, pipeline, chi
             <DropdownMenuGroup><DropdownMenuLabel><div className="truncate text-[13px] font-medium text-text-strong">{user.staffName ?? user.email}</div><div className="truncate text-[13px] font-normal text-muted-foreground">{user.email}, {ROLE_LABEL[user.role]}</div></DropdownMenuLabel></DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link href="/me" />}><User className="size-4" /> My profile</DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/services" />}><FileText className="size-4" /> 245D service types</DropdownMenuItem>
             <DropdownMenuItem render={<Link href="/?tour=1" />}><Compass className="size-4" /> Take the tour</DropdownMenuItem>
             <DropdownMenuSeparator />
             {loginRequired()
