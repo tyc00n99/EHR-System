@@ -539,6 +539,62 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
    main pane neither scrolls nor pads below it. */
 main:has([data-ai-chat]) { overflow: hidden; padding-bottom: 0 !important; }
 
+/* ---- EVVora AI Home, "10 of 10" refinements (Dec 14, 2026, Tycoon's two PNGs) ---- */
+
+/* The pill's luminous ring: a level 90deg mint-to-blush border (a gradient laid under a white
+   padding box) and a symmetric ambient bloom behind it. Static; focus only brightens it. */
+.ai-pill {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#FFFFFF, #FFFFFF) padding-box,
+    linear-gradient(90deg, #8FDDB5 0%, #E6E1DA 50%, #F2B1A4 100%) border-box;
+}
+.ai-pill-glow {
+  position: absolute; inset: -10px -8px; border-radius: 9999px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(110, 210, 158, 0.75) 0%, rgba(110, 210, 158, 0.25) 30%, rgba(236, 228, 220, 0.12) 50%, rgba(240, 150, 134, 0.25) 70%, rgba(240, 150, 134, 0.7) 100%);
+  filter: blur(16px); opacity: 0.6;
+  transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.ai-pill-wrap:focus-within .ai-pill-glow { opacity: 0.85; }
+
+/* One date eyebrow and an upright greeting that rises out of word masks, once per page load.
+   The mask clips with clip-path, not overflow, so descenders and the baseline never shift. */
+.ai-word { display: inline-block; overflow: visible; clip-path: inset(-12% -10% -18% -10%); vertical-align: top; }
+.ai-word-in { display: inline-block; }
+[data-ai-home][data-unveil] .ai-word {
+  /* While rising, the mask stops at the baseline box's foot so the word appears from below it. */
+  clip-path: inset(-12% -10% 0% -10%); padding-bottom: 0.14em; margin-bottom: -0.14em;
+}
+[data-ai-home][data-unveil] .ai-word-in { animation: ai-word-rise 960ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+[data-ai-home][data-unveil] .ai-eyebrow { animation: ai-fade 720ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+@keyframes ai-word-rise { from { transform: translateY(112%); } to { transform: translateY(0); } }
+@keyframes ai-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* With the sidebar folded to its rail, pad the right by the rail's width so the eyebrow,
+   greeting and pill sit dead centre on the whole window. */
+@media (min-width: 768px) {
+  .app-frame:has(.psb-slot[data-state="collapsed"]) [data-ai-home] { padding-right: 64px; }
+}
+
+/* Tactile press on every button in the AI workspace. */
+.ai-press, [data-ai-canvas] button { transition-property: transform, background-color, color, opacity, box-shadow; transition-duration: 120ms; transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1); }
+.ai-press:active:not(:disabled), [data-ai-canvas] button:active:not(:disabled) { transform: scale(0.97); }
+
+/* "+", "@" and "/" popover grows from its anchor; moving the highlighted row is instant. */
+.ai-pop { transform-origin: top center; animation: ai-pop 150ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.ai-pop[data-side="top"] { transform-origin: bottom center; animation-name: ai-pop-up; }
+@keyframes ai-pop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes ai-pop-up { from { opacity: 0; transform: scale(0.96) translateY(4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+.ai-pop [role="option"] { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ai-home][data-unveil] .ai-word-in { animation: none; }
+  [data-ai-home][data-unveil] .ai-word { clip-path: none; }
+  .ai-pop, .ai-pop[data-side="top"] { animation: ai-fade 120ms linear both; }
+  .ai-press:active:not(:disabled), [data-ai-canvas] button:active:not(:disabled) { transform: none; }
+  .ai-pill-glow { transition: none; }
+}
+
 /* ---- Option 1W surfaces and interaction craft (Dec 11, 2026) ----
    Unlayered so they win over component utilities. */
 
