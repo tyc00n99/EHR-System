@@ -99,7 +99,7 @@ interface Row {
   visitId: string; personId: string; personFirst: string; personLast: string; dob: string; sex: string | null; pmi: string;
   address1: string | null; address2: string | null; city: string | null; state: string | null; zip: string | null;
   staffId: string; returnedAt: Date | null; clockOutAt: Date | null;
-  agreementId: string; agreementNumber: string; agStatus: string; agStart: string; agEnd: string; agCode: string; agModifiers: string[]; agUnits: number; agArchivedAt: Date | null; unitRate: string;
+  agreementId: string; agreementNumber: string; agStatus: string; agStart: string; agEnd: string; agCode: string; agModifiers: string[]; agUnits: number; agArchivedAt: Date | null; agRenewalRequestedOn: string | null; unitRate: string;
   serviceCode: string; modifiers: string[]; units: number;
   placeOfService: string; renderingIdType: "npi" | "umpi"; renderingId: string; staffFirst: string; staffLast: string;
   clockInAt: Date; clientSignedAt: Date | null; staffSignedAt: Date | null; manualEntry: boolean; manualEvidenceAt: Date | null; lockedAt: Date | null;
@@ -119,7 +119,7 @@ async function loadRows(db: Executor, where: { orgId: string; from?: Date; to?: 
       address1: people.address1, address2: people.address2, city: people.city, state: people.state, zip: people.zip,
       agreementId: serviceAgreements.id, agreementNumber: serviceAgreements.agreementNumber, agStatus: serviceAgreements.status, agStart: serviceAgreements.startDate, agEnd: serviceAgreements.endDate,
       agCode: serviceAgreements.serviceCode, agModifiers: serviceAgreements.modifiers, // Units used before EVVora come off the top, so an imported authorization keeps its real balance.
-      agUnits: sql<number>`(${serviceAgreements.authorizedUnits} - ${serviceAgreements.priorUnitsUsed})::int`, agArchivedAt: serviceAgreements.archivedAt, unitRate: serviceAgreements.unitRate,
+      agUnits: sql<number>`(${serviceAgreements.authorizedUnits} - ${serviceAgreements.priorUnitsUsed})::int`, agArchivedAt: serviceAgreements.archivedAt, agRenewalRequestedOn: serviceAgreements.renewalRequestedOn, unitRate: serviceAgreements.unitRate,
       serviceCode: visits.serviceCode, modifiers: visits.modifiers, units: visits.units,
       placeOfService: visits.placeOfService, renderingIdType: visits.renderingIdType, renderingId: visits.renderingId, staffFirst: staff.firstName, staffLast: staff.lastName,
       clockInAt: visits.clockInAt, clientSignedAt: visits.clientSignedAt, staffSignedAt: visits.staffSignedAt, manualEntry: visits.manualEntry, manualEvidenceAt: visits.manualEvidenceAt, lockedAt: visits.lockedAt,
@@ -358,7 +358,7 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set(), o
       units: r.units, staffSignedAt: r.staffSignedAt, clientSignedAt: r.clientSignedAt, manualEntry: r.manualEntry, manualEvidenceAt: r.manualEvidenceAt,
       pmi: r.pmi, address: { address1: r.address1, city: r.city, zip: r.zip }, diagnoses: ctx.dx.get(r.personId) ?? [], coverage, payerId,
       serviceCode: r.serviceCode, modifiers: r.modifiers,
-      agreement: { status: r.agStatus, startDate: r.agStart, endDate: r.agEnd, serviceCode: r.agCode, modifiers: r.agModifiers, authorizedUnits: r.agUnits, archivedAt: r.agArchivedAt },
+      agreement: { status: r.agStatus, startDate: r.agStart, endDate: r.agEnd, serviceCode: r.agCode, modifiers: r.agModifiers, authorizedUnits: r.agUnits, archivedAt: r.agArchivedAt, renewalRequestedOn: r.agRenewalRequestedOn },
       unitsUsed: used.get(r.agreementId) ?? 0, unitsPendingEarlier: fromEarlier.get(r.agreementId) ?? 0,
       evv: ctx.evv.get(r.visitId) ?? NO_EVV,
       evvPolicy: { aggregator: (payerId && ctx.evvAggregator.get(payerId)) || "warn", holdNoncompliant: ctx.holdNoncompliant },

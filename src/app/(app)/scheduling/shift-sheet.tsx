@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button, Field, FormError, Select, Textarea, cx } from "@/components/kit";
 import type { ActionState } from "@/lib/validation";
+import { RunwayRow } from "./runway-row";
 import { broadcastOpenShift, cancelShift, createShifts, markMissed, rescheduleShift, restoreShift } from "./actions";
 import s from "./schedule.module.css";
 import { fromLocalInput } from "@/lib/format";
@@ -160,6 +161,12 @@ export function NewShiftSheet({ defaultDate, staff, agreements }: { defaultDate:
   const [personId, setPersonId] = useState(people[0]?.[0] ?? "");
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const options = agreements.filter((a) => a.personId === personId);
+  const [agreementId, setAgreementId] = useState("");
+  const agreement = options.find((a) => a.id === agreementId) ?? options[0];
+  const [date, setDate] = useState(defaultDate);
+  const [from, setFrom] = useState("09:00");
+  const [to, setTo] = useState("12:00");
+  const [weeks, setWeeks] = useState("1");
   const e = state.errors ?? {};
   return (
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
@@ -171,13 +178,13 @@ export function NewShiftSheet({ defaultDate, staff, agreements }: { defaultDate:
         </div>
         <form action={submit} className="space-y-4 px-5 py-5">
           <FormError message={state.errors ? state.message : state.message} />
-          <Field label="Client" error={e.personId}><Select name="personId" value={personId} onChange={(ev) => setPersonId(ev.target.value)}>{people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select></Field>
-          <Field label="Service" error={e.serviceAgreementId} hint={options.length > 1 ? "This client is authorized for more than one service. Pick the one this shift delivers." : "From the client's active authorization."}><Select name="serviceAgreementId" key={personId} defaultValue={options[0]?.id ?? ""}>{options.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</Select></Field>
+          <Field label="Client" error={e.personId}><Select name="personId" value={personId} onChange={(ev) => { setPersonId(ev.target.value); setAgreementId(""); }}>{people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select></Field>
+          <Field label="Service" error={e.serviceAgreementId} hint={options.length > 1 ? "This client is authorized for more than one service. Pick the one this shift delivers." : "From the client's active authorization."}><Select name="serviceAgreementId" value={agreement?.id ?? ""} onChange={(ev) => setAgreementId(ev.target.value)}>{options.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</Select></Field>
           <Field label="Caregiver" error={e.staffId} hint="Must be assigned, oriented to this client, and current on compliance."><Select name="staffId" defaultValue="">{staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
           <div className="grid grid-cols-3 gap-3">
-            <Field label="Date" error={e.date}><DateInput name="date" defaultValue={defaultDate} required /></Field>
-            <Field label="Start" error={e.start}><TimeInput name="start" defaultValue="09:00" required /></Field>
-            <Field label="End" error={e.end}><TimeInput name="end" defaultValue="12:00" required /></Field>
+            <Field label="Date" error={e.date}><DateInput name="date" value={date} onChange={(ev) => setDate(ev.target.value)} required /></Field>
+            <Field label="Start" error={e.start}><TimeInput name="start" value={from} onChange={(ev) => setFrom(ev.target.value)} required /></Field>
+            <Field label="End" error={e.end}><TimeInput name="end" value={to} onChange={(ev) => setTo(ev.target.value)} required /></Field>
           </div>
           <div>
             <span className="mb-1.5 block text-[13px] font-medium text-text">Days of the week</span>
@@ -194,7 +201,8 @@ export function NewShiftSheet({ defaultDate, staff, agreements }: { defaultDate:
             </div>
             <p className="mt-1.5 text-[13px] text-muted-foreground">{weekdays.length === 0 ? "Leave these clear to use the day of the date above." : `Every ${[...weekdays].sort((a, b) => a - b).map((n) => DAYS[n][1]).join(", ")}, for the number of weeks below.`}</p>
           </div>
-          <Field label="How many weeks" error={e.repeatWeeks} hint="Stops at the agreement end date. Skips any slot where the caregiver is already booked."><Select name="repeatWeeks" defaultValue="1">{[1, 2, 4, 8, 12, 26].map((n) => <option key={n} value={n}>{n === 1 ? "Just this week" : `${n} weeks`}</option>)}</Select></Field>
+          <Field label="How many weeks" error={e.repeatWeeks} hint="Stops at the agreement end date. Skips any slot where the caregiver is already booked."><Select name="repeatWeeks" value={weeks} onChange={(ev) => setWeeks(ev.target.value)}>{[1, 2, 4, 8, 12, 26].map((n) => <option key={n} value={n}>{n === 1 ? "Just this week" : `${n} weeks`}</option>)}</Select></Field>
+          <RunwayRow agreementId={agreement?.id ?? ""} date={date} start={from} end={to} repeatWeeks={Number(weeks)} weekdays={weekdays} />
           <Field label="Note for the caregiver" error={e.note}><Textarea name="note" className="min-h-14" /></Field>
           <div className="flex gap-2"><Button type="submit" disabled={pending}>{pending ? "Scheduling…" : "Schedule"}</Button><Button type="button" variant="ghost" onClick={close}>Cancel</Button></div>
         </form>

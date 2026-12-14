@@ -17,6 +17,7 @@ const KIND: Record<string, { label: string; icon: keyof typeof Icon }> = {
   code: { label: "Clients without a signing code", icon: "id" },
   code_rotated: { label: "New signing codes to read out", icon: "id" },
   authorization: { label: "Authorizations running out", icon: "doc" },
+  renewal: { label: "Renewals pending with the county", icon: "doc" },
 };
 
 export default async function AttentionPage({ searchParams }: PageProps<"/attention">) {

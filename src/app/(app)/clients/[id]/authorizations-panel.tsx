@@ -14,11 +14,25 @@ import { createAgreement, extractAgreement, saveReviewedAgreement, updateAgreeme
 import { AgreementEditForm } from "./agreements/[agreementId]/edit-form";
 import { AgreementForm } from "./agreements/new/agreement-form";
 import { AgreementArchiveButton, AgreementStatusButton } from "./agreement-status";
+import { renewalDue, type RenewalInput } from "@/lib/renewal-draft";
+import { RenewalDraftButton } from "./renewal-draft";
+import { BridgeNotesFold, RenewalPendingBar } from "./renewal-bridge-ui";
+import type { BridgeNote } from "@/lib/renewal-bridge-server";
 
 export interface AuthorizationItem {
   id: string; agreementNumber: string; serviceCode: string; modifiers: string[]; authorizedUnits: number; unitsUsed: number;
   unitRate: string; startDate: string; endDate: string; authorizingCounty: string; status: string; documentPath: string | null; documentName: string | null;
+  /** Units on booked, not-yet-worked shifts; filled on the Overview for the renewal draft. */
+  scheduledUnits?: number;
+  priorUnitsUsed?: number;
+  /** Renewal pending with the county since this date (Dec 14, 2026); opens the bridge. */
+  renewalRequestedOn?: string | null;
+  /** Completed notes this authorization does not cover; filled on the Overview. */
+  bridgeNotes?: BridgeNote[];
 }
+
+/** What the renewal draft needs about the client and agency (Dec 14, 2026). */
+export interface RenewalContext { agency: string; client: RenewalInput["client"] }
 
 /**
  * The Overview's authorizations card. Everything happens on this page (user, 2026-09-18): a row opens
@@ -34,7 +48,7 @@ function fmtUnitHours(units: number) {
   return Number.isInteger(h) ? `${h.toLocaleString()} h` : `~${Math.round(h).toLocaleString()} h`;
 }
 
-export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, items, today }: { personId: string; manage: boolean; defaultCounty: string; aiReady: boolean; items: AuthorizationItem[]; today: string }) {
+export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, items, today, renewal, canBill = false }: { personId: string; manage: boolean; defaultCounty: string; aiReady: boolean; items: AuthorizationItem[]; today: string; renewal?: RenewalContext; canBill?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const done = () => { setOpen(null); router.refresh(); };
@@ -94,9 +108,35 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
         ) : (
           <div>
             <div className={cx(cols, "hidden border-b border-line pb-2 text-[12.5px] text-muted-foreground md:grid")}><span>Service</span><span>{ends.length === 1 ? `Used, through ${fmtDate(ends[0])}` : "Used"}</span><span>Units left</span></div>
-            {items.map((a) => manage
-              ? <button key={a.id} type="button" onClick={() => setOpen(a.id)} className={cx(rowCls, "cursor-pointer hover:bg-sidebar")}>{row(a)}</button>
-              : <div key={a.id} className={rowCls}>{row(a)}</div>)}
+            {items.map((a) => {
+              const line = manage
+                ? <button type="button" onClick={() => setOpen(a.id)} className={cx(rowCls, "cursor-pointer hover:bg-sidebar")}>{row(a)}</button>
+                : <div className={rowCls}>{row(a)}</div>;
+              // Running out early or ending within 45 days: offer the county renewal draft under the row.
+              const pendingRenewal = Boolean(a.renewalRequestedOn);
+              const due = manage && renewal && a.status === "active" && (pendingRenewal || renewalDue(a, today));
+              const notes = a.bridgeNotes ?? [];
+              return (
+                <div key={a.id} className="border-t border-line-soft first:border-t-0 [&>*:first-child]:border-t-0">
+                  {line}
+                  {(due || notes.length > 0) && (
+                    <div className="-mt-1 space-y-2 pb-3">
+                      {due && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {/* While the county is late, the bridge says how long care can continue (Dec 14, 2026). */}
+                          {pendingRenewal && <RenewalPendingBar personId={personId} agreement={a} siblings={items} today={today} onEdit={() => setOpen(a.id)} onAdd={() => setOpen("new")} />}
+                          <RenewalDraftButton personId={personId} agreementId={a.id} pendingRenewal={pendingRenewal} input={{
+                            agency: renewal.agency, client: renewal.client, today,
+                            agreement: { agreementNumber: a.agreementNumber, serviceCode: a.serviceCode, modifiers: a.modifiers, serviceLabel: labelForCode(a.serviceCode, a.modifiers), startDate: a.startDate, endDate: a.endDate, authorizedUnits: a.authorizedUnits, unitsUsed: a.unitsUsed, scheduledUnits: a.scheduledUnits ?? 0 },
+                          }} />
+                        </div>
+                      )}
+                      {manage && <BridgeNotesFold personId={personId} notes={notes} pendingRenewal={pendingRenewal} canBill={canBill} />}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </MarginSection>

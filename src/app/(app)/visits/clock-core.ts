@@ -12,6 +12,8 @@ import { NUDGE_PCT } from "@/lib/note-similarity";
 import { chicagoDate } from "@/lib/pay-period";
 import { verifyPassword } from "@/lib/password";
 import { computeUnits } from "@/lib/units";
+import { completedUnitsFor } from "@/lib/auth-runway-server";
+import { coversDay, renewalPending } from "@/lib/renewal-bridge";
 import { DEFAULT_TASKS } from "@/lib/validation";
 import { mirrorClockIn, mirrorClockOut } from "@/evv/bridge";
 
@@ -74,7 +76,7 @@ export const clockOutInput = z.object({
 export type ClockOutInput = z.infer<typeof clockOutInput>;
 
 export type ClockResult =
-  | { ok: true; visitId: string; duplicate?: boolean; warning?: string; similarity?: number | null }
+  | { ok: true; visitId: string; duplicate?: boolean; warning?: string; similarity?: number | null; authWarning?: string }
   | { ok: false; message: string; field?: string; retry?: boolean };
 
 /** The device time of a punch, held to sane bounds; now when the punch was not queued. */
@@ -118,6 +120,46 @@ async function snapshotFor(personId: string, staffId: string, agreementId: strin
   return { person, agreement, snapshot: { providerTaxId: org.taxId, pmi: person.pmi, serviceCode: agreement.serviceCode, modifiers: agreement.modifiers, ...rendering } };
 }
 
+/**
+ * Clock-in never stops real care over an authorization (Dec 14, 2026). When the agreement has no
+ * units left, or this is its last day, the caregiver gets a heads-up and the office gets one open
+ * admin task per agreement, updated in place on every later clock-in rather than repeated.
+ * Best-effort: a failure here is logged without PHI and the clock-in stands.
+ */
+async function authorizationOverrun(
+  db: Awaited<ReturnType<typeof getDb>>, userId: string,
+  agreement: { id: string; agreementNumber: string; serviceCode: string; authorizedUnits: number; priorUnitsUsed: number; endDate: string; personId: string; renewalRequestedOn?: string | null },
+  person: { firstName: string; lastName: string }, day: string,
+): Promise<string | undefined> {
+  // A renewal already asked of the county: the office knows, and the chart lists the bridge notes.
+  if (renewalPending(agreement)) return undefined;
+  try {
+    const used = agreement.priorUnitsUsed + await completedUnitsFor(db, agreement.id);
+    const left = agreement.authorizedUnits - used;
+    const lastDay = agreement.endDate <= day;
+    if (left > 0 && !lastDay) return undefined;
+    const why = left <= 0 ? `${used.toLocaleString("en-US")} of ${agreement.authorizedUnits.toLocaleString("en-US")} units used` : `ends ${agreement.endDate}`;
+    const values = {
+      kind: "authorization_overrun",
+      severity: left <= 0 ? "blocker" : "needs_review",
+      dedupeKey: `auth_overrun:${agreement.id}`,
+      title: `Care past authorization, ${person.firstName} ${person.lastName}`,
+      summary: `A caregiver clocked in on ${agreement.agreementNumber} (${agreement.serviceCode}), ${why}. Ask the county case manager for a renewal.`,
+      personId: agreement.personId,
+    };
+    const w = audited(db, { userId });
+    const [open] = await db.select({ id: schema.adminTasks.id }).from(schema.adminTasks)
+      .where(and(eq(schema.adminTasks.dedupeKey, values.dedupeKey), eq(schema.adminTasks.status, "open"))).limit(1);
+    if (open) await w.update(schema.adminTasks, open.id, values); else await w.insert(schema.adminTasks, values);
+    return left <= 0
+      ? "Heads up: this client's service authorization has no units left. Please notify your coordinator."
+      : "Heads up: this client's service authorization ends today. Please notify your coordinator.";
+  } catch (e) {
+    console.error("[clock-in] authorization check failed", e instanceof Error ? e.name : "unknown");
+    return undefined;
+  }
+}
+
 const isUniqueViolation = (e: unknown) => e instanceof Error && /unique|duplicate key/i.test(`${e.message} ${(e as { cause?: Error }).cause?.message ?? ""}`);
 
 export async function performClockIn(user: CurrentUser, raw: unknown): Promise<ClockResult> {
@@ -147,7 +189,8 @@ export async function performClockIn(user: CurrentUser, raw: unknown): Promise<C
   const { person, agreement, snapshot } = snap;
   if (person.status !== "active") return { ok: false, message: "This client is not active." };
   const day = chicagoDate(at);
-  if (day < agreement.startDate || day > agreement.endDate) return { ok: false, message: "That day is outside the service agreement dates." };
+  // A pending renewal stretches the window by the bridge's grace (src/lib/renewal-bridge.ts).
+  if (!coversDay(agreement, day)) return { ok: false, message: "That day is outside the service agreement dates." };
 
   const hasFix = d.lat != null && d.lng != null;
   const tasks = (await plannedTasksFor([d.personId])).get(d.personId) ?? [];
@@ -190,7 +233,8 @@ export async function performClockIn(user: CurrentUser, raw: unknown): Promise<C
     return { ok: false, message: "Could not clock in. Try again.", retry: true };
   }
   await mirrorClockIn(row, user);
-  return { ok: true, visitId: row.id, warning: hasFix ? undefined : "No GPS fix yet. The visit is saved and flagged for location review." };
+  const authWarning = await authorizationOverrun(db, user.id, agreement, person, day);
+  return { ok: true, visitId: row.id, warning: hasFix ? undefined : "No GPS fix yet. The visit is saved and flagged for location review.", authWarning };
 }
 
 export async function performClockOut(user: CurrentUser, raw: unknown, opts: { fromQueue?: boolean } = {}): Promise<ClockResult> {
