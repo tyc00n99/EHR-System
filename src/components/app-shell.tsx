@@ -10,6 +10,7 @@ import { ModulePanelProvider } from "@/components/module-panel";
 import { Avatar } from "@/components/kit";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { MessagesPill } from "@/components/messages-pill";
+import { PinnedMobileBar, PinnedWorkspacePane, PinnedWorkspaceProvider } from "@/components/pinned-workspace";
 import { DspTabBar } from "@/components/dsp-tab-bar";
 import { OfflineSyncProvider } from "@/components/offline-sync-provider";
 import { HistoryPill } from "@/components/assistant/history-pill";
@@ -146,21 +147,27 @@ async function OfficeShell({ user, orgName, unread, palette, pipeline, gear, chi
     <ModulePanelProvider>
     <HubProvider homeOpen={false}>
     <PipelineSidebarProvider initial={dock}>
+    <PinnedWorkspaceProvider>
     <div className="app-frame flex h-screen overflow-hidden bg-white">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-page focus:p-3 focus:text-primary">Skip to content</a>
       <PipelineSidebar {...sidebar} />
       <div className="flex min-w-0 flex-1 flex-col">
         <PipelineDrawer {...sidebar} />
+        {/* Below lg a pinned record is a slim frosted bar here; lg and up it is the split on the right. */}
+        <PinnedMobileBar />
         {/* ⌘K still opens the palette; nothing on screen advertises it. */}
         <div className="sr-only"><CommandPalette entries={palette} office /></div>
         <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white px-4 pb-24 pt-5 md:px-8 md:pt-6">
           <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
         </main>
       </div>
+      {/* The pinned reference pane: its own scroll, kept across every route change on the left. */}
+      <PinnedWorkspacePane />
       <MessagesPill unread={unread} />
       <Suspense fallback={null}><NotePreview /></Suspense>
       <Toaster position="top-right" richColors closeButton />
     </div>
+    </PinnedWorkspaceProvider>
     </PipelineSidebarProvider>
     </HubProvider>
     </ModulePanelProvider>

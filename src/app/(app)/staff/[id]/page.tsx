@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PinButton } from "@/components/pin-button";
 import { notFound } from "next/navigation";
 import { SquarePen } from "@keyline-icons/react";
 import { Crumb, CrumbSep } from "@/components/kit";
@@ -84,14 +85,15 @@ export default async function StaffPage({ params, searchParams }: PageProps<"/st
           {(s.npi || s.umpi) && <span className={IDENT}>{s.npi ? `NPI ${s.npi}` : `UMPI ${s.umpi}`}</span>}
           {(login?.email || s.email) && <span>{login?.email ?? s.email}</span>}
         </span>}
-        actions={
-          canManageStaff ? (
+        actions={<>
+          <PinButton type="staff" id={id} />
+          {canManageStaff ? (
             <Link href={`/staff/${id}/edit`} className="inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-primary px-3.5 text-[14px] font-medium text-white hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <SquarePen className="size-3.5" aria-hidden="true" />
               <span>Edit</span>
             </Link>
-          ) : undefined
-        }
+          ) : null}
+        </>}
         tabs={tabs}
         currentTab={tab}
         tabBase={`/staff/${id}`}

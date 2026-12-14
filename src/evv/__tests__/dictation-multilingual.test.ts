@@ -99,8 +99,9 @@ for (const language of ["so", "hmn", "om", "ksw", "es", "vi", "ru"] as const) {
     assert.equal(r.status, 200);
     assert.ok(!seen.some((s) => s.url.includes("deepgram")));
     const call = seen.find((s) => s.url.includes("aiplatform"))!;
-    assert.equal(call.url, vertexGeminiUrl("evvora", "us-central1"));
-    assert.match(call.url, /us-central1-aiplatform\.googleapis\.com.*gemini-2\.5-flash:generateContent/);
+    const strong = ["so", "hmn", "om", "ksw"].includes(language);
+    assert.equal(call.url, vertexGeminiUrl("evvora", "us-central1", strong ? "gemini-2.5-pro" : "gemini-2.5-flash"));
+    assert.match(call.url, strong ? /us-central1-aiplatform\.googleapis\.com.*gemini-2\.5-pro:generateContent/ : /us-central1-aiplatform\.googleapis\.com.*gemini-2\.5-flash:generateContent/);
     const body = JSON.parse(call.body) as { contents: { parts: { inlineData?: { mimeType: string; data: string }; text?: string }[] }[] };
     assert.equal(body.contents[0].parts[0].inlineData?.mimeType, "audio/webm");
     assert.equal(body.contents[0].parts[0].inlineData?.data, Buffer.from(clip).toString("base64"));
@@ -236,4 +237,56 @@ test("markSpans tints each uncertain phrase once and refusal text is factual", (
   const parts = markSpans("Gave 5 mg at 8:30 AM.", ["5 mg", "8:30 am", "absent"]);
   assert.deepEqual(parts, [{ text: "Gave ", flagged: false }, { text: "5 mg", flagged: true }, { text: " at ", flagged: false }, { text: "8:30 AM", flagged: true }, { text: ".", flagged: false }]);
   assert.equal(refusalStatement("Kevin", "Walk to the mailbox"), 'Kevin refused to work on the goal "Walk to the mailbox" during this visit.');
+});
+
+test("low-resource languages use the stronger model; others stay fast; overrides must look like a model id", async () => {
+  const { geminiModelFor, GEMINI_STRONG_MODEL, GEMINI_MODEL } = await import("@/lib/transcribe");
+  for (const l of ["so", "hmn", "om", "ksw"] as const) assert.equal(geminiModelFor(l, {}), GEMINI_STRONG_MODEL);
+  for (const l of ["en", "es", "vi", "ru"] as const) assert.equal(geminiModelFor(l, {}), GEMINI_MODEL);
+  assert.equal(geminiModelFor("so", { MULTILINGUAL_STRONG_MODEL: "gemini-3-pro" }), "gemini-3-pro");
+  assert.equal(geminiModelFor("es", { MULTILINGUAL_STT_MODEL: "gemini-2.5-flash-lite" }), "gemini-2.5-flash-lite");
+  assert.equal(geminiModelFor("so", { MULTILINGUAL_STRONG_MODEL: "../evil/model" }), GEMINI_STRONG_MODEL);
+
+  resetGcpTokenCache();
+  const { f, seen } = recorder(() => Response.json({ candidates: [{ content: { parts: [{ text: "Kevin ayaa qaatay Lisinopril." }] } }] }));
+  const r = await transcribe({ user, audio: clip, contentType: "audio/webm", language: "hmn", vocabulary: ["Kevin", "Lisinopril"], env: GCP, fetchImpl: f });
+  assert.equal(r.status, 200);
+  const call = seen.find((s) => s.url.includes("aiplatform"))!;
+  assert.match(call.url, /models\/gemini-2\.5-pro:generateContent/);
+  const body = JSON.parse(call.body) as { generationConfig: { thinkingConfig?: { thinkingBudget: number } } };
+  assert.equal(body.generationConfig.thinkingConfig?.thinkingBudget, 256);
+});
+
+test("client vocabulary reaches every recogniser as spelling hints, cleaned and bounded", async () => {
+  const { cleanVocabulary } = await import("@/lib/transcribe");
+  assert.deepEqual(cleanVocabulary(["Kevin", " kevin ", "Lisinopril", "<script>", "MAR", "", "Ruth  Ann"]), ["Kevin", "Ruth Ann"]);
+  assert.equal(cleanVocabulary(Array.from({ length: 80 }, (_, i) => `Name${i}`)).length, 40);
+
+  const { f, seen } = recorder(() => Response.json({ results: { channels: [{ alternatives: [{ transcript: "ok" }] }] } }));
+  await transcribe({ user, audio: clip, contentType: "audio/webm", language: "en", vocabulary: ["Kevin", "Hydroxyzine"], env: { DEEPGRAM_API_KEY: "k" }, fetchImpl: f });
+  assert.match(seen[0].url, /keyterm=Kevin/);
+  assert.match(seen[0].url, /keyterm=Hydroxyzine/);
+
+  resetGcpTokenCache();
+  const g = recorder(() => Response.json({ candidates: [{ content: { parts: [{ text: "ok" }] } }] }));
+  await transcribe({ user, audio: clip, contentType: "audio/webm", language: "es", vocabulary: ["Kevin", "Hydroxyzine"], env: GCP, fetchImpl: g.f });
+  const prompt = (JSON.parse(g.seen.find((s) => s.url.includes("aiplatform"))!.body) as { contents: { parts: { text?: string }[] }[] }).contents[0].parts[1].text ?? "";
+  assert.match(prompt, /Kevin, Hydroxyzine/);
+  assert.match(prompt, /Never add one that was not said/);
+
+  resetGcpTokenCache();
+  const c = recorder(() => Response.json({ results: [] }));
+  await transcribe({ user, audio: clip, contentType: "audio/webm", language: "so", vocabulary: ["Kevin"], env: { ...GCP, MULTILINGUAL_STT_PROVIDER: "gcp_chirp" }, fetchImpl: c.f });
+  const cfg = (JSON.parse(c.seen.find((s) => s.url.includes("speech.googleapis"))!.body) as { config: { adaptation?: { phraseSets: { inlinePhraseSet: { phrases: { value: string }[] } }[] } } }).config;
+  assert.deepEqual(cfg.adaptation?.phraseSets[0].inlinePhraseSet.phrases, [{ value: "Kevin" }]);
+});
+
+test("vocabulary carries first names and drug names only", async () => {
+  const { buildVocabulary, drugName } = await import("@/lib/dictation-vocabulary");
+  assert.equal(drugName("Lisinopril 10 mg tablet"), "Lisinopril");
+  assert.equal(drugName("Metformin ER 500mg"), "Metformin");
+  assert.deepEqual(
+    buildVocabulary({ clientNames: ["Kev", "Kevin Nguyen"], staffFirstNames: ["Emma Johnson", null], medicationNames: ["Donepezil 5 mg"] }),
+    ["Kev", "Kevin", "Emma", "Donepezil"],
+  );
 });

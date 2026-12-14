@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { adapterFromEnv } from "@/evv/adapters";
+import { fixCaregiverAndRetry, fixClientAddressAndRetry, syncCaregiverAndRetry, syncCodeFromAgreementAndRetry } from "@/evv/autopilot";
 import { evvAudit } from "@/evv/audit";
 import { getPolicy, getProfile, makeCtx, writer, type EvvCtx } from "@/evv/context";
 import { correctVisit, unvoidVisit, voidVisit } from "@/evv/corrections";
@@ -16,7 +17,7 @@ import { EvvError } from "@/evv/visits";
 import { sendSoon } from "@/evv/realtime";
 import { audited } from "@/db/audited";
 import { pushToStaff } from "@/lib/mobile/push";
-import { requireAbility } from "@/lib/auth";
+import { can, requireAbility } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/format";
 import { smsConfigured } from "@/lib/sms";
 import { formToObject, type ActionState } from "@/lib/validation";
@@ -84,6 +85,42 @@ export async function voidVisitAction(visitId: string, reason: string, undo = fa
 
 export async function resubmitAction(visitId: string): Promise<ActionState> {
   try { const rctx = await office("evv.resubmit"); await resubmitVisit(rctx, visitId); sendSoon(rctx, visitId); return done("Queued for resubmission."); } catch (e) { return failed(e); }
+}
+
+/* ---------- one-click HHAeXchange fixes (Dec 14, 2026) ---------- */
+
+/** EVV resubmit permission, plus an ability for the record the fix edits. */
+async function fixer(permission: EvvPermission, also?: "manage_staff" | "manage_people"): Promise<EvvCtx> {
+  const user = await requireAbility("review");
+  if (!hasEvvPermission(user, permission)) throw new EvvError(403, "FORBIDDEN", `This needs ${permission}.`);
+  if (also && !can(user, also)) throw new EvvError(403, "FORBIDDEN", also === "manage_staff" ? "Editing a caregiver needs the staff editing permission." : "Editing a client needs the client editing permission.");
+  const db = await getDb();
+  return makeCtx(db, user.organizationId, user.id);
+}
+
+const fixFailed = (e: unknown): ActionState => {
+  if (e instanceof z.ZodError) {
+    const errors: Record<string, string> = {};
+    for (const i of e.issues) errors[String(i.path[0] ?? "form")] ??= i.message;
+    return { errors, message: Object.values(errors)[0] };
+  }
+  return failed(e);
+};
+
+export async function syncCaregiverAndRetryVisitAction(evvVisitId: string): Promise<ActionState> {
+  try { const ctx = await fixer("evv.resubmit"); const r = await syncCaregiverAndRetry(ctx, adapterFromEnv(), evvVisitId); if (r.resubmitted) sendSoon(ctx, evvVisitId); return done(r.message); } catch (e) { return fixFailed(e); }
+}
+
+export async function fixCaregiverFieldAndRetryAction(evvVisitId: string, fd: FormData): Promise<ActionState> {
+  try { const ctx = await fixer("evv.resubmit", "manage_staff"); const r = await fixCaregiverAndRetry(ctx, adapterFromEnv(), evvVisitId, formToObject(fd)); if (r.resubmitted) sendSoon(ctx, evvVisitId); revalidatePath("/staff"); return done(r.message); } catch (e) { return fixFailed(e); }
+}
+
+export async function syncVisitCodeFromAgreementAndRetryAction(evvVisitId: string): Promise<ActionState> {
+  try { const ctx = await fixer("evv.correct"); const r = await syncCodeFromAgreementAndRetry(ctx, evvVisitId); if (r.resubmitted) sendSoon(ctx, evvVisitId); return done(r.message); } catch (e) { return fixFailed(e); }
+}
+
+export async function fixClientAddressAndRetryAction(evvVisitId: string, fd: FormData): Promise<ActionState> {
+  try { const ctx = await fixer("evv.resubmit", "manage_people"); const r = await fixClientAddressAndRetry(ctx, evvVisitId, formToObject(fd)); if (r.resubmitted) sendSoon(ctx, evvVisitId); revalidatePath("/clients"); return done(r.message); } catch (e) { return fixFailed(e); }
 }
 
 export async function acknowledgeAction(visitId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {

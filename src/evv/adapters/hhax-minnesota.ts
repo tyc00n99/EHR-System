@@ -17,6 +17,7 @@
  * against the sandbox during HHAX testing. An unrecognised status is "pending", never "accepted".
  */
 import type { EvvEvent, EvvVisit } from "@/db/schema";
+import { hhaxCodesIn } from "../hhax-playbooks";
 import { inMiwsTable, isDhsEditAction, isDhsEditReason, isDhsMissedAction, isDhsMissedReason } from "../dhs-codes";
 import { isTimeout, plainError, PROBE_TIMEOUT_MS, probeStatus, withTimeout, type ProbeCheck } from "@/lib/integration-probe";
 import { toOutbound, validateOutbound, type AcknowledgmentResult, type AggregatorProbeResult, type EvvAggregatorAdapter, type ExternalRecord, type HealthResult, type NormalizedRejection, type Operation, type OutboundAddress, type OutboundCall, type OutboundCaregiver, type OutboundProvider, type OutboundVisit, type RejectionCategory, type SubmissionOutcome } from "./types";
@@ -208,11 +209,8 @@ export function validateHhaxCaregiver(c: OutboundCaregiver): string[] {
 
 /* ---------------------------------------------------------------- responses */
 
-/** Every Appendix E/F code mentioned anywhere in a response body. */
-export function hhaxCodesIn(body: unknown): string[] {
-  const text = typeof body === "string" ? body : JSON.stringify(body ?? "");
-  return [...new Set(text.match(/\b10[12]\d{3}\b/g) ?? [])];
-}
+/** Every Appendix E/F code mentioned anywhere in a response body (shared with the fix playbooks). */
+export { hhaxCodesIn };
 
 /** Codes that are about the integration's own setup rather than the visit's data. */
 const CONFIG_CODES = new Set(["101001", "101002", "101003", "101004", "101005", "101006", "101007", "101008", "101009", "101025", "101026", "101027", "101028", "101089", "101090", "102001", "102002", "102003", "102004", "102026", "102027"]);
