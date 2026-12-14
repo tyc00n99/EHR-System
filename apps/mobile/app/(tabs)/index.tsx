@@ -31,7 +31,8 @@ export default function TodayScreen() {
     if (visit) return router.push("/visit/current");
     setStarting(`${client.personId}:${service.agreementId}`);
     try {
-      await clockIn(client, service, await punchFix(gps));
+      const tappedAt = new Date();
+      await clockIn(client, service, await punchFix(gps), tappedAt);
       router.push("/visit/current");
     } catch {
       Alert.alert("Could not clock in", "Try again. If it keeps failing, call the office.");

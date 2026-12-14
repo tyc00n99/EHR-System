@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { schema, type Db } from "@/db";
 import { audited } from "@/db/audited";
@@ -18,6 +18,10 @@ import { performClockIn, performClockOut, punchTime } from "@/app/(app)/visits/c
  *    there, so the queue never runs out of order.
  *  - `rejected`: final (not your client, a 72-hour-old punch, a wrong code entered online). The
  *    phone shows the reason and drops it from the automatic queue.
+ *  - `conflict` (Dec 14, 2026): the office voided, closed or edited this visit while the phone was
+ *    offline. The office's version is never overwritten: the caregiver's record is kept in
+ *    `mobile_sync_conflicts` (code withheld), an admin task points the office at it, and the phone
+ *    keeps its copy marked "kept for office review". Replaying it answers the same conflict.
  *
  * Clock rules are `performClockIn` / `performClockOut`, the same code the web /clock page runs. Every
  * applied or rejected record leaves a `mobile_sync_events` row with the device time, the server
@@ -46,8 +50,11 @@ export type SyncOp = z.infer<typeof syncOp>;
 
 export const syncBody = z.object({ ops: z.array(z.unknown()).min(1).max(50) });
 
+export type ConflictReason = "voided" | "closed" | "edited_by_office" | "signed_locked";
+
 export type SyncOutcome =
   | { clientEventId: string; status: "applied" | "duplicate"; visitId: string; warning?: string }
+  | { clientEventId: string; status: "conflict"; visitId: string; reason: ConflictReason; message: string }
   | { clientEventId: string; status: "retry" | "pending"; message: string }
   | { clientEventId: string | null; status: "rejected"; message: string; field?: string };
 
@@ -65,15 +72,88 @@ async function findVisit(db: Db, user: Caregiver, op: { visitId?: string; clockI
   return null;
 }
 
+const CONFLICT_MESSAGE: Record<ConflictReason, string> = {
+  voided: "The office voided this visit while you were offline. Your record was kept for the office to review.",
+  closed: "This visit was already closed when your clock-out arrived. Your times and note were kept for the office to review.",
+  edited_by_office: "The office changed this visit while you were offline. Your version was kept for the office to review, nothing was overwritten.",
+  signed_locked: "This note was already signed and locked. Your update was kept for the office to review.",
+};
+
+/** Fields each kind of record would write. An office edit to any of them is never overwritten. */
+const WRITES: Record<"clock_out" | "service_note", string[]> = {
+  clock_out: ["clockOutAt", "shiftNote", "placeOfService", "status", "tasks", "units"],
+  service_note: ["shiftNote", "tasks", "status"],
+};
+
+/** Whether anyone but this caregiver recorded an edit (visit_edits) to a field this record writes. */
+async function officeEdited(db: Db, user: Caregiver, visitId: string, kind: keyof typeof WRITES): Promise<boolean> {
+  const edits = await db.select({ changes: schema.visitEdits.changes }).from(schema.visitEdits)
+    .where(and(eq(schema.visitEdits.visitId, visitId), ne(schema.visitEdits.editedBy, user.id)));
+  return edits.some((e) => Object.keys(e.changes ?? {}).some((f) => WRITES[kind].includes(f)));
+}
+
+type Visit = typeof schema.visits.$inferSelect;
+
+/** What the caregiver sent, minus the client's code: a signing code is never stored outside its hash. */
+function conflictPayload(op: Extract<SyncOp, { type: "clock_out" | "service_note" }>): Record<string, unknown> {
+  return {
+    recordedAt: op.recordedAt,
+    gps: op.gps ?? null,
+    narrative: op.narrative,
+    tasks: op.tasks,
+    ...(op.type === "clock_out" ? {
+      placeOfService: op.placeOfService ?? null,
+      signature: op.signature.mode === "pin" ? { mode: "pin", codeEntered: true } : { mode: "unable", reason: op.signature.reason },
+    } : {}),
+  };
+}
+
+/**
+ * Keeps the caregiver's record for the office and opens (or refreshes) one admin task for the
+ * visit. Nothing on the visit itself changes.
+ */
+async function preserveConflict(db: Db, user: Caregiver, op: Extract<SyncOp, { type: "clock_out" | "service_note" }>, v: Visit, reason: ConflictReason): Promise<SyncOutcome> {
+  const w = audited(db, { userId: user.id });
+  const [have] = await db.select({ id: schema.mobileSyncConflicts.id }).from(schema.mobileSyncConflicts)
+    .where(and(eq(schema.mobileSyncConflicts.userId, user.id), eq(schema.mobileSyncConflicts.clientEventId, op.clientEventId))).limit(1);
+  if (!have) {
+    await w.insert(schema.mobileSyncConflicts, {
+      userId: user.id, staffId: user.staffId, visitId: v.id, clientEventId: op.clientEventId, kind: op.type, reason,
+      recordedAt: new Date(op.recordedAt), offline: op.offline, payload: conflictPayload(op),
+    });
+  }
+  try {
+    const [person] = await db.select({ first: schema.people.firstName, last: schema.people.lastName }).from(schema.people).where(eq(schema.people.id, v.personId)).limit(1);
+    const what = op.type === "clock_out" ? "clock-out" : "note";
+    const why = { voided: "voided", closed: "closed", edited_by_office: "edited", signed_locked: "signed and locked" }[reason];
+    const values = {
+      kind: "mobile_sync_conflict",
+      severity: "needs_review",
+      dedupeKey: `mobile_conflict:${v.id}`,
+      title: `Caregiver record kept for review${person ? `, ${person.first} ${person.last}` : ""}`,
+      summary: `${user.staffName ?? "A caregiver"}'s phone sent a ${what} after the office ${why} this visit. Their times and note were kept, and nothing was overwritten. Compare them with the visit and correct it if needed.`,
+      staffId: user.staffId,
+      personId: v.personId,
+      visitId: v.id,
+    };
+    const [open] = await db.select({ id: schema.adminTasks.id }).from(schema.adminTasks)
+      .where(and(eq(schema.adminTasks.dedupeKey, values.dedupeKey), eq(schema.adminTasks.status, "open"))).limit(1);
+    if (open) await w.update(schema.adminTasks, open.id, values); else await w.insert(schema.adminTasks, values);
+  } catch (e) {
+    console.error("[mobile sync] conflict task failed", e instanceof Error ? e.name : "unknown");
+  }
+  return { clientEventId: op.clientEventId, status: "conflict", visitId: v.id, reason, message: CONFLICT_MESSAGE[reason] };
+}
+
 /** A note written during the shift (or after, until the caregiver signs). Never changes clock times. */
 async function applyNote(db: Db, user: Caregiver, op: Extract<SyncOp, { type: "service_note" }>): Promise<SyncOutcome> {
   if (!op.visitId && !op.clockInEventId) return { clientEventId: op.clientEventId, status: "rejected", message: "Which visit is this note for?" };
   const v = await findVisit(db, user, op);
   if (!v) return { clientEventId: op.clientEventId, status: "retry", message: "The visit has not reached the agency yet." };
   if (v.staffId !== user.staffId) return { clientEventId: op.clientEventId, status: "rejected", message: "This is not your visit." };
-  if (v.status === "void") return { clientEventId: op.clientEventId, status: "rejected", message: "This visit was voided." };
-  const locked = signedLockMessage(v);
-  if (locked) return { clientEventId: op.clientEventId, status: "rejected", message: locked };
+  if (v.status === "void") return preserveConflict(db, user, op, v, "voided");
+  if (signedLockMessage(v)) return preserveConflict(db, user, op, v, "signed_locked");
+  if (await officeEdited(db, user, v.id, "service_note")) return preserveConflict(db, user, op, v, "edited_by_office");
   const at = punchTime(op.recordedAt);
   if (typeof at === "string") return { clientEventId: op.clientEventId, status: "rejected", message: at };
   await audited(db, { userId: user.id }).update(schema.visits, v.id, {
@@ -98,9 +178,13 @@ async function applyOne(db: Db, user: Caregiver, op: SyncOp): Promise<SyncOutcom
   }
   // A clock-out names its visit, or its clock-in's event id when that clock-in was queued too.
   if (!op.visitId && !op.clockInEventId) return { clientEventId: op.clientEventId, status: "rejected", message: "Which visit is this clock-out for?" };
-  if (op.visitId) {
-    const v = await findVisit(db, user, op);
-    if (v && v.staffId !== user.staffId) return { clientEventId: op.clientEventId, status: "rejected", message: "This is not your visit." };
+  const v = await findVisit(db, user, op);
+  if (v && v.staffId !== user.staffId) return { clientEventId: op.clientEventId, status: "rejected", message: "This is not your visit." };
+  // Anything the office did to this visit first wins; the caregiver's clock-out is kept, not applied.
+  if (v && v.clockOutKey !== op.clientEventId) {
+    if (v.status === "void") return preserveConflict(db, user, op, v, "voided");
+    if (v.status !== "in_progress") return preserveConflict(db, user, op, v, "closed");
+    if (await officeEdited(db, user, v.id, "clock_out")) return preserveConflict(db, user, op, v, "edited_by_office");
   }
   const r = await performClockOut(user, {
     ...common, visitId: op.visitId, clockInKey: op.clockInEventId, placeOfService: op.placeOfService, outcomes: op.tasks, shiftNote: op.narrative, signature: op.signature,
@@ -129,9 +213,16 @@ export async function syncBatch(db: Db, user: Caregiver, rawOps: unknown[], now 
 
     const [seen] = await db.select().from(schema.mobileSyncEvents).where(and(eq(schema.mobileSyncEvents.userId, user.id), eq(schema.mobileSyncEvents.clientEventId, op.clientEventId))).limit(1);
     if (seen) {
-      out.push(seen.status === "applied" && seen.visitId
-        ? { clientEventId: op.clientEventId, status: "duplicate", visitId: seen.visitId }
-        : { clientEventId: op.clientEventId, status: "rejected", message: seen.message ?? "This record was refused earlier." });
+      if (seen.status === "conflict" && seen.visitId) {
+        const [c] = await db.select({ reason: schema.mobileSyncConflicts.reason }).from(schema.mobileSyncConflicts)
+          .where(and(eq(schema.mobileSyncConflicts.userId, user.id), eq(schema.mobileSyncConflicts.clientEventId, op.clientEventId))).limit(1);
+        const reason = (c?.reason ?? "edited_by_office") as ConflictReason;
+        out.push({ clientEventId: op.clientEventId, status: "conflict", visitId: seen.visitId, reason, message: CONFLICT_MESSAGE[reason] });
+      } else {
+        out.push(seen.status === "applied" && seen.visitId
+          ? { clientEventId: op.clientEventId, status: "duplicate", visitId: seen.visitId }
+          : { clientEventId: op.clientEventId, status: "rejected", message: seen.message ?? "This record was refused earlier." });
+      }
       continue;
     }
 
@@ -147,7 +238,8 @@ export async function syncBatch(db: Db, user: Caregiver, rawOps: unknown[], now 
       await db.insert(schema.mobileSyncEvents).values({
         organizationId: user.organizationId, userId: user.id, clientEventId: op.clientEventId, kind: op.type,
         visitId: "visitId" in r ? r.visitId : null, recordedAt: new Date(op.recordedAt), receivedAt: now, offline: op.offline,
-        status: r.status === "rejected" ? "rejected" : "applied", message: r.status === "rejected" ? r.message.slice(0, 300) : null,
+        status: r.status === "rejected" ? "rejected" : r.status === "conflict" ? "conflict" : "applied",
+        message: r.status === "rejected" || r.status === "conflict" ? r.message.slice(0, 300) : null,
       });
     } catch { /* a concurrent replay recorded it first */ }
   }

@@ -8,12 +8,25 @@ import { getActiveVisit, setActiveVisit } from "./shift";
 /**
  * Keeps the offline queue moving: it flushes when the app opens, when it comes back to the
  * foreground, when the network returns, right after anything is queued, and every 30 seconds while
- * anything is waiting (backing off to 5 minutes while the agency cannot be reached).
+ * anything is waiting. Any failed attempt (no signal, the agency busy or rate-limiting) doubles the
+ * wait, up to 5 minutes, with a little random spread so a room full of phones coming back online
+ * does not all knock at once.
+ *
+ * There is no background task: the queue's key lives in the keychain, which a locked phone does not
+ * open, so records go out the next time the app is open or in the foreground.
  */
+
+const BASE_MS = 30_000;
+const MAX_MS = 5 * 60_000;
+const jitter = (ms: number) => Math.round(ms * (0.8 + Math.random() * 0.4));
 
 interface SyncValue {
   waiting: number;
   rejected: QueueRow[];
+  /** Records the agency kept for office review (the visit changed while the phone was offline). */
+  kept: QueueRow[];
+  /** When the queue last emptied, to show "Synced" briefly. */
+  syncedAt: number | null;
   online: boolean;
   syncing: boolean;
   flushNow(): Promise<void>;
@@ -26,7 +39,8 @@ export function SyncProvider({ enabled, children }: { enabled: boolean; children
   const [rows, setRows] = useState<QueueRow[]>([]);
   const [online, setOnline] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const delay = useRef(30_000);
+  const [syncedAt, setSyncedAt] = useState<number | null>(null);
+  const delay = useRef(BASE_MS);
 
   const refresh = useCallback(() => {
     listQueue().then(setRows).catch(() => {});
@@ -42,13 +56,14 @@ export function SyncProvider({ enabled, children }: { enabled: boolean; children
           if (v && v.clockInEventId === op.clientEventId && !v.visitId) await setActiveVisit({ ...v, visitId: res.visitId });
         }
       });
-      delay.current = out.offline ? Math.min(delay.current * 2, 5 * 60_000) : 30_000;
-      if (out.sent > 0 || out.rejected > 0) {
+      delay.current = out.failed ? Math.min(delay.current * 2, MAX_MS) : BASE_MS;
+      if (out.sent > 0 && out.remaining === 0) setSyncedAt(Date.now());
+      if (out.sent > 0 || out.rejected > 0 || out.conflicts > 0) {
         void qc.invalidateQueries({ queryKey: ["today"] });
         void qc.invalidateQueries({ queryKey: ["open-shifts"] });
       }
     } catch {
-      delay.current = Math.min(delay.current * 2, 5 * 60_000);
+      delay.current = Math.min(delay.current * 2, MAX_MS);
     } finally {
       setSyncing(false);
       refresh();
@@ -75,7 +90,7 @@ export function SyncProvider({ enabled, children }: { enabled: boolean; children
       const up = s.isConnected !== false && s.isInternetReachable !== false;
       setOnline(up);
       if (up) {
-        delay.current = 30_000;
+        delay.current = BASE_MS;
         void flushNow();
       }
     });
@@ -90,12 +105,12 @@ export function SyncProvider({ enabled, children }: { enabled: boolean; children
 
   useEffect(() => {
     if (!enabled || waiting === 0) return;
-    const t = setTimeout(() => void flushNow(), delay.current);
+    const t = setTimeout(() => void flushNow(), jitter(delay.current));
     return () => clearTimeout(t);
   }, [enabled, waiting, rows, flushNow]);
 
   return (
-    <Ctx.Provider value={{ waiting, rejected: rows.filter((r) => r.status === "rejected"), online, syncing, flushNow }}>
+    <Ctx.Provider value={{ waiting, rejected: rows.filter((r) => r.status === "rejected"), kept: rows.filter((r) => r.status === "conflict"), syncedAt, online, syncing, flushNow }}>
       {children}
     </Ctx.Provider>
   );

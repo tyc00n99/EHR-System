@@ -18,6 +18,7 @@
     "db:org": "tsx scripts/rename-org.ts",
     "db:staff-name": "tsx scripts/rename-staff.ts",
     "db:platform-admin": "tsx scripts/platform-admin.ts",
+    "db:rekey": "tsx scripts/rekey.ts",
     "test": "node --import tsx --test \"src/evv/__tests__/*.test.ts\" \"src/billing/__tests__/*.test.ts\"",
     "evv:backfill": "tsx scripts/evv-backfill.ts",
     "hhax:phase1": "tsx scripts/hhax-phase1-test.ts",

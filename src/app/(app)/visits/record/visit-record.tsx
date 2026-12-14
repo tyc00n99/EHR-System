@@ -11,6 +11,7 @@ import { codeWithModifiers, deliveryFor, evvElements, parseIncident, parseOutcom
 import { RecordForm, ReviewLine } from "./record-form";
 import { CloseSheetButton } from "./close-button";
 import { Addenda } from "./addenda";
+import { PhoneRecords } from "./phone-records";
 import { getDb } from "@/db";
 import { baselinesFor, fingerprints } from "@/lib/audit-protection";
 
@@ -161,6 +162,8 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
         />
 
         <ReviewLine visitId={v.id} approvedAt={v.approvedAt ? fmtDateTime(v.approvedAt) : null} returnedAt={v.returnedAt ? fmtDateTime(v.returnedAt) : null} returnedBy={r.returnedByName} returnReason={v.returnReason} canApprove={office && !billingLocked} hasNote={Boolean(v.shiftNote)} />
+
+        <PhoneRecords visitId={v.id} office={office} />
 
         <Addenda visitId={v.id} canAdd={v.status !== "void" && (office || v.staffId === user.staffId)} items={r.addenda.map((a) => ({ id: a.id, body: a.body, author: a.name, at: fmtDateTime(a.createdAt) }))} />
 

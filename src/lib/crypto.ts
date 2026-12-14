@@ -1,20 +1,46 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 /**
- * Field-level encryption for the few values that must never sit in plain text
- * (SSN). AES-256-GCM with a key from DATA_ENCRYPTION_KEY (64 hex characters).
+ * Field-level encryption for the few values that must never sit in plain text (SSN, the client
+ * signing-code reference, EVV coordinates, payroll OAuth tokens, authenticator secrets).
+ * AES-256-GCM with a key from DATA_ENCRYPTION_KEY (64 hex characters).
+ *
+ * Rotation (docs/hipaa-dr-runbook.md): set the new key as DATA_ENCRYPTION_KEY and the old one as
+ * DATA_ENCRYPTION_KEY_PREVIOUS. New writes use the new key; reads try the new key, then the old.
+ * `npm run db:rekey -- --apply` then re-encrypts every stored value under the new key, after which
+ * the previous key is removed.
  */
-function key(): Buffer {
+function parseKey(name: "DATA_ENCRYPTION_KEY" | "DATA_ENCRYPTION_KEY_PREVIOUS", required: boolean): Buffer | null {
   // Trimmed and unquoted because a key pasted into a hosting dashboard usually arrives with a
   // trailing newline or a pair of quotes attached, and a key that is right but untrimmed looks
   // exactly like a key that is missing. The length is named in the error for the same reason:
   // "got 65 characters" tells you it is the newline, without printing the key itself.
-  const raw = process.env.DATA_ENCRYPTION_KEY?.trim().replace(/^["']|["']$/g, "");
-  if (!raw) throw new Error("DATA_ENCRYPTION_KEY is not set. See .env.example.");
+  const raw = process.env[name]?.trim().replace(/^["']|["']$/g, "");
+  if (!raw) {
+    if (required) throw new Error(`${name} is not set. See .env.example.`);
+    return null;
+  }
   if (!/^[0-9a-f]{64}$/i.test(raw)) {
-    throw new Error(`DATA_ENCRYPTION_KEY must be 64 hex characters; got ${raw.length} character${raw.length === 1 ? "" : "s"}. See .env.example.`);
+    throw new Error(`${name} must be 64 hex characters; got ${raw.length} character${raw.length === 1 ? "" : "s"}. See .env.example.`);
   }
   return Buffer.from(raw, "hex");
+}
+
+function key(): Buffer {
+  return parseKey("DATA_ENCRYPTION_KEY", true)!;
+}
+
+function previousKey(): Buffer | null {
+  return parseKey("DATA_ENCRYPTION_KEY_PREVIOUS", false);
+}
+
+function decryptWith(k: Buffer, stored: string): string {
+  if (!stored.startsWith("v1:")) throw new Error("Unknown ciphertext format");
+  const buf = Buffer.from(stored.slice(3), "base64");
+  const iv = buf.subarray(0, 12), tag = buf.subarray(12, 28), enc = buf.subarray(28);
+  const decipher = createDecipheriv("aes-256-gcm", k, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
 }
 
 export function encryptField(plain: string): string {
@@ -25,12 +51,28 @@ export function encryptField(plain: string): string {
 }
 
 export function decryptField(stored: string): string {
-  if (!stored.startsWith("v1:")) throw new Error("Unknown ciphertext format");
-  const buf = Buffer.from(stored.slice(3), "base64");
-  const iv = buf.subarray(0, 12), tag = buf.subarray(12, 28), enc = buf.subarray(28);
-  const decipher = createDecipheriv("aes-256-gcm", key(), iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(enc), decipher.final()]).toString("utf8");
+  try {
+    return decryptWith(key(), stored);
+  } catch (e) {
+    const prev = previousKey();
+    if (!prev) throw e;
+    return decryptWith(prev, stored);
+  }
+}
+
+/**
+ * For the re-encryption pass: the value re-encrypted under the current key when it was written
+ * under the previous one, `null` when it is already current. Throws when neither key opens it.
+ */
+export function rekeyField(stored: string): string | null {
+  try {
+    decryptWith(key(), stored);
+    return null;
+  } catch {
+    const prev = previousKey();
+    if (!prev) throw new Error("A stored value does not open with DATA_ENCRYPTION_KEY and no DATA_ENCRYPTION_KEY_PREVIOUS is set.");
+    return encryptField(decryptWith(prev, stored));
+  }
 }
 
 export function formatSsn(digits: string): string {
