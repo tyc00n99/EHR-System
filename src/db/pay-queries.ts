@@ -1,7 +1,7 @@
 import "server-only";
 import { currentOrganizationId } from "@/db";
 import { cache } from "react";
-import { and, asc, eq, gte, lte, ne } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { getDb, schema } from "./index";
 import { DEFAULT_PAY_RULES, type PayRule } from "@/lib/pay-period";
 import type { OvertimeRules, PayNote } from "@/lib/pay";
@@ -50,4 +50,15 @@ export async function listPayNotes(staffId: string, from: Date, to: Date): Promi
     clockInAt: r.clockInAt, clockOutAt: r.clockOutAt, open: r.status === "in_progress" || !r.clockOutAt,
     staffSigned: Boolean(r.staffSignedAt), clientSigned: Boolean(r.clientSignedAt), clientReason: r.clientUnsignedReason,
   }));
+}
+
+/** EVV status and manual flag for a caregiver's notes, in one read (My Hub's per-shift pay view). */
+export async function listEvvFlagsForVisits(staffId: string, visitIds: string[]): Promise<Map<string, { status: string; manual: boolean }>> {
+  const out = new Map<string, { status: string; manual: boolean }>();
+  if (!visitIds.length) return out;
+  const db = await getDb();
+  const e = schema.evvVisits;
+  const rows = await db.select({ visitId: e.visitId, status: e.status, manual: e.manualEntry }).from(e).where(and(eq(e.staffId, staffId), inArray(e.visitId, visitIds)));
+  for (const r of rows) if (r.visitId) out.set(r.visitId, { status: r.status, manual: r.manual });
+  return out;
 }

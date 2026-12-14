@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { cx } from "@/components/kit";
-import { getOvertimeRules, getPayRules, listPayNotes, listPayRates } from "@/db/pay-queries";
+import { getOvertimeRules, getPayRules, listEvvFlagsForVisits, listPayNotes, listPayRates } from "@/db/pay-queries";
 import { getStaff, listAssignmentsForStaff, listCredentials, listShifts } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
 import { evaluateCompliance, type ComplianceItem } from "@/lib/credentials";
 import { labelForCode } from "@/lib/hcpcs";
 import { computePay, workweekStart } from "@/lib/pay";
-import { chicagoDate, currentPayPeriod } from "@/lib/pay-period";
+import { chicagoDate, recentPayPeriods } from "@/lib/pay-period";
+import { caregiverShiftPayRows } from "@/lib/caregiver-pay-view";
+import { VisitSheet } from "../visits/record/visit-sheet";
+import { PayStatusStrip, ShiftPayList } from "./pay-breakdown";
 import { fmtDate, fmtMoney, fromLocalInput } from "@/lib/format";
 import { shortService } from "@/lib/short-service";
 import { PasswordForm } from "./password-form";
@@ -30,6 +33,8 @@ const INSET = "rounded-[16px] bg-[#F6F6F7]";
 const LABEL = "text-[12px] font-semibold uppercase tracking-[0.08em] text-[#68625A]";
 const CAP_HOURS = 80;
 const DAY_MS = 86_400_000;
+/** How many earlier pay periods a caregiver can step back to. */
+const PERIODS_BACK = 4;
 
 const hm = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Chicago" });
 const dayLabel = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" });
@@ -53,7 +58,8 @@ function Pill({ tone, children }: { tone: "warn" | "danger" | "quiet"; children:
   return <span className={cx("inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[13px] font-medium tabular-nums", tone === "warn" ? "bg-[#FCF6EC] text-[#9A5B13]" : "bg-[#FBF1F1] text-[#A62B2B]")}>{children}</span>;
 }
 
-export default async function MePage() {
+export default async function MePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
   const user = await requireUser();
   const s = user.staffId ? await getStaff(user.staffId) : null;
   const name = user.staffName ?? user.email;
@@ -71,12 +77,23 @@ export default async function MePage() {
   }
 
   const [credentials, assignments, rules, ot, rateRows] = await Promise.all([listCredentials(s.id), listAssignmentsForStaff(s.id), getPayRules(), getOvertimeRules(), listPayRates(s.id)]);
-  const period = currentPayPeriod(rules);
+  // ?period= picks one of the current and last few periods; anything else falls back to the current one.
+  const periods = recentPayPeriods(PERIODS_BACK + 1, rules);
+  const wanted = typeof sp.period === "string" ? sp.period : "";
+  const found = periods.findIndex((p) => p.startDate <= wanted && wanted <= p.endDate);
+  const periodIndex = found >= 0 ? found : periods.length - 1;
+  const period = periods[periodIndex];
+  const isCurrent = periodIndex === periods.length - 1;
+  const periodHref = (i: number) => (i === periods.length - 1 ? "/me" : `/me?period=${periods[i].startDate}`);
+  const openVisit = typeof sp.visit === "string" ? sp.visit : null;
   const notes = await listPayNotes(s.id, fromLocalInput(`${workweekStart(period.startDate, ot.workweekStartDay)}T00:00`), period.end);
   const rates = rateRows.length ? rateRows.map((r) => ({ rate: Number(r.rate), effectiveFrom: r.effectiveFrom })) : [{ rate: Number(s.payRate ?? 0), effectiveFrom: s.hireDate }];
   const pay = computePay({ notes, period, rates, rules: ot, exempt: s.overtimeExempt });
   const worked = pay.total.hours;
-  const showPay = rates.some((r) => r.rate > 0) && pay.total.pay > 0;
+  const rateKnown = rates.some((r) => r.rate > 0);
+  const showPay = rateKnown && pay.total.pay > 0;
+  const evv = await listEvvFlagsForVisits(s.id, pay.lines.map((l) => l.note.id));
+  const view = caregiverShiftPayRows(pay, { evvByVisitId: evv, noteHref: (id) => `${periodHref(periodIndex)}${isCurrent ? "?" : "&"}visit=${id}` });
   const remaining = Math.max(0, CAP_HOURS - worked);
 
   const now = new Date();
@@ -106,10 +123,15 @@ export default async function MePage() {
 
   const payCard = (
     <section className={cx(INSET, "px-5 py-4")} aria-label="Pay period">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-2">
         <span className={LABEL}>Pay period</span>
-        <span className="text-[14px] text-[#68625A] tabular-nums">{sd(period.startDate)} – {sd(period.endDate)}</span>
+        <span className="flex items-center gap-0.5 text-[14px] text-[#68625A] tabular-nums">
+          {periodIndex > 0 ? <Link href={periodHref(periodIndex - 1)} aria-label="Previous pay period" className="press -my-2 inline-flex size-11 items-center justify-center rounded-full text-[#1A1816]"><ChevronLeft aria-hidden className="size-4" /></Link> : <span aria-hidden className="inline-flex size-11 items-center justify-center text-[#C9C4BD]"><ChevronLeft className="size-4" /></span>}
+          <span className="whitespace-nowrap">{sd(period.startDate)} – {sd(period.endDate)}</span>
+          {!isCurrent ? <Link href={periodHref(periodIndex + 1)} aria-label="Next pay period" className="press -my-2 inline-flex size-11 items-center justify-center rounded-full text-[#1A1816]"><ChevronRight aria-hidden className="size-4" /></Link> : <span aria-hidden className="inline-flex size-11 items-center justify-center text-[#C9C4BD]"><ChevronRight className="size-4" /></span>}
+        </span>
       </div>
+      {!isCurrent && <div className="-mt-1 text-right"><Link href="/me" className="text-[13px] font-medium text-[#8F3F29] underline-offset-2 hover:underline">Back to current</Link></div>}
       <div className="mt-2 flex items-baseline justify-between gap-3">
         <span className="text-[34px] font-semibold leading-none tracking-[-0.02em] text-[#1A1816] tabular-nums">{hrs(worked)} hrs</span>
         {showPay && <span className="text-[15px] font-semibold text-[#1A1816] tabular-nums">{fmtMoney(pay.total.pay)} est.</span>}
@@ -117,7 +139,15 @@ export default async function MePage() {
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuemin={0} aria-valuemax={CAP_HOURS} aria-valuenow={Math.round(worked * 10) / 10} aria-label="Hours toward the 80-hour line">
         <div className="h-full origin-left rounded-full bg-[#231F1D]" style={{ transform: `scaleX(${Math.min(1, worked / CAP_HOURS)})` }} />
       </div>
-      <p className="mt-2 text-[13px] text-[#68625A] tabular-nums">{remaining > 0 ? `${hrs(remaining)} hrs remaining before ${CAP_HOURS.toFixed(1)} hr cap` : `At or past the ${CAP_HOURS.toFixed(1)} hr cap`}{pay.held.count > 0 ? `. ${pay.held.count} ${pay.held.count === 1 ? "note is" : "notes are"} on hold until signed.` : ""}</p>
+      <p className="mt-2 text-[13px] text-[#68625A] tabular-nums">{remaining > 0 ? `${hrs(remaining)} hrs remaining before ${CAP_HOURS.toFixed(1)} hr cap` : `At or past the ${CAP_HOURS.toFixed(1)} hr cap`}</p>
+      <PayStatusStrip view={view} showPay={rateKnown} />
+    </section>
+  );
+
+  const payShiftsCard = (
+    <section className={cx(CARD, "px-4 py-4")} aria-label="Shifts this pay period">
+      <div className={LABEL}>Shifts this pay period</div>
+      <ShiftPayList view={view} showPay={rateKnown} />
     </section>
   );
 
@@ -212,12 +242,13 @@ export default async function MePage() {
   return (
     <div className="mx-auto w-full max-w-[460px] lg:max-w-[980px]">
       {header}
-      <div className="mt-6 grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
-        <div className="grid gap-4">{payCard}{shiftsCard}</div>
-        <div className="grid gap-4">{complianceCard}{profileCard}</div>
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
+        <div className="grid min-w-0 grid-cols-1 gap-4">{payCard}{payShiftsCard}{shiftsCard}</div>
+        <div className="grid min-w-0 grid-cols-1 gap-4">{complianceCard}{profileCard}</div>
       </div>
       <div className="mt-4 lg:mt-6"><SignatureStyleCard name={`${s.firstName} ${s.lastName}`} initial={signatureStyleOf(s.signatureStyle)} /></div>
-      <p className="mt-6 text-center text-[13px] text-[#8C857D]">Pay is an estimate before taxes and deductions.</p>
+      <p className="mt-6 text-center text-[12px] text-[#8C857D]">Estimated gross pay before taxes and deductions. Final pay is confirmed on your payroll stub.</p>
+      {openVisit && <VisitSheet id={openVisit} />}
     </div>
   );
 }
