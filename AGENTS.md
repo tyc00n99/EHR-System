@@ -864,6 +864,13 @@ Tycoon's rule, also in `.claude/skills/mn-dhs-245d-billing`.
 - The demo seed bills all three clients to MN DHS; Maren's and Devon's MCO cards are only in the coverage notes.
 - AC is in the carve-out set, but `waiver_program` has no AC value yet, so AC coverage cannot be recorded until it is added.
 
+## CI and production guardrails (December 14, 2026)
+- **`.github/workflows/ci.yml` is the merge gate**: on every pull request and push to main, `npm ci`, `npm run typecheck`, `npm run lint` and the test suite on Node 20 and 22, plus `npm ci && npm run typecheck` in `apps/mobile`. `DATABASE_URL` is forced empty, so tests run on in-memory PGlite; no secret is used. Node 20's test runner does not expand quoted globs, so its job lets the shell expand them; `npm test` runs on 22.
+- `apps/mobile/.npmrc` sets `legacy-peer-deps=true`: the Expo lockfile was resolved that way, and `npm ci` refuses it otherwise (react-dom 19.3 vs react 19.2 peer).
+- **PDF fonts are traced by area, not by route.** `next.config.ts` maps `PDF_ROUTE_GLOBS` (`/clients/**`, `/reports/**`, `/visits/**`, `/staff/**`, `/incidents/**`, `/billing/**`, `/me/**`, `/payroll/**`) to `./src/fonts/**/*`. Keys are picomatch globs matched against the normalized route (Next's `collect-build-traces.js`, `contains: true`). `src/evv/__tests__/pdf-tracing.test.ts` walks the import graph from every `route.ts` and `page.tsx` and fails when anything reaching `@react-pdf` or `registerPdfFonts` sits outside those globs: add the area to `PDF_ROUTE_GLOBS`, never a one-off route.
+- **`src/evv/__tests__/tenant-isolation.test.ts`** reads the catalog and fails if any table with `organization_id` lacks row-level security and the `tenant_isolation` policy (`stripe_webhook_events` is the one deliberate exception, `SYSTEM_ONLY`). It then sweeps every such table both ways, checks direct id lookups through each agency's handle and `runWithTenant`, and the newest readers (pinned snapshots, `packetFacts`, `loadBillingWorkspace` denials). A new agency table ships with its policy in the same migration, or this test fails.
+- Some tables (`claim_batches`, `claims`, `remittances`, `remittance_claims`, `denial_workups`) have no `organization_id` default: inserts must pass it. Tests that import a module pulling in `@react-pdf/renderer` without rendering stub it through `Module._load` (tsx cannot load its hyphenation package).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know

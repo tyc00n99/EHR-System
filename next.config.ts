@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 import { NATIVE_HOME, NATIVE_UA_PATTERN } from "./src/lib/native-app";
 
+/** Route areas that hold, or will hold, PDF routes (route.ts) and pages whose actions render PDFs. */
+const PDF_ROUTE_GLOBS = ["/clients/**", "/reports/**", "/visits/**", "/staff/**", "/incidents/**", "/billing/**", "/me/**", "/payroll/**"];
+/** The font files @react-pdf reads at render time, resolved from the project root. */
+const PDF_FONT_FILES = ["./src/fonts/**/*"];
+
 const nextConfig: NextConfig = {
   // Container builds (Dockerfile sets BUILD_STANDALONE=1) emit a self-contained server in
   // .next/standalone. Vercel and local dev keep the default output.
@@ -12,8 +17,11 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   // Bottom-left so the dev indicator never sits on the corner hub (Sept 20, 2026).
   devIndicators: { position: "bottom-left" },
-  // PDF routes load font files from disk at render time; make sure they ship in the serverless bundle.
-  outputFileTracingIncludes: { "/clients/[id]/notes.pdf": ["./src/fonts/**/*"], "/reports/payroll.pdf": ["./src/fonts/**/*"], "/reports/payroll/stubs.pdf": ["./src/fonts/**/*"], "/staff/[id]/pay-stub.pdf": ["./src/fonts/**/*"], "/reports/visits.pdf": ["./src/fonts/**/*"], "/visits/[id]/note.pdf": ["./src/fonts/**/*"], "/clients/[id]/progress-review.pdf": ["./src/fonts/**/*"], "/clients/[id]/audit-packet.pdf": ["./src/fonts/**/*"], "/clients/[id]/agreements/[agreementId]/renewal.pdf": ["./src/fonts/**/*"] },
+  // PDF routes load font files from disk at render time (src/lib/pdf-fonts.ts), so the fonts must be
+  // traced into every serverless bundle that can draw a PDF. Keys are picomatch route globs, so a new
+  // PDF route under any of these areas is covered without editing this file; anything elsewhere fails
+  // src/evv/__tests__/pdf-tracing.test.ts until its area is added to PDF_ROUTE_GLOBS.
+  outputFileTracingIncludes: Object.fromEntries(PDF_ROUTE_GLOBS.map((glob) => [glob, PDF_FONT_FILES])),
   // Defence in depth for a PHI app: no framing by other sites, no MIME sniffing, no plugins, forms
   // and navigations only to ourselves, workers only from our own files (pdf.js), no referrers leaking
   // record URLs. Next's own inline scripts need 'unsafe-inline'; development needs 'unsafe-eval' for HMR.
