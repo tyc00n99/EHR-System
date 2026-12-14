@@ -773,6 +773,12 @@ Tycoon's Thread 3. `apps/mobile/` is a native Expo app (SDK 58, expo-router) for
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Payroll tab on the directory kit (December 14, 2026)
+Built to Tycoon's three Payroll PNGs. `/reports/payroll` (and `/payroll`, which redirects there) renders `reports/payroll/payroll-workspace.tsx` fed by `payrollDirectory(period)` (`src/db/payroll-queries.ts`) and the pure `buildPayrollDirectory` in `src/lib/payroll-directory.ts` (computePay per caregiver, split into workweeks; tests in `payroll-directory.test.ts`). Styles are `payroll.css`, colours only from tokens (`--ok-line`, `--ok-hover`, `--well`, `--rule-strong` were added to globals.css).
+- **A caregiver who is still clocked in can never leave through Payroll.** Their checkbox is a disabled lock, Gross pay reads On hold, and `pushableLines` (payroll-export.ts) drops them from Select all, every CSV (`?format=quickbooks|gusto|adp|standard`, `?staff=` narrows), Close period and the QuickBooks push. There is no clock-out control on this page, by rule.
+- Close period locks the batch for the agency's format; Reopen voids it (settings ability). Push to payroll pushes the whole cleared period to QuickBooks when connected (batches are per period), otherwise downloads the selection's CSV. Stubs: `/reports/payroll/stubs.pdf?period=&staff=`. The period PDF route and `report-pdf.tsx` were left untouched.
+- No middots or pipes in this page's copy; figures are tabular.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

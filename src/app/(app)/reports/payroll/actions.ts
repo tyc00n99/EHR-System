@@ -7,7 +7,7 @@ import { getPayRules } from "@/db/pay-queries";
 import { getPayrollSettings, payrollForPeriod } from "@/db/payroll-queries";
 import { requireAbility } from "@/lib/auth";
 import { payPeriodFromParam } from "@/lib/pay-period";
-import { asProvider, exportProblems } from "@/lib/payroll-export";
+import { asProvider, exportProblems, pushableLines } from "@/lib/payroll-export";
 import { PayrollReconnectError } from "@/lib/payroll-oauth";
 import { PayrollPhiError } from "@/lib/payroll-phi-guard";
 import { assignQuickBooksEmployee, canPushPayroll, pushBatchToQuickBooks, syncQuickBooksEmployees } from "@/lib/quickbooks-payroll";
@@ -26,7 +26,7 @@ export async function lockAndExportPayroll(periodStart: string, providerRaw: str
   const period = payPeriodFromParam(periodStart, await getPayRules());
   if (period.startDate !== periodStart) return { ok: false, error: "That is not the start of a pay period." };
   const settings = await getPayrollSettings();
-  const { lines } = await payrollForPeriod(period, includeHeld);
+  const lines = pushableLines((await payrollForPeriod(period, includeHeld)).lines);
   if (!lines.some((l) => l.regularHours > 0 || l.overtimeHours > 0)) return { ok: false, error: "There are no hours to export for this pay period." };
   const problems = exportProblems(provider, lines, { periodStart: period.startDate, periodEnd: period.endDate, adpCompanyCode: settings.adpCompanyCode });
   if (problems.length) return { ok: false, error: problems.map((p) => p.message).join(" ") };
@@ -105,7 +105,7 @@ export async function pushPayrollToQuickBooks(periodStart: string, includeHeld: 
   if (!user) return { ok: false, error: NEEDS_BOTH };
   const period = payPeriodFromParam(periodStart, await getPayRules());
   if (period.startDate !== periodStart) return { ok: false, error: "That is not the start of a pay period." };
-  const { lines } = await payrollForPeriod(period, includeHeld);
+  const lines = pushableLines((await payrollForPeriod(period, includeHeld)).lines);
   try {
     const r = await pushBatchToQuickBooks({ periodStart: period.startDate, periodEnd: period.endDate, includeHeld, actorUserId: user.id, lines });
     revalidatePath("/reports/payroll");
@@ -118,4 +118,31 @@ export async function pushPayrollToQuickBooks(periodStart: string, includeHeld: 
   } catch (e) {
     return { ok: false, error: friendly(e, "The push to QuickBooks did not finish.") };
   }
+}
+
+export type CloseResult = { ok: true; created: boolean; excluded: number } | { ok: false; error: string };
+
+/**
+ * Close period (Dec 14, 2026): locks the cleared payroll for the period in the agency's default
+ * format, ready hours only. A caregiver still clocked in is left out of the snapshot, never clocked
+ * out here: EVV needs the clock-out to happen at the client's home.
+ */
+export async function closePayPeriod(periodStart: string, providerRaw: string): Promise<CloseResult> {
+  const user = await requireAbility("view_pay");
+  const provider = asProvider(providerRaw);
+  if (!provider) return { ok: false, error: "Choose a payroll format." };
+  const period = payPeriodFromParam(periodStart, await getPayRules());
+  if (period.startDate !== periodStart) return { ok: false, error: "That is not the start of a pay period." };
+  const settings = await getPayrollSettings();
+  const all = (await payrollForPeriod(period, false)).lines;
+  const lines = pushableLines(all);
+  if (!lines.some((l) => l.regularHours > 0 || l.overtimeHours > 0)) return { ok: false, error: "There are no cleared hours to close for this pay period." };
+  const problems = exportProblems(provider, lines, { periodStart: period.startDate, periodEnd: period.endDate, adpCompanyCode: settings.adpCompanyCode });
+  if (problems.length) return { ok: false, error: problems.map((p) => p.message).join(" ") };
+  const { created } = await lockPayrollBatch(await getDb(), user.id, {
+    periodStart: period.startDate, periodEnd: period.endDate, provider, includeHeld: false, lines,
+    companyCode: provider === "adp" ? settings.adpCompanyCode : null, providerBatchId: provider === "adp" ? settings.adpBatchId : null,
+  });
+  revalidatePath("/reports/payroll");
+  return { ok: true, created, excluded: all.length - lines.length };
 }
