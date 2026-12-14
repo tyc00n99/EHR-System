@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
   devIndicators: { position: "bottom-left" },
   // PDF routes load font files from disk at render time; make sure they ship in the serverless bundle.
   outputFileTracingIncludes: { "/clients/[id]/notes.pdf": ["./src/fonts/**/*"], "/reports/payroll.pdf": ["./src/fonts/**/*"], "/reports/payroll/stubs.pdf": ["./src/fonts/**/*"], "/reports/visits.pdf": ["./src/fonts/**/*"], "/visits/[id]/note.pdf": ["./src/fonts/**/*"], "/clients/[id]/progress-review.pdf": ["./src/fonts/**/*"] },
+  outputFileTracingExcludes: { "*": ["./data/pglite/**"] },
   // Defence in depth for a PHI app: no framing by other sites, no MIME sniffing, no plugins, forms
   // and navigations only to ourselves, workers only from our own files (pdf.js), no referrers leaking
   // record URLs. Next's own inline scripts need 'unsafe-inline'; development needs 'unsafe-eval' for HMR.
