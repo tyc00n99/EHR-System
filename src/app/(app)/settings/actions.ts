@@ -108,3 +108,28 @@ export async function saveRoleAbilities(_prev: ActionState, fd: FormData): Promi
   revalidatePath("/", "layout");
   return { ok: true, message: "Roles saved." };
 }
+
+/** One audit entry's Before/After, loaded only when a row is opened (Dec 14, 2026). Secrets never leave the server. */
+export type AuditDiffField = { field: string; before: string | null; after: string | null };
+const SECRET_FIELD = /hash|encrypted|secret|token|password|ssn|signatureCode|unlock|credential_?key/i;
+const showValue = (v: unknown): string | null => {
+  if (v === undefined || v === null || v === "") return null;
+  const s = typeof v === "string" ? v : JSON.stringify(v);
+  return s.length > 160 ? `${s.slice(0, 157)}…` : s;
+};
+export async function auditDiff(id: string): Promise<{ fields: AuditDiffField[] } | { error: string }> {
+  const user = await requireAbility("settings");
+  if (!z.string().uuid().safeParse(id).success) return { error: "Unknown entry" };
+  const db = await getDb();
+  const [row] = await db.select().from(schema.auditLog).where(eq(schema.auditLog.id, id)).limit(1);
+  if (!row) return { error: "Unknown entry" };
+  const before = (row.before ?? {}) as Record<string, unknown>;
+  const after = (row.after ?? {}) as Record<string, unknown>;
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => k !== "updatedAt" && k !== "createdAt" && k !== "organizationId");
+  const changed = row.action === "update" ? keys.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])) : keys;
+  const fields = changed.slice(0, 24).map((k) => SECRET_FIELD.test(k)
+    ? { field: k, before: k in before ? "Hidden" : null, after: k in after ? "Hidden" : null }
+    : { field: k, before: showValue(before[k]), after: showValue(after[k]) });
+  await audited(db, { userId: user.id }).phiAccess({ action: "view", resource: "audit_log", recordId: row.id, meta: { source: "settings_audit_diff" } });
+  return { fields };
+}

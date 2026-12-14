@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { Compass, LogOut, Settings, User } from "lucide-react";
 import { CommandPalette, type PaletteEntry } from "@/components/command-palette";
 import { CornerHub, HereChip, HomeLink, HubProvider } from "@/components/corner-hub";
-import { Icon } from "@/components/icons";
+import { GearMenu, SettingsHotkey } from "@/components/gear-menu";
 import { SectionNav } from "@/components/top-nav";
 import { ModulePanelProvider } from "@/components/module-panel";
 import { Avatar } from "@/components/kit";
@@ -40,7 +40,7 @@ const ROLE_LABEL = { admin: "Admin", supervisor: "Supervisor", dsp: "Caregiver" 
 export function AppShell({ user, orgName, counts, unread, palette, pipeline, children }: { user: CurrentUser; orgName: string; counts: NavCounts; unread: number; palette: PaletteEntry[]; pipeline: { counts: PipelineCounts; pay: PayPeriodCard } | null; children: ReactNode }) {
   const gear = gearGroups(user.abilities);
   // EVVora platform staff get the founder console; an agency's own logins never see it.
-  if (user.isPlatformAdmin) gear.push({ label: "EVVora platform", items: [{ href: "/admin/agencies", label: "Agencies", icon: "globe" }] });
+  if (user.isPlatformAdmin) gear.push({ label: "EVVora Platform", items: [{ href: "/admin/agencies", label: "Agencies", icon: "globe" }] });
   if (pipeline) return <OfficeShell user={user} orgName={orgName} unread={unread} palette={palette} pipeline={pipeline} gear={gear}>{children}</OfficeShell>;
   const names = palette.map((p) => ({ href: p.href, label: p.label }));
   // Caregivers on a phone get the three-tab bar (Shift, My Hub, Messages) in place of the hub and the pill.
@@ -51,6 +51,7 @@ export function AppShell({ user, orgName, counts, unread, palette, pipeline, chi
     <HubProvider homeOpen={!(aiConfigured() && user.abilities.includes("all_clients"))}>
     <div className="app-frame flex h-screen flex-col overflow-hidden bg-page-bg">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-page focus:p-3 focus:text-primary">Skip to content</a>
+      {user.abilities.includes("settings") && <SettingsHotkey />}
 
       <header className="app-strip safe-top relative box-content flex h-[56px] shrink-0 items-center gap-3 border-b border-line-soft px-4 md:px-5">
         {/* A home button, not a logo (user, Sept 21): the product's mark lives on the login page and
@@ -71,23 +72,7 @@ export function AppShell({ user, orgName, counts, unread, palette, pipeline, chi
             and no Assistant button (user, Oct 18, 2026: the assistant lives on the home screen only). */}
         {/* EVVora AI's saved summaries; the pill shows itself on the home workspace only. */}
         {aiConfigured() && user.abilities.includes("all_clients") && <HistoryPill />}
-        {gear.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<button aria-label="Agency setup and reports" title="Setup & reports" className="flex size-9 items-center justify-center rounded-lg text-text hover:bg-tab-hover hover:text-text-strong" />}><Settings className="size-[19px]" /></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              {gear.map((g, i) => (
-                <DropdownMenuGroup key={g.label}>
-                  {i > 0 && <DropdownMenuSeparator />}
-                  <DropdownMenuLabel className="text-[13px] font-medium uppercase tracking-[0.11em] text-hint">{g.label}</DropdownMenuLabel>
-                  {g.items.map((it) => {
-                    const Ic = Icon[it.icon];
-                    return <DropdownMenuItem key={it.href} render={<Link href={it.href} />}><Ic size={16} /> {it.label}</DropdownMenuItem>;
-                  })}
-                </DropdownMenuGroup>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        <GearMenu gear={gear} trigger={<button type="button" aria-label="Agency setup and reports" title="Setup & reports" className="flex size-9 items-center justify-center rounded-lg text-text hover:bg-tab-hover hover:text-text-strong"><Settings className="size-[19px]" /></button>} />
         <DropdownMenu>
           <DropdownMenuTrigger render={<button aria-label="Account" className="flex size-9 items-center justify-center rounded-full hover:bg-tab-hover" />}>
             <Avatar name={user.staffName ?? user.email} size={32} />
@@ -162,6 +147,7 @@ async function OfficeShell({ user, orgName, unread, palette, pipeline, gear, chi
       </div>
       {/* The pinned reference pane: its own scroll, kept across every route change on the left. */}
       <PinnedWorkspacePane />
+      {user.abilities.includes("settings") && <SettingsHotkey />}
       <MessagesPill unread={unread} />
       <Suspense fallback={null}><NotePreview /></Suspense>
       <Toaster position="top-right" richColors closeButton />
