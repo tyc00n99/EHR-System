@@ -1416,6 +1416,61 @@ export const mobileSyncEvents = pgTable(
   (t) => [uniqueIndex("mobile_sync_events_client_idx").on(t.userId, t.clientEventId), index("mobile_sync_events_visit_idx").on(t.visitId)],
 );
 
+/**
+ * What a caregiver's phone sent while the office was changing the same visit (Dec 14, 2026). When
+ * an offline clock-out or note arrives after the office voided, closed or edited that visit, the
+ * sync route never overwrites the office's version: the caregiver's times, note and duties are kept
+ * here, the phone is told `conflict`, and an admin task points the office at it. The client's
+ * signing code is never stored, only whether one was entered.
+ */
+export const mobileSyncConflicts = pgTable(
+  "mobile_sync_conflicts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    staffId: uuid("staff_id").references(() => staff.id),
+    visitId: uuid("visit_id").references(() => visits.id, { onDelete: "set null" }),
+    clientEventId: text("client_event_id").notNull(),
+    kind: text("kind").notNull(),
+    /** voided | closed | edited_by_office | signed_locked */
+    reason: text("reason").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    offline: boolean("offline").notNull().default(false),
+    /** What the caregiver sent: narrative, duties, GPS, the signature mode (never the code). */
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("mobile_sync_conflicts_client_idx").on(t.userId, t.clientEventId), index("mobile_sync_conflicts_visit_idx").on(t.visitId)],
+);
+
+/**
+ * Voice clips a caregiver recorded on the phone during a visit (Dec 14, 2026). The audio lives in
+ * `stored_files`; this row is the index. Additive only: a clip never changes the note or the times.
+ */
+export const visitVoiceClips = pgTable(
+  "visit_voice_clips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    visitId: uuid("visit_id").notNull().references(() => visits.id, { onDelete: "cascade" }),
+    staffId: uuid("staff_id").references(() => staff.id),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    clientEventId: text("client_event_id").notNull(),
+    filePath: text("file_path").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    durationMs: integer("duration_ms"),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+    offline: boolean("offline").notNull().default(false),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("visit_voice_clips_client_idx").on(t.userId, t.clientEventId), index("visit_voice_clips_visit_idx").on(t.visitId)],
+);
+
 // ---------- medications (245D.05) ----------
 
 export const medications = pgTable(

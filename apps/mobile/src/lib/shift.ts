@@ -1,6 +1,7 @@
 import * as Crypto from "expo-crypto";
 import * as Network from "expo-network";
 import { enqueue, kvGet, kvSet } from "./offline-queue";
+import { keepRecording } from "./voice-files";
 import type { Client, Gps, Service, TaskStatus } from "./types";
 
 /**
@@ -43,10 +44,14 @@ async function isOffline(): Promise<boolean> {
   }
 }
 
-/** One tap. GPS is attached when the phone has a fix; with none the visit still starts. */
-export async function clockIn(client: Client, service: Service, gps: Gps | null): Promise<ActiveVisit> {
+/**
+ * One tap. `tappedAt` is the moment the caregiver pressed the button, taken before the GPS wait, so
+ * a slow fix never moves the EVV time. GPS is attached when the phone has a fix (with its accuracy);
+ * with none the visit still starts. The record is on disk before this resolves.
+ */
+export async function clockIn(client: Client, service: Service, gps: Gps | null, tappedAt: Date = new Date()): Promise<ActiveVisit> {
   const clientEventId = Crypto.randomUUID();
-  const recordedAt = new Date().toISOString();
+  const recordedAt = tappedAt.toISOString();
   await enqueue({
     type: "clock_in",
     clientEventId,
@@ -93,11 +98,12 @@ export async function clockOut(
   draft: NoteDraft,
   signature: { mode: "pin"; code: string } | { mode: "unable"; reason: string },
   gps: Gps | null,
+  tappedAt: Date = new Date(),
 ): Promise<void> {
   await enqueue({
     type: "clock_out",
     clientEventId: Crypto.randomUUID(),
-    recordedAt: new Date().toISOString(),
+    recordedAt: tappedAt.toISOString(),
     offline: await isOffline(),
     gps,
     ...(v.visitId ? { visitId: v.visitId } : { clockInEventId: v.clockInEventId ?? undefined }),
@@ -107,4 +113,24 @@ export async function clockOut(
   });
   await kvSet(draftKey(v), null);
   await setActiveVisit(null);
+}
+
+/**
+ * Keeps a spoken note for this visit. The audio is moved into the private queue folder and the
+ * record queued; it is uploaded after the visit's clock-out reaches the agency, then deleted.
+ */
+export async function queueVoiceNote(v: ActiveVisit, tempUri: string, durationMs: number, recordedAt: Date): Promise<void> {
+  const clientEventId = Crypto.randomUUID();
+  const fileUri = keepRecording(tempUri, clientEventId);
+  await enqueue({
+    type: "voice_note",
+    clientEventId,
+    recordedAt: recordedAt.toISOString(),
+    offline: await isOffline(),
+    gps: null,
+    ...(v.visitId ? { visitId: v.visitId } : { clockInEventId: v.clockInEventId ?? undefined }),
+    fileUri,
+    durationMs,
+    mimeType: "audio/m4a",
+  });
 }

@@ -1,3 +1,9 @@
+> **Deprecated. Use [`apps/mobile/`](../apps/mobile/README.md).** This Capacitor shell (a webview
+> around evvorahealth.com) is replaced by the native Expo caregiver app in `apps/mobile/`, which has
+> the encrypted offline queue, Face ID unlock and voice notes. This folder stays, untouched, until
+> the native app is live in the App Store and Google Play; do not build new features here and do
+> not delete it before that cutover.
+
 # EVVora caregiver app (iOS / Android shell)
 
 A Capacitor shell that ships the hosted web app as a store download. The app loads

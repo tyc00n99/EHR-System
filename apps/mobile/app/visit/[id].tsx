@@ -13,6 +13,7 @@ import { useActiveVisit } from "@/lib/use-active-visit";
 import { CodeKeypad } from "@/components/code-keypad";
 import { OfflineBanner } from "@/components/offline-banner";
 import { TimerPill } from "@/components/timer-pill";
+import { VoiceRecorder } from "@/components/voice-recorder";
 import { Button, Card, SectionLabel } from "@/components/ui";
 
 const CHOICES: { key: TaskStatus; label: string }[] = [
@@ -83,7 +84,8 @@ export default function VisitScreen() {
     if (!sigOk) return Alert.alert(mode === "pin" ? "The client's code has 6 digits" : "Say why the client could not sign");
     setBusy(true);
     try {
-      await clockOut(visit, draft, mode === "pin" ? { mode: "pin", code } : { mode: "unable", reason: reason.trim() }, await punchFix(gps));
+      const tappedAt = new Date();
+      await clockOut(visit, draft, mode === "pin" ? { mode: "pin", code } : { mode: "unable", reason: reason.trim() }, await punchFix(gps), tappedAt);
       router.replace("/");
     } catch {
       Alert.alert("Could not clock out", "Try again. Your note is saved on this phone.");
@@ -144,6 +146,9 @@ export default function VisitScreen() {
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
               <Text style={[type.small, figures]}>{draft.narrative.length} / 4000</Text>
               <Button tone="quiet" label="Save note" onPress={() => void saveNote()} disabled={!noteOk} />
+            </View>
+            <View style={{ marginTop: 16 }}>
+              <VoiceRecorder visit={visit} />
             </View>
           </Card>
 

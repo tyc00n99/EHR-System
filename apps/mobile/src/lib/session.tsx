@@ -5,11 +5,19 @@ import { kvGet, kvSet, wipeQueue } from "./offline-queue";
 import { lastPushToken, registerForPush } from "./push";
 import { clearSession, hasFaceIdUnlock, loadSession, readUnlockSecret, saveSession } from "./secure";
 import type { Profile } from "./types";
+import { CAREGIVER_SESSION_MS, localLockState } from "./idle-policy";
+
+/** Last touch anywhere in the app (the root view reports every touch). */
+let lastActiveAt = Date.now();
+export function noteActivity() {
+  lastActiveAt = Date.now();
+}
 
 /**
  * Who is signed in. The shift token lasts 12 hours (the server's limit for caregivers); after 2
- * hours idle the server locks it, and the app also locks itself after 5 minutes in the background
- * or on a cold start. Unlocking is Face ID / Touch ID, which releases a secret the server checks;
+ * hours idle the server locks it, and the phone applies the same two limits itself (idle-policy.ts,
+ * tested against the server's policy) so a phone with no signal still locks on time. It also locks
+ * after 5 minutes in the background or on a cold start. Unlocking is Face ID / Touch ID, which releases a secret the server checks;
  * a lock never loses the visit in progress, which lives on the server and in the encrypted queue.
  */
 
@@ -28,7 +36,6 @@ interface SessionValue {
 }
 
 const Ctx = createContext<SessionValue | null>(null);
-const BACKGROUND_LOCK_MS = 5 * 60_000;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
@@ -36,6 +43,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [faceId, setFaceId] = useState(false);
   const token = useRef<string | null>(null);
   const backgroundAt = useRef<number | null>(null);
+  const signedInAt = useRef<number | null>(null);
 
   /**
    * An expired or revoked session keeps the unsent queue: the caregiver signs in again and it
@@ -43,6 +51,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    */
   const forget = useCallback(async (wipe = false) => {
     token.current = null;
+    signedInAt.current = null;
     setToken(null);
     await clearSession();
     if (wipe) await wipeQueue().catch(() => {});
@@ -55,6 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const s = await loadSession();
       if (!s) return setStatus("signed_out");
       token.current = s.token;
+      signedInAt.current = new Date(s.expiresAt).getTime() - CAREGIVER_SESSION_MS;
       setToken(s.token);
       setProfile(s.profile);
       setFaceId(await hasFaceIdUnlock());
@@ -70,15 +80,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [forget]);
 
   useEffect(() => {
+    const check = () => {
+      if (signedInAt.current == null) return;
+      const st = localLockState({ signedInAt: signedInAt.current, lastActiveAt, backgroundedAt: backgroundAt.current }, Date.now());
+      // 12 hours are up: back to the password screen. Unsent records stay and go after sign-in.
+      if (st === "expired") void forget(false);
+      else if (st === "locked") setStatus((s) => (s === "ready" ? "locked" : s));
+    };
     const sub = AppState.addEventListener("change", (next) => {
       if (next === "background") backgroundAt.current = Date.now();
-      if (next === "active" && backgroundAt.current && Date.now() - backgroundAt.current > BACKGROUND_LOCK_MS) {
-        setStatus((s) => (s === "ready" ? "locked" : s));
+      if (next === "active") {
+        check();
+        backgroundAt.current = null;
       }
-      if (next === "active") backgroundAt.current = null;
     });
-    return () => sub.remove();
-  }, []);
+    const timer = setInterval(check, 60_000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [forget]);
 
   const finish = useCallback(async (r: { token: string; unlockSecret: string; expiresAt: string; profile: Profile }) => {
     const owner = await kvGet<string>("owner").catch(() => null);
@@ -86,6 +107,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await kvSet("owner", r.profile.staffId).catch(() => {});
     const { faceId: on } = await saveSession(r);
     token.current = r.token;
+    signedInAt.current = new Date(r.expiresAt).getTime() - CAREGIVER_SESSION_MS;
+    noteActivity();
     setToken(r.token);
     setProfile(r.profile);
     setFaceId(on);
@@ -121,6 +144,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           return "signed_out";
         }
       }
+      noteActivity();
       setStatus("ready");
       void registerForPush();
       return "ok";
