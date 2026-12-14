@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s | EVVora",
   },
   description:
-    "EVVora is the record Minnesota 245D agencies run on. Visits are verified, service notes stay honest, and MN-ITS 837P claim batches leave in minutes instead of a weekend.",
+    "EVVora is the shared workspace Minnesota 245D agencies run on. Visits are verified, service notes stay honest, and MN-ITS 837P claims leave in minutes.",
   openGraph: {
     title: "EVVora: EVV, service notes & billing for Minnesota 245D agencies",
     description:
@@ -23,11 +23,11 @@ export const metadata: Metadata = {
 
 export default function MarketingLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="evvora-marketing min-h-screen bg-white text-[#1A1816] antialiased selection:bg-[#FDF2EE] selection:text-[#8F3F29]">
+    <div className="evvora-marketing min-h-screen bg-white text-[#050505] antialiased selection:bg-[#EAEAE8] selection:text-[#050505]">
       <DemoDialogProvider>
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#231F1D] focus:px-3.5 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[#050505] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
         >
           Skip to content
         </a>

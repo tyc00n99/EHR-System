@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { RotateCcw } from "lucide-react";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { Pause, Play, RotateCcw } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { Button } from "@/components/arc/button/button";
 import { useDemoDialog } from "./demo-dialog";
 import styles from "./billing-stopwatch-race.module.css";
 
@@ -128,7 +127,13 @@ function createSpringRunner(panelEl: HTMLElement, pointerEl: HTMLElement, ringEl
   };
 }
 
-export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
+export function BillingStopwatchRace({
+  id = "billing-race",
+  framed = false,
+}: {
+  id?: string;
+  framed?: boolean;
+}) {
   const { openDemo } = useDemoDialog();
   const reducedMotion = useReducedMotion() ?? false;
   const reducedRef = useRef(reducedMotion);
@@ -137,7 +142,6 @@ export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
     reducedRef.current = reducedMotion;
   }, [reducedMotion]);
 
-  const [rate, setRate] = useState(1);
   const rateRef = useRef(1);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -153,7 +157,9 @@ export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
   const evClockRef = useRef<HTMLElement>(null);
   const evStatusRef = useRef<HTMLSpanElement>(null);
   const demoBtnWrapRef = useRef<HTMLDivElement>(null);
-  const playBtnRef = useRef<HTMLButtonElement>(null);
+  const playLabelRef = useRef<HTMLSpanElement>(null);
+  const playIconPauseRef = useRef<SVGSVGElement>(null);
+  const playIconPlayRef = useRef<SVGSVGElement>(null);
   const scrubRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
@@ -559,10 +565,12 @@ export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
       if (knobRef.current) knobRef.current.style.left = `${ratio * 100}%`;
       scrubRef.current?.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
       if (timeRef.current) timeRef.current.textContent = `${fmtBar(elapsed)} / ${fmtBar(TOTAL_DURATION)}`;
-      if (playBtnRef.current) {
-        playBtnRef.current.textContent =
-          elapsed >= TOTAL_DURATION ? "↻ Replay" : playing ? "Ⅱ Pause" : elapsed > 0 ? "▶ Resume" : "▶ Start";
+      if (playLabelRef.current) {
+        playLabelRef.current.textContent =
+          elapsed >= TOTAL_DURATION ? "Replay" : playing ? "Pause" : elapsed > 0 ? "Resume" : "Play";
       }
+      playIconPauseRef.current?.classList.toggle("hidden", !playing || elapsed >= TOTAL_DURATION);
+      playIconPlayRef.current?.classList.toggle("hidden", playing && elapsed < TOTAL_DURATION);
     }
 
     function tick(now: number) {
@@ -679,76 +687,48 @@ export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
     return clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
   };
 
-  const setPlaybackRate = (next: number) => {
-    rateRef.current = next;
-    setRate(next);
-  };
-
-  return (
-    <section id={id} ref={rootRef} className={`${styles.studio} space-y-4`}>
-      {/* Scoreboard & Controls */}
-      <div className="evvora-card p-4 sm:p-5 space-y-3.5">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded-full bg-[#FDF2EE] px-2.5 py-0.5 text-xs font-semibold text-[#8F3F29]">
-                MN&#8209;ITS vs. EVVora
-              </span>
-              <span className="text-xs text-[#68625A]">
-                Full-screen sequential walkthrough &middot; Click either stopwatch card to jump
-              </span>
-            </div>
-            <h2 className="evvora-display text-2xl sm:text-[28px] font-medium tracking-[-0.02em] text-[#1A1816] mt-1.5 leading-[1.15]">
-              MN&#8209;ITS takes 0:16.5 just for 2 lines — EVVora sends all 20 in 0:04.8.
-            </h2>
+  const innerContent = (
+    <div className={`${styles.studio} space-y-3`}>
+      {/* Crisp macOS-style Notion Window Header & Head-to-Head Stopwatch Strip */}
+      <div className="rounded-2xl border border-[#E6E5E3] bg-white/95 p-3 sm:p-4 space-y-3 shadow-[0_8px_28px_-12px_rgba(5,5,5,0.12)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5" aria-hidden="true">
+              <span className="size-2.5 rounded-full bg-[#E6E5E3]" />
+              <span className="size-2.5 rounded-full bg-[#E6E5E3]" />
+              <span className="size-2.5 rounded-full bg-[#E6E5E3]" />
+            </span>
+            <span className="text-xs font-medium text-[#555555] truncate">
+              MN&#8209;ITS vs. EVVora &middot; 20 verified 245D lines
+            </span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-[#8C857D] mr-1">Speed:</span>
-            {[
-              { val: 0.25, label: "0.25×" },
-              { val: 1, label: "1×" },
-              { val: 1.5, label: "1.5×" },
-            ].map((opt) => (
-              <button
-                key={opt.val}
-                type="button"
-                aria-pressed={rate === opt.val}
-                onClick={() => setPlaybackRate(opt.val)}
-                className={`evvora-pressable rounded-lg px-2.5 py-1 font-medium border ${
-                  rate === opt.val
-                    ? "border-[#231F1D] bg-[#231F1D] text-white"
-                    : "border-[#ECEBE9] bg-white text-[#46413C] hover:bg-[#F6F6F7]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-mono text-[#6B6B6B] hidden sm:inline">0:16.5 for 2 lines vs. 0:04.8 for all 20</span>
           </div>
         </div>
 
         {/* Head-to-Head Clickable Stopwatch Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 pt-3 border-t border-[#F2F1F0] text-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 text-xs">
           <button
             ref={cardMnRef}
             type="button"
             onClick={() => controllerRef.current?.jumpTo(0)}
-            className={`${styles.scoreCard} ${styles.scoreCardActive} flex items-center justify-between gap-2 rounded-xl bg-[#F6F6F7] px-3.5 py-2.5 border-0`}
+            className={`${styles.scoreCard} ${styles.scoreCardActive} flex items-center justify-between gap-2 rounded-xl bg-[#FBFBFB] px-3.5 py-2.5`}
           >
             <span className="min-w-0 truncate">
-              <strong className="text-[#205496]">01 &middot; MN&#8209;ITS Manual</strong>{" "}
-              <span ref={mnStatusRef} className="text-[#68625A]">
+              <strong className="text-[#111111]">01 &middot; MN&#8209;ITS Portal</strong>{" "}
+              <span ref={mnStatusRef} className="text-[#6B6B6B]">
                 Line 1 of 20 &middot; Keying Date From
               </span>
             </span>
-            <strong ref={mnClockRef} className="font-mono text-base text-[#A62B2B] shrink-0">
+            <strong ref={mnClockRef} className="font-mono text-sm font-semibold text-[#A62B2B] shrink-0">
               0:00.0
             </strong>
           </button>
 
           <div
             ref={cardEvWrapRef}
-            className={`${styles.scoreCard} flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#FDF2EE] px-3.5 py-2.5`}
+            className={`${styles.scoreCard} flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F6F5F4] px-3.5 py-2.5`}
           >
             <button
               type="button"
@@ -756,46 +736,46 @@ export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
               className="flex-1 min-w-0 flex items-center justify-between gap-2 bg-transparent border-0 p-0 text-left cursor-pointer"
             >
               <span className="min-w-0 truncate">
-                <strong className="text-[#1A1816]">02 &middot; EVVora</strong>{" "}
-                <span ref={evStatusRef} className="text-[#8F3F29]">
+                <strong className="text-[#050505]">02 &middot; EVVora Billing</strong>{" "}
+                <span ref={evStatusRef} className="text-[#555555]">
                   Up next &middot; 20 clean lines ready
                 </span>
               </span>
-              <strong ref={evClockRef} className="font-mono text-base text-[#8F3F29] shrink-0">
+              <strong ref={evClockRef} className="font-mono text-sm font-semibold text-[#050505] shrink-0">
                 0:00.0
               </strong>
             </button>
             <div ref={demoBtnWrapRef} className="hidden">
-              <Button
+              <button
                 type="button"
-                variant="primary"
-                size="sm"
                 onClick={() => openDemo("Watched MN-ITS vs. EVVora stopwatch race")}
-                className="!h-7 !min-h-7 !rounded-[8px] !bg-[#231F1D] !border-[#231F1D] !px-3 !text-xs !text-white"
+                className="notion-press inline-flex items-center rounded-full bg-[#050505] px-3 py-1 text-xs font-medium text-white hover:bg-[#232323]"
               >
-                Book a demo — under 1 min &rarr;
-              </Button>
+                Book a demo &rarr;
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Frosted Scrubbable Playback Bar */}
-        <div className={`${styles.frostedBar} rounded-xl px-3 py-2 flex items-center gap-2.5 text-xs`}>
+        {/* Clean Notion Scrub Bar & Circular Controls */}
+        <div className="flex items-center gap-2.5 pt-0.5 text-xs">
           <button
-            ref={playBtnRef}
             type="button"
             onClick={() => controllerRef.current?.togglePlay()}
-            className="evvora-pressable rounded-lg px-2.5 py-1 font-semibold text-[#8F3F29] hover:bg-[#FDF2EE] min-w-[84px] text-left"
+            aria-label="Play or pause walkthrough"
+            className="notion-press inline-flex items-center gap-1.5 rounded-full border border-[#E6E5E3] bg-white px-3 py-1 font-medium text-[#111111] hover:bg-[#F3F3F2]"
           >
-            ▶ Start
+            <Pause ref={playIconPauseRef} className="size-3 hidden" aria-hidden="true" />
+            <Play ref={playIconPlayRef} className="size-3" aria-hidden="true" />
+            <span ref={playLabelRef}>Play</span>
           </button>
           <button
             type="button"
             onClick={() => controllerRef.current?.restart()}
             aria-label="Replay walkthrough"
-            className="evvora-pressable inline-flex items-center justify-center rounded-lg p-1.5 text-[#8F3F29] hover:bg-[#FDF2EE]"
+            className="notion-press inline-flex size-7 items-center justify-center rounded-full border border-[#E6E5E3] bg-white text-[#111111] hover:bg-[#F3F3F2]"
           >
-            <RotateCcw className="size-3.5" aria-hidden="true" />
+            <RotateCcw className="size-3" aria-hidden="true" />
           </button>
           <div
             ref={scrubRef}
@@ -831,7 +811,7 @@ export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
             <div ref={ticksRef} className="pointer-events-none absolute inset-0" />
             <div ref={knobRef} className={styles.scrubKnob} />
           </div>
-          <span ref={timeRef} className="font-mono text-xs text-[#68625A] whitespace-nowrap">
+          <span ref={timeRef} className="font-mono text-xs text-[#6B6B6B] whitespace-nowrap">
             0:00 / 0:23
           </span>
         </div>
@@ -1076,7 +1056,7 @@ export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
           {/* Real BillingWorkspaceView */}
           <div className="p-4 sm:p-6 space-y-4 flex-1 pb-16 min-w-0">
             <div className="flex flex-wrap items-center gap-3 min-w-0">
-              <h3 className="evvora-display text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-[#1A1816] mr-auto m-0">
+              <h3 className="font-[var(--font-newsreader),Georgia,serif] text-[28px] font-medium leading-[1.12] tracking-[-0.02em] text-[#1A1816] mr-auto m-0">
                 Billing
               </h3>
               <nav className={styles.evSegNav} aria-label="Billing tabs">
@@ -1269,6 +1249,18 @@ export function BillingStopwatchRace({ id = "billing-race" }: { id?: string }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+
+  return (
+    <section id={id} ref={rootRef}>
+      {framed ? (
+        <div className="notion-hero-backdrop rounded-[24px] p-3 sm:p-6 lg:p-8 shadow-[0_24px_64px_-24px_rgba(5,5,5,0.2)]">
+          {innerContent}
+        </div>
+      ) : (
+        innerContent
+      )}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button, type ButtonProps } from "@/components/arc/button/button";
+import { Button } from "@/components/arc/button/button";
 import { useDemoDialog } from "./demo-dialog";
 
 export function OpenDemoButton({
@@ -13,24 +13,26 @@ export function OpenDemoButton({
 }: {
   note?: string;
   children: ReactNode;
-  variant?: ButtonProps["variant"];
-  size?: ButtonProps["size"];
+  variant?: "primary" | "secondary" | "surface";
+  size?: "sm" | "md" | "lg";
   className?: string;
 }) {
   const { openDemo } = useDemoDialog();
 
-  const defaultVariantStyles =
+  const styleClass =
     variant === "primary"
-      ? "!rounded-[11px] !bg-[#231F1D] !border-[#231F1D] !text-white"
-      : "!rounded-[11px] !border-[#ECEBE9] !bg-white !text-[#1A1816]";
+      ? "!rounded-full !bg-[#050505] !border-[#050505] !text-white hover:!bg-[#232323]"
+      : variant === "surface"
+        ? "!rounded-full !bg-white !border-[#E6E5E3] !text-[#111111] hover:!bg-[#FBFBFB]"
+        : "!rounded-full !bg-[#F3F3F2] !border-transparent !text-[#111111] hover:!bg-[#E7E6E4]";
 
   return (
     <Button
       type="button"
-      variant={variant}
+      variant={variant === "primary" ? "primary" : "secondary"}
       size={size}
       onClick={() => openDemo(note)}
-      className={`${defaultVariantStyles} ${className ?? ""}`}
+      className={`!px-5 !font-medium ${styleClass} ${className ?? ""}`}
     >
       {children}
     </Button>

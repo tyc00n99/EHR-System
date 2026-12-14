@@ -1,37 +1,30 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
-import Accordion from "@/components/arc/accordion/accordion";
 import { BillingStopwatchRace } from "@/components/marketing/billing-stopwatch-race";
 import { WorkflowTour } from "@/components/marketing/workflow-tour";
-import { ScreensGallery } from "@/components/marketing/screens-gallery";
-import { PricingCalculator } from "@/components/marketing/pricing-calculator";
+import { HubDiagram } from "@/components/marketing/hub-diagram";
+import { ScreensDeck } from "@/components/marketing/screens-deck";
+import { NotionFaq } from "@/components/marketing/notion-faq";
 import { OpenDemoButton } from "@/components/marketing/open-demo-button";
 import { Reveal } from "@/components/marketing/reveal";
 
-const PROOF_ITEMS = [
-  "Built for Minnesota Chapter 245D",
-  "HHAeXchange v2 EVV",
-  "MN‑ITS 837P claims",
-  "$325/mo first 5 users",
-  "$0 implementation",
-] as const;
+export const metadata: Metadata = {
+  title: { absolute: "EVVora: EVV, service notes & billing for Minnesota 245D agencies" },
+};
 
-const PROBLEMS = [
+const ARCHITECTURE_PILLARS = [
   {
-    num: "01",
-    title: "Copy‑paste notes that fail a DHS audit",
-    body: "When Tuesday’s note reads like Monday’s, a licensor sees cloned documentation, not care. One pattern can put months of billing at risk.",
+    title: "Know what happened on shift",
+    body: "GPS clock-ins, Face ID client signatures, and MAR marks stay linked to every service note automatically.",
   },
   {
-    num: "02",
-    title: "Weak sign‑ins and HHAeXchange gaps",
-    body: "A shared phone, a missing client code, a visit that never reached the aggregator. Each one drags your EVV compliance toward the 80% wall.",
+    title: "Do the documentation once",
+    body: "Every signed daily note already carries its verified 15-minute units, HCPCS code, and modifiers.",
   },
   {
-    num: "03",
-    title: "Hand‑keying MN‑ITS eats every Friday",
-    body: "Fifteen‑minute units, HCPCS codes, and modifiers typed one claim at a time — then typed again when a denial comes back.",
+    title: "Reclaim your Fridays",
+    body: "Stop re-keying lines one by one into MN‑ITS or scrambling before a Minnesota DHS licensor visit.",
   },
 ] as const;
 
@@ -39,201 +32,220 @@ const HOME_FAQS = [
   {
     title: "How does the client signature work?",
     content:
-      "At clock-out the caregiver hands over the phone. The client signs with Face ID on a passkey they enrolled themselves, or enters a private signing code only they know. The code rotates and nobody in the office can type it for them. Until the client signs, the shift stays out of payroll and out of billing.",
+      "At clock-out the caregiver hands over the phone. The client signs with Face ID on a passkey they enrolled themselves, or enters a private code only they know. The code rotates and nobody in the office can type it for them. Until the client signs, the shift stays out of payroll and billing.",
   },
   {
     title: "Does EVVora AI write things that didn’t happen?",
     content:
-      "No. It only works from what the caregiver marked during the visit: supports given, outcomes worked on, medications recorded, and units worked. The caregiver reads the draft, edits it, and signs it. Missing details become blanks to fill, not guesses.",
+      "No. It only works from what the caregiver marked during the visit: supports given, outcomes worked on, medications recorded, and units worked. Missing details stay blanks for the caregiver to fill — never guesses.",
   },
   {
     title: "What does the note audit tracker look for?",
     content:
-      "Each draft is compared with the same client’s recent 14 days of notes. Lines that repeat earlier shifts are highlighted, and a note that is mostly copied is held before it can be submitted, so the caregiver describes the visit that actually happened.",
+      "Each draft is compared against the same client’s last 14 days of notes. Repeated sentences are highlighted, and a cloned note is held before submission so the caregiver describes the visit that actually happened.",
   },
   {
     title: "Do we still need to work in HHAeXchange?",
     content:
-      "EVVora sends visits to the HHAeXchange aggregator through its v2 API at clock-out and shows your compliance against the 80% threshold. Rejections come back into your review queue with the reason, and you resend from there with the right reason code.",
+      "EVVora transmits verified visits to HHAeXchange via its v2 API at clock-out and tracks your score against the 80% mandate. Rejections land in your review queue with plain-language fixes and original clock times intact.",
   },
   {
     title: "How do claims reach MN‑ITS?",
     content:
-      "Signed, verified shifts become 837P claim lines with the right HCPCS codes, modifiers, and 15-minute units. You review the batch and send it through our clearinghouse partner, Waystar, or export and bill MN-ITS by hand at $0 extra charge.",
+      "Signed shifts become scrubbed 837P claim lines. Send them straight through Waystar at $0.75 a clean line, or export your batch and bill MN‑ITS by hand at $0 extra charge.",
   },
   {
-    title: "How long does it take to get started?",
+    title: "How long does setup take and what does implementation cost?",
     content:
-      "Days, and implementation is $0. Upload your DHS service agreements and referral packets and EVVora reads them to fill in clients and authorizations. Caregivers learn three things: clock in, write the note, hand the phone to the client.",
+      "Days, and implementation is $0. Upload your DHS service agreements and referral packets and EVVora reads them to fill in clients and authorizations for you to confirm.",
   },
 ];
 
-export const metadata: Metadata = {
-  title: { absolute: "EVVora: EVV, service notes & billing for Minnesota 245D agencies" },
-};
-
 export default function HomePage() {
   return (
-    <div className="space-y-20 sm:space-y-28 pb-20 sm:pb-28">
-      {/* Framed Editorial Hero (Arc UI framed surface + EVVora Option 1W) */}
-      <section className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-8">
-        <div className="evvora-framed-hero rounded-[28px] px-5 py-12 sm:px-12 sm:py-16 lg:py-20 text-center">
-          <div className="mx-auto max-w-3xl space-y-6">
-            <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-medium text-[#46413C] shadow-[0_0_0_1px_rgba(24,22,21,0.08),0_2px_8px_rgba(24,22,21,0.04)]">
-              <span className="size-2 shrink-0 rounded-full bg-[#2F6B4F]" aria-hidden="true" />
-              <span className="font-mono text-[11px] font-semibold text-[#68625A] whitespace-nowrap">9:41 AM</span>
-              <span>Clock&#8209;in verified, GPS matched at the client’s home</span>
-            </div>
-
-            <h1 className="evvora-display text-4xl sm:text-5xl lg:text-[56px] font-medium tracking-[-0.025em] text-[#1A1816] leading-[1.06]">
-              You care for your clients.
-              <br />
-              <span className="text-[#8F3F29]">We handle EVV, notes &amp; billing.</span>
-            </h1>
-
-            <p className="evvora-prose mx-auto text-base sm:text-lg leading-[1.6] text-[#68625A]">
-              EVVora is the record Minnesota 245D agencies run on. Visits are verified, service notes stay honest, and claims leave for MN&#8209;ITS in minutes instead of a weekend.
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <OpenDemoButton note="Hero CTA" className="!px-5">
-                See it in action
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </OpenDemoButton>
-              <a
-                href="#billing-race"
-                className="evvora-pressable inline-flex min-h-[2.75rem] items-center justify-center gap-2 rounded-[11px] bg-white px-5 text-sm font-medium text-[#1A1816] shadow-[0_0_0_1px_rgba(24,22,21,0.09),0_1px_3px_rgba(24,22,21,0.04)] hover:bg-[#FAFAFA]"
-              >
-                Watch MN&#8209;ITS vs. EVVora
-              </a>
-            </div>
+    <div className="bg-white pb-24 sm:pb-32">
+      {/* 1. Centered Giant Hero (exact notion.com alignment & density) */}
+      <section className="mx-auto max-w-6xl px-4 pt-12 sm:px-6 lg:px-8 sm:pt-16 text-center">
+        <div className="mx-auto max-w-3xl space-y-5">
+          <h1 className="notion-h1 text-5xl sm:text-6xl lg:text-[68px]">
+            You care for your clients.
+            <br />
+            We handle EVV, notes &amp; billing.
+          </h1>
+          <p className="notion-prose mx-auto text-base sm:text-xl text-[#555555] leading-relaxed">
+            EVVora is the shared workspace Minnesota 245D agencies run on — verified visits, honest notes, and MN&#8209;ITS batches in minutes.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <OpenDemoButton variant="primary" note="Hero CTA">
+              See it in action
+            </OpenDemoButton>
+            <a
+              href="#billing-race"
+              className="notion-press notion-pill-secondary min-h-[2.75rem] px-5 text-sm"
+            >
+              Watch MN&#8209;ITS vs. EVVora
+            </a>
           </div>
+        </div>
 
-          <ul className="mx-auto mt-10 flex max-w-4xl flex-wrap items-center justify-center gap-x-6 gap-y-2.5 border-t border-[#ECEBE9]/80 pt-6 text-xs font-medium text-[#46413C]">
-            {PROOF_ITEMS.map((item) => (
-              <li key={item} className="inline-flex items-center gap-1.5">
-                <Check className="size-3.5 text-[#B85A3F]" aria-hidden="true" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
+        {/* 2. Hero Product Frame (Painterly Notion backdrop framing live MN-ITS vs. EVVora race) */}
+        <div className="mt-12 sm:mt-14 text-left">
+          <BillingStopwatchRace id="billing-race" framed />
         </div>
       </section>
 
-      {/* Centerpiece Sequential Proof: Full-Screen MN-ITS vs. EVVora Stopwatch Race */}
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <Reveal>
-          <BillingStopwatchRace id="billing-race" />
-        </Reveal>
-      </div>
-
-      {/* Problem Section */}
-      <section id="problem" className="mx-auto max-w-6xl px-4 sm:px-6 space-y-8">
-        <Reveal>
-          <div className="space-y-2.5">
-            <span className="evvora-eyebrow">The problem</span>
-            <h2 className="evvora-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-[#1A1816] leading-[1.12]">
-              Good care, buried under paperwork that bites back.
-            </h2>
-            <p className="evvora-prose text-sm sm:text-base text-[#68625A]">
-              Three things quietly cost 245D agencies their license reviews, their EVV compliance score, and their Fridays.
-            </p>
-          </div>
-        </Reveal>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {PROBLEMS.map((p, idx) => (
-            <Reveal key={p.num} delay={idx * 0.05}>
-              <article className="evvora-card evvora-card-interactive h-full p-6 space-y-3">
-                <span className="font-mono text-xs font-semibold text-[#8F3F29]">{p.num}</span>
-                <h3 className="evvora-display text-xl font-medium text-[#1A1816] leading-[1.25]">{p.title}</h3>
-                <p className="text-sm leading-relaxed text-[#68625A]">{p.body}</p>
-              </article>
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      {/* 5-Step Interactive Arc UI Product Tour */}
-      <section className="mx-auto max-w-6xl px-4 sm:px-6">
+      {/* 3. Interactive Storyboard + Borderless 3-Col Feature Trio */}
+      <section className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-24 sm:pt-32">
         <Reveal>
           <WorkflowTour />
         </Reveal>
       </section>
 
-      {/* Real Software Screens */}
-      <section className="mx-auto max-w-6xl px-4 sm:px-6">
+      {/* 4. Notion Architecture Section: "All your context, in one place." */}
+      <section className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-24 sm:pt-32 space-y-12">
         <Reveal>
-          <ScreensGallery />
-        </Reveal>
-      </section>
-
-      {/* Open Pricing Calculator */}
-      <section className="mx-auto max-w-6xl px-4 sm:px-6 space-y-6">
-        <Reveal>
-          <div className="space-y-2">
-            <span className="evvora-eyebrow">Pricing</span>
-            <h2 className="evvora-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-[#1A1816] leading-[1.12]">
-              One price, out in the open.
-            </h2>
+          <div className="space-y-8">
+            <h2 className="notion-h2 text-3xl sm:text-5xl">All your 245D records, in one place.</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+              {ARCHITECTURE_PILLARS.map((item) => (
+                <div key={item.title} className="space-y-1.5">
+                  <h3 className="text-base font-semibold tracking-[-0.015em] text-[#050505]">{item.title}</h3>
+                  <p className="text-sm leading-[1.55] text-[#555555]">{item.body}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </Reveal>
+
         <Reveal>
-          <PricingCalculator />
+          <HubDiagram />
         </Reveal>
       </section>
 
-      {/* Core FAQ Accordion */}
-      <section id="faq" className="mx-auto max-w-6xl px-4 sm:px-6">
+      {/* 5. Horizontal Software Showcase Carousel: "The real product, not a mockup." */}
+      <section className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-24 sm:pt-32">
         <Reveal>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-            <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-3">
-              <span className="evvora-eyebrow">FAQ</span>
-              <h2 className="evvora-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-[#1A1816] leading-[1.12]">
-                The usual questions.
-              </h2>
-              <p className="text-sm leading-relaxed text-[#68625A]">
-                Clear answers about client passkeys, 245D AI rules, HHAeXchange sync, and MN&#8209;ITS claims.
+          <ScreensDeck />
+        </Reveal>
+      </section>
+
+      {/* 6. Open Pricing Preview (Notion 2-card split leading to /pricing) */}
+      <section className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-24 sm:pt-32 space-y-8">
+        <Reveal>
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-2">
+              <h2 className="notion-h2 text-3xl sm:text-5xl">One price, out in the open.</h2>
+              <p className="notion-prose text-base text-[#555555]">
+                Every clinical, EVV, and personnel module included. Implementation is $0.
               </p>
+            </div>
+            <Link
+              href="/pricing"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#050505] hover:opacity-70"
+            >
+              <span>Open pricing calculator &amp; plan matrix</span>
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </Reveal>
+
+        <Reveal>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="rounded-[24px] border border-[#E6E5E3] bg-white p-7 sm:p-8 flex flex-col justify-between gap-6">
+              <div className="space-y-3">
+                <div className="text-sm font-semibold text-[#050505]">Agency subscription</div>
+                <div className="notion-tnum flex items-baseline gap-2">
+                  <span className="text-4xl font-bold tracking-[-0.03em] text-[#050505]">$325</span>
+                  <span className="text-sm text-[#6B6B6B]">/ month for your first 5 users</span>
+                </div>
+                <p className="text-sm text-[#555555] leading-relaxed">
+                  Add users for $65/month each. Count staff or clients — whichever suits your agency best.
+                </p>
+                <ul className="space-y-2 pt-2 text-sm text-[#111111]">
+                  <li className="flex items-center gap-2">
+                    <Check className="size-4 shrink-0 text-[#050505]" strokeWidth={2.2} aria-hidden="true" />
+                    <span>EVV, service notes, MAR, staff files, and payroll hours</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="size-4 shrink-0 text-[#050505]" strokeWidth={2.2} aria-hidden="true" />
+                    <span>$0 implementation &amp; DHS agreement reader</span>
+                  </li>
+                </ul>
+              </div>
               <Link
-                href="/questions"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8F3F29] hover:text-[#1A1816]"
+                href="/pricing"
+                className="notion-press notion-pill-secondary h-10 w-full text-sm"
               >
-                Read all questions
-                <ArrowRight className="size-3.5" aria-hidden="true" />
+                Estimate your agency total
               </Link>
             </div>
 
-            <div className="lg:col-span-8">
-              <Accordion items={HOME_FAQS} defaultOpen={0} size="lg" />
+            <div className="rounded-[24px] bg-[#F6F5F4] p-7 sm:p-8 flex flex-col justify-between gap-6">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-[#050505]">MN&#8209;ITS 837P clearinghouse</span>
+                  <span className="rounded-full bg-[#050505] px-2.5 py-0.5 text-[11px] font-medium text-white">
+                    Optional
+                  </span>
+                </div>
+                <div className="notion-tnum flex items-baseline gap-2">
+                  <span className="text-4xl font-bold tracking-[-0.03em] text-[#050505]">$0.75</span>
+                  <span className="text-sm text-[#555555]">/ clean claim line via Waystar</span>
+                </div>
+                <p className="text-sm text-[#555555] leading-relaxed">
+                  Send scrubbed batches straight to MN&#8209;ITS in two clicks with automatic remittances, or export files and bill by hand for $0.
+                </p>
+                <ul className="space-y-2 pt-2 text-sm text-[#111111]">
+                  <li className="flex items-center gap-2">
+                    <Check className="size-4 shrink-0 text-[#050505]" strokeWidth={2.2} aria-hidden="true" />
+                    <span>No per-claim charge if you export &amp; bill manually</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className="size-4 shrink-0 text-[#050505]" strokeWidth={2.2} aria-hidden="true" />
+                    <span>Unsigned or unverified shifts automatically held back</span>
+                  </li>
+                </ul>
+              </div>
+              <OpenDemoButton variant="primary" note="Home pricing CTA" className="w-full !h-10 !min-h-10 !text-sm">
+                See EVVora in action
+              </OpenDemoButton>
             </div>
           </div>
         </Reveal>
       </section>
 
-      {/* Final Framed CTA */}
-      <section className="mx-auto max-w-6xl px-4 sm:px-6">
+      {/* 7. Notion Hairline FAQ Section */}
+      <section id="faq" className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pt-24 sm:pt-32">
         <Reveal>
-          <div className="evvora-framed-hero rounded-[28px] px-6 py-14 sm:px-12 sm:py-16 text-center space-y-6">
-            <span className="evvora-eyebrow">From verified shifts to a submitted batch</span>
-            <div className="evvora-display evvora-tnum text-5xl sm:text-6xl font-medium tracking-[-0.03em] text-[#1A1816]">
-              &lt;&thinsp;5&nbsp;min
-            </div>
-            <p className="evvora-prose mx-auto text-base sm:text-lg text-[#68625A] leading-relaxed">
-              That’s how long it takes to turn a pay period of verified 245D shifts into an MN&#8209;ITS claim batch. The rest of Friday is yours.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <OpenDemoButton note="Final CTA walkthrough">
-                See it in action
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </OpenDemoButton>
-              <Link
-                href="/login"
-                className="evvora-pressable inline-flex min-h-[2.75rem] items-center justify-center rounded-[11px] bg-white px-5 text-sm font-medium text-[#1A1816] shadow-[0_0_0_1px_rgba(24,22,21,0.09)] hover:bg-[#FAFAFA]"
-              >
-                Staff sign in
+          <div className="max-w-3xl space-y-6">
+            <h2 className="notion-h2 text-3xl sm:text-4xl">Questions &amp; answers</h2>
+            <NotionFaq items={HOME_FAQS} defaultOpen={0} />
+            <p className="text-sm text-[#555555]">
+              Have more questions?{" "}
+              <Link href="/questions" className="underline underline-offset-4 text-[#050505] hover:opacity-70">
+                Read all eight agency answers here.
               </Link>
-            </div>
+            </p>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* 8. Bottom Centered Notion Conversion Band */}
+      <section className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pt-24 sm:pt-32 text-center space-y-5">
+        <Reveal>
+          <h2 className="notion-h1 text-4xl sm:text-6xl">
+            Run your 245D agency on one record.
+          </h2>
+          <p className="notion-prose mx-auto mt-3 text-base sm:text-lg text-[#555555]">
+            Turn verified shifts into an MN&#8209;ITS batch in under five minutes. The rest of Friday is yours.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-6">
+            <OpenDemoButton variant="primary" note="Bottom CTA">
+              See it in action
+            </OpenDemoButton>
+            <OpenDemoButton variant="secondary" note="Bottom request demo">
+              Request a demo
+            </OpenDemoButton>
           </div>
         </Reveal>
       </section>

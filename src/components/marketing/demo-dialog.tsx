@@ -68,7 +68,7 @@ export function DemoDialogProvider({ children }: { children: ReactNode }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard may be unavailable; email link stays visible.
+      // Clipboard may be unavailable; mailto draft stays available.
     }
   };
 
@@ -77,17 +77,17 @@ export function DemoDialogProvider({ children }: { children: ReactNode }) {
       {children}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          title={submitted ? "Draft ready for demo@evvora.com" : "See EVVora in action"}
+          title={submitted ? "Draft ready for demo@evvora.com" : "Request a walkthrough"}
           description={
             submitted
-              ? "Your email app should open with your agency details prefilled. If nothing opened, copy demo@evvora.com below."
-              : "A 20-minute walkthrough on your own service codes. Implementation is $0."
+              ? "Your email app should open with your agency details prefilled. You can also copy demo@evvora.com below."
+              : "A 20-minute live demo on your own 245D service codes. Implementation is $0."
           }
-          className="evvora-marketing !max-w-[460px] !rounded-[20px] !border-[#ECEBE9] !bg-white !text-[#1A1816]"
+          className="evvora-marketing !max-w-[460px] !rounded-[22px] !border-[#E6E5E3] !bg-white !text-[#050505]"
         >
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="demo-name" className="block text-[13px] font-medium text-[#1A1816]">
+              <label htmlFor="demo-name" className="block text-[13px] font-medium text-[#111111]">
                 Your name
               </label>
               <input
@@ -99,12 +99,12 @@ export function DemoDialogProvider({ children }: { children: ReactNode }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Danielle W."
-                className="w-full rounded-[10px] border border-[#E3E1DE] bg-white px-3 py-2 text-base sm:text-sm text-[#1A1816] placeholder:text-[#8C857D] focus:border-[#B85A3F] focus:outline-none"
+                className="w-full rounded-[10px] border border-[#E6E5E3] bg-white px-3 py-2 text-base sm:text-sm text-[#050505] placeholder:text-[#9B9A97] focus:border-[#050505] focus:outline-none"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="demo-email" className="block text-[13px] font-medium text-[#1A1816]">
+              <label htmlFor="demo-email" className="block text-[13px] font-medium text-[#111111]">
                 Work email
               </label>
               <input
@@ -117,13 +117,13 @@ export function DemoDialogProvider({ children }: { children: ReactNode }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="danielle@northstarsupports.org"
-                className="w-full rounded-[10px] border border-[#E3E1DE] bg-white px-3 py-2 text-base sm:text-sm text-[#1A1816] placeholder:text-[#8C857D] focus:border-[#B85A3F] focus:outline-none"
+                className="w-full rounded-[10px] border border-[#E6E5E3] bg-white px-3 py-2 text-base sm:text-sm text-[#050505] placeholder:text-[#9B9A97] focus:border-[#050505] focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label htmlFor="demo-agency" className="block text-[13px] font-medium text-[#1A1816]">
+                <label htmlFor="demo-agency" className="block text-[13px] font-medium text-[#111111]">
                   Agency
                 </label>
                 <input
@@ -134,11 +134,11 @@ export function DemoDialogProvider({ children }: { children: ReactNode }) {
                   value={agency}
                   onChange={(e) => setAgency(e.target.value)}
                   placeholder="Northstar Home Supports"
-                  className="w-full rounded-[10px] border border-[#E3E1DE] bg-white px-3 py-2 text-base sm:text-sm text-[#1A1816] placeholder:text-[#8C857D] focus:border-[#B85A3F] focus:outline-none"
+                  className="w-full rounded-[10px] border border-[#E6E5E3] bg-white px-3 py-2 text-base sm:text-sm text-[#050505] placeholder:text-[#9B9A97] focus:border-[#050505] focus:outline-none"
                 />
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="demo-size" className="block text-[13px] font-medium text-[#1A1816]">
+                <label htmlFor="demo-size" className="block text-[13px] font-medium text-[#111111]">
                   Staff and clients
                 </label>
                 <select
@@ -146,7 +146,7 @@ export function DemoDialogProvider({ children }: { children: ReactNode }) {
                   name="size"
                   value={size}
                   onChange={(e) => setSize(e.target.value)}
-                  className="w-full rounded-[10px] border border-[#E3E1DE] bg-white px-3 py-2 text-base sm:text-sm text-[#1A1816] focus:border-[#B85A3F] focus:outline-none"
+                  className="w-full rounded-[10px] border border-[#E6E5E3] bg-white px-3 py-2 text-base sm:text-sm text-[#050505] focus:border-[#050505] focus:outline-none"
                 >
                   {AGENCY_SIZES.map((option) => (
                     <option key={option} value={option}>
@@ -164,17 +164,17 @@ export function DemoDialogProvider({ children }: { children: ReactNode }) {
             ) : null}
 
             <div className="pt-1 space-y-2.5">
-              <Button type="submit" variant="primary" size="md" className="w-full !rounded-[10px] !bg-[#231F1D] !border-[#231F1D] !text-white">
+              <Button type="submit" variant="primary" size="md" className="w-full !rounded-full !bg-[#050505] !border-[#050505] !text-white hover:!bg-[#232323]">
                 Request a walkthrough
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#68625A]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B6B6B]">
                 <span>Opens an email to demo@evvora.com with your details filled in.</span>
                 <button
                   type="button"
                   onClick={copyAddress}
-                  className="evvora-pressable inline-flex items-center gap-1 rounded-[7px] bg-[#F6F6F7] px-2 py-1 font-medium text-[#1A1816] hover:bg-[#EEEEEF]"
+                  className="notion-press inline-flex items-center gap-1 rounded-full bg-[#F3F3F2] px-2.5 py-1 font-medium text-[#111111] hover:bg-[#E7E6E4]"
                 >
                   {copied ? (
                     <>
@@ -183,7 +183,7 @@ export function DemoDialogProvider({ children }: { children: ReactNode }) {
                     </>
                   ) : (
                     <>
-                      <Copy className="size-3.5 text-[#68625A]" aria-hidden="true" />
+                      <Copy className="size-3.5 text-[#555555]" aria-hidden="true" />
                       <span>Copy email</span>
                     </>
                   )}
