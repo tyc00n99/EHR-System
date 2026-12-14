@@ -831,6 +831,13 @@ Tycoon's Prompt 6. Office logins can pin a client, a caregiver or a visit into a
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Denial workbench: void, rejection resubmit, live fixes (December 14, 2026)
+- `submitCorrected` (Freq 7), `submitVoid` (Freq 8) and `resubmitRejected` (Freq 1) in `src/billing/claims.ts` share one path, `sendRevision`: new batch, claim version, status event (source `corrected` / `void` / `resubmit`), denial workup and billing event (`denial.rebill` / `denial.void` / `denial.resubmit`) in one audited transaction, then delivery; a failed send restores the claim. A void sends the lines exactly as billed, reserves nothing, and releases every unit the claim held once Waystar takes it; the claim then sits in Sent as frequency 8 (its notes stay claimed, so nothing is rebilled while the payer processes the void). A resubmit is only for a rejected claim with **no** ICN and never carries REF*F8. Server actions: `resendCorrected`, `resendVoid`, `resendRejected`.
+- `CorrectionFixes.lineUnits` (keyed by line ref = visit id) changes units line by line on a multi-line claim; `applyCorrectionFixes` (pure, exported) re-prices only the lines it changes. A single `units` is still refused on a multi-line claim.
+- `DenialRow.suggestedFixes` comes from `suggestFixes` / `activeAgreementFor` in `src/billing/denial-fixes.ts` (pure, client-safe): the active agreement's number and modifiers, the caregiver's current NPI or UMPI (same kind as billed, never swapped), and units left on the authorization only for CARC 151/198 or RARC N362. The drawer shows an Apply pill beside a field whose live value differs; Apply fills the field and never sends.
+- Payer chips are the payers present in the rows, ordered by `MN_PAYER_ORDER` in `src/billing/mn-payers.ts`. Molina, Hennepin Health, PrimeWest and South Country are recognised by name for labels only; none has a billing profile or payer ID, by design. UCare shows only when UCare denials exist. Denials sort by urgent cutoff (default), highest dollars or newest; `appealDaysLeft` drives an amber badge at 14 days or fewer and red at 3 or fewer or past.
+- Billing `PRIMARY` / `TONAL` / `Chip` press to 0.97 and stand still under reduced motion.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

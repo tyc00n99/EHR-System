@@ -7,7 +7,7 @@
 import "server-only";
 import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { billingExclusions, claimBatches, claimLines, claimStatusEvents, claimVersions, claims, clientFundingSources, denialWorkups, evvSubmissions, payers, people, remittanceClaims, remittances, serviceAgreements } from "@/db/schema";
+import { authorizationUnits, billingExclusions, claimBatches, claimLines, claimStatusEvents, claimVersions, claims, clientFundingSources, denialWorkups, evvSubmissions, payers, people, remittanceClaims, remittances, serviceAgreements, staff, visits } from "@/db/schema";
 import { billableLines, shieldChecks, type BillableLine } from "./claims";
 import { translateDenial, type FixField, type FixPosture } from "./carc-codes";
 import { latestProfile, mcoForName } from "./profiles";
@@ -15,6 +15,8 @@ import { scrub } from "./scrub";
 import { toCents } from "./money";
 import { RULES, type RuleId } from "./rules";
 import { labelForCode } from "@/lib/hcpcs";
+import { activeAgreementFor, suggestFixes, type LiveAgreement, type SuggestedFixes } from "./denial-fixes";
+import { mnPlanShort } from "./mn-payers";
 
 export type Tone = "quiet" | "warn" | "danger";
 export interface Mark { label: string; tone: Tone }
@@ -35,7 +37,7 @@ export const codeLine = (code: string, modifiers: string[]) => [code, ...modifie
 /** "MN-ITS", "UCare"… from a payers row's profile, or from the payer name on an 835. */
 export function payerShort(profileKey: string | null, name?: string | null): string {
   if (profileKey) { const p = latestProfile(profileKey); if (p) return p.short; }
-  if (name) { const m = mcoForName(name); if (m) return m.short; if (/minnesota|dhs|mhcp|human services/i.test(name)) return "MN-ITS"; return name; }
+  if (name) { const m = mcoForName(name); if (m) return m.short; const plan = mnPlanShort(name); if (plan) return plan; if (/minnesota|dhs|mhcp|human services/i.test(name)) return "MN-ITS"; return name; }
   return "MN-ITS";
 }
 
@@ -134,8 +136,17 @@ export interface DenialRow {
   remitDate: string | null;
   appealCutoff: string | null;
   appealDays: number;
+  /** Days from today to the appeal / timely-filing cutoff; negative once it has passed. */
+  appealDaysLeft: number | null;
   agreementNumber: string;
   renderingId: string;
+  renderingType: "npi" | "umpi" | null;
+  /** Every line on the claim, for per-line unit fixes on a multi-line claim. */
+  lines: { ref: string; date: string; units: number; amountCents: number }[];
+  /** The agreement rate the claim was priced at, to preview a re-priced line. */
+  rateCents: number | null;
+  /** What the live record says now, where it differs from what was billed. */
+  suggestedFixes: SuggestedFixes;
   evv: Mark;
   status: Mark;
   shortPaid: boolean;
@@ -337,6 +348,7 @@ export async function loadBillingWorkspace(db: Db, orgId: string, range: { start
   }).sort((a, b) => b.sentAt.localeCompare(a.sentAt));
 
   // ---------- Denials: denied, rejected, or short-paid ----------
+  const live = await liveRecordsForDenials(db, orgId, claimRows, lineRows);
   const denials: DenialRow[] = [];
   for (const r of claimRows) {
     const rem = latestRemit(r.c.id);
@@ -352,7 +364,15 @@ export async function loadBillingWorkspace(db: Db, orgId: string, range: { start
     const profile = payer ? latestProfile(payer.profileKey) : null;
     const appealDays = profile?.appealWindowDays ?? 180;
     const remitDate = rem?.r.paidDate ?? (rem ? rem.r.createdAt.toISOString().slice(0, 10) : null);
-    const snap = versions.find((v) => v.id === r.c.currentVersionId)?.snapshot as { claim?: { priorAuth?: string; lines?: { rendering?: { id: string } }[] } } | undefined;
+    const snap = versions.find((v) => v.id === r.c.currentVersionId)?.snapshot as { claim?: { priorAuth?: string; lines?: { rendering?: { id: string; type?: "npi" | "umpi" } }[] }; agreement?: { rateCents?: number } } | undefined;
+    const billedAgreement = snap?.claim?.priorAuth ?? r.agNumber;
+    const billedRendering = snap?.claim?.lines?.[0]?.rendering;
+    const agreement = ls[0] ? activeAgreementFor(live.agreements.get(r.c.personId) ?? [], ls[0].code, ls[0].date, r.c.serviceAgreementId) : null;
+    const staffNow = ls[0] ? live.staff.get(ls[0].visitId) ?? null : null;
+    const suggestedFixes = suggestFixes({
+      billed: { agreementNumber: billedAgreement, modifiers: ls[0]?.modifiers ?? [], renderingId: billedRendering?.id ?? "", renderingType: billedRendering?.type ?? null },
+      agreement, staff: staffNow, codes: rejected ? [] : [...adj.map((x) => x.reason), ...(rem?.rc.remarks ?? [])],
+    });
     const ln = lines.find((l) => l.visitId === ls[0]?.visitId);
     const lastTrail = trailRows.filter((x) => x.claimId === r.c.id).at(-1);
     const worked = workups.some((w) => w.claimId === r.c.id);
@@ -365,7 +385,9 @@ export async function loadBillingWorkspace(db: Db, orgId: string, range: { start
       posture: rejected ? "CORRECT_RESUBMIT" : t.posture, field: rejected ? null : t.field,
       payer: payerShort(payer?.profileKey ?? null, rem?.r.payerName ?? payer?.name), payerName: payer?.profileKey === "mhcp-ffs" ? "MN-ITS (DHS FFS)" : payerShort(payer?.profileKey ?? null, payer?.name),
       era: rem?.r.checkNumber ?? null, remitDate, appealCutoff: remitDate ? addDays(remitDate, appealDays) : null, appealDays,
-      agreementNumber: snap?.claim?.priorAuth ?? r.agNumber, renderingId: snap?.claim?.lines?.[0]?.rendering?.id ?? "",
+      appealDaysLeft: remitDate ? Math.round((Date.parse(`${addDays(remitDate, appealDays)}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / DAY) : null,
+      agreementNumber: billedAgreement, renderingId: billedRendering?.id ?? "", renderingType: billedRendering?.type ?? null,
+      lines: ls.map((l) => ({ ref: l.visitId, date: l.date, units: l.units, amountCents: toCents(l.amount) })), rateCents: snap?.agreement?.rateCents ?? null, suggestedFixes,
       evv: ln ? evvMark(ln, ln.evv.evvVisitId ? codes.get(ln.evv.evvVisitId) ?? null : null) : { label: "Accepted", tone: "quiet" },
       status: worked ? { label: "Appeal drafted", tone: "warn" } : { label: "Action needed", tone: "danger" },
       shortPaid, kind: rejected ? "rejected" : "denied",
@@ -409,3 +431,42 @@ export async function loadBillingWorkspace(db: Db, orgId: string, range: { start
   return { queue, sent, denials, paid, pipeline, shield };
 }
 
+
+/**
+ * The live records a denial is compared against: each denied client's agreements with the units still
+ * free on them, and the current NPI/UMPI of the caregiver on each denied line. A fixed number of reads.
+ */
+async function liveRecordsForDenials(
+  db: Db, orgId: string,
+  claimRows: { c: { id: string; status: string; personId: string } }[],
+  lineRows: { claimId: string; visitId: string }[],
+): Promise<{ agreements: Map<string, LiveAgreement[]>; staff: Map<string, { npi: string | null; umpi: string | null }> }> {
+  const open = claimRows.filter((r) => ["denied", "rejected", "paid"].includes(r.c.status));
+  const personIds = [...new Set(open.map((r) => r.c.personId))];
+  const openIds = new Set(open.map((r) => r.c.id));
+  const visitIds = [...new Set(lineRows.filter((l) => openIds.has(l.claimId)).map((l) => l.visitId))];
+  const agreements = new Map<string, LiveAgreement[]>();
+  const staffByVisit = new Map<string, { npi: string | null; umpi: string | null }>();
+  if (!personIds.length) return { agreements, staff: staffByVisit };
+  const [ags, staffRows] = await Promise.all([
+    db.select({ id: serviceAgreements.id, personId: serviceAgreements.personId, agreementNumber: serviceAgreements.agreementNumber, serviceCode: serviceAgreements.serviceCode, modifiers: serviceAgreements.modifiers,
+      startDate: serviceAgreements.startDate, endDate: serviceAgreements.endDate, status: serviceAgreements.status, archivedAt: serviceAgreements.archivedAt, authorized: serviceAgreements.authorizedUnits, prior: serviceAgreements.priorUnitsUsed })
+      .from(serviceAgreements).where(and(eq(serviceAgreements.organizationId, orgId), inArray(serviceAgreements.personId, personIds))),
+    visitIds.length
+      ? db.select({ visitId: visits.id, npi: staff.npi, umpi: staff.umpi }).from(visits).innerJoin(staff, eq(visits.staffId, staff.id)).where(and(eq(visits.organizationId, orgId), inArray(visits.id, visitIds)))
+      : Promise.resolve([] as { visitId: string; npi: string | null; umpi: string | null }[]),
+  ]);
+  const used = ags.length
+    ? await db.select({ agreementId: authorizationUnits.serviceAgreementId, units: sql<number>`coalesce(sum(${authorizationUnits.units}), 0)::int` }).from(authorizationUnits)
+      .where(and(eq(authorizationUnits.organizationId, orgId), inArray(authorizationUnits.serviceAgreementId, ags.map((a) => a.id)), ne(authorizationUnits.state, "released")))
+      .groupBy(authorizationUnits.serviceAgreementId)
+    : [];
+  for (const a of ags) {
+    const inUse = Number(used.find((u) => u.agreementId === a.id)?.units ?? 0);
+    const list = agreements.get(a.personId) ?? [];
+    list.push({ id: a.id, agreementNumber: a.agreementNumber, serviceCode: a.serviceCode, modifiers: a.modifiers, startDate: a.startDate, endDate: a.endDate, status: a.status, archived: !!a.archivedAt, remainingUnits: a.authorized - (a.prior ?? 0) - inUse });
+    agreements.set(a.personId, list);
+  }
+  for (const s of staffRows) staffByVisit.set(s.visitId, { npi: s.npi, umpi: s.umpi });
+  return { agreements, staff: staffByVisit };
+}

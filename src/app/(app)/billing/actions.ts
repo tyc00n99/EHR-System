@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { audited } from "@/db/audited";
 import { billingExclusions, billingUnitCaps, claims, denialWorkups, remittanceClaims, serviceAgreements, users, visitEdits, visits } from "@/db/schema";
-import { applyRemittance, billableLines, pollClaimStatus, prepareCorrection, runClaims, submitCorrected, voidBatch } from "@/billing/claims";
+import { applyRemittance, billableLines, pollClaimStatus, prepareCorrection, resubmitRejected, runClaims, submitCorrected, submitVoid, voidBatch, type CorrectionFixes } from "@/billing/claims";
 import { clearinghouseFromEnv } from "@/billing/clearinghouse";
 import { billingEvent } from "@/billing/events";
 import { holdKind } from "@/billing/scrub";
@@ -301,9 +301,23 @@ const ResendInput = z.object({
   agreementNumber: z.string().trim().max(50).optional(),
   renderingId: z.string().trim().max(20).optional(),
   units: z.number().int().positive().max(10000).optional(),
+  lineUnits: z.record(z.string().uuid(), z.number().int().positive().max(10000)).optional(),
   modifiers: z.array(z.string().trim().regex(/^[A-Z0-9]{2}$/i, "A modifier is two letters or digits.")).max(4).optional(),
   note: z.string().trim().max(1000).optional(),
 });
+
+const fixesOf = (d: z.output<typeof ResendInput>): CorrectionFixes => ({
+  agreementNumber: d.agreementNumber || undefined, renderingId: d.renderingId || undefined, units: d.units,
+  lineUnits: d.lineUnits && Object.keys(d.lineUnits).length ? d.lineUnits : undefined,
+  modifiers: d.modifiers?.length ? d.modifiers.map((m) => m.toUpperCase()) : undefined,
+});
+
+/** The remittance must belong to the claim it is cited for. */
+async function remitBelongs(db: Awaited<ReturnType<typeof getDb>>, orgId: string, remittanceClaimId: string | null, claimId: string) {
+  if (!remittanceClaimId) return true;
+  const [rc] = await db.select({ claimId: remittanceClaims.claimId }).from(remittanceClaims).where(and(eq(remittanceClaims.id, remittanceClaimId), eq(remittanceClaims.organizationId, orgId)));
+  return rc?.claimId === claimId;
+}
 
 /** Resends a denied claim as an 837P corrected claim (frequency 7, REF*F8 = the payer's ICN) through Waystar. */
 export async function resendCorrected(raw: z.input<typeof ResendInput>): Promise<Result> {
@@ -313,15 +327,39 @@ export async function resendCorrected(raw: z.input<typeof ResendInput>): Promise
   const d = parsed.data;
   const db = await getDb();
   const orgId = user.organizationId;
-  if (d.remittanceClaimId) {
-    const [rc] = await db.select({ claimId: remittanceClaims.claimId }).from(remittanceClaims).where(eq(remittanceClaims.id, d.remittanceClaimId));
-    if (rc?.claimId !== d.claimId) return { ok: false, message: "That remittance does not belong to this claim." };
-  }
-  const r = await submitCorrected(db, {
-    orgId, actor: { userId: user.id }, adapter: clearinghouseFromEnv(), claimId: d.claimId, remittanceClaimId: d.remittanceClaimId, note: d.note ?? null,
-    fixes: { agreementNumber: d.agreementNumber || undefined, renderingId: d.renderingId || undefined, units: d.units, modifiers: d.modifiers?.length ? d.modifiers : undefined },
-  });
+  if (!(await remitBelongs(db, orgId, d.remittanceClaimId, d.claimId))) return { ok: false, message: "That remittance does not belong to this claim." };
+  const r = await submitCorrected(db, { orgId, actor: { userId: user.id }, adapter: clearinghouseFromEnv(), claimId: d.claimId, remittanceClaimId: d.remittanceClaimId, note: d.note ?? null, fixes: fixesOf(d) });
   revalidatePath("/billing");
   if (!r.ok) return { ok: false, message: r.problems.join("; ") };
   return { ok: true, message: `Corrected claim (Freq 7) sent via Waystar for $${(r.totalCents / 100).toFixed(2)}.` };
+}
+
+const VoidInput = z.object({ claimId: z.string().uuid(), remittanceClaimId: z.string().uuid().nullable(), note: z.string().trim().max(1000).optional() });
+
+/** Voids a claim with the payer: an 837P frequency 8 citing the original ICN in REF*F8, through Waystar. Releases its units. */
+export async function resendVoid(raw: z.input<typeof VoidInput>): Promise<Result> {
+  const user = await requireAbility("billing");
+  const parsed = VoidInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the fields." };
+  const d = parsed.data;
+  const db = await getDb();
+  const orgId = user.organizationId;
+  if (!(await remitBelongs(db, orgId, d.remittanceClaimId, d.claimId))) return { ok: false, message: "That remittance does not belong to this claim." };
+  const r = await submitVoid(db, { orgId, actor: { userId: user.id }, adapter: clearinghouseFromEnv(), claimId: d.claimId, remittanceClaimId: d.remittanceClaimId, note: d.note ?? null });
+  revalidatePath("/billing");
+  if (!r.ok) return { ok: false, message: r.problems.join("; ") };
+  return { ok: true, message: "Void (Freq 8) sent via Waystar. The claim's units are back on the authorization." };
+}
+
+/** Fixes a claim Waystar or the payer's front end rejected before adjudication and sends it again as frequency 1. */
+export async function resendRejected(raw: z.input<typeof ResendInput>): Promise<Result> {
+  const user = await requireAbility("billing");
+  const parsed = ResendInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the fields." };
+  const d = parsed.data;
+  const db = await getDb();
+  const r = await resubmitRejected(db, { orgId: user.organizationId, actor: { userId: user.id }, adapter: clearinghouseFromEnv(), claimId: d.claimId, note: d.note ?? null, fixes: fixesOf(d) });
+  revalidatePath("/billing");
+  if (!r.ok) return { ok: false, message: r.problems.join("; ") };
+  return { ok: true, message: `Corrected claim (Freq 1) resubmitted via Waystar for $${(r.totalCents / 100).toFixed(2)}.` };
 }
