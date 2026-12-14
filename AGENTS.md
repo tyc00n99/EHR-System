@@ -916,6 +916,16 @@ Built to Tycoon's six 2x screenshots (gear popover, Sites, New site drawer, 245D
 - **Audit log**: event chips (All events, SSN Reveals = `reveal` on `staff`, Updates, Inserts, Logins), Last 24h / 7 / 30 days / All time, search, Export CSV of the filtered rows (field names, never values). A row opens Before/After through `auditDiff(id)` in `settings/actions.ts` (needs `settings`, hides secret-looking fields, caps values at 160 characters, logs a PHI `view`); the page itself never carries values. Expanders animate `grid-template-rows` (`.st-expand`, 240ms).
 - Settings motion is transitions only (no keyframes on popovers, drawers or expanders); hover styles sit inside `(hover: hover) and (pointer: fine)` (`.st-hov*`); reduced motion keeps a 150ms opacity fade.
 
+## Settings connection probes (December 14, 2026)
+Test, Retest, Test connection and Test all run read-only remote probes; the `/settings` page render never does (it stays on `serviceStatus`, config and our own rows only). Shared shape in `src/lib/integration-probe.ts`: `{ ok, status: ok|warn|fail, mode: live|mock|local, latencyMs, summary, checks }`; a `warn` check is not ready but not broken.
+- **Waystar** (`ClearinghouseAdapter.probe`): SFTP sign-in with `readyTimeout: 8000, retries: 0` plus an 8 s race, then `exists()` on the inbound and outbound folders; never `put` or `get`; always closes. Missing host, port, username, secret or environment answers `local` with no socket.
+- **HHAeXchange** (`EvvAggregatorAdapter.probe`): one fresh client-credentials POST to `/identity/connect/token`, throttled, 8 s cap; the token is cached inside the adapter, never returned. 400/401/403 reads "HHAeXchange rejected client credentials, HTTP N".
+- **Twilio** (`probeSms(fetcher, env)` in `src/lib/sms.ts`): one GET of `/Accounts/{sid}.json` with `AbortSignal.timeout(8000)`; checks `status === "active"` and that `TWILIO_FROM` is E.164 or an `MG` service SID; the SID is masked to first 4 and last 4. Unconfigured or no BAA answers `local`. Never sends a text.
+- **QuickBooks** stays local: active staff, pay period, CSV export.
+- `CLAIMS_SUBMISSION_ENABLED` / `EVV_SUBMISSION_ENABLED` off is a "Needs live flag" warning, so credentials can be checked before go-live.
+- `integration-actions.ts`: `requireAbility("settings")`, a 3 s per-user per-service cooldown that returns the last answer, and `testAllIntegrationsAction` running the four with `Promise.allSettled` on the server (server actions from the browser run one at a time, so Test all must be a single action). The ribbon and strip show `N ms` only for `live`; otherwise "Mock" or "Local check" (`probeReadout`).
+- Tests: `src/billing/__tests__/integration-probes.test.ts` (fake transports and fetch, no network).
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
