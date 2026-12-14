@@ -3,16 +3,24 @@
 import { ArrowRight, RefreshCw, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { testIntegrationAction, type TestResult } from "./integration-actions";
+import { testAllIntegrationsAction, testIntegrationAction, type TestResult } from "./integration-actions";
 import { SERVICES, type ServiceKey } from "./sections";
 import type { ServiceStatus } from "./service-status";
 import { Dot, cx } from "./ui";
 
-type Cell = ServiceStatus & { latencyMs?: number };
+type Cell = ServiceStatus & { latencyMs?: number | null; mode?: TestResult["mode"] };
+
+/** What the cell and popover show beside the name: a measured time only when a request really went out. */
+export function probeReadout(c: Cell): string | null {
+  if (c.mode === "live" && c.latencyMs != null) return `${c.latencyMs} ms`;
+  if (c.mode === "mock") return "Mock";
+  if (c.mode === "local") return "Local check";
+  return null;
+}
 
 /**
  * The page header and the one-row connection ribbon (Dec 14, 2026): Waystar, HHAeXchange,
- * QuickBooks and Twilio SMS. Test runs the live check in place (nothing in the row changes height),
+ * QuickBooks and Twilio SMS. Test runs the read-only connection probe in place (nothing in the row changes height),
  * and opens a small popover anchored to the cell with the one-line result, Retest and Configure.
  */
 export function ConnectionRibbon({ group, title, initial }: { group: string; title: string; initial: Record<ServiceKey, ServiceStatus> }) {
@@ -34,8 +42,10 @@ export function ConnectionRibbon({ group, title, initial }: { group: string; tit
   const run = (keys: ServiceKey[]) => {
     setBusy((b) => new Set([...b, ...keys]));
     start(async () => {
-      const results = await Promise.all(keys.map((k) => testIntegrationAction(k)));
-      setCells((c) => { const next = { ...c }; results.forEach((r: TestResult, i) => { next[keys[i]] = r; }); return next; });
+      // Server actions run one at a time from the browser, so Test all is a single action that runs
+      // the four probes together on the server.
+      const results: Partial<Record<ServiceKey, TestResult>> = keys.length > 1 ? await testAllIntegrationsAction() : { [keys[0]]: await testIntegrationAction(keys[0]) };
+      setCells((c) => { const next = { ...c }; keys.forEach((k) => { const r = results[k]; if (r) next[k] = r; }); return next; });
       setBusy((b) => { const n = new Set(b); keys.forEach((k) => n.delete(k)); return n; });
     });
   };
@@ -56,7 +66,7 @@ export function ConnectionRibbon({ group, title, initial }: { group: string; tit
         {SERVICES.map((s, i) => {
           const c = cells[s.key];
           const pending = busy.has(s.key);
-          const value = c.latencyMs != null ? `${c.latencyMs} ms` : c.label;
+          const value = probeReadout(c) ?? c.label;
           return (
             <div key={s.key} className={cx("relative flex min-h-[46px] min-w-0 items-center gap-1.5 border-[var(--st-line)] px-3 xl:px-2.5", EDGES[i], open === s.key && "bg-[var(--st-canvas)]")}>
               <button type="button" onClick={() => { setOpen(s.key); run([s.key]); }} aria-expanded={open === s.key} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
@@ -86,7 +96,7 @@ function Popover({ cell, pending, index, name, section, onClose, onRetest }: { c
       <div className="flex items-center gap-2">
         <Dot tone={cell.tone} />
         <span className="text-[14px] font-semibold text-[var(--st-ink)]">{name}</span>
-        {cell.latencyMs != null && <span className={cx("st-mono text-[12.5px]", cell.tone === "ok" ? "text-[var(--st-green)]" : cell.tone === "warn" ? "text-[var(--st-warn)]" : "text-[var(--st-ink2)]")}>{cell.latencyMs} ms</span>}
+        {probeReadout(cell) && <span className={cx("st-mono text-[12.5px] tabular-nums", cell.mode !== "live" ? "text-[var(--st-ink2)]" : cell.tone === "ok" ? "text-[var(--st-green)]" : cell.tone === "warn" ? "text-[var(--st-warn)]" : "text-[var(--st-ink2)]")}>{probeReadout(cell)}</span>}
         <button type="button" onClick={onClose} aria-label="Close" className="ml-auto flex size-6 items-center justify-center rounded-md text-[var(--st-hint)] hover:bg-[var(--st-canvas)] hover:text-[var(--st-ink)]"><X size={14} /></button>
       </div>
       <p className={cx("mt-1.5 text-[13px] leading-[1.45] text-[var(--st-ink)] transition-opacity duration-150", pending && "opacity-50")}>{pending ? "Checking…" : cell.summary}</p>

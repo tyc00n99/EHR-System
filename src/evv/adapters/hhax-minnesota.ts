@@ -18,7 +18,8 @@
  */
 import type { EvvEvent, EvvVisit } from "@/db/schema";
 import { inMiwsTable, isDhsEditAction, isDhsEditReason, isDhsMissedAction, isDhsMissedReason } from "../dhs-codes";
-import { toOutbound, validateOutbound, type AcknowledgmentResult, type EvvAggregatorAdapter, type ExternalRecord, type HealthResult, type NormalizedRejection, type Operation, type OutboundAddress, type OutboundCall, type OutboundCaregiver, type OutboundProvider, type OutboundVisit, type RejectionCategory, type SubmissionOutcome } from "./types";
+import { isTimeout, plainError, PROBE_TIMEOUT_MS, probeStatus, withTimeout, type ProbeCheck } from "@/lib/integration-probe";
+import { toOutbound, validateOutbound, type AcknowledgmentResult, type AggregatorProbeResult, type EvvAggregatorAdapter, type ExternalRecord, type HealthResult, type NormalizedRejection, type Operation, type OutboundAddress, type OutboundCall, type OutboundCaregiver, type OutboundProvider, type OutboundVisit, type RejectionCategory, type SubmissionOutcome } from "./types";
 
 export const HHAX_BASE_URLS = { sandbox: "https://implementation.hhaexchange.com", production: "https://cloud.hhaexchange.com" } as const;
 /** The specification: "Required timezone: US/Central". Times themselves go in UTC. */
@@ -444,6 +445,62 @@ export class MinnesotaHhaxAdapter implements EvvAggregatorAdapter {
 
   /** The specification has no visit lookup beyond transactions; reconciliation goes through those. */
   async reconcile(): Promise<ExternalRecord | null> { return null; }
+
+  /**
+   * Settings' connection test (Dec 14, 2026): one fresh OAuth2 client-credentials handshake, and
+   * nothing else. No caregiver, visit or transaction call is made. The token is kept for the adapter's
+   * own later use but never returned or logged. Works with EVV_SUBMISSION_ENABLED off, which is
+   * reported as a warning so credentials can be checked before go-live.
+   */
+  async probe(): Promise<AggregatorProbeResult> {
+    const c = this.config;
+    const missing: string[] = [];
+    if (c.environment === "off") missing.push("HHAX_ENVIRONMENT (sandbox or production)");
+    if (!c.baseUrl) missing.push("HHAX base URL");
+    if (!c.clientId) missing.push("HHAX_CLIENT_ID");
+    if (!c.secret) missing.push("HHAX_CLIENT_SECRET");
+    if (!c.scope) missing.push("HHAX_SCOPE");
+    if (missing.length || !this.transport) {
+      const list = missing.length ? missing : ["HHAX base URL"];
+      return { ok: false, status: "fail", mode: "local", latencyMs: null, summary: `No HHAeXchange request made. Missing ${list.join(", ")}.`, checks: list.map((m) => ({ label: `${m} set`, ok: false })) };
+    }
+    const flag: ProbeCheck = { label: c.submissionEnabled ? "Live transmission flag on" : "Needs live flag, EVV_SUBMISSION_ENABLED is not 1", ok: c.submissionEnabled, warn: !c.submissionEnabled };
+    const env: ProbeCheck = { label: `Target environment ${this.environment}`, ok: true };
+    const timeoutMs = Math.min(c.timeoutMs, PROBE_TIMEOUT_MS);
+    await throttle(this.clock.sleep, this.clock.now);
+    const started = this.clock.now();
+    let res: HttpResult;
+    try {
+      res = await withTimeout(this.transport.send({ method: "POST", path: "/identity/connect/token", form: { grant_type: "client_credentials", client_id: c.clientId!, client_secret: c.secret!, scope: c.scope! }, timeoutMs }), PROBE_TIMEOUT_MS);
+    } catch (e) {
+      const line = isTimeout(e) ? "HHAeXchange did not answer within 8 seconds." : `Could not reach HHAeXchange: ${plainError(e, "network error")}`;
+      return { ok: false, status: "fail", mode: "live", latencyMs: Math.max(1, this.clock.now() - started), summary: line, checks: [env, { label: line.replace(/\.$/, ""), ok: false }, flag] };
+    }
+    const latencyMs = Math.max(1, this.clock.now() - started);
+    const b = res.body as { access_token?: unknown; expires_in?: unknown } | null;
+    const token = b && typeof b === "object" && typeof b.access_token === "string" && b.access_token ? b.access_token : null;
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      const line = `HHAeXchange rejected client credentials, HTTP ${res.status}.`;
+      return { ok: false, status: "fail", mode: "live", latencyMs, summary: line, checks: [env, { label: line.replace(/\.$/, ""), ok: false }, flag] };
+    }
+    if (res.status < 200 || res.status >= 300 || !token) {
+      const line = res.status >= 200 && res.status < 300 ? "HHAeXchange answered without an access token." : `HHAeXchange token endpoint answered HTTP ${res.status}.`;
+      return { ok: false, status: "fail", mode: "live", latencyMs, summary: line, checks: [env, { label: line.replace(/\.$/, ""), ok: false }, flag] };
+    }
+    const life = Number(b!.expires_in);
+    const ttlOk = Number.isFinite(life) && life >= 60;
+    const now = this.clock.now();
+    this.token = { value: token, expiresAt: now + (Math.min(ttlOk ? life : 1800, 1800) - 60) * 1000 };
+    const checks: ProbeCheck[] = [
+      env,
+      { label: "OAuth2 client credentials accepted", ok: true },
+      { label: ttlOk ? `Token lifetime ${Math.round(life / 60)} minutes` : "Token lifetime not stated, 30 minutes assumed", ok: ttlOk, warn: !ttlOk },
+      flag,
+    ];
+    const status = probeStatus(checks);
+    const summary = c.submissionEnabled ? `HHAeXchange ${this.environment} accepted the client credentials.` : `HHAeXchange ${this.environment} accepted the client credentials. Live transmission is still off.`;
+    return { ok: true, status, mode: "live", latencyMs, summary, checks };
+  }
 
   async health(): Promise<HealthResult> {
     const problems = this.problems();

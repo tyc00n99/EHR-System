@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { useState, useTransition, type ReactNode } from "react";
 import { testIntegrationAction, type TestResult } from "./integration-actions";
 import type { ServiceKey } from "./sections";
+import { probeReadout } from "./connection-ribbon";
 import type { ServiceStatus } from "./service-status";
 import { GreenButton, Pill, cx } from "./ui";
 
@@ -13,7 +14,8 @@ import { GreenButton, Pill, cx } from "./ui";
  * check the ribbon runs.
  */
 export function ConnStrip({ service, title, initial, description, meta, actions, extra }: { service: ServiceKey; title: string; initial: ServiceStatus; description: ReactNode; meta?: ReactNode; actions?: ReactNode; extra?: ReactNode }) {
-  const [result, setResult] = useState<(ServiceStatus & { latencyMs?: number }) | TestResult>(initial);
+  const [result, setResult] = useState<ServiceStatus | TestResult>(initial);
+  const readout = probeReadout(result);
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const tone = result.tone === "ok" ? "ok" : result.tone === "warn" ? "warn" : "neutral";
@@ -35,7 +37,7 @@ export function ConnStrip({ service, title, initial, description, meta, actions,
         <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2">
           {result.tone === "ok" ? <Check size={15} className="shrink-0 text-[var(--st-green)]" /> : <X size={15} className={cx("shrink-0", result.tone === "warn" ? "text-[var(--st-warn)]" : "text-[var(--st-hint)]")} />}
           <span className={cx("min-w-0 flex-1 text-[13.5px] font-medium", result.tone === "ok" ? "text-[var(--st-green)]" : result.tone === "warn" ? "text-[var(--st-warn)]" : "text-[var(--st-ink2)]")}>{result.summary}</span>
-          {"latencyMs" in result && result.latencyMs != null && <span className="st-mono text-[12.5px] text-[var(--st-ink2)]">{result.latencyMs} ms</span>}
+          {readout && <span className="st-mono text-[12.5px] tabular-nums text-[var(--st-ink2)]">{readout}</span>}
           <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-[13px] font-medium text-[var(--st-green)] hover:underline">{open ? "Hide checks" : "Show checks"}</button>
         </div>
         {open && (
@@ -43,7 +45,7 @@ export function ConnStrip({ service, title, initial, description, meta, actions,
             <ul className="space-y-1">
               {result.checks.map((c) => (
                 <li key={c.label} className="flex items-center gap-2 text-[13px] text-[var(--st-ink)]">
-                  {c.ok ? <Check size={13} className="text-[var(--st-green)]" /> : <X size={13} className="text-[var(--st-warn)]" />}<span className="st-mono">{c.label}</span>
+                  {c.ok ? <Check size={13} className="shrink-0 text-[var(--st-green)]" /> : <X size={13} className={cx("shrink-0", c.warn ? "text-[var(--st-warn)]" : "text-[var(--st-danger)]")} />}<span className="st-mono">{c.label}</span>
                 </li>
               ))}
             </ul>
