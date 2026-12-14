@@ -7,7 +7,7 @@ import { after, before, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
 import { createWorld, type World } from "./harness";
 import * as schema from "@/db/schema";
-import { runWithTenant, withTenantRead, type Db } from "@/db";
+import { runWithTenant, scopedPostgres, withTenantRead, type Db } from "@/db";
 import { advance, checkRate, rateKey, resetMemoryRateLimits, verdict, type RateRule } from "@/lib/rate-limit";
 import {
   ALERT_AFTER, buildOpsAlert, cronHealth, failureStreak, maybeAlert, runFailed, summarizeCronBody, withCronHeartbeat,
@@ -20,24 +20,50 @@ before(async () => { w = await createWorld(); });
 after(() => { /* in-memory database */ });
 
 const rows = (r: unknown) => ((r as { rows?: Record<string, unknown>[] }).rows ?? (r as Record<string, unknown>[]));
-const txid = async (db: Db) => String(rows(await db.execute(sql`select txid_current() as id`))[0].id);
 const orgSetting = async (db: Db) => String(rows(await db.execute(sql`select current_setting('app.current_org_id', true) as org`))[0].org ?? "");
 
 /* ------------------------------------------------------------------ withTenantRead */
 
-test("withTenantRead runs the whole read burst in one transaction", async () => {
-  const ids = await withTenantRead(w.a.orgId, async () => {
-    // Several handles, several queries, some in parallel: all on one transaction.
-    const [x, y] = await Promise.all([txid(w.sys), txid(w.db)]);
-    const z = await txid(w.sys);
-    return [x, y, z];
-  }, w.sys);
-  assert.equal(new Set(ids).size, 1, "every query in the burst shares one transaction id");
+/** A stand-in postgres-js client that records which transaction each statement ran on. */
+function fakePostgres() {
+  const log: { tx: number; q: string }[] = [];
+  let next = 0;
+  const unsafeOn = (tx: number) => (q: string) => {
+    const p = Promise.resolve().then(() => { log.push({ tx, q }); return [{ tx }]; });
+    return Object.assign(p, { values: () => p });
+  };
+  const real = {
+    unsafe: unsafeOn(0),
+    begin: async (fn: (tx: unknown) => Promise<unknown>) => fn({ unsafe: unsafeOn(++next) }),
+  };
+  return { real, log };
+}
 
-  // Outside a burst each scoped query opens its own transaction.
-  const a = await runWithTenant(w.a.orgId, () => txid(w.sys));
-  const b = await runWithTenant(w.a.orgId, () => txid(w.sys));
-  assert.notEqual(a, b);
+test("withTenantRead on Postgres runs the whole burst in one scoped transaction", async () => {
+  const { real, log } = fakePostgres();
+  const client = scopedPostgres(real, async () => []);
+  const handle = { $client: client } as unknown as Db;
+  await withTenantRead(w.a.orgId, async () => {
+    await Promise.all([client.unsafe("select 1"), client.unsafe("select 2")]);
+    await client.unsafe("select 3");
+  }, handle);
+  const txs = new Set(log.map((l) => l.tx));
+  assert.equal(txs.size, 1, "every statement joins the burst's transaction");
+  assert.match(log[0].q, /set_config\('app.current_org_id'/, "the scope is set first");
+  assert.equal(log.length, 4);
+
+  // Outside a burst every query opens its own scoped transaction.
+  log.length = 0;
+  await runWithTenant(w.a.orgId, async () => { await client.unsafe("select 1"); await client.unsafe("select 2"); });
+  assert.equal(new Set(log.map((l) => l.tx)).size, 2);
+});
+
+test("withTenantRead on PGlite runs scoped without holding the one connection", async () => {
+  const out = await withTenantRead(w.a.orgId, async () => {
+    const [x, y] = await Promise.all([orgSetting(w.sys), orgSetting(w.db)]);
+    return [x, y];
+  }, w.sys);
+  assert.deepEqual(out, [w.a.orgId, w.a.orgId]);
 });
 
 test("withTenantRead stays inside its agency, and another agency's handle stays inside its own", async () => {
@@ -67,6 +93,34 @@ test("a failing query inside the burst does not poison it, and a write in it is 
 });
 
 /* ------------------------------------------------------------------ rate limiter */
+
+test("work that outlives the burst (a background cache refresh) still runs after it closes", async () => {
+  let background: Promise<string[]> | undefined;
+  await withTenantRead(w.a.orgId, async () => {
+    await orgSetting(w.sys);
+    // Started inside the burst but not awaited, like unstable_cache's stale-while-revalidate.
+    background = (async () => {
+      const first = await w.sys.select({ id: schema.people.id }).from(schema.people);
+      await new Promise((r) => setTimeout(r, 20));
+      const second = await w.sys.select({ id: schema.people.id }).from(schema.people);
+      return [...first, ...second].map((p) => p.id);
+    })();
+  }, w.sys);
+  const ids = await background!;
+  assert.ok(ids.includes(w.a.personId), "both reads succeed and stay in the burst's agency");
+  assert.ok(!ids.includes(w.b.personId));
+});
+
+test("a read started outside the burst can be awaited inside it (React cache shared with the page)", async () => {
+  // The page and the layout render together: the page starts a cached read with no burst, the layout's
+  // burst then awaits the same promise. On PGlite's single connection that used to hang forever.
+  const outside = runWithTenant(w.a.orgId, () => w.sys.select({ id: schema.people.id }).from(schema.people));
+  const done = withTenantRead(w.a.orgId, async () => (await outside).map((p) => p.id), w.sys);
+  const timeout = new Promise<"hung">((r) => setTimeout(() => r("hung"), 5000).unref());
+  const out = await Promise.race([done, timeout]);
+  assert.notEqual(out, "hung", "the burst never waits on a query that is waiting on the burst");
+  assert.ok((out as string[]).includes(w.a.personId));
+});
 
 test("rate limiter: pure sliding window allows the limit, refuses the next, and resets", () => {
   const rule: RateRule = { name: "t", limit: 3, windowMs: 60_000 };
