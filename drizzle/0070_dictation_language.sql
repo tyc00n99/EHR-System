@@ -1,0 +1,1 @@
+ALTER TABLE "staff" ADD COLUMN "preferred_language" varchar(10) DEFAULT 'en';
