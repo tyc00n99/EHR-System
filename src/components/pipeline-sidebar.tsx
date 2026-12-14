@@ -9,7 +9,7 @@ import { SIDEBAR_COOKIE, type DockPref } from "@/lib/sidebar-pref";
 import { billingTabOf, INSTANT_NAV_EVENT, isPlainClick, switchBillingTab, type BillingTab } from "@/lib/billing-nav";
 import { Avatar, cx } from "@/components/kit";
 import { Icon } from "@/components/icons";
-import { LoonaMark } from "@/components/assistant/loona-mark";
+import { VoraMark } from "@/components/assistant/vora-mark";
 import { ClientsIcon, EvvIcon, NotesIcon, PayrollIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -335,11 +335,11 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
       </div>
 
       <div className="shrink-0 px-3">
-        <Link href="/" onClick={onNavigate} aria-current={onHome ? "page" : undefined} title="EVVora AI"
-          className={cx("loona-press flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[14px] transition-colors",
+        <Link href="/" onClick={onNavigate} aria-current={onHome ? "page" : undefined} title="Ask Vora"
+          className={cx("vora-trigger flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[14px] transition-colors",
             onHome ? "bg-white font-semibold text-[#1A1816] shadow-xs ring-1 ring-[#181615]/8" : "font-medium text-[#68625A] ring-1 ring-[#181615]/6 hover:bg-white hover:text-[#1A1816]")}>
-          <LoonaMark size={22} />
-          <span>EVVora AI</span>
+          <VoraMark size={18} state="idle" />
+          <span>Ask Vora</span>
         </Link>
       </div>
 
@@ -518,10 +518,10 @@ function SidebarRail({ abilities, counts, userName, email, role, gear, openAcces
           className="psb-press flex size-9 items-center justify-center rounded-[9px] text-[#8C857D] hover:bg-[#F0EEEA] hover:text-[#1A1816]">
           <PanelLeft className="size-[17px]" strokeWidth={1.65} />
         </button>
-        <RailTip label="EVVora AI">
-          <Link href="/" aria-label="EVVora AI" aria-current={onHome ? "page" : undefined}
-            className={cx("loona-press psb-tap flex size-10 items-center justify-center rounded-[10px]", onHome ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "bg-[#FDF2EE]/70 ring-1 ring-[#181615]/6 hover:bg-white data-[popup-open]:bg-white")}>
-            <LoonaMark size={22} />
+        <RailTip label="Ask Vora">
+          <Link href="/" aria-label="Ask Vora" aria-current={onHome ? "page" : undefined}
+            className={cx("vora-trigger psb-tap flex size-10 items-center justify-center rounded-[10px]", onHome ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "bg-[#FDF2EE]/70 ring-1 ring-[#181615]/6 hover:bg-white data-[popup-open]:bg-white")}>
+            <VoraMark size={18} state="idle" />
           </Link>
         </RailTip>
       </div>

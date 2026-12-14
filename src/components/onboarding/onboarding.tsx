@@ -369,7 +369,7 @@ const CAREGIVER_BEATS: Beat[] = [
 const OFFICE_FACTS: Fact[] = [
   { icon: Lock, title: "Sensitive fields are encrypted", body: "Social Security numbers, signing codes and EVV locations." },
   { icon: ScrollText, title: "Every change is on the record", body: "Who opened, edited or exported what, in the audit log." },
-  { icon: Sparkles, title: "EVVora AI drafts, you decide", body: "It never saves, signs or sends anything on its own." },
+  { icon: Sparkles, title: "Vora drafts, you decide", body: "It never saves, signs or sends anything on its own." },
   { icon: Eye, title: "People see only their clients", body: "Caregivers see the clients they are assigned to." },
   { icon: Settings2, title: "Your controls", body: "Change what each role can do in Settings, under Roles." },
 ];

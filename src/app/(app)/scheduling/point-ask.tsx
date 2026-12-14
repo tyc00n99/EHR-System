@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { LoonaMark } from "@/components/assistant/loona-mark";
+import { VoraMark, VoraPopover, VoraStatusText, type VoraState } from "@/components/assistant/vora-mark";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
 import { prefetchNoteBytes } from "@/components/note-bytes";
@@ -55,6 +55,9 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
   const [ask, setAsk] = useState<string | null>(startLocked ? "Move this visit" : startMove ? `Move to ${fmtRange(startMove.startMin, startMove.startMin + shift.endMin - shift.startMin)}` : null);
   const [result, setResult] = useState<Result | null>(startLocked ? { kind: "lock", live: startLocked } : null);
   const [text, setText] = useState("");
+  const [typing, setTyping] = useState(false);
+  // Set for a beat after an action lands, so the mark settles green before the panel closes.
+  const [done, setDone] = useState(false);
   const [busy, start] = useTransition();
   const closing = useRef<number | undefined>(undefined);
   // A dragged recurring card waits here until a scope is chosen; closing without one puts it back.
@@ -76,9 +79,9 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const finish = () => { if (pendingMove.current) { pendingMove.current = false; revert.current?.(); } onClose(); };
-  const close = () => { setState("closed"); closing.current = window.setTimeout(finish, 130); };
+  const close = () => { setState("closed"); closing.current = window.setTimeout(finish, 150); };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setState("closed"); closing.current = window.setTimeout(() => { if (pendingMove.current) { pendingMove.current = false; revert.current?.(); } onClose(); }, 130); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setState("closed"); closing.current = window.setTimeout(() => { if (pendingMove.current) { pendingMove.current = false; revert.current?.(); } onClose(); }, 150); } };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -92,7 +95,9 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
       ...(undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); router.refresh(); }); } } } : {}),
     });
     router.refresh();
-    close();
+    setDone(true);
+    window.clearTimeout(closing.current);
+    closing.current = window.setTimeout(close, 650);
   };
   const moveTo = (startMin: number, scope: Scope) => start(async () => {
     const delta = (startMin - shift.startMin) * 60000;
@@ -171,6 +176,21 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
   const dayLabel = `${new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(shift.date + "T12:00:00Z"))} ${Number(shift.date.slice(8))}`;
   const others = suggestions.filter((x) => x.personId !== shift.personId).slice(0, 3);
 
+  // Vora's state in the panel header: listening while a question is typed, thinking while the server
+  // checks, review when a check holds the change (authorization, overtime, a live visit), complete
+  // once an action has landed.
+  const held = shift.unitsLeft != null
+    || (result?.kind === "precheck" && result.data.blocked)
+    || (result?.kind === "series" && result.checks.some((c) => c.state === "block"))
+    || result?.kind === "lock"
+    || (result?.kind === "cover" && (result.candidates.length === 0 || result.candidates.some((c) => c.nearOt)));
+  const aiState: VoraState = done ? "complete" : busy ? "thinking" : typing || text.trim() ? "listening" : held && result ? "review" : "idle";
+  const statusLabel = done ? "Done"
+    : busy ? (ask === "Find DSP cover" ? "Checking orientation, hours, drive" : "Checking")
+    : aiState === "listening" ? "Listening"
+    : aiState === "review" ? "Needs your review"
+    : "Vora";
+
   const pill = (
     <div
       className={cx(s.pop, s.glass, "fixed z-[60] flex h-8 items-center gap-2 rounded-full px-3 text-[13px]")}
@@ -188,14 +208,14 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
     <div
       role="dialog"
       aria-label={`Schedule, ${shift.personName}`}
-      className={cx(s.pop, s.glass, "fixed z-[60] flex max-h-[min(560px,calc(100vh-24px))] flex-col overflow-hidden rounded-2xl")}
-      data-state={state}
-      style={{ width: W, left, transformOrigin: origin, ...(below ? { top: anchor.bottom + 8 } : { bottom: vh - anchor.top + 8 }) }}
+      className="fixed z-[60]"
+      style={{ width: W, left, ...(below ? { top: anchor.bottom + 8 } : { bottom: vh - anchor.top + 8 }) }}
     >
-      <div className="flex shrink-0 items-center justify-between border-b border-[#181615]/[0.07] px-3 py-2.5">
-        <button type="button" onClick={close} aria-label="Close" className={cx(s.btn, "flex size-7 items-center justify-center rounded-full")}>✕</button>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f3f0ff] px-2.5 py-1 text-[12.5px] font-semibold text-[#3b2f7a]"><LoonaMark size={16} />EVVora AI</span>
-        <Link href={`/scheduling?shift=${shift.id}`} scroll={false} onClick={close} className={cx(s.btn, "rounded-full px-3 py-1 text-[12.5px] font-semibold")}>Quick Edit</Link>
+    <VoraPopover open={state === "open"} origin={origin} className="flex max-h-[min(560px,calc(100vh-24px))] flex-col overflow-hidden">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#181615]/[0.07] px-3 py-2.5">
+        <button type="button" onClick={close} aria-label="Close" className={cx(s.btn, "flex size-7 shrink-0 items-center justify-center rounded-full")}>✕</button>
+        <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-[#191916]" aria-live="polite"><VoraMark size={24} state={aiState} /><VoraStatusText text={statusLabel} className="truncate" /></span>
+        <Link href={`/scheduling?shift=${shift.id}`} scroll={false} onClick={close} className={cx(s.btn, "shrink-0 rounded-full px-3 py-1 text-[12.5px] font-semibold")}>Quick Edit</Link>
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" aria-live="polite">
@@ -305,10 +325,11 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
 
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="shrink-0 px-3 pb-3">
         <div className="own-focus flex items-center gap-2 rounded-full bg-white py-1 pl-3.5 pr-1 ring-1 ring-[#181615]/10 focus-within:ring-2 focus-within:ring-[#6e56cf]/35">
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Try another swap or ask EVVora AI..." aria-label="Ask about this shift" className="min-w-0 flex-1 bg-transparent text-[13.5px] text-[#1a1816] outline-none placeholder:text-[#8C857D]" />
+          <input value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} placeholder="Try another swap or ask Vora..." aria-label="Ask about this shift" className="min-w-0 flex-1 bg-transparent text-[13.5px] text-[#1a1816] outline-none placeholder:text-[#8C857D]" />
           <button type="submit" aria-label="Ask" className={cx(s.ask, "flex size-7 items-center justify-center rounded-full")}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg></button>
         </div>
       </form>
+    </VoraPopover>
     </div>
   );
 

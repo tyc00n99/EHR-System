@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Badge, Button, Textarea, cx } from "@/components/kit";
 import { saveDraftToDocuments } from "@/app/(app)/assistant/actions";
 import { DRAFT_LABEL, REF_PATTERN, type AssistantContext, type AssistantDraft, type AssistantSource, type NoteDraftFacts } from "@/lib/ai/assistant/types";
-import { LoonaMark, useLoonaNod } from "./loona-mark";
+import { VoraMark, useVoraNod } from "./vora-mark";
 import { useAssistant, type Turn } from "./use-assistant";
 
 /**
@@ -55,7 +55,7 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
       <div ref={scroller} className={cx("min-h-0 flex-1 overflow-y-auto", compact ? "max-h-[420px]" : "")}>
         {empty ? (
           <div className={cx("flex flex-col items-center text-center", compact ? "px-1 py-3" : "px-5 pb-4 pt-10")}>
-            <div className={cx("flex items-center gap-2 font-medium text-text-strong", compact ? "text-[14px]" : "text-[19px]")}><LoonaMark />{heading}</div>
+            <div className={cx("flex items-center gap-2 font-medium text-text-strong", compact ? "text-[14px]" : "text-[19px]")}><VoraMark />{heading}</div>
           </div>
         ) : (
           <div className={cx("space-y-5", compact ? "py-2" : "px-5 py-5")}>
@@ -86,13 +86,13 @@ export function AssistantChat({ context, suggestions, target, canSave, heading =
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(input); } }}
             rows={compact ? 1 : 2}
             placeholder={contextLabel ? `Ask about ${contextLabel}, or ask for a draft…` : "Ask a question or ask for a draft…"}
-            aria-label="Message EVVora AI"
+            aria-label="Message Vora"
             className="block max-h-40 w-full resize-none bg-transparent px-3.5 pt-3 text-[14.5px] leading-6 text-text-strong placeholder:text-hint focus:outline-none"
           />
           <div className="flex items-center gap-2 px-2 pb-2 pt-1">
             {contextLabel && <span className="inline-flex h-6 min-w-0 items-center gap-1.5 px-1.5 text-[13px] text-muted-foreground"><span className="size-1.5 shrink-0 rounded-full bg-brand" /><span className="truncate">{contextLabel}</span></span>}
             <span className="flex-1" />
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46413C]"><LoonaMark />EVVora AI</span>
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46413C]"><VoraMark />Vora</span>
             {busy
               ? <button type="button" onClick={stop} aria-label="Stop" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85"><Square className="size-3 fill-current" /></button>
               : <button type="button" onClick={() => ask(input)} disabled={!input.trim()} aria-label="Send" className="flex size-8 items-center justify-center rounded-md bg-gray-900 text-gray-100 hover:opacity-85 disabled:opacity-20"><ArrowUp className="size-4" /></button>}
@@ -196,7 +196,7 @@ function DraftCard({ draft, sources, target, canSave, context }: { draft: Assist
   const [reviewed, setReviewed] = useState(false);
   const [state, setState] = useState<"idle" | "saving" | "used" | "saved">("idle");
   // The draft's own mark nods once when it is used in the note or saved (Agent 2.0).
-  const [approved, nod] = useLoonaNod();
+  const [approved, nod] = useVoraNod();
   const isNote = draft.kind === "progress_review";
   const forOpenNote = isNote && target && (!draft.visitId || draft.visitId === context.visitId);
   const personId = draft.personId ?? context.personId;
@@ -218,7 +218,7 @@ function DraftCard({ draft, sources, target, canSave, context }: { draft: Assist
         <Badge tone="neutral">{DRAFT_LABEL[draft.kind]}</Badge>
       </div>
       <div className="space-y-3 p-3.5">
-        <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><LoonaMark state={approved ? "approved" : "idle"} /><span className="font-medium text-text-strong">EVVora AI draft</span>, not saved. Edit anything before you use it.</div>
+        <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground"><VoraMark state={approved ? "approved" : "idle"} /><span className="font-medium text-text-strong">Vora draft</span>, not saved. Edit anything before you use it.</div>
         <Textarea value={body} onChange={(e) => { setBody(e.target.value); if (state === "used") setState("idle"); }} className="min-h-56 text-[14px] leading-6" aria-label="Draft text" />
         {(draft.missing.length > 0 || placeholders.length > 0) && (
           <div className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">

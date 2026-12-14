@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "com.evvora.caregiver.native",
-      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#FAF9F7" },
+      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#191916" },
       "permissions": [
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",

@@ -57,6 +57,13 @@
   --nav-cta-border: #F0CFC3;
 
   --accent-clay: #B85A3F;
+  /* Vora, the assistant's identity (Dec 14, 2026, Vora Enterprise Kit). Ink and orange are the mark's own;
+     they never replace the app palette above. */
+  --vora-ink: #191916;
+  --vora-warm-ivory: #F8F6EF;
+  --vora-signal-orange: #FF501B;
+  --vora-peach: #FF7647;
+  --vora-warm-gray: #686761;
   --accent-clay-text: #8F3F29;
   --row-selected: rgba(184, 90, 63, 0.05);
   --row-warn: rgba(196, 134, 48, 0.06);
@@ -906,24 +913,8 @@ html, body { overscroll-behavior-x: none; }
   [data-slot="popover-content"].nr-pop, [data-slot="popover-content"].nr-pop[data-starting-style], [data-slot="popover-content"].nr-pop[data-ending-style] { transform: none; transition: opacity 120ms linear; }
 }
 
-/* Loona, the EVVora AI mark (Dec 12, 2026). Layers move by transform and opacity only; the WAAPI
-   loops live in loona-mark.tsx. Idle is still. Listening is a steady tilt, never per keystroke. */
-.loona-svg { display: block; overflow: visible; }
-.loona-hull-x, .loona-hull-y, .loona-star, .loona-ripple { transform-box: fill-box; transform-origin: center; }
-.loona-head { transform-box: fill-box; transform-origin: 45% 82%; transition: transform 180ms var(--ease-out); }
-.loona-star { opacity: 0.88; transition: transform 180ms var(--ease-out), opacity 180ms ease; }
-.loona-ripple { opacity: 0.9; }
-.loona-listening .loona-head { transform: rotate(-5deg) translateY(0.8px); }
-.loona-listening .loona-star { transform: scale(1.14); opacity: 1; }
-/* A clickable trigger holding the mark: a 100ms press, and the star brightens on a real pointer. */
-.loona-press .loona-svg { transition: transform 100ms ease-out; }
-.loona-press:active .loona-svg { transform: scale(0.95); }
-@media (hover: hover) and (pointer: fine) {
-  .loona-press:hover .loona-idle .loona-star { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .loona-svg, .loona-hull-x, .loona-hull-y, .loona-head, .loona-star, .loona-ripple { transform: none !important; transition: opacity 160ms ease !important; }
-}
+/* Vora's mark, status text and popover live in components/assistant/vora-ink.css (Dec 14, 2026). */
+
 
 /* Office sidebar: docked spine and collapsed 64px rail (Dec 13, 2026).
    The slot pushes the workspace; the 248px panel never changes width, so labels never wrap

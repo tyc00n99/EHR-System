@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { cx } from "@/components/kit";
 import { Dictation } from "./dictation";
 import { VoiceGlowArea } from "@/components/voice-glow";
-import { LoonaMark } from "./loona-mark";
+import { VoraMark } from "./vora-mark";
 
 /**
  * The EVVora AI composer (Dec 10, 2026, Tycoon's approved design; the pill refined Dec 14, 2026): a borderless white card with a
@@ -219,11 +219,11 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
             aria-expanded={open}
             aria-controls="evvora-ai-menu"
             aria-activedescendant={open && count ? `evvora-ai-opt-${cur}` : undefined}
-            aria-label="Ask EVVora AI"
+            aria-label="Ask Vora"
             placeholder={placeholder}
             className="h-full min-w-0 flex-1 bg-transparent px-1.5 py-0 text-[16px] leading-none text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none"
           />
-          <span className="hidden shrink-0 items-center gap-1.5 pr-1 text-[13px] font-medium text-[#46413C] sm:inline-flex"><LoonaMark size={20} state={markState} />EVVora AI</span>
+          <span className="hidden shrink-0 items-center gap-1.5 pr-1 text-[13px] font-medium text-[#46413C] sm:inline-flex"><VoraMark size={20} state={markState} />Vora</span>
           <Dictation variant="icon" disabled={busy} className="ai-press !size-9 !rounded-full !bg-transparent hover:!bg-[#F6F6F7]" onText={(t) => { const v = text ? `${text.replace(/\s+$/, "")} ${t}` : t; setText(v); focus(); }} />
           {busy
             ? <button type="button" onClick={onStop} aria-label="Stop" className="ai-press flex size-9 shrink-0 items-center justify-center rounded-full bg-[#231F1D] text-white transition-colors hover:bg-[#352F2C]"><Square className="size-3 fill-current" /></button>
@@ -267,7 +267,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
           aria-expanded={open}
           aria-controls="evvora-ai-menu"
           aria-activedescendant={open && count ? `evvora-ai-opt-${cur}` : undefined}
-          aria-label="Ask EVVora AI"
+          aria-label="Ask Vora"
           placeholder={placeholder}
           className="block max-h-[200px] min-h-[28px] w-full resize-none bg-transparent text-[16px] leading-7 text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none"
         />
@@ -276,7 +276,7 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
           <button type="button" aria-label="Workflows" title="Workflows" onMouseDown={(e) => e.preventDefault()} onClick={() => toggle("slash")} disabled={!workflows.length} className={cx(tool, mode === "slash" && "bg-[#FDF2EE] text-[#8F3F29]")}>/</button>
           <Dictation variant="icon" disabled={busy} onText={(t) => { const v = text ? `${text.replace(/\s+$/, "")} ${t}` : t; setText(v); focus(); }} />
           <span className="flex-1" />
-          <span className="mr-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46413C]"><LoonaMark size={20} state={markState} />EVVora AI</span>
+          <span className="mr-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46413C]"><VoraMark size={20} state={markState} />Vora</span>
           {busy
             ? <button type="button" onClick={onStop} aria-label="Stop" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#1A1816] text-white hover:bg-black"><Square className="size-3 fill-current" /></button>
             : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="flex size-[30px] items-center justify-center rounded-[10px] bg-[#1A1816] text-white hover:bg-black disabled:opacity-25"><ArrowUp className="size-4" /></button>}

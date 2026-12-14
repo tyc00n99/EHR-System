@@ -8,6 +8,7 @@ import { color, figures, type } from "@/lib/theme";
 import type { OpenShift } from "@/lib/types";
 import { OfflineBanner } from "@/components/offline-banner";
 import { Button, Card, Empty } from "@/components/ui";
+import { VoraMarkNative, type VoraNativeState } from "@/components/VoraMarkNative";
 
 /**
  * Shifts the office offered to this caregiver. First claim wins; the agency refuses one the caregiver
@@ -17,15 +18,21 @@ export default function OpenShifts() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["open-shifts"], queryFn: api.openShifts, refetchInterval: 60_000 });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // The Vora mark beside the title follows a claim: thinking while the agency checks it, complete
+  // when it is yours, review when it was refused.
+  const [outcome, setOutcome] = useState<VoraNativeState>("idle");
   const claim = useMutation({
     mutationFn: (shiftId: string) => api.claim(shiftId),
     onSuccess: (_d, shiftId) => {
       setErrors((e) => ({ ...e, [shiftId]: "" }));
+      setOutcome("complete");
+      setTimeout(() => setOutcome("idle"), 1600);
       Alert.alert("The shift is yours", "It is on your Today list now.");
       void qc.invalidateQueries({ queryKey: ["open-shifts"] });
       void qc.invalidateQueries({ queryKey: ["today"] });
     },
     onError: (e, shiftId) => {
+      setOutcome("review");
       setErrors((x) => ({ ...x, [shiftId]: e instanceof ApiError ? (e.offline ? "No connection. Claiming needs the internet." : e.message) : "Could not claim. Try again." }));
       if (e instanceof ApiError && (e.code === "TAKEN" || e.code === "CLOSED")) void qc.invalidateQueries({ queryKey: ["open-shifts"] });
     },
@@ -35,7 +42,10 @@ export default function OpenShifts() {
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: color.cream }}>
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }} refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}>
-        <Text style={[type.title, { marginBottom: 4 }]}>Open shifts</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 }}>
+          <Text style={type.title}>Open shifts</Text>
+          <VoraMarkNative size={24} state={claim.isPending ? "thinking" : outcome} accessibilityLabel={claim.isPending ? "Checking your claim" : undefined} />
+        </View>
         <Text style={[type.small, { marginBottom: 16 }]}>Shifts the office offered you. The first person to claim one gets it.</Text>
         <OfflineBanner />
         {q.isLoading ? null : shifts.length === 0 ? (

@@ -896,6 +896,17 @@ Tycoon's prompt 3/3. Builds on "Native caregiver app and mobile API".
 - **`docs/hipaa-dr-runbook.md`** is the contingency plan: Neon instant restore and the quarterly drill, monthly off-site dump, secret rotation (`DATA_ENCRYPTION_KEY`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `HHAX_CLIENT_SECRET`, `CRON_SECRET`), and what to do when a cron or HHAeXchange fails before the 14th. Keep it in step when hosting, crons or secrets change.
 - `mobile/` (Capacitor) carries a deprecation banner pointing at `apps/mobile/`; do not delete it before the store cutover.
 
+## Vora replaces Loona (December 14, 2026)
+Tycoon's Vora Enterprise Kit. The assistant is **Vora**: a 3-stroke mark (two ink strokes `#191916` and a signal-orange `#FF501B` pulse). Loona (the loon) is retired; the Dec 12 Loona section is history.
+- `src/components/assistant/vora-mark.tsx` holds `VoraMark` (states idle, listening, thinking, complete, approved = complete, review; only the pulse moves, on an interruptible critically damped spring; `size <= 24` uses the kit's Small stroke weights; `reverse` for dark surfaces), `VoraStatusText` (160ms blur swap), `VoraPopover` (220ms in from 95%, 150ms out, frosted) and `useVoraNod` (the success-only settle, as `useLoonaNod` was). Styles are `vora-ink.css` beside it. `loona-mark.tsx` now only re-exports aliases (`LoonaMark`, `useLoonaNod`) so old imports keep working; write new code against `vora-mark`.
+- Brand tokens `--vora-ink`, `--vora-warm-ivory`, `--vora-signal-orange`, `--vora-peach`, `--vora-warm-gray` are in the `:root` block of globals.css. They belong to the mark; the app palette (espresso buttons, clay for "where you are") is unchanged.
+- Persistent chrome (the sidebar's "Ask Vora" row and rail tile, the Ask Vora pills) is always `state="idle"` with `.vora-trigger` (press to 0.97). Only the answer's byline ever thinks.
+- Point & Ask (`scheduling/point-ask.tsx`) draws its panel in `VoraPopover` with a 24px mark: listening while a question is typed, thinking while the server checks, review when a check holds the change (authorization, overtime, a live visit, no eligible DSP), complete for 650ms after an action lands, then the panel closes.
+- UI copy says "Vora" / "Ask Vora" where it said "EVVora AI"; the model's system prompt calls itself Vora. Audit strings ("EVVora AI action card"), filed-document footers and the legal pages still say EVVora AI.
+- Icons: `src/app/icon.png` / `icon.svg` are the kit's rounded Icon; `apple-icon.png`, `public/icon-192.png` and `icon-512.png` are generated full-bleed ink squares (no alpha). Kit SVGs and PNGs live in `public/brand/vora/`.
+- Expo app: `react-native-svg` 15.16.0 (the SDK 58 pin); `apps/mobile/src/components/VoraMarkNative.tsx` is the kit's native mark; Open shifts shows it beside the title (thinking while a claim is checked, complete on success, review on refusal). App icon is a 1024 full-bleed ink square; Android adaptive foreground `assets/adaptive-icon.png` on `#191916`. The lockfile entry was added by hand because this container's npm drops the peer packages the committed lock carries; `npm ci` passes.
+- ⌘K still opens the command palette, not Vora, so the sidebar shows no ⌘K hint.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

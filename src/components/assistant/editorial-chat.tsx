@@ -11,7 +11,7 @@ import { REF_PATTERN, type AssistantContext, type AssistantDraft, type Assistant
 import { RichText } from "./assistant-chat";
 import { Composer, type DirectoryEntry, type Workflow } from "./composer";
 import { ActionCard } from "./action-card";
-import { LoonaMark, useLoonaNod } from "./loona-mark";
+import { VoraMark, VoraStatusText, useVoraNod } from "./vora-mark";
 import { useAssistant, type Turn } from "./use-assistant";
 
 /**
@@ -106,7 +106,7 @@ export function EditorialChat({ first, directory, workflows, canSave }: { first:
           <ArrowDown className="size-4" strokeWidth={1.75} />
         </button>
         <div className="mx-auto w-full max-w-[720px] pb-5 pt-1 md:pb-6">
-          <Composer variant="pill" dock placeholder="Reply to EVVora AI…" directory={directory} workflows={workflows} busy={busy} onStop={stop}
+          <Composer variant="pill" dock placeholder="Reply to Vora…" directory={directory} workflows={workflows} busy={busy} onStop={stop}
             onSubmit={(text, chips) => submit({ id: crypto.randomUUID(), text, chips })} />
         </div>
       </div>
@@ -127,8 +127,8 @@ function Exchange({ q, turn, sources, canSave, busy, onRetry }: { q: Asked; turn
   const draft = turn.drafts[turn.drafts.length - 1];
   // The text each draft holds now, edits included, so Copy and Save take what is on screen.
   const [bodies, setBodies] = useState<Record<string, string>>({});
-  // The answer's byline Loona nods once whenever something in this answer is approved or saved.
-  const [approved, nod] = useLoonaNod();
+  // The answer's byline mark settles green once whenever something in this answer is approved or saved.
+  const [approved, nod] = useVoraNod();
   return (
     <article>
       <div className="flex justify-end">
@@ -156,8 +156,8 @@ function Exchange({ q, turn, sources, canSave, busy, onRetry }: { q: Asked; turn
 }
 
 /**
- * The byline of an answer. While it runs it is a pill whose Loona glides ("thinking"); this is the
- * only moving mark on screen. Once done it is Loona beside the trace chips (Agent 2.0): "Checked N
+ * The byline of an answer. While it runs its Vora mark thinks; this is the
+ * only moving mark on screen. Once done it is the still mark beside the trace chips (Agent 2.0): "Checked N
  * records" and one quiet pill per kind of record read, which opens the step list. The mark stays
  * mounted across that change, so it settles from wherever it is mid-glide instead of jumping back,
  * and it nods ("approved") when something in this answer is approved or saved.
@@ -170,13 +170,13 @@ function Trace({ turn, approved }: { turn: Turn; approved: boolean }) {
   const line = steps.length === 1 ? steps[0] : `${steps.slice(0, -1).join(", ")} and ${steps[steps.length - 1]}`;
   const label = running
     ? (steps.length ? `Checking ${line}` : `${turn.status ?? "Reading the record"}…`)
-    : (steps.length ? `Checked ${line}` : "EVVora AI");
+    : (steps.length ? `Checked ${line}` : "Vora");
   const markState = running ? "thinking" : approved ? "approved" : "idle";
   const chip = "inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full border border-[#E7E5E1] bg-white px-2.5 text-[12.5px] text-[#46413C]";
   return (
     <div className="mt-4">
       <div className="flex max-w-full items-center gap-2.5 text-[13.5px] text-[#68625A]">
-        <LoonaMark size={30} state={markState} />
+        <VoraMark size={30} state={markState} />
         {!running && chips.length > 0 ? (
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={cx(chip, "font-medium text-[#1A1816] transition-colors hover:bg-[#F6F6F7]")}>
@@ -186,11 +186,11 @@ function Trace({ turn, approved }: { turn: Turn; approved: boolean }) {
           </div>
         ) : steps.length ? (
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-w-0 items-center gap-2 text-left hover:text-[#1A1816]">
-            <span className={cx("truncate", running && "font-medium text-[#1A1816]")}>{label}</span>
+            <VoraStatusText text={label} className={cx("truncate", running && "font-medium text-[#1A1816]")} />
             <ChevronRight className={cx("size-3.5 shrink-0 transition-transform duration-150", open && "rotate-90")} />
           </button>
         ) : (
-          <span className={cx("truncate", running ? "font-medium text-[#1A1816]" : "font-medium text-[#46413C]")} aria-live="polite">{label}</span>
+          <span className={cx("truncate", running ? "font-medium text-[#1A1816]" : "font-medium text-[#46413C]")} aria-live="polite"><VoraStatusText text={label} /></span>
         )}
       </div>
       {open && <ul className="mt-2 space-y-1 border-l-2 border-[#F0EEEA] pl-4 text-[13px] text-[#68625A]">{(turn.trace ?? []).map((t) => <li key={t}>{t}</li>)}</ul>}
