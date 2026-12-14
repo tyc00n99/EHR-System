@@ -13,8 +13,11 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CODE = /^[a-z][a-z0-9_.:-]{0,39}$/i;
 const MAX_IDS = 500;
 
+// A SHA-256 digest (64 hex) or a packet manifest id (its first 16): a fingerprint of a file, not its content.
+const DIGEST = /^(?:[0-9a-f]{16}|[0-9a-f]{64})$/i;
+
 function safeString(v: string): boolean {
-  if (UUID.test(v) || ISO_DATE.test(v)) return true;
+  if (UUID.test(v) || ISO_DATE.test(v) || DIGEST.test(v)) return true;
   // A code word, and never a digit run long enough to be a PMI (8), SSN (9) or phone number.
   return CODE.test(v) && !/\d{7,}/.test(v);
 }

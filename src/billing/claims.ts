@@ -14,10 +14,13 @@ import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, max, ne, notInArray, 
 import type { Db } from "@/db";
 import { audited, type Actor, type Executor } from "@/db/audited";
 import {
-  authorizationUnits, billingExclusions, billingProviders, billingUnitCaps, claimBatches, claimLines, claimStatusEvents, claimVersions, claims, clearinghouseFiles, clientDiagnoses, clientFundingSources, denialWorkups,
+  authorizationUnits, billingExclusions, clientDocuments, documentTypes, evvEvents, billingProviders, billingUnitCaps, claimBatches, claimLines, claimStatusEvents, claimVersions, claims, clearinghouseFiles, clientDiagnoses, clientFundingSources, denialWorkups,
   evvExceptions, evvPolicies, evvServiceRules, evvVisits, organizations, payers, people, remittanceClaims, remittances, serviceAgreements, staff, staffCredentials, visits,
 } from "@/db/schema";
 import { ruleFor } from "@/evv/rules";
+import { detectImpossibleTravel, type TravelConflict, type TravelFix, type TravelOptions, type TravelVisit } from "@/evv/travel";
+import { decryptField } from "@/lib/crypto";
+import { planDocsOn, PLAN_DOC_KEYS, type PlanDoc, type PlanDocsResult, type PlanDocType } from "@/lib/plan-docs";
 import { build837P, claimProblems, fileProblems, type BillingProvider, type ClaimInput, type Payer } from "./x12-837p";
 import type { ClearinghouseAdapter, ClearinghouseConfig } from "./clearinghouse";
 import { centsToDecimal, lineCents, sumCents, toCents, type Cents } from "./money";
@@ -27,7 +30,7 @@ import { billingEvent } from "./events";
 import { claimStatusFor, parse835, type Era } from "./x12-835";
 import { parse277CA, parse999 } from "./x12-ack";
 import { transactionSetOf } from "./x12";
-import { blocking, coverageFor, findOverlaps, readiness, resolvePayer, setupReadiness, warnings, type Check, type Coverage, type EvvFacts, type Overlap } from "./readiness";
+import { blocking, coverageFor, findOverlaps, readiness, resolvePayer, setupReadiness, warnings, type Check, type Coverage, type EvvFacts, type Overlap, type ShieldPolicy } from "./readiness";
 
 export type LineState = "ready" | "hold" | "claimed";
 
@@ -81,6 +84,10 @@ export interface BillableLine {
   dayHours: number;
   /** Other notes the same caregiver was on at the same time. */
   overlaps: Overlap[];
+  /** Audit Shield facts: the worst implausible hop, the note's similarity score, the plan documents on the date. */
+  travel: TravelConflict | null;
+  similarityPct: number | null;
+  planDocs: PlanDocsResult | null;
 }
 
 const centralDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
@@ -96,7 +103,7 @@ interface Row {
   serviceCode: string; modifiers: string[]; units: number;
   placeOfService: string; renderingIdType: "npi" | "umpi"; renderingId: string; staffFirst: string; staffLast: string;
   clockInAt: Date; clientSignedAt: Date | null; staffSignedAt: Date | null; manualEntry: boolean; manualEvidenceAt: Date | null; lockedAt: Date | null;
-  clientSignMethod: string | null; hireDate: string; capUnits: number | null; workedUnits: number;
+  clientSignMethod: string | null; hireDate: string; capUnits: number | null; workedUnits: number; maxSimilarityPct: number | null;
 }
 
 async function loadRows(db: Executor, where: { orgId: string; from?: Date; to?: Date; visitIds?: string[] }): Promise<Row[]> {
@@ -116,7 +123,7 @@ async function loadRows(db: Executor, where: { orgId: string; from?: Date; to?: 
       serviceCode: visits.serviceCode, modifiers: visits.modifiers, units: visits.units,
       placeOfService: visits.placeOfService, renderingIdType: visits.renderingIdType, renderingId: visits.renderingId, staffFirst: staff.firstName, staffLast: staff.lastName,
       clockInAt: visits.clockInAt, clientSignedAt: visits.clientSignedAt, staffSignedAt: visits.staffSignedAt, manualEntry: visits.manualEntry, manualEvidenceAt: visits.manualEvidenceAt, lockedAt: visits.lockedAt,
-      clientSignMethod: visits.clientSignMethod, hireDate: staff.hireDate, capUnits: billingUnitCaps.billedUnits,
+      clientSignMethod: visits.clientSignMethod, hireDate: staff.hireDate, capUnits: billingUnitCaps.billedUnits, maxSimilarityPct: visits.maxSimilarityPct,
     })
     .from(visits)
     .innerJoin(people, eq(visits.personId, people.id))
@@ -189,11 +196,20 @@ interface Context {
   quals: Map<string, { backgroundClearedOn: string | null; annualTrainingOn: string | null }>;
   /** `${staffId}|${date}` → hours of completed notes. */
   dayHours: Map<string, number>;
+  /** visitId → the worst implausible hop touching it. */
+  travel: Map<string, TravelConflict>;
+  /** personId → plan documents and the agency's plan document types. */
+  planDocs: Map<string, PlanDoc[]>;
+  planTypes: PlanDocType[];
+  shield: ShieldOptions;
 }
+
+/** How the Audit Shield's policy rules bite, and the travel thresholds. Defaults: warnings, 65/90 mph. */
+export interface ShieldOptions { similarity?: ShieldPolicy; planDocs?: ShieldPolicy; travel?: TravelOptions }
 
 const NO_EVV: EvvFacts = { required: false, recorded: false, compliance: null, submission: null, openExceptions: 0, evvVisitId: null };
 
-async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Context> {
+async function loadContext(db: Executor, orgId: string, rows: Row[], shield: ShieldOptions = {}): Promise<Context> {
   const personIds = [...new Set(rows.map((r) => r.personId))];
   const agreementIds = [...new Set(rows.map((r) => r.agreementId))];
   const visitIds = rows.map((r) => r.visitId);
@@ -203,7 +219,9 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
   const lo = new Date(times.length ? Math.min(...times) : 0);
   const hi = new Date(times.length ? Math.max(...times) : 0);
   const staffIds = [...new Set(rows.map((r) => r.staffId))];
-  const [dxRows, covRows, usedRows, liveRows, payerRows, [policy], ruleRows, evvRows, spanRows, credRows] = await Promise.all([
+  // Travel looks a day either side, so the first and last visit of the window meet their neighbours.
+  const tLo = new Date(+lo - 86_400_000), tHi = new Date(+hi + 86_400_000);
+  const [dxRows, covRows, usedRows, liveRows, payerRows, [policy], ruleRows, evvRows, spanRows, credRows, travelRows, docRows, typeRows] = await Promise.all([
     db.select().from(clientDiagnoses).where(and(inArray(clientDiagnoses.personId, ids(personIds)), isNull(clientDiagnoses.archivedAt))),
     db.select().from(clientFundingSources).where(inArray(clientFundingSources.personId, ids(personIds))),
     db.select({ agreementId: authorizationUnits.serviceAgreementId, units: sql<number>`coalesce(sum(${authorizationUnits.units}), 0)::int` }).from(authorizationUnits)
@@ -226,6 +244,11 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
       .where(and(eq(visits.status, "completed"), lt(visits.clockInAt, hi), gt(visits.clockOutAt, lo))),
     db.select({ staffId: staffCredentials.staffId, type: staffCredentials.type, completedOn: staffCredentials.completedOn }).from(staffCredentials)
       .where(and(inArray(staffCredentials.staffId, ids(staffIds)), inArray(staffCredentials.type, ["background_study_results", "annual_training"]))),
+    loadTravelVisits(db, orgId, staffIds, tLo, tHi),
+    db.select({ personId: clientDocuments.personId, typeId: clientDocuments.documentTypeId, category: clientDocuments.category, effectiveOn: clientDocuments.effectiveOn, createdAt: clientDocuments.createdAt }).from(clientDocuments)
+      .where(and(inArray(clientDocuments.personId, ids(personIds)), isNull(clientDocuments.archivedAt))),
+    db.select({ id: documentTypes.id, key: documentTypes.key, label: documentTypes.label, renewMonths: documentTypes.renewMonths, active: documentTypes.active }).from(documentTypes)
+      .where(and(eq(documentTypes.organizationId, orgId), inArray(documentTypes.key, [...PLAN_DOC_KEYS]))),
   ]);
   dxRows.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const dx = new Map<string, string[]>();
@@ -264,8 +287,21 @@ async function loadContext(db: Executor, orgId: string, rows: Row[]): Promise<Co
     dayHours.set(k, (dayHours.get(k) ?? 0) + (+v.end - +v.start) / 3_600_000);
   }
 
+  const travel = new Map<string, TravelConflict>();
+  const byStaff = new Map<string, TravelVisit[]>();
+  for (const t of travelRows) byStaff.set(t.staffId, [...(byStaff.get(t.staffId) ?? []), t]);
+  for (const list of byStaff.values()) for (const [k, v] of detectImpossibleTravel(list, shield.travel)) travel.set(k, v);
+
+  const planDocs = new Map<string, PlanDoc[]>();
+  for (const d of docRows) {
+    // Rows written before document types existed carry only the legacy category.
+    const typeId = d.typeId ?? typeRows.find((t) => t.key === d.category)?.id;
+    if (!typeId) continue;
+    planDocs.set(d.personId, [...(planDocs.get(d.personId) ?? []), { typeId, effectiveOn: d.effectiveOn ?? centralDate(d.createdAt) }]);
+  }
+
   return {
-    dx, coverage, evv, overlaps, quals, dayHours,
+    dx, coverage, evv, overlaps, quals, dayHours, travel, planDocs, planTypes: typeRows, shield,
     used: new Map(usedRows.map((r) => [r.agreementId, Number(r.units)])),
     live: new Map(liveRows.map((r) => [r.visitId, { id: r.id, status: r.status }])),
     defaultPayerId: payerRows.find((p) => p.isDefault)?.id ?? null,
@@ -306,7 +342,7 @@ async function withEarlier(db: Executor, orgId: string, rows: Row[]): Promise<{ 
  * A held note consumes nothing, so of two notes that together overrun it, the later one is held.
  * Rows in `earlier` take part in the count and are dropped from the result.
  */
-function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): Evaluated[] {
+function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set(), opts: { auditClaimed?: boolean } = {}): Evaluated[] {
   const used = new Map(ctx.used);
   const fromEarlier = new Map<string, number>();
   const out: Evaluated[] = [];
@@ -315,9 +351,9 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): 
     const claim = ctx.live.get(r.visitId) ?? null;
     const coverage = coverageFor(date, ctx.coverage.get(r.personId) ?? []);
     const payerId = resolvePayer(coverage, ctx.defaultPayerId, (name) => { const m = mcoForName(name); return m ? ctx.mcoPayers.get(m.key) ?? null : null; });
-    if (claim) { if (!earlier.has(r.visitId)) out.push({ row: r, date, checks: [], coverage, payerId, claim, authLeft: null }); continue; }
+    if (claim && !opts.auditClaimed) { if (!earlier.has(r.visitId)) out.push({ row: r, date, checks: [], coverage, payerId, claim, authLeft: null }); continue; }
     const authLeft = r.agUnits - (used.get(r.agreementId) ?? 0);
-    const checks = readiness({
+    const evaluated = readiness({
       date, personId: r.personId, visitId: r.visitId, staffId: r.staffId, renderingId: r.renderingId, returnedAt: r.returnedAt,
       units: r.units, staffSignedAt: r.staffSignedAt, clientSignedAt: r.clientSignedAt, manualEntry: r.manualEntry, manualEvidenceAt: r.manualEvidenceAt,
       pmi: r.pmi, address: { address1: r.address1, city: r.city, zip: r.zip }, diagnoses: ctx.dx.get(r.personId) ?? [], coverage, payerId,
@@ -330,7 +366,13 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): 
       placeOfService: r.placeOfService,
       qualification: { ...(ctx.quals.get(r.staffId) ?? { backgroundClearedOn: null, annualTrainingOn: null }), hireDate: r.hireDate },
       dayHours: ctx.dayHours.get(`${r.staffId}|${date}`) ?? 0,
+      travelConflict: ctx.travel.get(r.visitId) ?? null,
+      noteSimilarityPct: r.maxSimilarityPct, noteSimilarityPolicy: ctx.shield.similarity,
+      clientPlanDocs: planDocsOn(date, ctx.planDocs.get(r.personId) ?? [], ctx.planTypes), clientPlanDocsPolicy: ctx.shield.planDocs,
     });
+    // An audit of a claimed note asks whether the note holds up, not whether units are left: its own are already reserved.
+    const checks = claim ? evaluated.filter((c) => c.id !== "authorization_units") : evaluated;
+    if (claim) { if (!earlier.has(r.visitId)) out.push({ row: r, date, checks, coverage, payerId, claim, authLeft: null }); continue; }
     if (!blocking(checks).length) {
       used.set(r.agreementId, (used.get(r.agreementId) ?? 0) + r.units);
       if (earlier.has(r.visitId)) fromEarlier.set(r.agreementId, (fromEarlier.get(r.agreementId) ?? 0) + r.units);
@@ -341,10 +383,10 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set()): 
 }
 
 /** Every completed note in the range with its billing state. */
-export async function billableLines(db: Executor, orgId: string, from: Date, to: Date): Promise<BillableLine[]> {
+export async function billableLines(db: Executor, orgId: string, from: Date, to: Date, opts: { shield?: ShieldOptions; auditClaimed?: boolean } = {}): Promise<BillableLine[]> {
   const { all, earlier } = await withEarlier(db, orgId, await loadRows(db, { orgId, from, to }));
-  const ctx = await loadContext(db, orgId, all);
-  return evaluate(all, ctx, earlier).map(({ row: r, date, checks, payerId, claim, authLeft, coverage }) => {
+  const ctx = await loadContext(db, orgId, all, opts.shield);
+  return evaluate(all, ctx, earlier, { auditClaimed: opts.auditClaimed }).map(({ row: r, date, checks, payerId, claim, authLeft, coverage }) => {
     const rate = toCents(r.unitRate);
     const holds = blocking(checks).map((c) => c.message);
     return {
@@ -359,8 +401,78 @@ export async function billableLines(db: Executor, orgId: string, from: Date, to:
       qualification: { ...(ctx.quals.get(r.staffId) ?? { backgroundClearedOn: null, annualTrainingOn: null }), hireDate: r.hireDate },
       dayHours: ctx.dayHours.get(`${r.staffId}|${date}`) ?? 0,
       overlaps: ctx.overlaps.get(r.visitId)?.caregiver ?? [],
+      travel: ctx.travel.get(r.visitId) ?? null,
+      similarityPct: r.maxSimilarityPct,
+      planDocs: planDocsOn(date, ctx.planDocs.get(r.personId) ?? [], ctx.planTypes),
     };
   });
+}
+
+/**
+ * Every completed visit for the caregivers, with the fixes travel is measured between. The EVV
+ * events are the record (decrypted here, never returned to a page); the note's own coordinates fill
+ * in for a visit with no EVV event. One query per table, whatever the number of caregivers.
+ */
+async function loadTravelVisits(db: Executor, orgId: string, staffIds: string[], from: Date, to: Date): Promise<(TravelVisit & { staffId: string })[]> {
+  if (!staffIds.length) return [];
+  const rows = await db.select({
+    visitId: visits.id, staffId: visits.staffId, personId: visits.personId, first: people.firstName, last: people.lastName, clockInAt: visits.clockInAt, clockOutAt: visits.clockOutAt,
+    inLat: visits.clockInLat, inLng: visits.clockInLng, inAcc: visits.clockInAccuracyM, outLat: visits.clockOutLat, outLng: visits.clockOutLng, outAcc: visits.clockOutAccuracyM,
+  }).from(visits).innerJoin(people, eq(visits.personId, people.id))
+    .where(and(eq(visits.organizationId, orgId), eq(visits.status, "completed"), inArray(visits.staffId, staffIds), gte(visits.clockInAt, from), lte(visits.clockInAt, to)));
+  if (!rows.length) return [];
+  const events = await db.select({ visitId: evvVisits.visitId, sharedCare: evvVisits.sharedCare, type: evvEvents.type, enc: evvEvents.locationEncrypted, state: evvEvents.locationState, at: evvEvents.serverReceivedAt })
+    .from(evvEvents).innerJoin(evvVisits, eq(evvEvents.evvVisitId, evvVisits.id))
+    .where(and(eq(evvEvents.organizationId, orgId), ne(evvVisits.status, "voided"), inArray(evvEvents.type, ["clock_in", "clock_out"]), inArray(evvVisits.visitId, rows.map((r) => r.visitId))))
+    .orderBy(evvEvents.serverReceivedAt);
+  const ev = new Map<string, { in?: { fix: TravelFix | null; state: string }; out?: { fix: TravelFix | null; state: string }; shared: boolean }>();
+  for (const e of events) {
+    if (!e.visitId) continue;
+    const cur = ev.get(e.visitId) ?? { shared: e.sharedCare };
+    let fix: TravelFix | null = null;
+    if (e.enc) { try { const c = JSON.parse(decryptField(e.enc)) as TravelFix; if (typeof c.lat === "number" && typeof c.lng === "number") fix = { lat: c.lat, lng: c.lng, accuracy: c.accuracy ?? null }; } catch { fix = null; } }
+    // The latest event of each kind wins: a re-punch replaces the first one.
+    cur[e.type === "clock_in" ? "in" : "out"] = { fix, state: e.state };
+    ev.set(e.visitId, cur);
+  }
+  const plain = (lat: number | null, lng: number | null, acc: number | null): TravelFix | null => (lat != null && lng != null ? { lat, lng, accuracy: acc } : null);
+  return rows.map((r) => {
+    const e = ev.get(r.visitId);
+    return {
+      visitId: r.visitId, staffId: r.staffId, personId: r.personId, personName: `${r.first} ${r.last}`, clockInAt: r.clockInAt, clockOutAt: r.clockOutAt,
+      clockInCoords: e?.in ? e.in.fix : plain(r.inLat, r.inLng, r.inAcc), clockInLocationState: e?.in?.state ?? null,
+      clockOutCoords: e?.out ? e.out.fix : plain(r.outLat, r.outLng, r.outAcc), clockOutLocationState: e?.out?.state ?? null,
+      sharedCare: e?.shared ?? false,
+    };
+  });
+}
+
+/** The Audit Shield's verdict over a range: every completed note, claimed ones included, through the same rules billing uses. */
+export interface AuditShield {
+  lines: BillableLine[];
+  summary: { total: number; clean: number; flagged: number; blocked: number; byRule: Partial<Record<Check["id"], number>> };
+}
+
+/** Rules the shield counts: everything that says the record itself may not hold up, not setup or 837P plumbing. */
+const SHIELD_SOURCES = new Set(["policy", "authorization", "evv", "integrity"]);
+export const shieldChecks = (checks: Check[]) => checks.filter((c) => SHIELD_SOURCES.has(c.source));
+
+/**
+ * One source of truth for the billing screen's Audit Shield strip and the DHS audit packet: the
+ * readiness rules over the range, claimed notes re-audited, optionally narrowed to one client and service.
+ */
+export async function auditShieldForRange(db: Executor, orgId: string, filter: { from: Date; to: Date; personId?: string; serviceCode?: string; shield?: ShieldOptions }): Promise<AuditShield> {
+  const lines = (await billableLines(db, orgId, filter.from, filter.to, { shield: filter.shield, auditClaimed: true }))
+    .filter((l) => (!filter.personId || l.personId === filter.personId) && (!filter.serviceCode || l.serviceCode === filter.serviceCode));
+  const byRule: AuditShield["summary"]["byRule"] = {};
+  let clean = 0, blocked = 0;
+  for (const l of lines) {
+    const mine = shieldChecks(l.checks);
+    if (!mine.length) clean++;
+    if (mine.some((c) => c.severity === "block")) blocked++;
+    for (const id of new Set(mine.map((c) => c.id))) byRule[id] = (byRule[id] ?? 0) + 1;
+  }
+  return { lines, summary: { total: lines.length, clean, flagged: lines.length - clean, blocked, byRule } };
 }
 
 function providerFrom(p: typeof billingProviders.$inferSelect): BillingProvider {

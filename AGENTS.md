@@ -783,7 +783,13 @@ Built to Tycoon's three Payroll PNGs, then reshaped like the Notes table the sam
 - Close period locks cleared payroll in the agency's format (and adds anyone missing to an existing snapshot); Reopen voids it (settings ability). The payroll PDF routes (`payroll.pdf`, `report-pdf.tsx`, `payroll/stubs.pdf`) are untouched by this work.
 - No middots or pipes in this page's copy; figures are tabular.
 
-<!-- BEGIN:nextjs-agent-rules -->
+## Audit Shield, impossible travel and the DHS audit packet (December 14, 2026)
+Tycoon's Prompt 3. One rule set feeds both the Billing queue and the packet.
+- `src/evv/travel.ts` (pure, tested): `detectImpossibleTravel` sorts a caregiver's visits by clock-in and compares each clock-out with the next clock-in. Distance is raw meters minus both fix accuracies. Only pairs 2 mi or more apart count; above 65 mph warns, above 90 mph or a gap of 1 minute or less blocks. Shared care at the same place (within 150 m) is skipped; protected addresses and invalid fixes are never compared. Both notes of a pair are flagged.
+- Three readiness rules in `src/billing/rules.ts`: `impossible_travel` (integrity), `note_similarity` (policy, the note's stored `max_similarity_pct` at or above Audit Protection's 80%) and `client_plan_docs` (policy, the support plan and IAPP on file and not expired on the date of service; `src/lib/plan-docs.ts`). Similarity and plan docs warn by default; `ShieldOptions` switches either to block per call (there is no Settings column yet).
+- `billableLines` bulk-loads the decrypted EVV event coordinates (`loadTravelVisits`, falling back to the visit's own clock points), client documents and plan types in a fixed number of queries. `auditShieldForRange(db, orgId, filter)` in `claims.ts` is the single source for the Billing "Audit Shield" strip and chips (`ShieldSummary` on `BillingWorkspace`) and for the packet; it also re-runs readiness on lines already claimed.
+- **Packet**: `GET /clients/[id]/audit-packet.pdf?from&to&code` (`review` + `canViewPerson`, span under 366 days). `buildAuditPacket` in `src/lib/audit-packet.ts` renders the cover (contents with page numbers from a dry assemble, manifest id), the verification table, the notes (`buildNotesPdf`), the agreement and 245D plan files, and caregiver credentials as of each date of service, then `assemblePacket` (`audit-packet-assemble.ts`, pdf-lib only, tested) merges them and stamps "Page X of Y, Bates EVV-0001" on every page. An unreadable or encrypted attachment becomes a fallback page naming the file. The response carries `X-EVVora-Packet-SHA256` and is logged as a PHI `export` with ids, range, counts and the digest (`sanitizePhiMeta` now keeps 16 or 64 hex digests).
+- Client header "DHS Audit Packet" (`audit-packet-dialog.tsx`, review only): presets last pay period, current pay period, last 30 days; optional service code; a live pre-flight line from `auditPacketPreflight` (read only). No middots anywhere in the packet or the dialog.
 
 ## Compliance hub, Option 3 Unified Audit Matrix (December 14, 2026)
 Built to Tycoon's eight Option 3 PNGs. `/compliance` (`review`) is one page with `?view=staff|clients|notes`, `?filter=all|late|undocumented|due30` and `?q=`; the view, filter and search switch client-side and mirror to the URL with `replaceState`.
@@ -814,6 +820,7 @@ Scheduling refuses to book care past a client's authorized units. `src/lib/auth-
 - Clock-in never blocks on units: `performClockIn` returns `authWarning` when no units are left or it is the agreement's last day, and opens or updates one admin task per agreement (`kind: authorization_overrun`, `dedupeKey: auth_overrun:<agreementId>`), shown under Compliance, Note Audit Flags. Clocking in outside the agreement's dates is still refused, as before.
 - Overview authorization rows that run out early, have no units left, or end within 45 days get "Draft renewal request" (`clients/[id]/renewal-draft.tsx`, built by `src/lib/renewal-draft.ts` from record figures only): editable requested units, Copy email draft with a send-securely notice, and `/clients/[id]/agreements/[agreementId]/renewal.pdf?units=` (Charter, audited as a PHI export).
 
+<!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

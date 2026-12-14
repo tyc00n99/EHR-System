@@ -135,7 +135,7 @@ export function BillingWorkspaceView({ ws, range, presets, waystar }: {
           ) : null} />
       </div>
 
-      {tab === "queue" && <QueueTab rows={ws.queue} />}
+      {tab === "queue" && <QueueTab rows={ws.queue} shield={ws.shield} />}
       {tab === "sent" && <SentTab rows={ws.sent} canPoll={waystar.ok && !waystar.mock} />}
       {tab === "denials" && <DenialsTab rows={ws.denials} canResend={waystar.ok} />}
       {tab === "paid" && <PaidTab rows={ws.paid} />}

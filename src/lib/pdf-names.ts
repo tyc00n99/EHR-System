@@ -31,3 +31,8 @@ export function pdfDisposition(kind: "inline" | "attachment", name: string): str
   const ascii = clean.normalize("NFKD").replace(/[^\x20-\x7e]/g, "");
   return `${kind}; filename="${ascii}.pdf"; filename*=UTF-8''${encodeURIComponent(`${clean}.pdf`)}`;
 }
+
+/** "DHS audit packet - Harold Lindqvist - Sep 1 to Sep 30, 2026" (Dec 14, 2026). */
+export function auditPacketDocName({ client, from, to }: { client: string; from: string; to: string }): string {
+  return `DHS audit packet - ${client} - ${spanLabel(from, to)}`;
+}

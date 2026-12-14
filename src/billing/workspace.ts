@@ -8,7 +8,7 @@ import "server-only";
 import { and, desc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { billingExclusions, claimBatches, claimLines, claimStatusEvents, claimVersions, claims, clientFundingSources, denialWorkups, evvSubmissions, payers, people, remittanceClaims, remittances, serviceAgreements } from "@/db/schema";
-import { billableLines, type BillableLine } from "./claims";
+import { billableLines, shieldChecks, type BillableLine } from "./claims";
 import { translateDenial, type FixField, type FixPosture } from "./carc-codes";
 import { latestProfile, mcoForName } from "./profiles";
 import { scrub } from "./scrub";
@@ -74,7 +74,13 @@ export interface QueueRow {
   claimId: string | null;
   /** Units the authorization still has, when the only hold is running past it (offers Split & bill). */
   splitUnits: number | null;
+  /** Audit Shield rules this line trips (held or flagged), for the shield strip's filters. */
+  shieldRules: RuleId[];
 }
+
+/** The Audit Shield strip: unclaimed lines that pass every record rule, those that do not, and the three shield-only rules. */
+export interface ShieldSummary { clean: number; flagged: number; blocked: number; byRule: Partial<Record<RuleId, number>> }
+export const SHIELD_RULES: RuleId[] = ["impossible_travel", "note_similarity", "client_plan_docs"];
 
 export interface TrailEvent { at: string; source: string; status: string; message: string | null }
 
@@ -153,7 +159,7 @@ export interface Pipeline {
   paid30Cents: number; deniedCount: number;
 }
 
-export interface BillingWorkspace { queue: QueueRow[]; sent: SentRow[]; denials: DenialRow[]; paid: PaidRow[]; pipeline: Pipeline }
+export interface BillingWorkspace { queue: QueueRow[]; sent: SentRow[]; denials: DenialRow[]; paid: PaidRow[]; pipeline: Pipeline; shield: ShieldSummary }
 
 const DAY = 86_400_000;
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
@@ -182,12 +188,16 @@ const HOLD_LABEL: Partial<Record<RuleId, Mark>> = {
   caregiver_overlap: { label: "Overlap", tone: "danger" },
   duplicate_service: { label: "Duplicate", tone: "danger" },
   impossible_day: { label: "Over 24 h", tone: "danger" },
+  impossible_travel: { label: "Impossible travel", tone: "danger" },
+  note_similarity: { label: "Similar note", tone: "warn" },
+  client_plan_docs: { label: "Plan docs", tone: "warn" },
 };
 
 const KICKER: Partial<Record<RuleId, string>> = {
   authorization_units: "Held — Auth exceeded", authorization_status: "Held — Auth inactive", authorization_dates: "Held — Outside auth dates", authorization_code: "Held — Code not authorized",
   client_signature: "Held — Client unsigned", caregiver_signature: "Held — Caregiver unsigned", note_returned: "Held — Note returned",
   caregiver_overlap: "Held — Caregiver overlap", duplicate_service: "Held — Duplicate service", impossible_day: "Held — Implausible day",
+  impossible_travel: "Held — Impossible travel", note_similarity: "Held — Note similarity", client_plan_docs: "Held — 245D plan documents",
   staff_background: "Held — NetStudy clearance", staff_training: "Held — Annual training", rendering_id: "Held — Rendering ID",
   coverage: "Held — No coverage", payer: "Held — Payer not linked", diagnosis: "Held — No diagnosis", pmi: "Held — PMI", client_address: "Held — Client address",
   manual_evidence: "Held — Manual entry", evv_no_record: "Held — No EVV record", evv_not_accepted: "Held — EVV not accepted", evv_rejected: "Held — EVV rejected",
@@ -200,6 +210,8 @@ function fixFor(l: BillableLine, first: RuleId | null): { label: string; href: s
   if (src === "evv" || first === "manual_evidence") return { label: "Fix in EVV →", href: evvHref };
   if (src === "authorization") return { label: "Open Auth →", href: `/clients/${l.personId}/agreements/${l.agreementId}` };
   if (src === "coverage" || first === "diagnosis" || first === "pmi" || first === "client_address") return { label: "Open Profile →", href: `/clients/${l.personId}?tab=profile` };
+  if (first === "client_plan_docs") return { label: "Open Documents →", href: `/clients/${l.personId}?tab=documents` };
+  if (first === "impossible_travel") { const other = l.checks.find((c) => c.id === "impossible_travel")?.fix?.replace("?visit=", ""); return { label: "Open Other Note →", href: `/visits?open=${other ?? l.visitId}` }; }
   if (first === "staff_background" || first === "staff_training" || first === "rendering_id") return { label: "Open Staff →", href: `/staff/${l.staffId}?tab=compliance` };
   return { label: "Open Note →", href: `/visits?open=${l.visitId}` };
 }
@@ -218,6 +230,10 @@ function checksFor(l: BillableLine, evvCode: string | null): Check[] {
     { label: "Caregiver Overlap", value: by("overlap").state === "pass" ? "None" : by("overlap").detail, tone: tone(by("overlap").state) },
     { label: "Client Signature", value: by("signature").state === "pass" ? "Signed" : by("signature").detail, tone: tone(by("signature").state) },
   ];
+  const shield = l.checks.filter((c) => SHIELD_RULES.includes(c.id));
+  out.push(shield.length
+    ? { label: "Audit Shield", value: shield.map((c) => c.message).join(". "), tone: shield.some((c) => c.severity === "block") ? "danger" : "warn" }
+    : { label: "Audit Shield", value: "Clean", tone: "quiet" });
   return out;
 }
 
@@ -298,6 +314,7 @@ export async function loadBillingWorkspace(db: Db, orgId: string, range: { start
       route: `Waystar → ${payerShort(payer?.profileKey ?? null, payer?.name)}`,
       checks: checksFor(l, evvCode), fix: denied ? null : fixFor(l, first), claimId: denied?.claimId ?? null,
       splitUnits: !denied && first === "authorization_units" && blocks.length === 1 && (l.authLeft ?? 0) > 0 ? l.authLeft : null,
+      shieldRules: [...new Set(shieldChecks(l.checks).map((c) => c.id))],
     });
   }
   queue.sort((a, b) => Number(b.attention) - Number(a.attention) || b.date.localeCompare(a.date));
@@ -382,6 +399,13 @@ export async function loadBillingWorkspace(db: Db, orgId: string, range: { start
     inflightCents: sent.reduce((n, s) => n + s.totalCents, 0), latestBatch: latest?.batchTag ?? null, awaiting277: sent.filter((s) => s.awaiting277).length,
     paid30Cents: toCents(paid30?.cents ?? "0"), deniedCount: denials.filter((d) => d.status.tone === "danger").length,
   };
-  return { queue, sent, denials, paid, pipeline };
+  const open = queue.filter((q) => !q.excluded && !q.claimId);
+  const shield: ShieldSummary = { clean: 0, flagged: 0, blocked: 0, byRule: {} };
+  for (const q of open) {
+    if (!q.shieldRules.length) shield.clean++; else shield.flagged++;
+    if (q.attention) shield.blocked++;
+    for (const id of q.shieldRules) shield.byRule[id] = (shield.byRule[id] ?? 0) + 1;
+  }
+  return { queue, sent, denials, paid, pipeline, shield };
 }
 
