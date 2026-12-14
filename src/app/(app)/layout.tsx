@@ -63,6 +63,7 @@ function buildPipeline(user: ShellUser, office: boolean, counts: NavCounts, s: N
       live: base.live,
       scheduledToday: base.scheduledToday,
       noteHolds: office ? counts.unsigned + counts.returned : null,
+      complianceLate: office ? counts.complianceLate : null,
       evvPercent: evvPercent ?? null,
       readyToBill: billing ? fmtMoney(billing.readyCents / 100) : null,
       denials: billing ? billing.deniedCount : null,
@@ -94,6 +95,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         manual: of("manual"),
         missed: of("missed_shift"),
         compliance: of("compliance"),
+        complianceLate: items.filter((i) => i.kind === "compliance" && i.severity === "danger").length,
         authorizations: of("authorization"),
       }
     : NO_COUNTS;

@@ -134,3 +134,16 @@ export function MessagesBubbleIcon({ size = 20, ...p }: P) {
     </svg>
   );
 }
+
+/** A clipboard with a tick: the 245D compliance matrix (1A, Dec 14, 2026). */
+export function ComplianceIcon(p: P) {
+  return (
+    <Svg {...p}>
+      <rect x="5" y="4.2" width="14" height="17" rx="2.4" {...TINT} fillOpacity={0.14} />
+      <rect x="5" y="4.2" width="14" height="17" rx="2.4" />
+      <path d="M9 3h6v3H9Z" {...TINT} fillOpacity={0.24} />
+      <path d="M9 3h6v3H9Z" />
+      <path d="m9 13.2 2.1 2.1L15.3 11" />
+    </Svg>
+  );
+}

@@ -55,7 +55,7 @@ export function SentTab({ rows, canPoll }: { rows: SentRow[]; canPoll: boolean }
       </div>
       {row && (
         <Drawer label="Claim in flight" kicker={`Sent ${row.batchTag}`} tone={row.awaiting277 ? "warn" : "quiet"} title={row.personName}
-          identity={`PMI ${row.pmi} | ${row.payer}`} onClose={() => setOpen(null)} {...nav}
+          identity={`PMI ${row.pmi} | ${row.payer}`} onClose={() => setOpen(null)} {...nav} pinClaimId={row.id}
           actions={<button type="button" disabled={!canPoll || polling} className={cx(TONAL, "flex-1")}
             onClick={() => start(async () => { const r = await pollWaystar(); if (r.ok) toast.success(r.message); else toast.error(r.message); router.refresh(); })}>Poll Waystar</button>}>
           <Inset title="Waystar Submission">

@@ -10,7 +10,8 @@ import { billingTabOf, INSTANT_NAV_EVENT, isPlainClick, switchBillingTab, type B
 import { Avatar, cx } from "@/components/kit";
 import { GearMenu as SharedGearMenu } from "@/components/gear-menu";
 import { VoraMark } from "@/components/assistant/vora-mark";
-import { ClientsIcon, EvvIcon, NotesIcon, PayrollIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
+import { openPalette } from "@/components/palette-bus";
+import { ClientsIcon, ComplianceIcon, EvvIcon, NotesIcon, PayrollIcon, ScheduleIcon, TeamIcon, WaystarIcon } from "@/components/pipeline-icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -33,6 +34,8 @@ export interface PipelineCounts {
   scheduledToday: number;
   /** Notes held for a signature or sent back; null when this login cannot see the queue. */
   noteHolds: number | null;
+  /** Staff with an overdue compliance item (the review queue's danger rows); null without review. */
+  complianceLate?: number | null;
   /** Estimated EVV compliance for the pay period; null when unknown or not allowed. */
   evvPercent: number | null;
   /** Ready-to-bill total, preformatted; null without billing. */
@@ -97,7 +100,11 @@ function stages(abilities: readonly string[], c: PipelineCounts): { stage: Stage
       active: (p) => p.startsWith("/visits") || p.startsWith("/notes"),
     },
     ...(has("review") ? [{
-      key: "evv", href: "/evv", label: <span className="block leading-[1.22]">Electronic Visit<br />Verification</span>, title: "Electronic Visit Verification", icon: EvvIcon,
+      key: "compliance", href: "/compliance", label: "Compliance", title: "Compliance", icon: ComplianceIcon,
+      value: c.complianceLate ? <span className="font-medium text-[#A62B2B]">{num(c.complianceLate)} late</span> : null,
+      active: (p: string) => p.startsWith("/compliance"),
+    } as Item, {
+      key: "evv", href: "/evv", label: "EVV Sync", title: "EVV Sync", icon: EvvIcon,
       value: c.evvPercent !== null ? <span className="text-[#68625A] [font-variant-numeric:tabular-nums]">{c.evvPercent.toFixed(1)}%</span> : null,
       active: (p: string) => p.startsWith("/evv"),
     } as Item] : []),
@@ -326,7 +333,7 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
       <div className="flex shrink-0 items-start gap-2 px-4 pb-3 pt-4">
         <Link href="/" onClick={onNavigate} className="min-w-0 flex-1">
           <span className="block truncate text-[19px] font-medium leading-[1.2] tracking-[-0.02em] text-[#1A1816]" style={SERIF}>{orgName}</span>
-          <span className="mt-0.5 block text-[11.5px] font-medium text-[#8C857D]">EVVora</span>
+          <span className="mt-0.5 block text-[12px] font-medium text-[#8C857D]">EVVora</span>
         </Link>
         <button type="button" onClick={onToggle} aria-label={drawer ? "Close navigation" : "Collapse sidebar"} title={drawer ? "Close" : "Collapse (⌘\\)"}
           className="psb-press mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#8C857D] hover:bg-[#F0EEEA] hover:text-[#1A1816]">
@@ -335,12 +342,15 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
       </div>
 
       <div className="shrink-0 px-3">
-        <Link href="/" onClick={onNavigate} aria-current={onHome ? "page" : undefined} title="Ask Vora"
-          className={cx("vora-trigger flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[14px] transition-colors",
+        {/* 1A (Dec 14, 2026): Ask Vora opens the ⌘K command palette, which now carries Ask Vora's
+            direct actions beside search and navigation, so the shortcut it shows is the truth. */}
+        <button type="button" onClick={() => { onNavigate?.(); openPalette(); }} aria-keyshortcuts="Meta+K" title="Ask Vora or jump anywhere (⌘K)"
+          className={cx("vora-trigger flex h-10 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-[14px] transition-colors",
             onHome ? "bg-white font-semibold text-[#1A1816] shadow-xs ring-1 ring-[#181615]/8" : "font-medium text-[#68625A] ring-1 ring-[#181615]/6 hover:bg-white hover:text-[#1A1816]")}>
           <VoraMark size={18} state="idle" />
-          <span>Ask Vora</span>
-        </Link>
+          <span className="flex-1">Ask Vora</span>
+          <kbd className="rounded-[6px] border border-[#E4E1DC] bg-white px-1.5 text-[12px] font-medium text-[#8C857D] [font-variant-numeric:tabular-nums]">⌘K</kbd>
+        </button>
       </div>
 
       <nav ref={navRef} className="relative mt-4 min-h-0 flex-1 overflow-y-auto px-3 pb-4" onPointerLeave={hoverOff}
@@ -355,8 +365,8 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
           return (
             <section key={stage} aria-label={s.name}>
               <div className="mb-1.5 flex items-center gap-2 px-1">
-                <span className={cx("rounded-[5px] px-1.5 py-px font-[family-name:var(--font-plex-mono)] text-[10.5px] font-semibold", s.chip)}>0{stage}</span>
-                <span className={cx("text-[11.5px] font-semibold uppercase tracking-[0.08em]", s.title)}>{s.name}</span>
+                <span className={cx("rounded-[5px] px-1.5 py-px font-[family-name:var(--font-plex-mono)] text-[12px] font-semibold", s.chip)}>0{stage}</span>
+                <span className={cx("text-[12px] font-semibold uppercase tracking-[0.06em]", s.title)}>{s.name}</span>
               </div>
               <ul data-rail data-bead={BEAD[stage]} className="ml-[13px] space-y-0.5 border-l-2 pl-2" style={{ borderColor: s.rail }}>
                 {items.map((it) => {
@@ -505,10 +515,10 @@ function SidebarRail({ abilities, counts, userName, email, role, gear, openAcces
           <PanelLeft className="size-[17px]" strokeWidth={1.65} />
         </button>
         <RailTip label="Ask Vora">
-          <Link href="/" aria-label="Ask Vora" aria-current={onHome ? "page" : undefined}
+          <button type="button" onClick={openPalette} aria-label="Ask Vora" aria-keyshortcuts="Meta+K"
             className={cx("vora-trigger psb-tap flex size-10 items-center justify-center rounded-[10px]", onHome ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "bg-[#FDF2EE]/70 ring-1 ring-[#181615]/6 hover:bg-white data-[popup-open]:bg-white")}>
             <VoraMark size={18} state="idle" />
-          </Link>
+          </button>
         </RailTip>
       </div>
       <nav aria-label="Areas" className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overflow-x-hidden pb-3">
@@ -706,7 +716,7 @@ function WaystarRailItem({ counts, path, tab }: { counts: PipelineCounts; path: 
           style={{ top: pos.top, left: pos.left }}
           onPointerEnter={() => window.clearTimeout(closeT.current)}
           onPointerLeave={() => { if (finePointer()) hideSoon(); }}>
-          <div className="px-3 pb-1.5 pt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-[#8C857D]">03 Revenue cycle, Waystar</div>
+          <div className="px-3 pb-1.5 pt-2.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#8C857D]">03 Revenue cycle, Waystar</div>
           {items.map((b) => {
             const bon = billTab === b.tab;
             return (

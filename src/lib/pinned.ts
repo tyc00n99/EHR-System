@@ -7,7 +7,7 @@
  * time it opens and holds them in memory only.
  */
 
-export const PIN_TYPES = ["client", "staff", "visit"] as const;
+export const PIN_TYPES = ["client", "staff", "visit", "claim"] as const;
 export type PinType = (typeof PIN_TYPES)[number];
 export interface PinRef { type: PinType; id: string }
 
@@ -52,6 +52,7 @@ export const samePin = (a: PinRef | null, b: PinRef | null) => Boolean(a && b &&
 export function pinAllowed(abilities: readonly string[], type: PinType): boolean {
   if (type === "client") return abilities.includes("all_clients") || abilities.includes("review");
   if (type === "staff") return abilities.includes("view_team");
+  if (type === "claim") return abilities.includes("billing");
   return abilities.includes("review") || abilities.includes("edit_visits");
 }
 
@@ -62,6 +63,8 @@ export function pinAllowed(abilities: readonly string[], type: PinType): boolean
 export const PIN_MIN_PX = 320;
 export const PIN_MAX_FRACTION = 0.52;
 export const PIN_DEFAULT_FRACTION = 0.38;
+/** The dock opens at 364px (1A workspace kit, Dec 14, 2026), never wider than the bounds allow. */
+export const PIN_DEFAULT_PX = 364;
 export const PIN_SNAPS = [0.34, 0.42, 0.5] as const;
 /** Dragged narrower than this, the pane lets go. */
 export const PIN_UNPIN_PX = 240;
@@ -75,7 +78,10 @@ export function pinBounds(viewport: number) {
   return { min: Math.min(PIN_MIN_PX, max), max };
 }
 
-export function defaultPinWidth(viewport: number) { return clampPinWidth(Math.round(viewport * PIN_DEFAULT_FRACTION), viewport); }
+export function defaultPinWidth(viewport: number) {
+  const { min, max } = pinBounds(viewport);
+  return Math.round(Math.min(max, Math.max(min, PIN_DEFAULT_PX)));
+}
 
 export function clampPinWidth(px: number, viewport: number): number {
   const { min, max } = pinBounds(viewport);
@@ -154,6 +160,13 @@ export type PinnedSnapshot =
     evv: { compliance: string | null; submission: string | null; evvmsid: string | null; externalId: string | null } | null;
     narrative: string | null; similarityPct: number | null;
     billing: { state: string; checks: PinnedCheck[] } | null;
+  }
+  | {
+    type: "claim"; id: string; title: string; href: string;
+    personId: string; pmi: string; pcn: string; payer: string | null;
+    status: string; statusMessage: string | null; frequency: string; ackStage: string | null;
+    total: string; paid: string | null; payerClaimNumber: string | null; sentAt: string;
+    lines: { lineNumber: number; serviceDate: string; code: string; units: number; amount: string; visitId: string }[];
   };
 
 const AREA: Record<string, string> = { health: "Health & safety", safety: "Health & safety", behavioral: "Health & safety", daily_living: "Daily living & home", nutrition: "Daily living & home", homemaking: "Daily living & home", social: "Community & relationships", community: "Community & relationships", communication: "Community & relationships", family: "Community & relationships", employment: "Work" };

@@ -72,7 +72,7 @@ const typing = (t: EventTarget | null) => {
   return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 };
 const modalOpen = () => Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
-const EXIT_MS = 160;
+const EXIT_MS = 150;
 
 export function PinnedWorkspaceProvider({ children }: { children: ReactNode }) {
   const st = useSyncExternalStore(pinStore.subscribe, pinStore.get, pinStore.server);
@@ -174,7 +174,7 @@ export function PinnedWorkspaceProvider({ children }: { children: ReactNode }) {
 
 /* ---------- the desktop split ---------- */
 
-const KICKER: Record<PinType, string> = { client: "Pinned client", staff: "Pinned caregiver", visit: "Pinned visit" };
+const KICKER: Record<PinType, string> = { client: "Pinned client", staff: "Pinned caregiver", visit: "Pinned visit", claim: "Pinned claim" };
 const iconBtn = "pin-press inline-flex size-8 items-center justify-center rounded-[8px] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-panel hover:text-text disabled:opacity-40";
 
 /** The right-hand pane, beside the main column. Hidden below lg, where `PinnedMobileBar` takes over. */
@@ -272,7 +272,7 @@ export function PinnedMobileBar() {
     <>
       <div className="pin-bar sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-b border-line-soft bg-white/70 px-4 backdrop-blur-[16px] lg:hidden">
         <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="shrink-0 text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{KICKER[p.pinned.type].replace("Pinned ", "")}</span>
+        <span className="shrink-0 text-[12px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{KICKER[p.pinned.type].replace("Pinned ", "")}</span>
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-text-strong">{title}</span>
         <button type="button" onClick={() => setOpen(true)} className="pin-press h-8 rounded-[8px] px-2.5 text-[13px] font-medium text-text hover:bg-panel">Expand</button>
         <button type="button" onClick={() => p.unpin({ instant: true })} aria-label="Unpin" className={iconBtn}><X className="size-4" /></button>
@@ -300,6 +300,7 @@ const NUM = "[font-variant-numeric:tabular-nums]";
 function jumps(s: PinnedSnapshot): { href: string; label: string }[] {
   if (s.type === "client") return [{ href: `${s.href}?tab=overview`, label: "Overview" }, { href: `${s.href}?tab=lifeplan`, label: "Outcomes" }, { href: `${s.href}?tab=files`, label: "Documents" }, { href: `${s.href}?tab=profile`, label: "Profile" }];
   if (s.type === "staff") return [{ href: `${s.href}?tab=overview`, label: "Overview" }, { href: `${s.href}?tab=compliance`, label: "Compliance" }, { href: `${s.href}?tab=visits`, label: "Notes" }];
+  if (s.type === "claim") return [{ href: s.href, label: "Waystar" }, { href: `/clients/${s.personId}?tab=overview`, label: "Client" }, ...(s.lines[0] ? [{ href: `/visits?open=${s.lines[0].visitId}`, label: "Note" }] : [])];
   return [{ href: s.href, label: "Note" }, { href: `/clients/${s.personId}?tab=overview`, label: "Client" }, { href: `/staff/${s.staffId}?tab=overview`, label: "Caregiver" }];
 }
 
@@ -310,7 +311,7 @@ function PinnedCard({ api, onUnpin, onClose }: { api: PinnedApi; onUnpin: () => 
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="shrink-0 border-b border-line-soft px-5 pb-3 pt-4">
         <div className="flex items-center gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
             <Pin className="size-3.5" aria-hidden />{KICKER[ref.type]}
           </div>
           <button type="button" onClick={api.refresh} disabled={api.loading} aria-label="Refresh" title="Refresh" className={iconBtn}>
@@ -335,6 +336,7 @@ function PinnedCard({ api, onUnpin, onClose }: { api: PinnedApi; onUnpin: () => 
           : !s ? <CardSkeleton />
           : s.type === "client" ? <ClientCard s={s} />
           : s.type === "staff" ? <StaffCard s={s} />
+          : s.type === "claim" ? <ClaimCard s={s} />
           : <VisitCard s={s} />}
       </div>
     </div>
@@ -524,6 +526,46 @@ function VisitCard({ s }: { s: Extract<PinnedSnapshot, { type: "visit" }> }) {
       </Section>
       <Section title="Note" aside={s.similarityPct != null ? <span className={cx("text-[12.5px]", NUM, s.similarityPct >= 80 ? "text-warn" : "text-muted-foreground")}>{s.similarityPct}% like recent notes</span> : undefined}>
         {s.narrative ? <p className="max-w-[65ch] text-[14px] leading-[1.6] text-text">{s.narrative}</p> : <p className="text-[13.5px] text-muted-foreground">No narrative written yet.</p>}
+      </Section>
+    </>
+  );
+}
+
+const CLAIM_WORD: Record<string, string> = { sent: "Sent to Waystar", accepted: "Accepted by payer", paid: "Paid", denied: "Denied", rejected: "Rejected", void: "Voided" };
+const FREQ: Record<string, string> = { "1": "Original", "7": "Corrected (Freq 7)", "8": "Void (Freq 8)" };
+const usd = (v: string | null) => (v == null ? "--" : Number(v).toLocaleString("en-US", { style: "currency", currency: "USD" }));
+
+function ClaimCard({ s }: { s: Extract<PinnedSnapshot, { type: "claim" }> }) {
+  const tone = s.status === "denied" || s.status === "rejected" ? "danger" : s.status === "paid" ? "ok" : s.ackStage?.endsWith("rejected") ? "danger" : "neutral";
+  return (
+    <>
+      <Section title="Claim">
+        <Facts rows={[
+          ["Status", <span key="s" className={cx("inline-flex items-center gap-1.5", tone === "danger" ? "text-danger" : "text-text")}><Dot tone={tone} />{CLAIM_WORD[s.status] ?? words(s.status)}</span>],
+          ["Payer", s.payer ?? "Not routed"],
+          ["Billed", <span key="b" className={NUM}>{usd(s.total)}</span>],
+          ["Paid", <span key="p" className={NUM}>{s.paid == null ? "Not yet" : usd(s.paid)}</span>],
+          ["Frequency", FREQ[s.frequency] ?? s.frequency],
+          ["Claim no.", <span key="c" className={IDENT}>{s.pcn}</span>],
+          ["Payer ICN", s.payerClaimNumber ? <span className={IDENT}>{s.payerClaimNumber}</span> : <span className="text-muted-foreground">Not assigned yet</span>],
+          ["Sent", <span key="t" className={NUM}>{fmtDayOf(s.sentAt)}</span>],
+        ]} />
+        {s.statusMessage && <p className={cx("mt-2 rounded-[10px] px-3 py-2 text-[13.5px] leading-snug", tone === "danger" ? "bg-danger-soft text-danger" : "bg-panel text-text")}>{s.statusMessage}</p>}
+      </Section>
+      <Section title="Lines" aside={<span className={cx("text-[12.5px] text-muted-foreground", NUM)}>{s.lines.length}</span>}>
+        <ul className="space-y-1.5 text-[13.5px]">
+          {s.lines.map((l) => (
+            <li key={l.lineNumber} className="flex items-baseline gap-3">
+              <span className={cx("w-[52px] shrink-0 text-muted-foreground", NUM)}>{fmtDay(l.serviceDate).replace(/, \d{4}$/, "")}</span>
+              <span className={cx("min-w-0 flex-1 truncate text-text", IDENT)}>{l.code}</span>
+              <span className={cx("shrink-0 text-muted-foreground", NUM)}>{l.units} u</span>
+              <span className={cx("w-[72px] shrink-0 text-right text-text", NUM)}>{usd(l.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="Client">
+        <Facts rows={[["Name", s.title], ["PMI", <span key="p" className={IDENT}>{s.pmi}</span>]]} />
       </Section>
     </>
   );

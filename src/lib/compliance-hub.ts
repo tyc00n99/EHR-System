@@ -166,3 +166,40 @@ export function packetCsv(rows: { section: string; name: string; id: string; ite
   const head = ["Section", "Name", "Identifier", "Item", "Status", "Due", "Detail", "File"];
   return [head, ...rows.map((r) => [r.section, r.name, r.id, r.item, r.status, r.due, r.detail, r.file])].map((l) => l.map(esc).join(",")).join("\r\n") + "\r\n";
 }
+
+/* ---------- 3A-1 tiers (Dec 14, 2026, Tycoon's workspace kit) ---------- */
+
+export type StaffTier = "green" | "amber" | "red";
+const LATE: CellStatus[] = ["overdue", "missing", "undocumented"];
+const DUE: CellStatus[] = ["due_soon", "pending"];
+
+/** Red when any required item is late, missing or has no PDF; amber when one is due or waiting on DHS; green otherwise. */
+export function staffTier(file: Pick<HubCell, "status">[]): StaffTier {
+  if (file.some((c) => LATE.includes(c.status))) return "red";
+  if (file.some((c) => DUE.includes(c.status))) return "amber";
+  return "green";
+}
+
+/** The items a shelf lists, worst first: late, then missing or undocumented, then due. Soonest first inside each. */
+export function exceptions<T extends Pick<HubCell, "status" | "days">>(file: T[]): T[] {
+  const rank = (s: CellStatus) => (s === "overdue" ? 0 : s === "missing" ? 1 : s === "undocumented" ? 2 : s === "pending" ? 3 : s === "due_soon" ? 4 : 9);
+  return file.filter((c) => rank(c.status) < 9).sort((a, b) => rank(a.status) - rank(b.status) || (a.days ?? 0) - (b.days ?? 0));
+}
+
+export type TickTone = "ok" | "due" | "late";
+/** The 13-tick meter, sorted good to bad so the exceptions sit at the right edge. */
+export function meterTicks(file: Pick<HubCell, "status">[]): TickTone[] {
+  const tone = (s: CellStatus): TickTone => (LATE.includes(s) ? "late" : DUE.includes(s) ? "due" : "ok");
+  const order: Record<TickTone, number> = { ok: 0, due: 1, late: 2 };
+  return file.map((c) => tone(c.status)).sort((a, b) => order[a] - order[b]);
+}
+
+/** "Annual training, due 12d", "CPR, 4d late", "NETStudy 2.0, missing": the worst item in one short line. */
+export function exceptionLabel(c: Pick<HubCell, "label" | "status" | "days">): string {
+  if (c.status === "overdue") return `${c.label}, ${Math.abs(c.days ?? 0)}d late`;
+  if (c.status === "missing") return `${c.label}, missing`;
+  if (c.status === "undocumented") return `${c.label}, no PDF`;
+  if (c.status === "pending") return `${c.label}, waiting on DHS`;
+  if (c.status === "due_soon") return `${c.label}, due ${Math.max(0, c.days ?? 0)}d`;
+  return c.label;
+}

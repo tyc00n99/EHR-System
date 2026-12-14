@@ -91,7 +91,7 @@ export function AppShell({ user, orgName, counts, unread, palette, pipeline, chi
       </header>
 
       {/* ⌘K still works — the palette stays mounted, just not drawn. */}
-      <div className="sr-only"><CommandPalette entries={palette} office={user.abilities.includes("all_clients")} /></div>
+      <div className="sr-only"><CommandPalette entries={palette} office={user.abilities.includes("all_clients")} abilities={user.abilities} /></div>
 
       <Suspense fallback={null}><SectionNav abilities={user.abilities} /></Suspense>
 
@@ -139,8 +139,8 @@ async function OfficeShell({ user, orgName, unread, palette, pipeline, gear, chi
         <PipelineDrawer {...sidebar} />
         {/* Below lg a pinned record is a slim frosted bar here; lg and up it is the split on the right. */}
         <PinnedMobileBar />
-        {/* ⌘K still opens the palette; nothing on screen advertises it. */}
-        <div className="sr-only"><CommandPalette entries={palette} office /></div>
+        {/* ⌘K opens the Command + Ask Vora palette; the sidebar's Ask Vora row advertises it. */}
+        <div className="sr-only"><CommandPalette entries={palette} office abilities={user.abilities} vora={aiConfigured()} /></div>
         <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white px-4 pb-24 pt-5 md:px-8 md:pt-6">
           <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
         </main>

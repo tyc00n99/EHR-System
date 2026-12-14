@@ -7,6 +7,10 @@ import { HistoryPill } from "./history-pill";
 import type { Ability } from "@/lib/abilities";
 import { Composer, type DirectoryEntry, type Workflow } from "./composer";
 import { EditorialChat } from "./editorial-chat";
+import { HomeFocusStrip } from "./home-focus";
+import { VoraMark } from "./vora-mark";
+import { ASK_VORA_EVENT, takeVoraAsk } from "@/components/palette-bus";
+import type { HomeBrief } from "@/lib/home-focus";
 
 export type { DirectoryEntry } from "./composer";
 
@@ -50,8 +54,15 @@ function workflowsFor(abilities: readonly Ability[]): Workflow[] {
 /** The greeting unveils once per page load; coming back from a conversation shows it at rest. */
 let greeted = false;
 
-export function HomeAssistant({ abilities, name, now, agency, directory = [], ask = null }: { abilities: readonly Ability[]; name: string; now: number; /** The agency's name, quiet in the top-left. */ agency?: string | null; directory?: readonly DirectoryEntry[]; /** A question handed over from another page (`/?q=`). */ ask?: string | null }) {
+export function HomeAssistant({ abilities, name, now, agency, directory = [], ask = null, brief = null }: { abilities: readonly Ability[]; name: string; now: number; /** The agency's name, in the kicker. */ agency?: string | null; directory?: readonly DirectoryEntry[]; /** A question handed over from another page (`/?q=`). */ ask?: string | null; /** Live visits, the one urgent action and the micro-pills (2A-3). */ brief?: HomeBrief | null }) {
   const [first, setFirst] = useState<{ id: string; text: string; chips: DirectoryEntry[] } | null>(() => (ask ? { id: "handoff", text: ask, chips: [] } : null));
+  // A question asked from the ⌘K palette arrives in memory, never on the URL (it may name a client).
+  useEffect(() => {
+    const take = () => { const t = takeVoraAsk(); if (t) setFirst({ id: crypto.randomUUID(), text: t, chips: [] }); };
+    take();
+    window.addEventListener(ASK_VORA_EVENT, take);
+    return () => window.removeEventListener(ASK_VORA_EVENT, take);
+  }, []);
   const [unveil] = useState(() => !greeted);
   useEffect(() => { greeted = true; }, []);
   const workflows = workflowsFor(abilities);
@@ -62,7 +73,7 @@ export function HomeAssistant({ abilities, name, now, agency, directory = [], as
     // A question that came in on the URL should not come back on a reload.
     if (window.location.search.includes("q=")) window.history.replaceState(null, "", "/");
   };
-  const words = `${greeting(now)}, ${name}.`.split(" ");
+  const words = `${greeting(now)}, ${name}`.split(" ");
 
   return (
     <div data-ai-canvas className="flex min-h-0 flex-1 flex-col">
@@ -70,15 +81,18 @@ export function HomeAssistant({ abilities, name, now, agency, directory = [], as
         <HistoryPill />
         <button type="button" onClick={fresh} aria-label="New conversation" title="New conversation" className="ai-press flex size-8 items-center justify-center rounded-full text-[#68625A] ring-1 ring-[#181615]/10 transition-colors hover:bg-[#F6F6F7] hover:text-[#1A1816]"><Plus className="size-[18px]" strokeWidth={1.75} /></button>
       </>}>
-        {agency && <span className="truncate text-[13.5px] text-[#68625A]">{agency}</span>}
+        <span className="sr-only">Home</span>
       </PageTopBar>
 
       {first ? (
         <EditorialChat key={first.id} first={first} directory={directory} workflows={workflows} canSave={canSave} />
       ) : (
         <div data-ai-home data-unveil={unveil ? "" : undefined} className="flex flex-1 flex-col items-center justify-center pb-[9vh] pl-6 pr-6">
-          <p className="ai-eyebrow mb-3.5 text-center text-[12px] font-medium uppercase tracking-[0.08em] text-[#68625A] [font-variant-numeric:tabular-nums]">{dateLabel(now)}</p>
-          <p role="heading" aria-level={1} aria-label={words.join(" ")} className="text-center text-[34px] font-medium not-italic leading-[1.15] tracking-[-0.02em] text-[#1A1816] md:text-[40px]" style={{ fontFamily: "var(--font-display)", fontOpticalSizing: "auto" }}>
+          <p className="ai-eyebrow mb-4 text-center text-[0.75rem] font-medium uppercase tracking-[0.06em] text-[#68625A] [font-variant-numeric:tabular-nums]">
+            {[dateLabel(now), agency, brief ? `${brief.live} live ${brief.live === 1 ? "visit" : "visits"}` : null].filter(Boolean).join(" | ")}
+          </p>
+          <VoraMark size={44} state="idle" className="mb-4" />
+          <p role="heading" aria-level={1} aria-label={words.join(" ")} className="text-center text-[2.125rem] font-semibold leading-[1.12] tracking-[-0.025em] text-[#1A1816] [text-wrap:balance] md:text-[2.75rem]">
             {words.map((w, i) => (
               <Fragment key={i}>
                 <span aria-hidden className="ai-word"><span className="ai-word-in" style={{ animationDelay: `${UNVEIL_DELAYS[i] ?? 370 + (i - 2) * 150}ms` }}>{w}</span></span>
@@ -87,8 +101,9 @@ export function HomeAssistant({ abilities, name, now, agency, directory = [], as
             ))}
           </p>
 
-          <div className="mt-8 w-full max-w-[608px]">
-            <Composer variant="pill" autoFocus placeholder="Ask EVVora, @client, or /workflow" directory={directory} workflows={workflows} onSubmit={start} />
+          <div className="mt-8 w-full max-w-[640px]">
+            <Composer variant="pill" autoFocus placeholder="Ask Vora anything about schedules, compliance, or claims…" directory={directory} workflows={workflows} onSubmit={start} />
+            {brief && <HomeFocusStrip brief={brief} canSchedule={abilities.includes("schedule")} />}
           </div>
         </div>
       )}
@@ -100,9 +115,9 @@ export function HomeAssistant({ abilities, name, now, agency, directory = [], as
 /** Word stagger for the greeting's unveil. */
 const UNVEIL_DELAYS = [80, 220, 370];
 
-/** "SUNDAY, DECEMBER 13" (uppercased by CSS): the only date on Home, Central time. */
+/** "MONDAY, DEC 14" (uppercased by CSS): the only date on Home, Central time. */
 function dateLabel(now: number) {
-  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Chicago" }).format(now);
+  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric", timeZone: "America/Chicago" }).format(now);
 }
 
 function greeting(now: number) {

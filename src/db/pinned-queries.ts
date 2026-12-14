@@ -111,3 +111,23 @@ export async function pinnedVisit(id: string, orgId: string): Promise<Snap<"visi
     billing,
   };
 }
+
+/** The claim card (1A, Dec 14, 2026): where a claim stands at Waystar and the lines it carries. The caller checks `canViewPerson`. */
+export async function pinnedClaim(id: string): Promise<Snap<"claim"> | null> {
+  const db = await getDb();
+  const [row] = await db.select({ claim: schema.claims, person: schema.people, payer: schema.payers.name }).from(schema.claims)
+    .innerJoin(schema.people, eq(schema.claims.personId, schema.people.id))
+    .leftJoin(schema.payers, eq(schema.claims.payerId, schema.payers.id))
+    .where(eq(schema.claims.id, id)).limit(1);
+  if (!row) return null;
+  const c = row.claim;
+  const lines = await db.select().from(schema.claimLines).where(eq(schema.claimLines.claimId, id)).orderBy(schema.claimLines.lineNumber);
+  const tab = c.status === "denied" ? "denials" : c.status === "paid" ? "paid" : "sent";
+  return {
+    type: "claim", id, title: fullName(row.person), href: `/billing?tab=${tab}`,
+    personId: row.person.id, pmi: row.person.pmi, pcn: c.patientControlNumber, payer: row.payer ?? null,
+    status: c.status, statusMessage: c.statusMessage, frequency: c.frequencyCode, ackStage: c.ackStage,
+    total: c.total, paid: c.paidAmount, payerClaimNumber: c.payerClaimNumber, sentAt: c.createdAt.toISOString(),
+    lines: lines.map((l) => ({ lineNumber: l.lineNumber, serviceDate: l.serviceDate, code: [l.serviceCode, ...l.modifiers].join(" "), units: l.units, amount: l.amount, visitId: l.visitId })),
+  };
+}

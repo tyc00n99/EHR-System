@@ -13,9 +13,11 @@ test("width clamps between 320px and 52% of the window", () => {
   assert.equal(clampPinWidth(2000, 1440), 749);
   assert.equal(clampPinWidth(500.4, 1440), 500);
   assert.equal(clampPinWidth(Number.NaN, 1440), defaultPinWidth(1440));
-  assert.equal(defaultPinWidth(1440), 547); // 38%
-  // A narrow desktop never asks for less than the minimum.
-  assert.equal(defaultPinWidth(1024), 389);
+  // The dock opens at 364px (1A kit), on any desktop wide enough to hold it.
+  assert.equal(defaultPinWidth(1440), 364);
+  assert.equal(defaultPinWidth(1024), 364);
+  // A window too narrow for 364px gets the most the bounds allow.
+  assert.equal(defaultPinWidth(500), pinBounds(500).max);
   assert.ok(pinBounds(500).max >= PIN_MIN_PX);
 });
 
