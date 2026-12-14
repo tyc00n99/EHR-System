@@ -17,6 +17,8 @@ const tz = "America/Chicago";
 const shortDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz });
 const wdDay = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: tz });
 const at = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz });
+const monthYear = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+const longDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "2-digit", year: "numeric", timeZone: "UTC" });
 const RULE = `Rule: ${RULE_HITS} of ${WINDOW} ≥ ${HIT_PCT}%`;
 
 function stamp(t: AdminTask) {
@@ -25,7 +27,7 @@ function stamp(t: AdminTask) {
   return `${created}${updated}, ${RULE}`;
 }
 
-const VIEWS: View[] = ["staff", "clients", "notes"];
+const VIEWS: View[] = ["staff", "clients", "notes", "export"];
 const FILTERS: HubFilter[] = ["all", "late", "undocumented", "due30"];
 
 /**
@@ -49,8 +51,11 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
     const items = buildPersonnelFile(s.hireDate, rows, docs, today);
     const byKey = new Map(items.map((i) => [i.key, i]));
     const cells = STAFF_COLUMNS.map((c) => (c.key === "cpr" ? cprCell(rows, docs, today) : personnelCell(byKey.get(c.key)!, today)));
+    const verified = items.flatMap((i) => i.records.map((r) => r.completedOn)).sort().at(-1) ?? null;
     return {
       id: s.id, name: `${s.lastName}, ${s.firstName}`, fullName: `${s.firstName} ${s.lastName}`, title: s.title ?? "",
+      hired: s.hireDate ? monthYear.format(new Date(`${s.hireDate}T12:00:00Z`)) : "",
+      verified: verified ? longDay.format(new Date(`${verified}T12:00:00Z`)) : null,
       fraction: fileFraction(items), cells,
       file: items.filter((i) => i.required).map((i) => personnelCell(i, today)),
       items,
@@ -67,6 +72,10 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
   });
 
   const open = tasks.filter((t) => t.status === "open");
+  // Each caregiver's open note audit flags, for the resolution shelf, and their login for "Ask for the PDF".
+  const flagsByStaff = new Map<string, { id: string; kind: string }[]>();
+  for (const t of open) if (t.staffId) flagsByStaff.set(t.staffId, [...(flagsByStaff.get(t.staffId) ?? []), { id: t.id, kind: t.kind }]);
+  const logins = await userIdsForStaff(staff.map((r) => r.id));
   const resolved = tasks.filter((t) => t.status === "resolved");
   const counts = hubCounts(staff, clients, open.length);
 
@@ -116,7 +125,10 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
         counts={counts}
         staffColumns={STAFF_COLUMNS}
         clientColumns={required.map((t) => ({ key: t.id, label: t.label }))}
-        staff={staff.map((r) => ({ id: r.id, name: r.name, fullName: r.fullName, title: r.title, fraction: r.fraction, cells: r.cells, file: r.file }))}
+        staff={staff.map((r) => ({
+          id: r.id, name: r.name, fullName: r.fullName, title: r.title, hired: r.hired, verified: r.verified, fraction: r.fraction, cells: r.cells, file: r.file,
+          flags: flagsByStaff.get(r.id) ?? [], dmHref: logins.get(r.id) ? `/messages?dm=${logins.get(r.id)}` : null,
+        }))}
         clients={clients.map((r) => ({ id: r.id, name: r.name, pmi: r.pmi, waiver: r.waiver, county: r.county, fraction: r.fraction, cells: r.cells }))}
         flags={{ tab, open: open.map(toRow), resolved: resolved.map(toRow), currentId: current?.id ?? null, detail, missingStaff: Boolean(current && !raw?.staff) }}
       />

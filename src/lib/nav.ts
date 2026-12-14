@@ -21,10 +21,12 @@ export interface NavCounts {
   missed: number;
   compliance: number;
   authorizations: number;
+  /** Staff with an overdue compliance item (danger rows of the review queue). */
+  complianceLate: number;
 }
 
 export const NO_COUNTS: NavCounts = {
-  review: 0, unsigned: 0, returned: 0, manual: 0, missed: 0, compliance: 0, authorizations: 0,
+  review: 0, unsigned: 0, returned: 0, manual: 0, missed: 0, compliance: 0, authorizations: 0, complianceLate: 0,
 };
 
 export interface Destination {

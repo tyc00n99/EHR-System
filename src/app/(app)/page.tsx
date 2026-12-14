@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { homeBrief } from "@/lib/home-focus";
 import { getDb } from "@/db";
 import { defaultOrganizationId, makeCtx } from "@/evv/context";
 import { COMPLIANCE, reasonLabel } from "@/evv/labels";
@@ -272,14 +273,15 @@ async function OfficeHome({ user, abilities, ask }: { user: { staffName: string 
     </div>
   );
   const can = (a: Ability) => abilities.includes(a);
-  const [people, team] = await Promise.all([
+  const [people, team, brief] = await Promise.all([
     can("all_clients") ? listPeople() : Promise.resolve([]),
     can("view_team") ? listStaff(true) : Promise.resolve([]),
+    homeBrief(abilities).catch(() => null),
   ]);
   const directory: DirectoryEntry[] = [
     ...people.filter((p) => p.status !== "discharged").map((p) => ({ kind: "client" as const, id: p.id, name: fullName(p), first: p.preferredName || p.firstName, href: `/clients/${p.id}`, search: `${p.firstName} ${p.pmi ?? ""}` })),
     ...team.map((s) => ({ kind: "staff" as const, id: s.id, name: fullName(s), first: s.firstName, href: `/staff/${s.id}`, title: s.title ?? null })),
   ];
-  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} agency={user.organizationName} directory={directory} ask={ask} />;
+  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} agency={user.organizationName} directory={directory} ask={ask} brief={brief} />;
 }
 

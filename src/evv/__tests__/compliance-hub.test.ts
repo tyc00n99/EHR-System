@@ -94,3 +94,16 @@ test("the packet CSV quotes what needs quoting", () => {
   assert.match(csv, /"Okafor, Amara"/);
   assert.match(csv, /"Said ""late"""/);
 });
+
+test("3A-1 tiers: red beats amber beats green, meters sort good to bad", async () => {
+  const { staffTier, meterTicks, exceptions, exceptionLabel } = await import("../../lib/compliance-hub");
+  const c = (status: string, days: number | null = null, label = "Item") => ({ status, days, label }) as never;
+  assert.equal(staffTier([c("ok"), c("ok")]), "green");
+  assert.equal(staffTier([c("ok"), c("due_soon")]), "amber");
+  assert.equal(staffTier([c("pending"), c("undocumented")]), "red");
+  assert.deepEqual(meterTicks([c("overdue"), c("ok"), c("due_soon")]), ["ok", "due", "late"]);
+  const ex = exceptions([c("due_soon", 20), c("overdue", -4), c("ok"), c("missing")]) as { status: string }[];
+  assert.deepEqual(ex.map((e) => e.status), ["overdue", "missing", "due_soon"]);
+  assert.equal(exceptionLabel(c("overdue", -4, "CPR")), "CPR, 4d late");
+  assert.equal(exceptionLabel(c("due_soon", 12, "Annual training")), "Annual training, due 12d");
+});

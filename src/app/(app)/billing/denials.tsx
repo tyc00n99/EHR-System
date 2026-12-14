@@ -242,7 +242,7 @@ function DenialDrawer({ row, canResend, onClose, onPrev, onNext }: { row: Denial
   return (
     <Drawer label={row.kind === "rejected" ? "Waystar rejection" : "835 denial"} kicker={kicker} tone="danger" title={row.personName}
       identity={`PMI ${row.pmi} | DOB ${dob(row.dob)}${row.waiver ? ` | ${row.waiver}` : ""}`}
-      onPrev={onPrev} onNext={onNext} onClose={onClose}
+      onPrev={onPrev} onNext={onNext} onClose={onClose} pinClaimId={row.id}
       actions={<>
         {confirmVoid ? (
           <button type="button" onClick={() => setConfirmVoid(false)} className={cx(TONAL, "flex-1")}>Keep Claim</button>

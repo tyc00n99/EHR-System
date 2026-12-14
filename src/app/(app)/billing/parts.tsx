@@ -8,6 +8,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { cx } from "@/components/kit";
+import { PinButton } from "@/components/pin-button";
 import type { Mark, Tone } from "@/billing/workspace";
 
 export const CANVAS = "bg-background";
@@ -105,8 +106,10 @@ export function Inset({ title, children }: { title: string; children: ReactNode 
  * The 416px slide-over beside the table (full screen below xl): header with ↑ ↓ ✕, a scrolling
  * body and a fixed action row. ↑ ↓ step through the rows on screen, Esc closes.
  */
-export function Drawer({ kicker, tone, title, identity, onPrev, onNext, onClose, children, actions, label }: {
+export function Drawer({ kicker, tone, title, identity, onPrev, onNext, onClose, children, actions, label, pinClaimId }: {
   kicker: string; tone: "danger" | "warn" | "quiet"; title: string; identity: string; label: string;
+  /** A claim id: the header gets the Pin button, which docks this claim beside every page. */
+  pinClaimId?: string;
   onPrev: (() => void) | null; onNext: (() => void) | null; onClose: () => void; children: ReactNode; actions?: ReactNode;
 }) {
   const nav = useRef({ onPrev, onNext, onClose });
@@ -133,6 +136,7 @@ export function Drawer({ kicker, tone, title, identity, onPrev, onNext, onClose,
             <div className={cx(IDENT, "mt-0.5 truncate text-[12.5px] text-[#68625A]")}>{identity}</div>
           </div>
           <div className="flex shrink-0 gap-1">
+            {pinClaimId && <PinButton type="claim" id={pinClaimId} compact />}
             <button type="button" aria-label="Previous" disabled={!onPrev} onClick={() => onPrev?.()} className={icon}><ArrowUp size={14} /></button>
             <button type="button" aria-label="Next" disabled={!onNext} onClick={() => onNext?.()} className={icon}><ArrowDown size={14} /></button>
             <button type="button" aria-label="Close" onClick={onClose} className={icon}><X size={14} /></button>

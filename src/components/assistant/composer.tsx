@@ -221,13 +221,12 @@ export function Composer({ placeholder, directory, workflows, busy, onSubmit, on
             aria-activedescendant={open && count ? `evvora-ai-opt-${cur}` : undefined}
             aria-label="Ask Vora"
             placeholder={placeholder}
-            className="h-full min-w-0 flex-1 bg-transparent px-1.5 py-0 text-[16px] leading-none text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none"
+            className="h-full min-w-0 flex-1 bg-transparent px-1.5 py-0 text-base leading-none text-[#1A1816] placeholder:text-[#8C857D] focus:outline-none sm:text-[0.9375rem]"
           />
-          <span className="hidden shrink-0 items-center gap-1.5 pr-1 text-[13px] font-medium text-[#46413C] sm:inline-flex"><VoraMark size={20} state={markState} />Vora</span>
           <Dictation variant="icon" disabled={busy} className="ai-press !size-9 !rounded-full !bg-transparent hover:!bg-[#F6F6F7]" onText={(t) => { const v = text ? `${text.replace(/\s+$/, "")} ${t}` : t; setText(v); focus(); }} />
           {busy
             ? <button type="button" onClick={onStop} aria-label="Stop" className="ai-press flex size-9 shrink-0 items-center justify-center rounded-full bg-[#231F1D] text-white transition-colors hover:bg-[#352F2C]"><Square className="size-3 fill-current" /></button>
-            : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="ai-press flex size-9 shrink-0 items-center justify-center rounded-full bg-[#2F6B4F] text-white transition-[background-color,opacity] hover:bg-[#275A42] disabled:cursor-default disabled:hover:bg-[#2F6B4F]"><ArrowUp className="size-[18px]" strokeWidth={2} /></button>}
+            : <button type="button" onClick={() => send()} disabled={!text.trim()} aria-label="Send" className="ai-press vora-send relative flex size-9 shrink-0 items-center justify-center rounded-full bg-[#1A1816] text-white disabled:cursor-default"><ArrowUp className="relative size-[18px]" strokeWidth={2} /></button>}
         </div>
         </VoiceGlowArea>
         </div>

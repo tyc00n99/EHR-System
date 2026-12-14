@@ -1,11 +1,11 @@
 /**
- * The pinned reference pane's data (Dec 14, 2026). Read-only, never cached: `?type=client|staff|visit&id=<uuid>`.
+ * The pinned reference pane's data (Dec 14, 2026). Read-only, never cached: `?type=client|staff|visit|claim&id=<uuid>`.
  * Answers only the facts a coordinator cross-checks; never an SSN, never a record the signed-in
  * person may not open. Each answer is logged as a PHI view, like opening the record.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { canViewPerson } from "@/db/queries";
-import { pinnedClient, pinnedStaff, pinnedVisit } from "@/db/pinned-queries";
+import { pinnedClaim, pinnedClient, pinnedStaff, pinnedVisit } from "@/db/pinned-queries";
 import { getCurrentUser } from "@/lib/auth";
 import { mayUseApp } from "@/lib/platform/org-status";
 import { logPhiAccess } from "@/lib/phi-log";
@@ -35,6 +35,12 @@ export async function GET(req: NextRequest) {
       const snap = await pinnedStaff(ref.id, user.organizationId, user.id);
       if (!snap) return answer({ error: "Not found." }, 404);
       await logPhiAccess(user.id, "view", "staff", ref.id, { source: "pinned" });
+      return answer(snap);
+    }
+    if (ref.type === "claim") {
+      const snap = await pinnedClaim(ref.id);
+      if (!snap || !(await canViewPerson(user, snap.personId))) return answer({ error: "Not found." }, 404);
+      await logPhiAccess(user.id, "view", "claims", snap.id, { source: "pinned" });
       return answer(snap);
     }
     const snap = await pinnedVisit(ref.id, user.organizationId);
