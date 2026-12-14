@@ -7,7 +7,7 @@ export default async function NewSitePage() {
   await requireAbility("manage_sites");
   return (
     <div>
-      <PageHeader eyebrow={<><Crumb href="/sites">Sites and programs</Crumb><CrumbSep /><Crumb>New</Crumb></>} title="New site" />
+      <PageHeader eyebrow={<><Crumb href="/settings?tab=sites">Sites and programs</Crumb><CrumbSep /><Crumb>New</Crumb></>} title="New site" />
       <SiteForm action={createSite} />
     </div>
   );

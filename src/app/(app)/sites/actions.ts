@@ -13,7 +13,7 @@ export async function createSite(_prev: ActionState, fd: FormData): Promise<Acti
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const db = await getDb();
   const site = await audited(db, { userId: user.id }).insert(schema.sites, parsed.data);
-  revalidatePath("/sites");
+  revalidatePath("/settings");
   redirect(`/sites/${site.id}`);
 }
 
@@ -24,7 +24,7 @@ export async function createProgram(siteId: string, _prev: ActionState, fd: Form
   const db = await getDb();
   await audited(db, { userId: user.id }).insert(schema.programs, parsed.data);
   revalidatePath(`/sites/${siteId}`);
-  revalidatePath("/sites");
+  revalidatePath("/settings");
   return {};
 }
 
@@ -33,5 +33,5 @@ export async function toggleProgram(id: string, siteId: string, active: boolean)
   const db = await getDb();
   await audited(db, { userId: user.id }).update(schema.programs, id, { active });
   revalidatePath(`/sites/${siteId}`);
-  revalidatePath("/sites");
+  revalidatePath("/settings");
 }

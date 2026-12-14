@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Building2, Clock, FileText, MessageSquare, Receipt, Search, ShieldCheck, Wallet, X } from "lucide-react";
+import { Activity, BookOpen, Building2, Clock, FileText, History, MapPin, MessageSquare, Receipt, Search, ShieldCheck, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -8,19 +8,27 @@ import { useDirtySections } from "./dirty";
 import { GROUPS, SECTIONS, SERVICE_OF, searchSettings, sectionOf, type Health, type SectionKey, type ServiceKey } from "./sections";
 import { Dot, cx } from "./ui";
 
-const ICONS = { building: Building2, shield: ShieldCheck, file: FileText, clock: Clock, pulse: Activity, receipt: Receipt, wallet: Wallet, message: MessageSquare };
+const ICONS = { building: Building2, shield: ShieldCheck, file: FileText, clock: Clock, pulse: Activity, receipt: Receipt, wallet: Wallet, message: MessageSquare, sites: MapPin, services: BookOpen, history: History };
 
 /**
  * The Settings rail (Dec 14, 2026): the agency card, a field-level search ("/" focuses it), and the
- * eight sections in four groups. Connected services carry their live dot; a section with unsaved
+ * sections in their groups (only the ones this login may open). Connected services carry their live dot; a section with unsaved
  * edits carries an amber one. Below lg the groups fold into one scrolling pill row.
  */
-export function SettingsSidebar({ current, org, health }: { current: SectionKey; org: { name: string; license: string | null; userName: string }; health: Record<ServiceKey, Health> }) {
+export function SettingsSidebar({ current, org, health, allowed }: { current: SectionKey; org: { name: string; license: string | null; userName: string }; health: Record<ServiceKey, Health> | null; allowed: SectionKey[] }) {
+  const shown = SECTIONS.filter((s) => allowed.includes(s.key));
+  // On phones the sections are one scrolling row: bring the open one into view.
+  const pills = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = pills.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    const nav = pills.current;
+    if (el && nav) nav.scrollLeft += el.getBoundingClientRect().left - nav.getBoundingClientRect().left - 8;
+  }, [current]);
   const dirty = useDirtySections();
   const dotFor = (key: SectionKey): Health | "dirty" | null => {
     if (dirty.has(sectionOf(key).label)) return "dirty";
     const svc = SERVICE_OF[key];
-    return svc ? health[svc] : null;
+    return svc && health ? health[svc] : null;
   };
   return (
     <div className="min-w-0 max-w-full rounded-2xl bg-[var(--st-rail)] p-3 ring-1 ring-inset ring-[var(--st-line)]">
@@ -31,12 +39,12 @@ export function SettingsSidebar({ current, org, health }: { current: SectionKey;
           <div className="truncate text-[12.5px] text-[var(--st-ink2)]">{org.license ? <>245D #<span className="st-mono">{org.license}</span>, </> : null}{org.userName}</div>
         </div>
       </div>
-      <SettingsSearch />
+      <SettingsSearch allowed={allowed} />
       <nav aria-label="Settings sections" className="mt-1 hidden lg:block">
-        {GROUPS.map((g) => (
+        {GROUPS.filter((g) => shown.some((s) => s.group === g)).map((g) => (
           <div key={g} className="mt-3">
             <div className="px-2 pb-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--st-hint)]">{g}</div>
-            {SECTIONS.filter((s) => s.group === g).map((s) => {
+            {shown.filter((s) => s.group === g).map((s) => {
               const Icon = ICONS[s.icon];
               const on = s.key === current;
               const dot = dotFor(s.key);
@@ -53,8 +61,8 @@ export function SettingsSidebar({ current, org, health }: { current: SectionKey;
           </div>
         ))}
       </nav>
-      <nav aria-label="Settings sections" className="no-scrollbar -mx-1 mt-2 flex min-w-0 max-w-full gap-1 overflow-x-auto px-1 pb-0.5 lg:hidden">
-        {SECTIONS.map((s) => {
+      <nav ref={pills} aria-label="Settings sections" className="no-scrollbar -mx-1 mt-2 flex min-w-0 max-w-full gap-1 overflow-x-auto px-1 pb-0.5 lg:hidden">
+        {shown.map((s) => {
           const Icon = ICONS[s.icon];
           const on = s.key === current;
           const dot = dotFor(s.key);
@@ -72,7 +80,7 @@ export function SettingsSidebar({ current, org, health }: { current: SectionKey;
   );
 }
 
-function SettingsSearch() {
+function SettingsSearch({ allowed }: { allowed: SectionKey[] }) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -80,7 +88,7 @@ function SettingsSearch() {
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const results = useMemo(() => searchSettings(q), [q]);
+  const results = useMemo(() => searchSettings(q, allowed), [q, allowed]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

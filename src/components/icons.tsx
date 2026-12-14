@@ -35,6 +35,7 @@ export const Icon = {
   units: (p: P) => <I {...p}><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /></I>,
   doc: (p: P) => <I {...p}><path d="M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></I>,
   flag: (p: P) => <I {...p}><path d="M5 21V4M5 4h12l-2 4 2 4H5" /></I>,
+  globe: (p: P) => <I {...p}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></I>,
   building: (p: P) => <I {...p}><rect x="4" y="3" width="16" height="18" rx="1.5" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></I>,
   history: (p: P) => <I {...p}><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5M12 7v5l3 2" /></I>,
   plus: (p: P) => <I {...p}><path d="M12 5v14M5 12h14" /></I>,

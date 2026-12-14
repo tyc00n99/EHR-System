@@ -27,7 +27,7 @@ export function SiteForm({ action }: { action: (p: ActionState, fd: FormData) =>
       </FormSection>
       <FormActions>
         <Button type="submit" disabled={pending}>{pending ? "Saving…" : "Save site"}</Button>
-        <LinkButton href="/sites" variant="ghost">Cancel</LinkButton>
+        <LinkButton href="/settings?tab=sites" variant="ghost">Cancel</LinkButton>
       </FormActions>
     </form>
   );
