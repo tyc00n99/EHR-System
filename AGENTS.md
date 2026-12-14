@@ -797,6 +797,15 @@ Built to Tycoon's five Option 2 mockups. `/evv` keeps its three tabs (Compliance
 - HHAX Log: a pipeline strip from the adapter's local `health()` (no network) above a zero-PHI ledger with an expandable detail row.
 - Motion lives in `evv/evv.css` and `evv/motion.ts` (`useDrawerMotion`): drawers 200ms in, 160ms out on `--ease-drawer`, keyboard steps and Esc at 0ms, the tab thumb glides 200ms, press is scale(0.97), reduced motion keeps opacity only. Plain CSS, no animation package.
 
+## Settings, Option 3: Sequoia rail and Linear split sheet (December 14, 2026)
+Built to Tycoon's nine "Option 3, Sequoia x Linear Fusion" PNGs. `/settings?tab=` has eight sections: organization (default), roles, documents, pay, evv, waystar, quickbooks, sms; `?tab=integrations` redirects to `evv`. All of it needs `settings`.
+- Shell (`settings/settings-shell.tsx`): a 272px sticky rail (`settings-sidebar.tsx`: agency card, field search with `/`, grouped sections with a status dot per connected service and an amber dot for unsaved edits; a pill row below `lg`), the connection ribbon (`connection-ribbon.tsx`: Waystar, HHAeXchange, QuickBooks, Twilio cells with Test, a popover with Retest and Configure), then one white sheet of split rows (`SplitRow` in `settings/ui.tsx`; `wide` stacks the label for the roles matrix and documents table). The sheet header carries the only "Last updated" line, read from `audit_log` for the section's tables.
+- Palette and motion are CSS variables in `settings/settings.css` (`--st-*`, Forest Green #2F6B4F). Never hex in the components. Inputs are 16px on phones and 14px from `sm` up, written in px because the app's root font is 14px and rem sizes come out small.
+- `searchSettings` and the index live in `settings/sections.ts`; a result opens `?tab=&focus=<row id>`, which scrolls and washes the row once.
+- `serviceStatus` (`settings/service-status.ts`, server-only) and `testIntegrationAction` read configuration and the agency's own rows only: no connection is opened, no credential or PHI leaves the server.
+- Unsaved edits (`settings/dirty.tsx`): `useFormDirty` snapshots a form's FormData; `useDirty` takes a count for matrices. The espresso dock's Save submits each dirty form through its own audited action; Discard remounts it.
+- Panes: EVV (`panes/evv-pane.tsx`) calls the EVV module's own actions in `evv/actions.ts` (the old `evv/settings.tsx` and `evv/integration.tsx` are no longer rendered). Waystar (`panes/waystar-pane.tsx`) shows the SFTP endpoint read-only from Vercel and saves taxonomy, pay-to address and per-payer Waystar IDs through `settings/waystar-actions.ts` (audited). QuickBooks and SMS show the real rules (overtime line, unsigned visits held, 7-day code rotation, BAA gate) as facts rather than switches with nothing behind them.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

@@ -1,0 +1,51 @@
+/*
+ * Settings, Option 3 (Sequoia rail x Linear split sheet, Dec 14, 2026). Tycoon's own surface palette
+ * for this page: warm alabaster canvas, white sheets, a recessed rail, Forest Green for "active and
+ * healthy". The values live here once; components read them as var(--st-*).
+ */
+:root {
+  --st-canvas: #faf9f7;
+  --st-sheet: #ffffff;
+  --st-rail: rgba(243, 241, 237, 0.85);
+  --st-line: #ecebe9;
+  --st-line2: #e5e3df;
+  --st-ink: #1a1816;
+  --st-ink2: #68625a;
+  --st-hint: #8c857d;
+  --st-green: #2f6b4f;
+  --st-green-hover: #285c44;
+  --st-green-soft: #ebf4ef;
+  --st-warn: #9a5b13;
+  --st-warn-soft: #fcf6ec;
+  --st-danger: #a62b2b;
+  --st-danger-soft: #fbf1f1;
+  --st-ok-ring: #cfe3d7;
+  --st-warn-ring: #eed9bb;
+  --st-dirty: #e6a94d;
+  --st-line-hover: #d6d2cc;
+  --st-switch-off: #d9d5cf;
+  --st-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.st-mono { font-variant-numeric: tabular-nums; }
+
+/* Origin-anchored popovers and menus: grow from 96%, never from zero. */
+@keyframes st-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+.st-pop { animation: st-pop 160ms var(--st-ease) both; }
+
+/* The dock rises from just below the fold. */
+@keyframes st-dock { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
+.st-dock { animation: st-dock 220ms var(--st-ease) both; }
+
+/* A search result lands here: one soft green wash that fades away. */
+@keyframes st-pulse { 0% { background-color: var(--st-green-soft); } 100% { background-color: transparent; } }
+.st-pulse { animation: st-pulse 1400ms var(--st-ease) both; border-radius: 12px; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-pop, .st-dock { animation: st-fade 120ms linear both; }
+  .st-pulse { animation-duration: 1ms; }
+}
+@keyframes st-fade { from { opacity: 0; } to { opacity: 1; } }

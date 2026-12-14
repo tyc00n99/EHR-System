@@ -105,7 +105,7 @@ export function BillingWorkspaceView({ ws, range, presets, waystar }: {
             Submit {ready.length} via Waystar ({money(readyTotal)})
           </button>
         ) : (
-          <Link href="/settings?tab=integrations" title={waystar.problem ?? undefined} className={cx(PRIMARY, "bg-[#8C857D] hover:bg-[#68625A]")}>
+          <Link href="/settings?tab=waystar" title={waystar.problem ?? undefined} className={cx(PRIMARY, "bg-[#8C857D] hover:bg-[#68625A]")}>
             Set up Waystar to submit
           </Link>
         )}
