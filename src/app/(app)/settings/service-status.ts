@@ -11,6 +11,7 @@ import { adapterFromEnv } from "@/evv/adapters";
 import { getProfile, makeCtx } from "@/evv/context";
 import { currentPayPeriod } from "@/lib/pay-period";
 import { smsConfigured, twilioBaaSigned } from "@/lib/sms";
+import type { ProbeCheck } from "@/lib/integration-probe";
 import type { Health, ServiceKey } from "./sections";
 
 /**
@@ -19,7 +20,7 @@ import type { Health, ServiceKey } from "./sections";
  * the agency's own rows only: no credential, token or client detail is ever put in the result, and
  * nothing is sent anywhere.
  */
-export interface ServiceStatus { key: ServiceKey; tone: Health; label: string; summary: string; checks: { label: string; ok: boolean }[] }
+export interface ServiceStatus { key: ServiceKey; tone: Health; label: string; summary: string; checks: ProbeCheck[] }
 
 export async function serviceStatus(key: ServiceKey, orgId: string, userId: string): Promise<ServiceStatus> {
   if (key === "waystar") return waystar(orgId);

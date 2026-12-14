@@ -1,4 +1,5 @@
 import "server-only";
+import { isTimeout, plainError, PROBE_TIMEOUT_MS, probeStatus, type ProbeCheck, type ProbeResult } from "./integration-probe";
 
 /**
  * Text messages, currently through Twilio. Unconfigured, every send is a no-op that reports why,
@@ -57,6 +58,63 @@ export async function sendSms(to: string, body: string): Promise<SmsResult> {
     return { sent: true, id: json.sid };
   } catch (e) {
     return { sent: false, reason: e instanceof Error ? e.message : "The message could not be sent." };
+  }
+}
+
+export type SmsProbeResult = ProbeResult & { maskedSid: string | null; accountStatus: string | null };
+
+/** "AC12…cdef": enough to tell accounts apart, never the whole SID. */
+export function maskSid(sid: string): string {
+  return sid.length <= 8 ? `${sid.slice(0, 2)}…` : `${sid.slice(0, 4)}…${sid.slice(-4)}`;
+}
+
+/** A sender Twilio can text from: an E.164 number or a Messaging Service SID. */
+export function validSender(from: string): boolean {
+  const f = from.trim();
+  if (/^MG[0-9a-f]{32}$/i.test(f)) return true;
+  return /^\+?[\d\s().-]+$/.test(f) && toE164(f) !== null;
+}
+
+/**
+ * Settings' connection test (Dec 14, 2026): one read-only GET of the Twilio account record. It never
+ * sends a message, and neither the auth token nor the full account SID appears in the result.
+ */
+export async function probeSms(fetcher: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): Promise<SmsProbeResult> {
+  const sid = env.TWILIO_ACCOUNT_SID?.trim() ?? "";
+  const token = env.TWILIO_AUTH_TOKEN?.trim() ?? "";
+  const from = env.TWILIO_FROM?.trim() ?? "";
+  const missing = [!sid && "TWILIO_ACCOUNT_SID", !token && "TWILIO_AUTH_TOKEN", !from && "TWILIO_FROM", env.TWILIO_BAA_SIGNED !== "1" && "TWILIO_BAA_SIGNED=1"].filter(Boolean) as string[];
+  if (missing.length) {
+    return { ok: false, status: "fail", mode: "local", latencyMs: null, maskedSid: sid ? maskSid(sid) : null, accountStatus: null, summary: `No Twilio request made. Missing ${missing.join(", ")}.`, checks: missing.map((m) => ({ label: `${m} set`, ok: false })) };
+  }
+  const masked = maskSid(sid);
+  const sender: ProbeCheck = { label: validSender(from) ? "Sender number or Messaging Service valid" : "TWILIO_FROM is not an E.164 number or MG service SID", ok: validSender(from) };
+  const started = Date.now();
+  try {
+    const res = await fetcher(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}.json`, {
+      method: "GET",
+      headers: { Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}`, accept: "application/json" },
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+    const latencyMs = Math.max(1, Date.now() - started);
+    if (res.status === 401 || res.status === 403) {
+      const line = `Twilio rejected the account credentials, HTTP ${res.status}.`;
+      return { ok: false, status: "fail", mode: "live", latencyMs, maskedSid: masked, accountStatus: null, summary: line, checks: [{ label: line.replace(/\.$/, ""), ok: false }, sender] };
+    }
+    if (!res.ok) {
+      const line = `Twilio answered HTTP ${res.status}.`;
+      return { ok: false, status: "fail", mode: "live", latencyMs, maskedSid: masked, accountStatus: null, summary: line, checks: [{ label: line.replace(/\.$/, ""), ok: false }, sender] };
+    }
+    const json = (await res.json().catch(() => null)) as { status?: unknown } | null;
+    const accountStatus = typeof json?.status === "string" ? json.status.slice(0, 20) : "unknown";
+    const active = accountStatus === "active";
+    const checks: ProbeCheck[] = [{ label: `Account ${masked} signed in`, ok: true }, { label: active ? "Account status active" : `Account status ${accountStatus}`, ok: active }, sender];
+    const status = probeStatus(checks);
+    const summary = !active ? `Twilio account ${masked} is ${accountStatus}, so texts cannot go out.` : !sender.ok ? `Twilio account ${masked} is active, but the sender is not valid.` : `Twilio account ${masked} is active.`;
+    return { ok: status !== "fail", status, mode: "live", latencyMs, maskedSid: masked, accountStatus, summary, checks };
+  } catch (e) {
+    const line = isTimeout(e) ? "Twilio did not answer within 8 seconds." : `Could not reach Twilio: ${plainError(e, "network error")}`;
+    return { ok: false, status: "fail", mode: "live", latencyMs: Math.max(1, Date.now() - started), maskedSid: masked, accountStatus: null, summary: line, checks: [{ label: line.replace(/\.$/, ""), ok: false }, sender] };
   }
 }
 

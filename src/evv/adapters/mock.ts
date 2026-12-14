@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import type { EvvEvent, EvvVisit } from "@/db/schema";
-import { toOutbound, validateOutbound, type AcknowledgmentResult, type EvvAggregatorAdapter, type ExternalRecord, type HealthResult, type NormalizedRejection, type Operation, type OutboundProvider, type OutboundVisit, type SubmissionOutcome } from "./types";
+import { toOutbound, validateOutbound, type AcknowledgmentResult, type AggregatorProbeResult, type EvvAggregatorAdapter, type ExternalRecord, type HealthResult, type NormalizedRejection, type Operation, type OutboundProvider, type OutboundVisit, type SubmissionOutcome } from "./types";
 
 export type MockScript = (payload: OutboundVisit, attempt: number) => SubmissionOutcome;
 
@@ -45,6 +45,9 @@ export class MockAggregatorAdapter implements EvvAggregatorAdapter {
   reconcile(externalReferenceId: string): Promise<ExternalRecord | null> {
     const call = this.calls.find((c) => c.outcome.kind === "accepted" && c.outcome.externalReferenceId === externalReferenceId);
     return Promise.resolve(call ? { externalReferenceId, status: "accepted", lastUpdatedUtc: null } : null);
+  }
+  probe(): Promise<AggregatorProbeResult> {
+    return Promise.resolve({ ok: true, status: "ok", mode: "mock", latencyMs: null, summary: "Mock EVV adapter active, no HHAeXchange request made.", checks: [{ label: "Mock aggregator selected", ok: true }] });
   }
   health(): Promise<HealthResult> { return Promise.resolve({ ok: true, environment: "mock", configured: true, submissionEnabled: true, problems: [] }); }
 }

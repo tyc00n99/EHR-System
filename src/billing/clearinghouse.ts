@@ -13,6 +13,8 @@
  * responses with `stage()` and `stageFile()`. It is the default only outside production.
  */
 
+import { isTimeout, plainError, PROBE_TIMEOUT_MS, probeStatus, withTimeout, type ProbeCheck, type ProbeResult } from "@/lib/integration-probe";
+
 export interface ClearinghouseConfig {
   submitterId: string;
   receiverId: string;
@@ -40,6 +42,9 @@ export interface ClaimStatusUpdate {
 
 export interface Health { ok: boolean; problems: string[] }
 
+/** Settings' read-only connection test (Dec 14, 2026). Never uploads or downloads a file. */
+export type ClearinghouseProbeResult = ProbeResult;
+
 export interface ClearinghouseAdapter {
   key: "mock" | "waystar";
   label: string;
@@ -50,6 +55,8 @@ export interface ClearinghouseAdapter {
   statusUpdates(open: { patientControlNumber: string }[]): Promise<ClaimStatusUpdate[]>;
   /** Response files (999, 277CA, 835) not yet seen, by name. */
   responses(seen: Set<string>): Promise<ResponseFile[]>;
+  /** Signs in and checks the folders exist, read-only. Runs even with CLAIMS_SUBMISSION_ENABLED off. */
+  probe(): Promise<ClearinghouseProbeResult>;
 }
 
 export interface ResponseFile { name: string; text: string }
@@ -59,6 +66,9 @@ export class MockClearinghouse implements ClearinghouseAdapter {
   label = "Mock clearinghouse";
   constructor(public config: ClearinghouseConfig) {}
   health(): Health { return { ok: true, problems: [] }; }
+  async probe(): Promise<ClearinghouseProbeResult> {
+    return { ok: true, status: "ok", mode: "mock", latencyMs: null, summary: "Mock clearinghouse active, no SFTP call made.", checks: [{ label: "Mock clearinghouse selected", ok: true }] };
+  }
   private staged: ClaimStatusUpdate[] = [];
   async submit(_file: string, meta: { controlNumber: number }): Promise<SubmitOutcome> {
     return { status: "sent", externalId: `MOCK-${meta.controlNumber}`, message: "Kept by the mock clearinghouse. Not sent to Waystar." };
@@ -112,18 +122,26 @@ export interface WaystarTransport {
   put(path: string, content: string): Promise<void>;
   list(dir: string): Promise<string[]>;
   get(path: string): Promise<string>;
+  /** Read-only: true when `dir` exists and is a folder. Used by the connection test. */
+  exists?(dir: string): Promise<boolean>;
   close(): Promise<void>;
 }
-export type TransportFactory = (c: WaystarConfig) => Promise<WaystarTransport>;
+export interface TransportOptions { readyTimeout?: number; retries?: number }
+export type TransportFactory = (c: WaystarConfig, opts?: TransportOptions) => Promise<WaystarTransport>;
 
 const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 const MAX_FILES_PER_POLL = 50;
 
 /** SFTP over ssh2, loaded only when a connection is actually made (server side). */
-export const sftpTransport: TransportFactory = async (c) => {
+export const sftpTransport: TransportFactory = async (c, opts) => {
   const { default: SftpClient } = await import("ssh2-sftp-client");
   const sftp = new SftpClient("waystar");
-  await sftp.connect({ host: c.host!, port: c.port, username: c.username!, password: c.secret!, readyTimeout: 20_000, retries: 1 });
+  try {
+    await sftp.connect({ host: c.host!, port: c.port, username: c.username!, password: c.secret!, readyTimeout: opts?.readyTimeout ?? 20_000, retries: opts?.retries ?? 1 });
+  } catch (e) {
+    await sftp.end().catch(() => undefined);
+    throw e;
+  }
   return {
     put: async (path, content) => { await sftp.put(Buffer.from(content, "utf8"), path); },
     list: async (dir) => (await sftp.list(dir)).filter((f) => f.type === "-" && f.size <= MAX_RESPONSE_BYTES).map((f) => f.name),
@@ -131,6 +149,7 @@ export const sftpTransport: TransportFactory = async (c) => {
       const got = await sftp.get(path);
       return Buffer.isBuffer(got) ? got.toString("utf8") : String(got);
     },
+    exists: async (dir) => (await sftp.exists(dir)) === "d",
     close: async () => { await sftp.end().catch(() => undefined); },
   };
 };
@@ -168,6 +187,59 @@ export class WaystarClearinghouse implements ClearinghouseAdapter {
     }
   }
   async statusUpdates(): Promise<ClaimStatusUpdate[]> { return []; }
+
+  /**
+   * Settings' connection test: signs in over SFTP and checks both folders exist, nothing more. No
+   * file is written or read. With a connection setting missing it answers `local` without opening a
+   * socket. The live flag being off is a warning, not a failure, so credentials can be checked first.
+   */
+  async probe(timeoutMs = PROBE_TIMEOUT_MS): Promise<ClearinghouseProbeResult> {
+    const c = this.config;
+    const missing: string[] = [];
+    if (c.environment === "off") missing.push("WAYSTAR_ENVIRONMENT (test or production)");
+    if (!c.host) missing.push("WAYSTAR_HOST");
+    if (!Number.isInteger(c.port) || c.port < 1 || c.port > 65535) missing.push("WAYSTAR_PORT");
+    if (!c.username) missing.push("WAYSTAR_USERNAME");
+    if (!c.secret) missing.push("WAYSTAR_SECRET");
+    if (missing.length) {
+      return { ok: false, status: "fail", mode: "local", latencyMs: null, summary: `No SFTP call made. Missing ${missing.join(", ")}.`, checks: missing.map((m) => ({ label: `${m} set`, ok: false })) };
+    }
+    const routing = Object.keys(c.payerIds ?? {}).length;
+    const tail = [
+      { label: c.payerId ? `Payer routing ready, CLAIM_PAYER_ID and ${routing} MCO payer ID${routing === 1 ? "" : "s"}` : "CLAIM_PAYER_ID set for payer routing", ok: Boolean(c.payerId), warn: !c.payerId },
+      { label: c.submissionEnabled ? "Live transmission flag on" : "Needs live flag, CLAIMS_SUBMISSION_ENABLED is not 1", ok: c.submissionEnabled, warn: !c.submissionEnabled },
+    ];
+    const started = Date.now();
+    let t: WaystarTransport | null = null;
+    try {
+      const run = async () => {
+        t = await this.connect(c, { readyTimeout: timeoutMs, retries: 0 });
+        const has = async (dir: string) => (t!.exists ? t!.exists(dir) : t!.list(dir).then(() => true, () => false));
+        const [inbound, outbound] = await Promise.all([has(c.inboundDir), has(c.outboundDir)]);
+        return { inbound, outbound };
+      };
+      const { inbound, outbound } = await withTimeout(run(), timeoutMs, () => { void (t as WaystarTransport | null)?.close(); });
+      const latencyMs = Math.max(1, Date.now() - started);
+      const checks: ProbeCheck[] = [
+        { label: `SFTP sign-in accepted at ${c.host}:${c.port}`, ok: true },
+        { label: inbound ? `Inbound folder /${c.inboundDir.replace(/^\/+/, "")} found` : `Inbound folder /${c.inboundDir.replace(/^\/+/, "")} not found`, ok: inbound },
+        { label: outbound ? `Outbound folder /${c.outboundDir.replace(/^\/+/, "")} found` : `Outbound folder /${c.outboundDir.replace(/^\/+/, "")} not found`, ok: outbound },
+        ...tail,
+      ];
+      const status = probeStatus(checks);
+      const summary = status === "fail" ? `Signed in to Waystar ${c.environment}, but ${!inbound && !outbound ? "both folders are" : !inbound ? "the inbound folder is" : "the outbound folder is"} missing.`
+        : !c.submissionEnabled ? `Signed in to Waystar ${c.environment} and found both folders. Live transmission is still off.`
+        : `Signed in to Waystar ${c.environment} and found both folders.`;
+      return { ok: status !== "fail", status, mode: "live", latencyMs, summary, checks };
+    } catch (e) {
+      const latencyMs = Math.max(1, Date.now() - started);
+      const line = isTimeout(e) ? `Waystar did not answer within ${Math.round(timeoutMs / 1000)} seconds.` : `Waystar SFTP sign-in failed: ${plainError(e, "connection failed")}`;
+      return { ok: false, status: "fail", mode: "live", latencyMs, summary: line, checks: [{ label: line.replace(/\.$/, ""), ok: false }, ...tail] };
+    } finally {
+      await (t as WaystarTransport | null)?.close().catch(() => undefined);
+    }
+  }
+
   async responses(seen: Set<string>): Promise<ResponseFile[]> {
     if (!this.health().ok) return [];
     const t = await this.connect(this.config);

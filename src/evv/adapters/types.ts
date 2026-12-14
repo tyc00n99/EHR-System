@@ -5,6 +5,7 @@
  * Minnesota adapter once the official specification is in hand.
  */
 import type { EvvEvent, EvvVisit } from "@/db/schema";
+import type { ProbeResult } from "@/lib/integration-probe";
 
 export type AggregatorEnvironment = "mock" | "sandbox" | "production";
 export type Operation = "create" | "update" | "void";
@@ -113,6 +114,9 @@ export interface ExternalRecord { externalReferenceId: string; status: string; l
 
 export interface HealthResult { ok: boolean; environment: AggregatorEnvironment; configured: boolean; submissionEnabled: boolean; problems: string[] }
 
+/** Dec 14, 2026: same shape as every Settings probe (src/lib/integration-probe.ts). */
+export type AggregatorProbeResult = ProbeResult;
+
 export interface ValidationResult { ok: boolean; errors: string[] }
 
 export interface EvvAggregatorAdapter {
@@ -127,6 +131,8 @@ export interface EvvAggregatorAdapter {
   normalizeRejection(raw: unknown): NormalizedRejection;
   reconcile(externalReferenceId: string): Promise<ExternalRecord | null>;
   health(): Promise<HealthResult>;
+  /** Settings' read-only connection test: a sign-in at most, never a caregiver or a visit. */
+  probe(): Promise<AggregatorProbeResult>;
   /**
    * Send the caregiver record. Adapters whose aggregator needs a caregiver before a visit implement
    * it; the submission service calls it before the caregiver's visits and whenever the record changes.
