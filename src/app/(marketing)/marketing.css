@@ -1,0 +1,239 @@
+/* Scoped Option 1W design system & Arc UI token bridge for evvorahealth.com.
+   Lives solely under .evvora-marketing so the EHR app's :root theme and components/ui are untouched. */
+
+.evvora-marketing {
+  color-scheme: light;
+  overflow-x: clip;
+
+  /* Neutrals */
+  --neutral-0: #ffffff;
+  --neutral-1: #fafafa;
+  --neutral-2: #f6f6f7;
+  --neutral-3: #eeeeef;
+  --neutral-4: #e9e8e6;
+  --neutral-5: #dcd9d4;
+  --neutral-6: #b4aea7;
+  --neutral-7: #8c857d;
+  --neutral-8: #68625a;
+  --neutral-9: #46413c;
+  --neutral-10: #231f1d;
+  --neutral-11: #1a1816;
+
+  /* Arc UI semantic surface & control mapping (EVVora Option 1W) */
+  --background: #ffffff;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-muted: #f6f6f7;
+  --foreground: #1a1816;
+  --text-secondary: #68625a;
+  --text-muted: #8c857d;
+  --border: #ecebe9;
+  --border-subtle: #f2f1f0;
+  --border-strong: #dcd9d4;
+
+  --accent: #b85a3f;
+  --accent-strong: #8f3f29;
+  --accent-subtle: rgba(184, 90, 63, 0.1);
+  --accent-foreground: #ffffff;
+
+  --clay: #b85a3f;
+  --clay-text: #8f3f29;
+  --clay-soft: #fdf2ee;
+  --clay-border: #f0cfc3;
+  --espresso: #231f1d;
+  --espresso-hover: #352f2c;
+
+  --control-on: #231f1d;
+  --control-glyph: #ffffff;
+  --control-track: #e9e8e6;
+  --control-track-hover: #dcd9d4;
+  --control-thumb: #ffffff;
+  --control-thumb-on: #ffffff;
+  --control-thumb-shadow: 0 0 0 0.5px rgba(24, 22, 21, 0.08), 0 1px 2px rgba(24, 22, 21, 0.16), 0 2px 6px rgba(24, 22, 21, 0.06);
+  --control-fill: #b85a3f;
+  --control-on-subtle: rgba(184, 90, 63, 0.1);
+  --focus-ring: transparent;
+
+  --ok: #2f6b4f;
+  --ok-soft: #ebf4ef;
+  --warn: #9a5b13;
+  --warn-soft: #fcf6ec;
+  --danger: #a62b2b;
+  --danger-soft: #fbf1f1;
+  --success: var(--ok);
+  --warning: var(--warn);
+
+  --shadow-resting: 0 0 0 1px rgba(24, 22, 21, 0.055), 0 1px 3px rgba(24, 22, 21, 0.025);
+  --shadow-card: 0 0 0 1px rgba(24, 22, 21, 0.075), 0 2px 8px rgba(24, 22, 21, 0.03);
+  --shadow-raised: 0 0 0 1px rgba(24, 22, 21, 0.075), 0 10px 26px -6px rgba(24, 22, 21, 0.085);
+  --shadow-floating: 0 0 0 1px rgba(24, 22, 21, 0.08), 0 24px 60px -16px rgba(24, 22, 21, 0.24);
+
+  /* Spacing & radii */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.125rem;
+  --space-6: 1.25rem;
+  --space-8: 1.5rem;
+  --space-10: 2rem;
+  --space-12: 2.5rem;
+  --space-16: 3rem;
+  --space-20: 3.5rem;
+  --space-24: 4rem;
+
+  --radius-control: 0.625rem;
+  --radius-panel: 0.875rem;
+  --radius-surface: 1.25rem;
+  --radius-pill: 9999px;
+
+  --control-height-sm: 2rem;
+  --control-height-md: 2.5rem;
+  --control-height-lg: 2.75rem;
+
+  /* Typography — upright Newsreader display, Geist interface, IBM Plex Mono identifiers */
+  --font-display: var(--font-newsreader), Georgia, serif;
+  --font-body: var(--font-geist), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.5rem;
+  --text-5xl: 3.25rem;
+
+  --text-field: 0.9375rem;
+  --text-field-floor: 0px;
+  --tracking-display: -0.025em;
+  --tracking-body: 0em;
+  --leading-display: 1.08;
+  --leading-body: 1.55;
+
+  /* Motion (strong ease-out everywhere for UI, never ease-in) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-standard: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-exit: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: linear(0, 0.0213, 0.0739, 0.1443, 0.2235, 0.305, 0.3849, 0.4606, 0.5305, 0.594, 0.6508, 0.7011, 0.7452, 0.7836, 0.8168, 0.8454, 0.8699, 0.8907, 0.9084, 0.9234, 0.9361, 0.9467, 0.9557, 0.9632, 0.9694, 0.9747, 0.979, 0.9826, 0.9857, 0.9882, 0.9902, 0.992, 0.9934, 0.9946, 0.9955, 0.9963, 1);
+  --duration-instant: 100ms;
+  --duration-fast: 150ms;
+  --duration-standard: 200ms;
+  --duration-considered: 320ms;
+  --duration-spring: 420ms;
+
+  font-family: var(--font-body);
+  color: var(--foreground);
+  background-color: var(--background);
+}
+
+@media (max-width: 640px) {
+  .evvora-marketing {
+    --text-field: 1rem;
+    --text-field-floor: 1rem;
+  }
+}
+
+/* Upright Newsreader rules: the self-hosted Newsreader variable font ships upright only,
+   so display copy stays strictly upright to avoid synthetic oblique distortion. */
+.evvora-display {
+  font-family: var(--font-display);
+  font-style: normal;
+  font-optical-sizing: auto;
+  text-wrap: balance;
+}
+
+.evvora-prose {
+  text-wrap: pretty;
+  max-width: 64ch;
+}
+
+.evvora-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.evvora-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--clay-text);
+}
+
+.evvora-card {
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: var(--shadow-card);
+}
+
+.evvora-card-well {
+  border-radius: 16px;
+  background: #f6f6f7;
+  box-shadow: var(--shadow-resting);
+}
+
+.evvora-framed-hero {
+  background:
+    radial-gradient(62% 72% at 14% 92%, rgba(253, 242, 238, 0.92) 0%, rgba(253, 242, 238, 0) 70%),
+    radial-gradient(56% 68% at 88% 12%, rgba(246, 246, 247, 0.98) 0%, rgba(246, 246, 247, 0) 72%),
+    #ffffff;
+  box-shadow: 0 0 0 1px rgba(24, 22, 21, 0.075), 0 24px 64px -32px rgba(24, 22, 21, 0.14);
+}
+
+.evvora-glass-header {
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .evvora-glass-header {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.evvora-pressable {
+  transition: transform 140ms var(--ease-out), background-color 160ms ease, color 160ms ease, box-shadow 180ms var(--ease-out);
+}
+.evvora-pressable:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .evvora-card-interactive {
+    transition: box-shadow 200ms var(--ease-out), transform 200ms var(--ease-out);
+  }
+  .evvora-card-interactive:hover {
+    box-shadow: var(--shadow-raised);
+    transform: translateY(-1px);
+  }
+}
+
+/* Keyboard-only focus rings matching Arc discipline */
+.evvora-marketing :focus:not(:focus-visible) {
+  outline: none;
+}
+.evvora-marketing :focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--clay-text) 72%, transparent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .evvora-marketing *,
+  .evvora-marketing *::before,
+  .evvora-marketing *::after {
+    scroll-behavior: auto !important;
+  }
+  .evvora-pressable:active,
+  .evvora-card-interactive:hover {
+    transform: none !important;
+  }
+}

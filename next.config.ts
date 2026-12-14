@@ -50,7 +50,7 @@ const nextConfig: NextConfig = {
   // send it to /clock, which sends a signed-out caregiver to /login. See src/lib/native-app.ts.
   async redirects() {
     const native = [{ type: "header" as const, key: "user-agent", value: `.*(?:${NATIVE_UA_PATTERN}).*` }];
-    return ["/", "/clinical", "/practice", "/pricing", "/questions", "/site/:path*"].map((source) => ({
+    return ["/", "/home", "/clinical", "/practice", "/pricing", "/questions", "/site/:path*"].map((source) => ({
       source,
       has: native,
       destination: NATIVE_HOME,
@@ -64,16 +64,11 @@ const nextConfig: NextConfig = {
     const loginRequired = process.env.NODE_ENV === "production" || process.env.REQUIRE_LOGIN === "1";
     return {
       beforeFiles: loginRequired
-        ? [{ source: "/", missing: [{ type: "cookie" as const, key: "ehr_session" }], destination: "/site/index.html" }]
+        ? [{ source: "/", missing: [{ type: "cookie" as const, key: "ehr_session" }], destination: "/home" }]
         : [],
       afterFiles: [
         { source: "/notes", destination: "/visits" },
         { source: "/notes/:path*", destination: "/visits/:path*" },
-        // Marketing pages: each nav tab is its own static page under public/site/.
-        { source: "/clinical", destination: "/site/clinical.html" },
-        { source: "/practice", destination: "/site/practice.html" },
-        { source: "/pricing", destination: "/site/pricing.html" },
-        { source: "/questions", destination: "/site/questions.html" },
       ],
       fallback: [],
     };
