@@ -264,7 +264,7 @@ async function CaregiverHome({ staffId, userId, name, day }: { staffId: string; 
  * The office home is EVVora AI (Dec 10, 2026): a greeting and the composer. The status line
  * that sat under it (attention count, on shift, ready to bill) was removed on Dec 12, 2026.
  */
-async function OfficeHome({ user, abilities, ask }: { user: { staffName: string | null; email: string }; abilities: readonly Ability[]; ask: string | null }) {
+async function OfficeHome({ user, abilities, ask }: { user: { staffName: string | null; email: string; organizationName?: string | null }; abilities: readonly Ability[]; ask: string | null }) {
   const firstName = user.staffName?.split(" ")[0] ?? user.email.split("@")[0];
   if (!aiConfigured()) return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center px-6 text-center">
@@ -280,6 +280,6 @@ async function OfficeHome({ user, abilities, ask }: { user: { staffName: string 
     ...people.filter((p) => p.status !== "discharged").map((p) => ({ kind: "client" as const, id: p.id, name: fullName(p), first: p.preferredName || p.firstName, href: `/clients/${p.id}`, search: `${p.firstName} ${p.pmi ?? ""}` })),
     ...team.map((s) => ({ kind: "staff" as const, id: s.id, name: fullName(s), first: s.firstName, href: `/staff/${s.id}`, title: s.title ?? null })),
   ];
-  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} directory={directory} ask={ask} />;
+  return <HomeAssistant key={ask ?? "home"} abilities={abilities} name={firstName} now={nowMs()} agency={user.organizationName} directory={directory} ask={ask} />;
 }
 

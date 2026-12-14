@@ -15,7 +15,7 @@ import type { AssistantActionProposal } from "@/lib/ai/assistant/types";
  * `onApproved` runs only after the server says it worked: the answer's Loona nods on it.
  */
 
-const IDENT = "font-[family-name:var(--font-plex-mono),ui-monospace,monospace] [font-variant-numeric:tabular-nums_slashed-zero]";
+const IDENT = "[font-variant-numeric:tabular-nums_slashed-zero]";
 const PRIMARY = "inline-flex h-8 items-center rounded-[8px] bg-[#231F1D] px-3.5 text-[13.5px] font-medium text-white transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#352F2C] active:scale-[0.97] disabled:opacity-50";
 const SECONDARY = "inline-flex h-8 items-center rounded-[8px] border border-[#E2E0DC] bg-white px-3 text-[13.5px] font-medium text-[#1A1816] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#F6F6F7] active:scale-[0.97] disabled:opacity-50";
 
