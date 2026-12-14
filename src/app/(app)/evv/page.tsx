@@ -7,6 +7,7 @@ import { fmtDateRange } from "@/components/filter-pill";
 import { adapterFromEnv } from "@/evv/adapters";
 import { getPolicy, makeCtx } from "@/evv/context";
 import { DHS_EDIT_REASONS } from "@/evv/dhs-codes";
+import { simulateManualEditImpact } from "@/evv/impact";
 import { SUBMISSION } from "@/evv/labels";
 import { hasEvvPermission } from "@/evv/permissions";
 import { complianceSummary } from "@/evv/reporting";
@@ -39,6 +40,7 @@ const QUEUE_KEYS = ["needsAttention", "rejected", "manualOrCorrected", "staffId"
 const VIEW_FROM_KEY: Record<string, RowView> = { needsAttention: "needs", rejected: "rejected", manualOrCorrected: "manual" };
 const SERVER_KEYS = QUEUE_KEYS.filter((k) => !(k in VIEW_FROM_KEY));
 const SHORT_CODE: Record<string, string> = { "218": "Connectivity loss", "217": "Device unavailable", "219": "Data entry error", "211": "Early or late", "214": "Did not report", "221": "Timesheet received", "222": "Other" };
+const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 const logTime = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" });
 
 /**
@@ -114,6 +116,10 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
       const standingFor = async (c: typeof ctx, a: string, b: string) => { const x = await complianceSummary(c, a, b); return { verified: x.totals.compliant + x.totals.exemptLiveIn, complete: x.totals.complete }; };
       const person = people.find((p) => p.id === detail.visit.personId);
       const row = allRows.find((r) => r.id === visitId) ?? toRows([{ ...detail.visit, exceptions: detail.exceptions, overdue: false }], names, await latestSubmissions(ctx, [visitId]))[0];
+      // DHS grades the 80% floor per calendar month, so the simulator reads the visit's own month.
+      const ym = (detail.visit.serviceDate ?? today).slice(0, 7);
+      const month = await complianceSummary(ctx, `${ym}-01`, monthEnd(ym));
+      const monthBudget = { monthLabel: monthName.format(new Date(`${ym}-15T12:00:00Z`)), compliant: month.totals.compliant, exemptLiveIn: month.totals.exemptLiveIn, complete: month.totals.complete, floor: (await getPolicy(ctx, "MN")).complianceThresholdPercent };
       const reviewers = await db.select({ id: schema.users.id, email: schema.users.email, staffId: schema.users.staffId }).from(schema.users).where(and(eq(schema.users.active, true), inArray(schema.users.role, ["admin", "supervisor"])));
       drawer = (
         <VisitDrawer
@@ -129,6 +135,7 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
           canResubmit={hasEvvPermission(user, "evv.resubmit")}
           reviewers={reviewers.map((u) => ({ id: u.id, label: (u.staffId && names.staff[u.staffId]) || u.email }))}
           standing={await standingFor(ctx, from, to)}
+          monthBudget={monthBudget}
         />
       );
     }
@@ -186,7 +193,7 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(endMonth, i - 5));
   const [summary, trend, policy, edits] = await Promise.all([
     complianceSummary(ctx, from, to),
-    Promise.all(months.map((m) => complianceSummary(ctx, `${m}-01`, monthEnd(m)).then((x) => ({ month: m, percent: x.estimatedCompliancePercent })))),
+    Promise.all(months.map((m) => complianceSummary(ctx, `${m}-01`, monthEnd(m)).then((x) => ({ month: m, percent: x.estimatedCompliancePercent, totals: x.totals })))),
     getPolicy(ctx, "MN"),
     db.select({ staffId: schema.evvVisits.staffId, manual: schema.evvVisits.manualEntry, corrected: schema.evvVisits.corrected, code: schema.evvVisits.editReasonCode, status: schema.evvVisits.status, required: schema.evvVisits.evvRequired })
       .from(schema.evvVisits).where(and(eq(schema.evvVisits.organizationId, ctx.orgId), gte(schema.evvVisits.serviceDate, from), lte(schema.evvVisits.serviceDate, to), ne(schema.evvVisits.status, "voided"))),
@@ -204,7 +211,11 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
     code, count,
     label: code === "207 / 208 / 209" ? "GPS or missed" : SHORT_CODE[code] ?? (DHS_EDIT_REASONS as Record<string, string>)[code] ?? "",
   }));
-  const extras: ComplianceExtras = { trend, manualByStaff, openByStaff, editCodes, due: submissionDeadlineFor(to, policy.submissionDeadlineDay), today };
+  // DHS grades each calendar month on its own: the buffer is the month the range ends in.
+  const last = trend[trend.length - 1];
+  const budget = simulateManualEditImpact({ currentCompliant: last.totals.compliant, currentExemptLiveIn: last.totals.exemptLiveIn, currentComplete: last.totals.complete, visitCurrentlyCountsAsCompliant: false, visitIsLiveInExempt: false, dhsMinPercent: policy.complianceThresholdPercent });
+  const monthBuffer = last.totals.complete ? { monthLabel: monthName.format(new Date(`${last.month}-15T12:00:00Z`)), editsLeft: budget.manualEditsLeftNow, liveNeeded: budget.liveVisitsToReachFloor, floor: budget.floor } : null;
+  const extras: ComplianceExtras = { trend: trend.map(({ month, percent }) => ({ month, percent })), monthBuffer, manualByStaff, openByStaff, editCodes, due: submissionDeadlineFor(to, policy.submissionDeadlineDay), today };
   const keep = new URLSearchParams(Object.entries(sp).filter(([k, v]) => !["visit", "roster"].includes(k) && typeof v === "string") as [string, string][]);
   const withParam = (k: string, v: string) => { const q = new URLSearchParams(keep); q.set(k, v); return `/evv?${q}`; };
   const hrefs = { queue: `/evv?tab=queue&from=${from}&to=${to}`, roster: withParam("roster", "1"), dates: `from=${from}&to=${to}`, keep: keep.toString() };

@@ -19,6 +19,8 @@ const DAY = 86_400_000;
 
 export interface ComplianceExtras {
   trend: { month: string; percent: number | null }[];
+  /** The range's last calendar month against the DHS floor: manual edits it can still absorb, or live visits it needs. */
+  monthBuffer: { monthLabel: string; editsLeft: number; liveNeeded: number; floor: number } | null;
   manualByStaff: Record<string, number>;
   openByStaff: Record<string, number>;
   editCodes: { code: string; label: string; count: number }[];
@@ -119,6 +121,13 @@ export function ComplianceTab({ s, x, rows, total, hrefs, openId, drawerOpen, in
                   <span className="text-muted-foreground">Manual: <b className={cx("font-semibold text-text", MONO)}>{s.totals.manualOrCorrected}</b></span>
                   <Hint label="Live-in exempt" value={s.totals.exemptLiveIn} tip="Visits by a live-in caregiver. Minnesota lets them be entered after the fact, so they count as verified without real-time GPS." />
                   <Hint label="Open shifts" value={openRows.length} tip="Caregivers clocked in and not yet clocked out. They are left out of the score until the caregiver clocks out on their phone or by phone call." />
+                  {x.monthBuffer && (
+                    <span className={cx("ml-auto", MONO, x.monthBuffer.liveNeeded > 0 ? "text-danger" : "text-muted-foreground")}>
+                      {x.monthBuffer.liveNeeded > 0
+                        ? `${x.monthBuffer.monthLabel}: need ${x.monthBuffer.liveNeeded} live ${x.monthBuffer.liveNeeded === 1 ? "visit" : "visits"} to reach ${x.monthBuffer.floor}%`
+                        : `${x.monthBuffer.monthLabel}: ${x.monthBuffer.editsLeft} ${x.monthBuffer.editsLeft === 1 ? "edit" : "edits"} left above ${x.monthBuffer.floor}%`}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

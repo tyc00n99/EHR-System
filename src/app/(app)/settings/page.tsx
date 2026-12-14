@@ -19,7 +19,7 @@ import { CODE_ROTATION_DAYS } from "@/lib/client-code";
 import { fmtDate, fullName } from "@/lib/format";
 import { currentPayPeriod } from "@/lib/pay-period";
 import { OFFICE_POLICY } from "@/lib/session-policy";
-import { signingCodeMessage, twilioBaaSigned } from "@/lib/sms";
+import { signingCodeMessage, smsConfigured, twilioBaaSigned } from "@/lib/sms";
 import { DocumentTypesEditor } from "./document-types";
 import { OrgForm } from "./org-form";
 import { OvertimeForm, PayScheduleEditor } from "./pay-settings";
@@ -144,7 +144,8 @@ async function EvvSection({ status, orgId, userId }: { status: ServiceStatus; or
       people={people.map((p) => ({ id: p.id, name: fullName(p) }))} staff={staff.map((s) => ({ id: s.id, name: `${s.firstName} ${s.lastName}` }))}
       syncs={syncs.map((s) => ({ staffId: s.staffId, status: s.status, message: s.message, syncedAt: s.syncedAt }))}
       submissions={submissions.map((s) => ({ id: s.id, evvVisitId: s.evvVisitId, visitVersion: s.visitVersion, operation: s.operation, status: s.status, statusLabel: SUBMISSION[s.status]?.label ?? s.status, attemptCount: s.attemptCount, updatedAt: s.updatedAt, rejectionMessage: s.rejectionMessage }))}
-      readiness={readiness} />
+      readiness={readiness}
+      sms={{ ready: smsConfigured(), reason: process.env.TWILIO_ACCOUNT_SID && !twilioBaaSigned() ? "Texting is off until a Business Associate Agreement with Twilio is signed (TWILIO_BAA_SIGNED=1)." : "Texting is off. An admin can turn it on by adding the Twilio settings to the app's environment." }} />
   );
 }
 

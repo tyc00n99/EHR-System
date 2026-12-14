@@ -22,6 +22,14 @@ function normalize(fd: FormData) {
   return o;
 }
 
+/** Texting consent, only when the form carried the box (the About card does not), so an inline edit never clears it. */
+function smsConsentFrom(fd: FormData, before?: boolean | null): { smsConsent?: boolean; smsConsentAt?: Date | null } {
+  if (!fd.has("smsConsentField")) return {};
+  const on = fd.get("smsConsent") === "on" || fd.get("smsConsent") === "true";
+  if (on === Boolean(before)) return { smsConsent: on };
+  return { smsConsent: on, smsConsentAt: on ? new Date() : null };
+}
+
 function withSsn<T extends { ssn?: string; payRate: number }>(data: T) {
   const { ssn, payRate, ...rest } = data;
   return { ...rest, payRate: payRate.toFixed(2), ...(ssn ? { ssnEncrypted: encryptField(ssn), ssnLast4: ssn.slice(-4) } : {}) };
@@ -34,7 +42,7 @@ export async function createStaff(_prev: ActionState, fd: FormData): Promise<Act
   if (!parsed.data.ssn) return { errors: { ssn: "Required" } };
   const db = await getDb();
   const w = audited(db, { userId: user.id });
-  const row = await w.insert(schema.staff, withSsn(parsed.data) as typeof schema.staff.$inferInsert);
+  const row = await w.insert(schema.staff, { ...withSsn(parsed.data), ...smsConsentFrom(fd) } as typeof schema.staff.$inferInsert);
   // The starting rate opens the pay history, effective from the hire date.
   await w.insert(schema.staffPayRates, { staffId: row.id, rate: parsed.data.payRate.toFixed(2), effectiveFrom: parsed.data.hireDate, note: "Starting rate", createdBy: user.id });
   revalidatePath("/staff");
@@ -47,9 +55,9 @@ export async function updateStaff(id: string, _prev: ActionState, fd: FormData):
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
   const db = await getDb();
   const values = Object.fromEntries(Object.keys(staffSchema.shape).filter((k) => k !== "ssn" && k !== "payRate").map((k) => [k, (parsed.data as Record<string, unknown>)[k] ?? null]));
-  const [before] = await db.select({ payRate: schema.staff.payRate }).from(schema.staff).where(eq(schema.staff.id, id)).limit(1);
+  const [before] = await db.select({ payRate: schema.staff.payRate, smsConsent: schema.staff.smsConsent }).from(schema.staff).where(eq(schema.staff.id, id)).limit(1);
   const w = audited(db, { userId: user.id });
-  await w.update(schema.staff, id, { ...values, ...withSsn(parsed.data) });
+  await w.update(schema.staff, id, { ...values, ...withSsn(parsed.data), ...smsConsentFrom(fd, before?.smsConsent) });
   // A rate changed on this form takes effect today; the Pay tab is where a change is back-dated or scheduled.
   if (before && Number(before.payRate) !== parsed.data.payRate) {
     await w.insert(schema.staffPayRates, { staffId: id, rate: parsed.data.payRate.toFixed(2), effectiveFrom: chicagoDate(new Date()), note: "Changed on the staff record", createdBy: user.id });

@@ -284,6 +284,9 @@ export const staff = pgTable(
     lng: doublePrecision("lng"),
     email: text("email"),
     phone: text("phone"),
+    /** The caregiver agreed to work texts (Dec 14, 2026): only the zero-PHI missed-punch rescue text uses it. */
+    smsConsent: boolean("sms_consent").notNull().default(false),
+    smsConsentAt: timestamp("sms_consent_at", { withTimezone: true }),
     npi: text("npi"),
     umpi: text("umpi"),
     hireDate: date("hire_date").notNull(),
@@ -1251,6 +1254,9 @@ export const shifts = pgTable(
     createdBy: uuid("created_by").references(() => users.id),
     /** Set once the "shift starting in 15 minutes" push went out, so the cron sends it once. */
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    /** Missed-punch rescue pings (Dec 14, 2026): set before the push goes out, so each is sent once. */
+    lateClockInRescueSentAt: timestamp("late_clock_in_rescue_sent_at", { withTimezone: true }),
+    lateClockOutRescueSentAt: timestamp("late_clock_out_rescue_sent_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [index("shifts_staff_start_idx").on(t.staffId, t.startAt), index("shifts_person_start_idx").on(t.personId, t.startAt), check("shifts_time_order", sql`${t.endAt} > ${t.startAt}`)],
@@ -1961,6 +1967,14 @@ export const evvPolicies = pgTable(
     retryMaxSeconds: integer("retry_max_seconds").notNull().default(6 * 3600),
     /** Acknowledgments older than this without a result are "stuck". */
     ackTimeoutHours: integer("ack_timeout_hours").notNull().default(48),
+    /** Missed-punch rescue pings (Dec 14, 2026): nudge a caregiver to punch live before the visit becomes a manual edit. */
+    rescuePingsEnabled: boolean("rescue_pings_enabled").notNull().default(true),
+    /** Minutes after a shift's start with no clock-in before the rescue push goes out. */
+    lateClockInMinutes: integer("late_clock_in_minutes").notNull().default(10),
+    /** Minutes after a shift's end with the visit still open before the rescue push goes out. */
+    lateClockOutMinutes: integer("late_clock_out_minutes").notNull().default(10),
+    /** Also text the caregiver (zero-PHI) when Twilio is configured under a BAA and they consented. */
+    rescueSmsFallback: boolean("rescue_sms_fallback").notNull().default(false),
     sourceUrl: text("source_url"),
     sourceNote: text("source_note"),
     ...timestamps,

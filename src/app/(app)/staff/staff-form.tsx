@@ -48,6 +48,10 @@ export function StaffForm({ action, defaults, cancelHref }: { action: (p: Action
               <Field label="ZIP" error={e.zip} className="md:col-span-2"><Input name="zip" inputMode="numeric" defaultValue={d.zip ?? ""} required /></Field>
               <Field label="Phone" error={e.phone} className="md:col-span-3"><Input name="phone" type="tel" defaultValue={d.phone ?? ""} /></Field>
               <Field label="Email" error={e.email} className="md:col-span-3"><Input name="email" type="email" defaultValue={d.email ?? ""} /></Field>
+              <div className="col-span-2 -mx-3 md:col-span-6">
+                <input type="hidden" name="smsConsentField" value="1" />
+                <Checkbox name="smsConsent" defaultChecked={d.smsConsent ?? false} label="Agrees to work texts at this number. Only missed clock-in and clock-out reminders, never client details." />
+              </div>
             </div>
           </Card>
         </div>

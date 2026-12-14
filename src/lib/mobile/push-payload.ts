@@ -7,13 +7,16 @@
  * Pure and dependency-free so the tests and the cron share it.
  */
 
-export type PushKind = "open_shift" | "shift_reminder" | "clock_out_reminder";
+export type PushKind = "open_shift" | "shift_reminder" | "clock_out_reminder" | "missed_clock_in_rescue" | "missed_clock_out_rescue";
 
 export const PUSH_TEXT: Record<PushKind, { title: string; body: string; screen: "open-shifts" | "today" }> = {
   open_shift: { title: "EVVora", body: "New open shift available", screen: "open-shifts" },
   shift_reminder: { title: "EVVora", body: "Shift starting in 15 minutes", screen: "today" },
   // Sent from EVV when the office asks a caregiver to finish an open shift on their phone.
   clock_out_reminder: { title: "EVVora", body: "Please clock out of your shift", screen: "today" },
+  // Missed-punch rescue (Dec 14, 2026): sent by the five-minute cron before a forgotten punch becomes a manual edit.
+  missed_clock_in_rescue: { title: "EVVora", body: "You have a scheduled shift without a clock-in. Open EVVora now to verify live.", screen: "today" },
+  missed_clock_out_rescue: { title: "EVVora", body: "Your scheduled shift ended. Remember to clock out live in EVVora.", screen: "today" },
 };
 
 export interface ExpoPushMessage {

@@ -70,15 +70,15 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
 }
 
 /** A switch backed by a real checkbox, so FormData and the dirty count see it. Submits "true". */
-export function Toggle({ name, defaultChecked, title, description, compact }: { name: string; defaultChecked?: boolean; title: string; description?: ReactNode; compact?: boolean }) {
+export function Toggle({ name, defaultChecked, title, description, compact, disabled }: { name: string; defaultChecked?: boolean; title: string; description?: ReactNode; compact?: boolean; disabled?: boolean }) {
   return (
-    <label className={cx("flex cursor-pointer items-center justify-between gap-4 rounded-xl bg-[var(--st-canvas)] ring-1 ring-inset ring-[var(--st-line)]", compact ? "px-3.5 py-2.5" : "px-4 py-3.5")}>
+    <label className={cx("flex items-center", disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer", "justify-between gap-4 rounded-xl bg-[var(--st-canvas)] ring-1 ring-inset ring-[var(--st-line)]", compact ? "px-3.5 py-2.5" : "px-4 py-3.5")}>
       <span className="min-w-0">
         <span className="block text-[14px] font-medium text-[var(--st-ink)]">{title}</span>
         {description && <span className="mt-0.5 block max-w-[65ch] text-[13px] leading-[1.45] text-[var(--st-ink2)]">{description}</span>}
       </span>
       <span className="relative inline-flex shrink-0">
-        <input type="checkbox" role="switch" name={name} value="true" defaultChecked={defaultChecked} className="peer sr-only" />
+        <input type="checkbox" role="switch" name={name} value="true" defaultChecked={defaultChecked} disabled={disabled} className="peer sr-only" />
         <span aria-hidden className="h-6 w-[42px] rounded-full bg-[var(--st-switch-off)] transition-colors duration-200 peer-checked:bg-[var(--st-green)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--st-green)] peer-focus-visible:ring-offset-2" />
         <span aria-hidden className="absolute left-[3px] top-[3px] size-[18px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform duration-200 [transition-timing-function:var(--st-ease)] peer-checked:translate-x-[18px]" />
       </span>
