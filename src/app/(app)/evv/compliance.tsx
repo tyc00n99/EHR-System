@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarClock, CheckCircle2 } from "lucide-react";
 import { PersonAvatar } from "@/components/directory/directory-ui";
 import { cx } from "@/components/kit";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ComplianceSummary } from "@/evv/reporting";
-import { promptCaregiverClockOutAction } from "./actions";
+import { cutoffMode, ordinal } from "@/evv/cutoff";
+import { promptCaregiverClockOutAction, reconcileAction, runQueueAction } from "./actions";
 import { EvvTable, SlashSearch, UnderlineTabs, useRowFilter, type ViewTab } from "./evv-table";
 import { CARD, DHS_MIN, IDENT, KICKER, MONO, PRESS, fmtPct, pctIfClosed, type EvvRow, type RowView } from "./ui";
 
@@ -27,6 +28,16 @@ export interface ComplianceExtras {
   /** ISO date the range's data is due to the aggregator, and today's Chicago date. */
   due: string;
   today: string;
+  /** The month closing at the next DHS submission cutoff, and what is still outstanding in it. */
+  cutoff: CutoffInfo;
+}
+
+export interface CutoffInfo {
+  monthLabel: string; deadline: string; deadlineDay: number; daysLeft: number;
+  unsubmitted: number; rejected: number; awaitingPoll: number; complete: number; accepted: number;
+  /** Visits anywhere already flagged as near or past their deadline. */
+  approaching: number;
+  canRun: boolean;
 }
 
 /** Ink for a rate: Forest Green at or over the DHS minimum, amber within 10 points, red below that. */
@@ -94,6 +105,7 @@ export function ComplianceTab({ s, x, rows, total, hrefs, openId, drawerOpen, in
   return (
     <TooltipProvider delay={150}>
       <div className="grid gap-[18px]">
+        <CutoffStrip c={x.cutoff} />
         {/* Hero: real-time standing, trend and triage tiles. */}
         <section className={cx(CARD, "grid gap-5 p-5", drawerOpen ? "grid-cols-1" : "2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
           <div className={cx("grid gap-5", drawerOpen ? "lg:grid-cols-[minmax(0,1fr)_290px]" : "md:grid-cols-[minmax(0,1fr)_290px]", !drawerOpen && "2xl:border-r 2xl:border-line 2xl:pr-5")}>
@@ -300,5 +312,54 @@ function OpenShift({ r, inspect }: { r: EvvRow; inspect: string }) {
         <Link href={inspect} scroll={false} className={cx("inline-flex h-8 items-center rounded-[8px] border border-line bg-card px-3 text-[13px] font-medium text-text hover:bg-well", PRESS)}>Inspect</Link>
       </div>
     </div>
+  );
+}
+
+/**
+ * The Monthly Submission Cutoff strip (Dec 14, 2026). MN DHS wants each month's EVV data at the
+ * aggregator by the policy's deadline day of the next month. Within five days of it, or whenever a
+ * visit is already flagged as near or past its deadline, this names what is outstanding and offers
+ * the two moves that drain it. When the closing month is fully accepted it says so, quietly.
+ */
+function CutoffStrip({ c }: { c: CutoffInfo }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [which, setWhich] = useState<"run" | "poll" | null>(null);
+  const mode = cutoffMode(c);
+  if (mode === "quiet") return null;
+  const day = ordinal(c.deadlineDay);
+  if (mode === "clear") {
+    return (
+      <div className="flex">
+        <span className={cx("inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1 text-[13px] font-medium text-ok")}><CheckCircle2 size={14} aria-hidden />All {c.monthLabel} visits accepted in HHAX before the {day}</span>
+      </div>
+    );
+  }
+  const go = (kind: "run" | "poll", fn: () => Promise<{ ok?: boolean; message?: string }>) => { setWhich(kind); start(async () => { const r = await fn(); if (r.ok) toast.success(r.message ?? "Done."); else toast.error(r.message ?? "Something went wrong."); setWhich(null); router.refresh(); }); };
+  const late = c.daysLeft < 0;
+  const when = late ? `${Math.abs(c.daysLeft)} ${Math.abs(c.daysLeft) === 1 ? "day" : "days"} past` : c.daysLeft === 0 ? "Due today" : `${c.daysLeft} ${c.daysLeft === 1 ? "day" : "days"} left`;
+  const parts = [`${c.unsubmitted} unsubmitted`, `${c.rejected} rejected`, `${c.awaitingPoll} awaiting poll`];
+  const urgent = late || c.daysLeft <= 2;
+  const btn = cx("inline-flex h-9 items-center justify-center rounded-[9px] px-3.5 text-[13.5px] font-semibold disabled:opacity-50", PRESS);
+  return (
+    <section aria-label="Monthly submission cutoff" className={cx("rounded-[14px] border bg-card flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5", urgent ? "border-danger/25" : "border-warn/25")}>
+      <div className={cx("flex size-10 shrink-0 items-center justify-center rounded-[10px]", urgent ? "bg-danger-soft text-danger" : "bg-warn-soft text-warn")}><CalendarClock size={18} aria-hidden /></div>
+      <div className="min-w-0 flex-1">
+        <div className={KICKER}>Monthly submission cutoff</div>
+        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 text-[15px] text-text">
+          <b className={cx("font-semibold", MONO, urgent ? "text-danger" : "text-warn")}>{when}</b>
+          <span>{c.monthLabel} visits are due in HHAX by {dueFmt.format(new Date(`${c.deadline}T12:00:00Z`))}.</span>
+        </div>
+        <div className={cx("mt-0.5 text-[13px] text-muted-foreground", MONO)}>
+          {parts.join(", ")}{c.approaching > 0 ? `. ${c.approaching} ${c.approaching === 1 ? "visit is" : "visits are"} flagged near or past a deadline` : ""}.
+        </div>
+      </div>
+      {c.canRun && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={pending} onClick={() => go("run", runQueueAction)} className={cx(btn, "bg-text text-card hover:bg-black")}>{pending && which === "run" ? "Submitting…" : "Submit ready visits"}</button>
+          {c.awaitingPoll > 0 && <button type="button" disabled={pending} onClick={() => go("poll", reconcileAction)} className={cx(btn, "border border-line bg-card text-text hover:bg-well")}>{pending && which === "poll" ? "Polling…" : "Poll pending"}</button>}
+        </div>
+      )}
+    </section>
   );
 }

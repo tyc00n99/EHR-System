@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { cx, Select } from "@/components/kit";
 import { DateTimeInput } from "@/components/time-input";
 import { DHS_EDIT_ACTIONS, DHS_EDIT_REASONS } from "@/evv/dhs-codes";
+import { playbookForRejection } from "@/evv/hhax-playbooks";
 import { simulateManualEditImpact } from "@/evv/impact";
 import { reasonLabel } from "@/evv/labels";
 import type { visitDetail } from "@/evv/review";
@@ -14,6 +15,7 @@ import { serviceShort } from "@/lib/note-fields";
 import { fmtDateTime, toLocalInput } from "@/lib/format";
 import type { ActionState } from "@/lib/validation";
 import { acknowledgeAction, commentAction, correctVisitAction, exceptionAction, promptCaregiverClockOutAction, resubmitAction, reviewVisitAction, voidVisitAction } from "./actions";
+import { FixCard } from "./fix-card";
 import { useDrawerMotion } from "./motion";
 import { AMBER, IDENT, KICKER, MONO, PRESS, RED, WELL, fmtPct, pctIfClosed } from "./ui";
 
@@ -76,6 +78,7 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
   const now = latestPct(standing.verified, standing.complete);
   const ifClosed = pctIfClosed(standing.verified, standing.complete, 1);
   const first = caregiver.split(/\s+/)[0] ?? caregiver;
+  const playbook = rejected ? playbookForRejection({ vendorCode: latest?.vendorRejectionCode, message: latest?.rejectionMessage }) : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -93,6 +96,7 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
   const inTime = v.clockInAt ? clock.format(v.clockInAt) : null;
   const issue = open
     ? `Shift clocked in electronically${inTime ? ` at ${inTime}` : ""}. It stays open and out of completed compliance until ${first} clocks out on mobile or by phone.`
+    : rejected && playbook ? (latest?.rejectionMessage ?? "HHAeXchange turned this visit back.")
     : rejected ? `${latest?.rejectionMessage ?? "HHAeXchange turned this visit back."} Confirm the DHS reason and action codes, add a supervisor explanation, and resubmit.`
     : pending ? "Sent to HHAeXchange and waiting on the transaction status. Poll HHAX to check."
     : manual ? "Entered or changed by hand. Confirm the DHS reason and action codes, then resubmit."
@@ -153,6 +157,8 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
 
           <div className={cx("mt-4 rounded-[11px] border px-3.5 py-3 text-[13.5px] leading-snug", rejected ? "border-danger/20 bg-danger-soft text-danger" : "border-warn/20 bg-warn-soft text-warn")}>{issue}</div>
 
+          {playbook && <FixCard key={`${v.id}-${playbook.code}`} playbook={playbook} visitId={v.id} personId={v.personId} canResubmit={canResubmit} canCorrect={canCorrect} formId={`evv-codes-${v.id}`} />}
+
           <div className={cx(WELL, "mt-3 border border-line px-3.5 py-3")}>
             <div className={KICKER}>Visit details</div>
             <dl className="mt-2 grid gap-1.5 text-[13.5px]">
@@ -168,7 +174,7 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
           {open ? (
             <OpenShiftSafeguard visitId={v.id} caregiver={first} now={now} ifClosed={ifClosed} inAt={inAt} canCorrect={canCorrect} onKeepOpen={() => close()} />
           ) : (
-            <form ref={form} onSubmit={(e) => e.preventDefault()} className={cx(WELL, "mt-3 grid min-w-0 gap-2.5 border border-line px-3.5 py-3")}>
+            <form ref={form} id={`evv-codes-${v.id}`} onSubmit={(e) => e.preventDefault()} className={cx(WELL, "mt-3 grid min-w-0 gap-2.5 border border-line px-3.5 py-3")}>
               <div className={KICKER}>MN DHS Appendix B</div>
               <CodeSelects reason={reason} setReason={setReason} action={action} setAction={setAction} />
               {canCorrect && (<>
