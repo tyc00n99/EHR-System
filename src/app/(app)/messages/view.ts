@@ -25,6 +25,8 @@ export interface Inbox {
   unread: number;
   /** The server transcribes speech (Deepgram is configured); otherwise the browser does, on the device where it can. */
   serverVoice: boolean;
+  /** Messages can be translated (the agency's cloud translation is set up). */
+  canTranslate: boolean;
   canSchedule: boolean;
   canSwap: boolean;
 }

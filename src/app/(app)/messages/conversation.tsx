@@ -16,6 +16,8 @@ import { markChatThreadRead, markThreadRead, renameThread, togglePin } from "./a
 import { AttachmentViewer, MessageFeed, type Attachment } from "./bubbles";
 import { Face, isChannelHome } from "./chat-bits";
 import { Composer, type ComposerApi } from "./composer";
+import { LanguageBadge } from "./inbox-list";
+import { dictationLanguage } from "@/lib/languages";
 import { useChatRefresh } from "./refresh";
 import type { ChatTarget } from "./target";
 import type { OpenView } from "./view";
@@ -25,7 +27,7 @@ const time = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: ZONE,
 
 const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
-export function ConversationPane({ view, meId, now, variant = "main", canSchedule, canSwap, serverVoice, infoOpen, onToggleInfo, onOpen, onBack, onClose, onExpand, onChannelSettings, onNewThread }: {
+export function ConversationPane({ view, meId, now, variant = "main", canSchedule, canSwap, serverVoice, canTranslate = false, infoOpen, onToggleInfo, onOpen, onBack, onClose, onExpand, onChannelSettings, onNewThread }: {
   view: NonNullable<OpenView>;
   meId: string;
   now: number;
@@ -33,6 +35,7 @@ export function ConversationPane({ view, meId, now, variant = "main", canSchedul
   canSchedule: boolean;
   canSwap: boolean;
   serverVoice: boolean;
+  canTranslate?: boolean;
   infoOpen?: boolean;
   onToggleInfo?: () => void;
   onOpen: (t: ChatTarget) => void;
@@ -113,7 +116,12 @@ export function ConversationPane({ view, meId, now, variant = "main", canSchedul
           ? <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--imsg-sky)] text-[var(--imsg-blue)]"><ListTree className="size-[18px]" /></span>
           : <Face initials={view.kind === "dm" ? view.contact.initials : initialsOf(channel!.name)} size={36} />}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-semibold leading-tight text-[var(--imsg-ink)]">{title}</div>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[15px] font-semibold leading-tight text-[var(--imsg-ink)]">{title}</span>
+            {view.kind === "dm" && view.contact.language && (
+              <span title={`Prefers ${dictationLanguage(view.contact.language).englishName}`}><LanguageBadge code={view.contact.language} /></span>
+            )}
+          </div>
           <p className="truncate text-[12px] text-[var(--imsg-muted)]">{view.meta}</p>
         </div>
         {variant === "main" && canSwap && canWrite && (
@@ -154,6 +162,7 @@ export function ConversationPane({ view, meId, now, variant = "main", canSchedul
 
       {canWrite
         ? <Composer api={composer} compact={compact} serverVoice={serverVoice}
+            canTranslate={canTranslate && variant !== "side"} defaultLang={view.kind === "dm" ? view.contact.language ?? null : null}
             to={view.kind === "dm" ? view.contact.userId : null}
             thread={view.kind === "thread" ? view.thread.id : null}
             personId={view.kind === "thread" ? view.thread.channel.personId : null}

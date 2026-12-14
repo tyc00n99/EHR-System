@@ -9,12 +9,13 @@
  *
  * Typing "@" lists the people who can read the conversation; "/" at the start lists shortcuts.
  */
-import { ArrowUp, FileText, Mic, Plus, X } from "lucide-react";
+import { ArrowUp, FileText, Languages, Loader2, Lock, Mic, Plus, X } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, useTransition, type KeyboardEvent, type Ref } from "react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
 import type { MessageContact } from "@/db/message-queries";
-import { postMessage } from "./actions";
+import { postMessage, previewDraftTranslation } from "./actions";
+import { dictationLanguage } from "@/lib/languages";
 import { Face, roleWord } from "./chat-bits";
 import { useChatRefresh } from "./refresh";
 import { SwapDialog } from "./swap";
@@ -58,7 +59,7 @@ function Ring({ value }: { value: number }) {
   );
 }
 
-export function Composer({ api, compact, to, thread, personId, audience, canSwap, serverVoice, placeholder, onNewThread }: {
+export function Composer({ api, compact, to, thread, personId, audience, canSwap, serverVoice, canTranslate = false, defaultLang = null, placeholder, onNewThread }: {
   api: Ref<ComposerApi | null>;
   compact?: boolean;
   to: string | null;
@@ -67,6 +68,10 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
   audience: MessageContact[];
   canSwap: boolean;
   serverVoice: boolean;
+  /** Offer "Translate draft" (the agency's cloud translation is set up). */
+  canTranslate?: boolean;
+  /** The other person's preferred language, picked first in the draft preview. */
+  defaultLang?: string | null;
   placeholder: string;
   onNewThread?: () => void;
 }) {
@@ -80,6 +85,13 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
   const [voice, setVoice] = useState<RecordedVoice | null>(null);
   const [swapping, setSwapping] = useState(false);
   const [pending, startTransition] = useTransition();
+  // Translate draft: off until asked. The preview is only valid for the exact draft and language it was made from.
+  const [bilingual, setBilingual] = useState(false);
+  const [lang, setLang] = useState<TranslateLang>(TRANSLATE_LANGS.some((l) => l.code === defaultLang) ? (defaultLang as TranslateLang) : "hmn");
+  const [preview, setPreview] = useState<{ draft: string; lang: string; text: string; terms: string[] } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [translating, startTranslating] = useTransition();
+  const fresh = !!preview && preview.draft === draft.trim() && preview.lang === lang;
   const box = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const filesRef = useRef(files);
@@ -171,19 +183,33 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
     return form;
   }
 
+  function translateDraft(to: TranslateLang = lang) {
+    const text = draft.trim();
+    if (!text) { setPreviewError("Write the message in English first."); return; }
+    setPreviewError(null);
+    startTranslating(async () => {
+      const r = await previewDraftTranslation(text, to);
+      if ("error" in r) { setPreview(null); setPreviewError(r.error); return; }
+      setPreview({ draft: text, lang: to, text: r.text, terms: r.terms });
+    });
+  }
+
   function send() {
     if (pending || uploading || (!draft.trim() && files.length === 0)) return;
     if (failed) { toast.error("Remove the file that failed to upload, or attach it again."); return; }
+    if (bilingual && draft.trim() && !fresh) { toast.error("The draft changed. Translate it again before sending."); return; }
     const form = base();
     form.set("body", draft);
+    if (bilingual && fresh && preview) { form.set("translatedBody", preview.text); form.set("translationLang", preview.lang); }
     form.set("mentions", JSON.stringify(Object.entries(picked).filter(([name]) => draft.includes(`@${name}`)).map(([, id]) => id)));
     form.set("uploads", JSON.stringify(files.map((p) => ({ id: p.id, name: p.file.name, type: p.file.type, size: p.file.size }))));
     const keep = { draft, files, picked };
-    setDraft(""); setFiles([]); setPicked({}); setQuery(null);
+    const keepPreview = preview;
+    setDraft(""); setFiles([]); setPicked({}); setQuery(null); setPreview(null);
     startTransition(async () => {
       const res = await postMessage(form);
-      if ("error" in res) { toast.error(res.error); setDraft(keep.draft); setFiles(keep.files); setPicked(keep.picked); }
-      else { for (const p of keep.files) if (p.preview) URL.revokeObjectURL(p.preview); refresh(); }
+      if ("error" in res) { toast.error(res.error); setDraft(keep.draft); setFiles(keep.files); setPicked(keep.picked); setPreview(keepPreview); }
+      else { for (const p of keep.files) if (p.preview) URL.revokeObjectURL(p.preview); setBilingual(false); refresh(); }
     });
   }
 
@@ -243,6 +269,11 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
             ))}
         </div>
       )}
+      {bilingual && (
+        <DraftPreview lang={lang} preview={fresh ? preview : null} stale={!!preview && !fresh} error={previewError} busy={translating}
+          onLang={(l) => { setLang(l); if (draft.trim()) translateDraft(l); }}
+          onTranslate={() => translateDraft()} onClose={() => { setBilingual(false); setPreview(null); setPreviewError(null); }} />
+      )}
       <div className="flex items-end gap-2">
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => { attach(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
         <button type="button" onClick={() => fileInput.current?.click()} aria-label="Attach files" title={`Attach files (up to ${MAX_FILES}, 10 MB each). You can also drop or paste them.`}
@@ -298,18 +329,107 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
                 }}
                 className="own-focus block max-h-[140px] min-h-10 min-w-0 flex-1 resize-none bg-transparent py-[9px] pl-4 pr-1 text-[15px] leading-[22px] text-[var(--imsg-ink)] outline-none placeholder:text-[var(--imsg-muted)]"
               />
+              {canTranslate && !files.length && (
+                <button type="button" onClick={() => { const on = !bilingual; setBilingual(on); if (on && draft.trim()) translateDraft(); }} aria-pressed={bilingual}
+                  aria-label="Translate draft" title="Translate draft: send in their language and English"
+                  className={cx("tap-press mb-[5px] mr-0.5 grid size-[30px] shrink-0 place-items-center rounded-full", bilingual ? "bg-ok-soft text-ok" : "text-[var(--imsg-muted)] hover:bg-black/5 hover:text-[var(--imsg-ink)]")}>
+                  <Languages className="size-[17px]" strokeWidth={1.8} />
+                </button>
+              )}
               <button type="button" onClick={() => setDictating(true)} aria-label="Dictate" title="Dictate. Tap ✓ when you are done and the words land here."
                 className="mb-[5px] mr-1.5 grid size-[30px] shrink-0 place-items-center rounded-full text-[var(--imsg-muted)] hover:bg-black/5 hover:text-[var(--imsg-ink)]"><Mic className="size-[17px]" strokeWidth={1.8} /></button>
             </div>
           )}
         </div>
         </VoiceGlowArea>
-        <button type="button" onClick={send} disabled={!ready || pending} aria-label="Send" title={uploading ? "Waiting for the upload to finish" : "Send"}
-          className="mb-[3px] grid size-[34px] shrink-0 place-items-center rounded-full bg-[var(--imsg-blue)] text-white transition-opacity disabled:opacity-35">
-          <ArrowUp className="size-[18px]" strokeWidth={2.4} />
-        </button>
+        {bilingual ? (
+          <button type="button" onClick={send} disabled={!ready || pending || !fresh} title={fresh ? "Send in both languages" : "Translate the draft first"}
+            className="tap-press mb-[3px] flex h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-ok px-3.5 text-[13px] font-semibold text-white transition-opacity duration-150 ease-out disabled:opacity-35">
+            Send bilingual <ArrowUp className="size-4" strokeWidth={2.4} />
+          </button>
+        ) : (
+          <button type="button" onClick={send} disabled={!ready || pending} aria-label="Send" title={uploading ? "Waiting for the upload to finish" : "Send"}
+            className="tap-press mb-[3px] grid size-[34px] shrink-0 place-items-center rounded-full bg-[var(--imsg-blue)] text-white transition-opacity duration-150 ease-out disabled:opacity-35">
+            <ArrowUp className="size-[18px]" strokeWidth={2.4} />
+          </button>
+        )}
       </div>
       {swapping && <SwapDialog personId={personId} to={to} thread={thread} onClose={() => setSwapping(false)} />}
+    </div>
+  );
+}
+
+/** The languages a draft can be sent in beside English, in the order the agency asked for. */
+const TRANSLATE_LANGS = [
+  { code: "hmn", short: "HMN" },
+  { code: "so", short: "SO" },
+  { code: "es", short: "ES" },
+] as const;
+type TranslateLang = (typeof TRANSLATE_LANGS)[number]["code"];
+
+/** Bold every locked care term inside the translated text. */
+function withTerms(text: string, terms: string[]) {
+  const sorted = [...new Set(terms)].filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!sorted.length) return text;
+  const re = new RegExp(`(${sorted.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
+  return text.split(re).map((part, i) => (sorted.includes(part) ? <strong key={i} className="font-semibold text-[var(--imsg-ink)]">{part}</strong> : part));
+}
+
+/**
+ * The Verified Draft Preview: what the other person will read, in their language, before anything
+ * is sent. Names, times, service codes and EVV words are locked: the server puts them back word for
+ * word and refuses a translation that dropped or changed one.
+ */
+function DraftPreview({ lang, preview, stale, error, busy, onLang, onTranslate, onClose }: {
+  lang: TranslateLang;
+  preview: { text: string; terms: string[] } | null;
+  stale: boolean;
+  error: string | null;
+  busy: boolean;
+  onLang: (l: TranslateLang) => void;
+  onTranslate: () => void;
+  onClose: () => void;
+}) {
+  const idx = TRANSLATE_LANGS.findIndex((l) => l.code === lang);
+  return (
+    <div style={{ ["--pop-origin" as string]: "bottom right" }}
+      className="pop-in mb-2 rounded-[18px] bg-ok-soft px-4 py-3 ring-1 ring-[color-mix(in_srgb,var(--ok)_18%,transparent)]">
+      <div className="flex items-center gap-2">
+        <span className="text-[12px] font-semibold uppercase tracking-[0.05em] text-ok">Verified draft preview</span>
+        <div role="radiogroup" aria-label="Send in" className="relative ml-auto flex rounded-full bg-white/70 p-[3px]">
+          <span aria-hidden className="seg-glide" style={{ width: "calc((100% - 6px) / 3)", transform: `translateX(calc(${idx} * 100% + 3px))` }} />
+          {TRANSLATE_LANGS.map((l) => (
+            <button key={l.code} type="button" role="radio" aria-checked={l.code === lang} title={dictationLanguage(l.code).englishName}
+              onClick={() => onLang(l.code)}
+              className={cx("tap-press relative z-[1] w-12 rounded-full py-1 text-[11.5px] font-semibold tracking-[0.04em]", l.code === lang ? "text-[var(--imsg-ink)]" : "text-[var(--imsg-muted)]")}>{l.short}</button>
+          ))}
+        </div>
+        <button type="button" onClick={onClose} aria-label="Stop translating" className="tap-press grid size-7 place-items-center rounded-full text-[var(--imsg-muted)] hover:bg-white/70"><X className="size-3.5" /></button>
+      </div>
+      <div className="mt-2 min-h-[44px] text-[14.5px] leading-[1.45] text-[var(--imsg-ink)]">
+        {busy ? (
+          <span className="flex items-center gap-2 text-[13px] text-[var(--imsg-muted)]"><Loader2 className="size-3.5 animate-spin" /> Translating into {dictationLanguage(lang).nativeLabel}</span>
+        ) : error ? (
+          <span className="text-[13px] text-danger">{error}</span>
+        ) : preview ? (
+          <p className="whitespace-pre-wrap break-words">{withTerms(preview.text, preview.terms)}</p>
+        ) : (
+          <span className="text-[13px] text-[var(--imsg-muted)]">{stale ? "The draft changed since this was translated." : "Write in English, then translate."}</span>
+        )}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+        {preview && !busy && (
+          <span className="flex min-w-0 items-center gap-1 text-[12px] text-ok">
+            <Lock className="size-3 shrink-0" strokeWidth={2} />
+            {preview.terms.length === 0 ? "No names, times or codes to lock" : `${preview.terms.length} care ${preview.terms.length === 1 ? "term" : "terms"} locked: ${[...new Set(preview.terms)].join(", ")}`}
+          </span>
+        )}
+        {!busy && (stale || error || !preview) && (
+          <button type="button" onClick={onTranslate} className="tap-press ml-auto rounded-full bg-white px-3 py-1 text-[12.5px] font-semibold text-ok shadow-[0_0_0_1px_rgba(47,107,79,0.18)]">
+            {preview || stale ? "Translate again" : "Translate draft"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

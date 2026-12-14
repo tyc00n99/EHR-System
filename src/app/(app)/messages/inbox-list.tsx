@@ -7,6 +7,7 @@
  */
 import { cx } from "@/components/kit";
 import type { InboxRow } from "@/db/message-queries";
+import { languageBadge } from "@/lib/care-terms";
 import { Face } from "./chat-bits";
 
 const ZONE = "America/Chicago";
@@ -45,7 +46,10 @@ export function InboxList({ rows, now, activeKey, onPick, compact, empty }: {
               <Face initials={r.initials} size={compact ? 34 : 38} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className={cx("truncate text-[13.5px] text-[var(--imsg-ink)]", unread ? "font-bold" : "font-semibold")}>{r.title}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className={cx("truncate text-[13.5px] text-[var(--imsg-ink)]", unread ? "font-bold" : "font-semibold")}>{r.title}</span>
+                    <LanguageBadge code={r.language} />
+                  </span>
                   <span className={cx("shrink-0 font-[family-name:var(--font-plex-mono)] text-[11px]", unread ? "font-semibold text-[var(--imsg-blue)]" : "text-[var(--imsg-muted)]")}>{when(r.lastAt, now)}</span>
                 </span>
                 <span className={cx("block truncate text-[12.5px]", unread ? "font-semibold text-[var(--imsg-ink)]" : "text-[var(--imsg-muted)]")}>
@@ -90,3 +94,10 @@ export const matchesRow = (r: InboxRow, q: string) => {
 
 /** Unread first, then newest. */
 export const unreadFirst = (rows: InboxRow[]) => [...rows].sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
+
+/** A small "SO", "HMN" or "ES" chip for someone who reads another language first. English shows nothing. */
+export function LanguageBadge({ code }: { code: string | null | undefined }) {
+  const badge = languageBadge(code);
+  if (!badge) return null;
+  return <span className="shrink-0 rounded-[5px] bg-[var(--imsg-stone)] px-1 py-px text-[10px] font-semibold tracking-[0.04em] text-[var(--imsg-muted)]">{badge}</span>;
+}

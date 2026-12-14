@@ -120,7 +120,7 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
       <section className={cx(card, "min-w-0 flex-1", open ? "flex" : "hidden md:flex")}>
         {open ? (
           <ConversationPane key={targetKey(open.target)} view={open} meId={inbox.meId} now={inbox.now}
-            canSchedule={inbox.canSchedule} canSwap={inbox.canSwap} serverVoice={inbox.serverVoice}
+            canSchedule={inbox.canSchedule} canSwap={inbox.canSwap} serverVoice={inbox.serverVoice} canTranslate={inbox.canTranslate}
             infoOpen={info} onToggleInfo={toggleInfo} onOpen={openThread}
             onBack={() => router.push(href({ dm: null, channel: null, thread: null, side: null }))}
             onChannelSettings={(c) => setDialog({ kind: "channel", channel: c })}
@@ -140,7 +140,7 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
       {side && (
         <aside className={cx(card, "hidden w-[380px] shrink-0 xl:flex")}>
           <ConversationPane key={`side:${targetKey(side.target)}`} variant="side" view={side} meId={inbox.meId} now={inbox.now}
-            canSchedule={inbox.canSchedule} canSwap={false} serverVoice={inbox.serverVoice} onOpen={go}
+            canSchedule={inbox.canSchedule} canSwap={false} serverVoice={inbox.serverVoice} canTranslate={inbox.canTranslate} onOpen={go}
             onClose={() => router.push(href({ side: null }))} />
         </aside>
       )}

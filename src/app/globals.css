@@ -1064,3 +1064,19 @@ nav[data-instant="true"] .psb-glide { transition-duration: 0ms !important; }
   html[data-pin-open="true"] [data-messages-pill="right"] { right: calc(var(--pin-w) + 24px); }
   html[data-pin-open="true"] [data-sonner-toaster][data-x-position="right"] { right: calc(var(--pin-w) + 24px) !important; }
 }
+
+/* ---------- Team, Messages and Agency performance "10 of 10" motion (Dec 14, 2026) ----------
+   Pointer-down press on every interactive button, and popovers that grow from their trigger.
+   Never scale(0), never ease-in, never transition: all. */
+.tap-press { transition: transform 100ms ease-out, background-color 140ms cubic-bezier(0.23, 1, 0.32, 1), color 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+.tap-press:active:not(:disabled) { transform: scale(0.97); }
+.pop-in { transform-origin: var(--pop-origin, top left); animation: pop-in 180ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+.seg-glide { position: absolute; top: 3px; left: 0; height: calc(100% - 6px); border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px rgba(24, 22, 21, 0.08), 0 1px 2px rgba(24, 22, 21, 0.06); pointer-events: none; transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1), width 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+.onb-seg { transition: background-color 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .tap-press, .tap-press:active:not(:disabled) { transition: none; transform: none; }
+  .pop-in { animation: pop-fade 120ms linear both; }
+  .seg-glide, .onb-seg { transition: none; }
+}
+@keyframes pop-fade { from { opacity: 0; } to { opacity: 1; } }

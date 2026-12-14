@@ -13,7 +13,7 @@
  * Chrome (`processLocally`), else the browser's own recognition. Browser recognition only runs
  * when the server cannot transcribe, so audio is never sent to two places.
  */
-import { Check, ChevronDown, Loader2, Mic, Pause, Play, X } from "lucide-react";
+import { Check, ChevronDown, Languages, Loader2, Mic, Pause, Play, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cx } from "@/components/kit";
@@ -282,7 +282,11 @@ function bars(seed: string, n = 24) {
 }
 
 /** A voice note bubble: ▶, the bars filling as it plays, its length, and the transcript folded underneath. */
-export function VoiceNote({ id, src, transcript, mine }: { id: string; src: string; transcript: string; mine: boolean }) {
+export function VoiceNote({ id, src, transcript, mine, onTranslate, translating, english }: {
+  id: string; src: string; transcript: string; mine: boolean;
+  /** Incoming voice notes: translate the saved transcript to English (no new recording is sent anywhere). */
+  onTranslate?: () => void; translating?: boolean; english?: string | null;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -321,11 +325,25 @@ export function VoiceNote({ id, src, transcript, mine }: { id: string; src: stri
           onEnded={() => { setPlaying(false); setT(0); }} />
       </div>
       {transcript && (
-        <button type="button" onClick={() => setShowText((v) => !v)} aria-expanded={showText} className="mt-1 inline-flex items-center gap-1 px-1 text-[12px] font-medium text-[var(--imsg-muted)] hover:text-[var(--imsg-ink)]">
-          {showText ? "Hide transcript" : "Transcript"} <ChevronDown className={cx("size-3 transition-transform", showText && "rotate-180")} />
-        </button>
+        <div className="mt-1 flex items-center gap-1.5">
+          <button type="button" onClick={() => setShowText((v) => !v)} aria-expanded={showText} className="tap-press inline-flex items-center gap-1 px-1 text-[12px] font-medium text-[var(--imsg-muted)] hover:text-[var(--imsg-ink)]">
+            {showText ? "Hide transcript" : "Transcript"} <ChevronDown className={cx("size-3 transition-transform duration-200 ease-out", showText && "rotate-180")} />
+          </button>
+          {onTranslate && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); onTranslate(); }} aria-pressed={!!english}
+              className="tap-press inline-flex h-6 items-center gap-1 rounded-full bg-[var(--imsg-stone)] px-2.5 text-[12px] font-medium text-[var(--imsg-ink)] hover:bg-black/[0.07]">
+              {translating ? <Loader2 className="size-3 animate-spin" /> : <Languages className="size-3" strokeWidth={1.8} />}
+              {english ? "Hide English" : "Translate transcript"}
+            </button>
+          )}
+        </div>
       )}
       {transcript && showText && <p className="mt-0.5 max-w-full px-1 text-[13.5px] leading-[1.45] text-[var(--imsg-ink)]">{transcript}</p>}
+      {english && (
+        <p className="mt-1 max-w-full rounded-[12px] bg-[var(--imsg-stone)] px-3 py-2 text-[13.5px] leading-[1.45] text-[var(--imsg-ink)]">
+          <span className="mb-0.5 block text-[11px] font-semibold uppercase tracking-[0.05em] text-[var(--imsg-muted)]">English</span>{english}
+        </p>
+      )}
     </div>
   );
 }

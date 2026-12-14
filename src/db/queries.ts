@@ -375,8 +375,14 @@ export interface PeriodLine {
   clockInAt: Date;
   clockOutAt: Date | null;
   minutes: number;
+  /** The rates frozen on the visit at completion (Dec 14, 2026); the current ones only if none was taken. */
   unitRate: number;
   payRate: number;
+  /** Today's agreement rate and the caregiver's current hourly rate, for comparison only. */
+  currentUnitRate: number;
+  currentPayRate: number;
+  locked: boolean;
+  serviceModifiers: string[];
   signed: boolean;
   manual: boolean;
   evvStatus: string;
@@ -400,6 +406,10 @@ export async function periodLines(from: Date, to: Date): Promise<PeriodLine[]> {
       clockOutAt: visits.clockOutAt,
       unitRate: serviceAgreements.unitRate,
       payRate: staff.payRate,
+      unitRateSnapshot: visits.unitRateSnapshot,
+      payRateSnapshot: visits.payRateSnapshot,
+      ratesLockedAt: visits.ratesLockedAt,
+      modifiers: visits.modifiers,
       signed: visits.clientSignedAt,
       manual: visits.manualEntry,
       evvStatus: visits.evvStatus,
@@ -420,8 +430,12 @@ export async function periodLines(from: Date, to: Date): Promise<PeriodLine[]> {
     clockInAt: r.clockInAt,
     clockOutAt: r.clockOutAt,
     minutes: r.clockOutAt ? Math.round((r.clockOutAt.getTime() - r.clockInAt.getTime()) / 60000) : 0,
-    unitRate: Number(r.unitRate),
-    payRate: Number(r.payRate),
+    unitRate: Number(r.unitRateSnapshot ?? r.unitRate),
+    payRate: Number(r.payRateSnapshot ?? r.payRate),
+    currentUnitRate: Number(r.unitRate),
+    currentPayRate: Number(r.payRate),
+    locked: Boolean(r.ratesLockedAt && r.unitRateSnapshot != null && r.payRateSnapshot != null),
+    serviceModifiers: r.modifiers,
     signed: Boolean(r.signed),
     manual: r.manual,
     evvStatus: r.evvStatus,

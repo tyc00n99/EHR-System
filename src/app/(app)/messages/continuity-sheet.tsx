@@ -120,7 +120,7 @@ export function ContinuitySheet({ onClose, side = "right" }: { onClose: () => vo
         <section className={cx("min-h-0 min-w-0 flex-1 flex-col bg-white", target ? "flex" : "hidden md:flex")}>
           {view && inbox ? (
             <ConversationPane key={targetKey(view.target)} variant="sheet" view={view} meId={inbox.meId} now={inbox.now}
-              canSchedule={inbox.canSchedule} canSwap={inbox.canSwap} serverVoice={inbox.serverVoice}
+              canSchedule={inbox.canSchedule} canSwap={inbox.canSwap} serverVoice={inbox.serverVoice} canTranslate={inbox.canTranslate}
               onOpen={open} onBack={() => { setTarget(null); setView(null); }} onExpand={expand} onClose={onClose} />
           ) : (
             <div className="relative grid flex-1 place-items-center p-8 text-center">

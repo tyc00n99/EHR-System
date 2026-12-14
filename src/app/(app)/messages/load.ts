@@ -7,6 +7,7 @@ import { getDb, schema } from "@/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { hasAbility } from "@/lib/abilities";
 import { transcriptionConfigured } from "@/lib/transcribe";
+import { translationConfigured } from "@/lib/translate";
 import type { ChatTarget } from "./target";
 import type { Inbox, OpenView } from "./view";
 
@@ -20,12 +21,13 @@ export async function loadInbox(me: Me, now: number): Promise<Inbox> {
   for (const k of pinKeys) {
     if (byKey.has(k) || !k.startsWith("dm:")) continue;
     const c = (await listMessageContacts(me)).find((x) => `dm:${x.userId}` === k);
-    if (c) pins.push({ key: k, target: { kind: "dm", id: c.userId }, title: c.name, initials: c.initials, team: false, personId: null, context: null, preview: "", lastAt: null, unread: 0 });
+    if (c) pins.push({ key: k, target: { kind: "dm", id: c.userId }, title: c.name, initials: c.initials, language: c.language ?? null, team: false, personId: null, context: null, preview: "", lastAt: null, unread: 0 });
   }
   return {
     meId: me.userId, now, rows, pins,
     unread: rows.reduce((n, r) => n + r.unread, 0),
     serverVoice: transcriptionConfigured(),
+    canTranslate: translationConfigured(),
     canSchedule: hasAbility(me.abilities, "schedule"),
     canSwap: Boolean(me.staffId),
   };

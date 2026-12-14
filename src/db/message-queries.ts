@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { abilitiesFor } from "@/lib/auth";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 import { hasAbility } from "@/lib/abilities";
@@ -17,12 +17,14 @@ export interface MessageContact {
   initials: string;
   role: "admin" | "supervisor" | "dsp";
   title: string | null;
+  /** The language the person chose on their staff record (src/lib/languages.ts); null for English or no record. */
+  language?: string | null;
 }
 
-function contactRow(u: { id: string; role: "admin" | "supervisor" | "dsp" }, s: { firstName: string; lastName: string; title: string | null } | null, email: string): MessageContact {
+function contactRow(u: { id: string; role: "admin" | "supervisor" | "dsp" }, s: { firstName: string; lastName: string; title: string | null; language?: string | null } | null, email: string): MessageContact {
   const name = s ? `${s.firstName} ${s.lastName}`.trim() : email;
   const initials = s ? `${s.firstName[0] ?? ""}${s.lastName[0] ?? ""}`.toUpperCase() : email.slice(0, 2).toUpperCase();
-  return { userId: u.id, name, initials, role: u.role, title: s?.title ?? null };
+  return { userId: u.id, name, initials, role: u.role, title: s?.title ?? null, language: s?.language && s.language !== "en" ? s.language : null };
 }
 
 /**
@@ -32,7 +34,7 @@ function contactRow(u: { id: string; role: "admin" | "supervisor" | "dsp" }, s: 
 export async function listMessageContacts(me: { userId: string; role: "admin" | "supervisor" | "dsp" }): Promise<MessageContact[]> {
   const db = await getDb();
   const rows = await db
-    .select({ id: users.id, role: users.role, email: users.email, firstName: staff.firstName, lastName: staff.lastName, title: staff.title })
+    .select({ id: users.id, role: users.role, email: users.email, firstName: staff.firstName, lastName: staff.lastName, title: staff.title, language: staff.preferredLanguage })
     .from(users)
     .leftJoin(staff, eq(users.staffId, staff.id))
     .where(and(
@@ -41,7 +43,7 @@ export async function listMessageContacts(me: { userId: string; role: "admin" | 
       ...(me.role === "dsp" ? [inArray(users.role, ["admin", "supervisor"] as const)] : []),
     ));
   return rows
-    .map((r) => contactRow({ id: r.id, role: r.role }, r.firstName ? { firstName: r.firstName, lastName: r.lastName ?? "", title: r.title } : null, r.email))
+    .map((r) => contactRow({ id: r.id, role: r.role }, r.firstName ? { firstName: r.firstName, lastName: r.lastName ?? "", title: r.title, language: r.language } : null, r.email))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -80,11 +82,11 @@ export async function listConversations(me: { userId: string; role: "admin" | "s
   }
   if (byOther.size === 0) return [];
   const contacts = await db
-    .select({ id: users.id, role: users.role, email: users.email, firstName: staff.firstName, lastName: staff.lastName, title: staff.title })
+    .select({ id: users.id, role: users.role, email: users.email, firstName: staff.firstName, lastName: staff.lastName, title: staff.title, language: staff.preferredLanguage })
     .from(users)
     .leftJoin(staff, eq(users.staffId, staff.id))
     .where(inArray(users.id, [...byOther.keys()]));
-  const named = new Map(contacts.map((r) => [r.id, contactRow({ id: r.id, role: r.role }, r.firstName ? { firstName: r.firstName, lastName: r.lastName ?? "", title: r.title } : null, r.email)]));
+  const named = new Map(contacts.map((r) => [r.id, contactRow({ id: r.id, role: r.role }, r.firstName ? { firstName: r.firstName, lastName: r.lastName ?? "", title: r.title, language: r.language } : null, r.email)]));
   return [...byOther.entries()]
     .map(([id, c]) => ({ contact: named.get(id) ?? { userId: id, name: "Former login", initials: "–", role: "dsp" as const, title: null }, ...c }))
     .sort((a, b) => b.lastAt.getTime() - a.lastAt.getTime());
@@ -126,11 +128,11 @@ async function namedUsers(ids: string[]): Promise<Map<string, MessageContact>> {
   if (unique.length === 0) return new Map();
   const db = await getDb();
   const rows = await db
-    .select({ id: users.id, role: users.role, email: users.email, firstName: staff.firstName, lastName: staff.lastName, title: staff.title })
+    .select({ id: users.id, role: users.role, email: users.email, firstName: staff.firstName, lastName: staff.lastName, title: staff.title, language: staff.preferredLanguage })
     .from(users)
     .leftJoin(staff, eq(users.staffId, staff.id))
     .where(inArray(users.id, unique));
-  return new Map(rows.map((r) => [r.id, contactRow({ id: r.id, role: r.role }, r.firstName ? { firstName: r.firstName, lastName: r.lastName ?? "", title: r.title } : null, r.email)]));
+  return new Map(rows.map((r) => [r.id, contactRow({ id: r.id, role: r.role }, r.firstName ? { firstName: r.firstName, lastName: r.lastName ?? "", title: r.title, language: r.language } : null, r.email)]));
 }
 const FORMER: MessageContact = { userId: "", name: "Former login", initials: "–", role: "dsp", title: null };
 
@@ -361,6 +363,10 @@ export interface ChatMessage {
   attachments: { id: string; fileName: string; contentType: string; sizeBytes: number }[];
   reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
   swap: SwapCard | null;
+  /** A bilingual message: the verified translation sent beside the English `body`. */
+  translation: { lang: string; text: string; terms: string[] } | null;
+  /** An English translation someone asked for with "Translate to English", once it exists. */
+  english: string | null;
   /** The thread started from this message with "Reply in thread", if there is one. */
   replies: { threadId: string; count: number; lastAt: string; faces: string[] } | null;
 }
@@ -371,13 +377,15 @@ async function enrich(rows: { id: string; senderId: string; body: string; kind: 
   if (rows.length === 0) return [];
   const db = await getDb();
   const ids = rows.map((r) => r.id);
-  const [ments, files, reacts, swaps, children] = await Promise.all([
+  const [ments, files, reacts, swaps, children, bilingual, english] = await Promise.all([
     db.select({ messageId: messageMentions.messageId, userId: messageMentions.userId }).from(messageMentions).where(inArray(messageMentions.messageId, ids)),
     db.select({ id: messageAttachments.id, messageId: messageAttachments.messageId, fileName: messageAttachments.fileName, contentType: messageAttachments.contentType, sizeBytes: messageAttachments.sizeBytes })
       .from(messageAttachments).where(inArray(messageAttachments.messageId, ids)).orderBy(asc(messageAttachments.createdAt)),
     db.select({ messageId: messageReactions.messageId, userId: messageReactions.userId, emoji: messageReactions.emoji }).from(messageReactions).where(inArray(messageReactions.messageId, ids)).orderBy(asc(messageReactions.createdAt)),
     rows.some((r) => r.kind === "swap") ? listSwaps(ids) : Promise.resolve(new Map<string, SwapCard>()),
     db.select({ id: chatThreads.id, parent: chatThreads.parentMessageId, lastAt: chatThreads.lastMessageAt }).from(chatThreads).where(inArray(chatThreads.parentMessageId, ids)),
+    db.select({ id: messages.id, text: messages.translatedBody, lang: messages.translationLang, terms: messages.lockedTerms }).from(messages).where(and(inArray(messages.id, ids), isNotNull(messages.translatedBody))),
+    db.select({ messageId: schema.messageTranslations.messageId, text: schema.messageTranslations.text }).from(schema.messageTranslations).where(and(inArray(schema.messageTranslations.messageId, ids), eq(schema.messageTranslations.targetLang, "en"))),
   ]);
   const childIds = children.map((c) => c.id);
   const childPosts = childIds.length
@@ -407,6 +415,8 @@ async function enrich(rows: { id: string; senderId: string; body: string; kind: 
       attachments: files.filter((f) => f.messageId === r.id).map((f) => ({ id: f.id, fileName: f.fileName, contentType: f.contentType, sizeBytes: f.sizeBytes })),
       reactions: [...byEmoji.values()],
       swap: swaps.get(r.id) ?? null,
+      translation: (() => { const b = bilingual.find((x) => x.id === r.id); return b?.text && b.lang ? { lang: b.lang, text: b.text, terms: b.terms ?? [] } : null; })(),
+      english: english.find((x) => x.messageId === r.id)?.text ?? null,
       replies: child && posts.length ? { threadId: child.id, count: posts.length, lastAt: child.lastAt.toISOString(), faces: [...new Set(posts.map((p) => people.get(p.senderId)?.initials ?? "–"))].slice(0, 3) } : null,
     };
   });
@@ -637,6 +647,8 @@ export interface InboxRow {
   /** ISO time of the last message, or null when nobody has written yet. */
   lastAt: string | null;
   unread: number;
+  /** A direct message: the person's preferred language when it is not English (drives the badge). */
+  language?: string | null;
 }
 
 const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "–";
@@ -653,7 +665,7 @@ export async function listInbox(me: Me): Promise<InboxRow[]> {
   const threads = await listThreadSummaries(me, channels.map((c) => c.id));
   const byId = new Map(channels.map((c) => [c.id, c]));
   const rows: InboxRow[] = dms.map((d) => ({
-    key: `dm:${d.contact.userId}`, target: { kind: "dm", id: d.contact.userId }, title: d.contact.name, initials: d.contact.initials, team: false, personId: null, context: null,
+    key: `dm:${d.contact.userId}`, target: { kind: "dm", id: d.contact.userId }, title: d.contact.name, initials: d.contact.initials, language: d.contact.language ?? null, team: false, personId: null, context: null,
     preview: `${d.lastFromMe ? "You: " : ""}${d.lastBody || "Sent an attachment"}`, lastAt: d.lastAt.toISOString(), unread: d.unread,
   }));
   const homes = new Set<string>();

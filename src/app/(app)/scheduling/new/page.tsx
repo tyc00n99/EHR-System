@@ -31,6 +31,7 @@ export default async function NewEventPage({ searchParams }: PageProps<"/schedul
       locations={[]}
       defaultDate={date}
       defaultClient={preset && people.some((p) => p.id === preset) ? preset : ""}
+      defaultAgreement={typeof sp.agreementId === "string" && forms.some((f) => f.id === sp.agreementId && f.personId === preset) ? sp.agreementId : ""}
     />
   );
 }

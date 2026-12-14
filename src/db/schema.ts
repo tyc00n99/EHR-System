@@ -942,6 +942,16 @@ export const visits = pgTable(
     auditProtectionTriggered: boolean("audit_protection_triggered").notNull().default(false),
     similarityAttestedAt: timestamp("similarity_attested_at", { withTimezone: true }),
 
+    /**
+     * Rate snapshots (Dec 14, 2026): the agreement's billable rate per unit and the caregiver's hourly
+     * pay rate in effect on the visit date, frozen by the `visits_rate_snapshot` trigger the moment the
+     * visit is completed (or inserted completed). Once set they never change, so a raise, a new
+     * agreement rate or a DWRS update moves no historical revenue, labor or margin on /owner.
+     */
+    unitRateSnapshot: numeric("unit_rate_snapshot", { precision: 10, scale: 2 }),
+    payRateSnapshot: numeric("pay_rate_snapshot", { precision: 8, scale: 2 }),
+    ratesLockedAt: timestamp("rates_locked_at", { withTimezone: true }),
+
     status: visitStatus("status").notNull().default("in_progress"),
     evvStatus: evvStatus("evv_status").notNull().default("pending"),
 
@@ -2558,6 +2568,14 @@ export const messages = pgTable(
      */
     kind: text("kind").notNull().default("text"),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /**
+     * A bilingual message (Dec 14, 2026): `body` is the English the sender wrote, `translatedBody` the
+     * verified translation sent beside it, in `translationLang` (a code from src/lib/languages.ts).
+     * `lockedTerms` are the care terms (names, times, codes, EVV) carried through verbatim.
+     */
+    translatedBody: text("translated_body"),
+    translationLang: varchar("translation_lang", { length: 10 }),
+    lockedTerms: text("locked_terms").array(),
     ...timestamps,
   },
   (t) => [
@@ -2567,6 +2585,109 @@ export const messages = pgTable(
   ],
 );
 export type Message = typeof messages.$inferSelect;
+
+/**
+ * On-demand translations of a message into English (Dec 14, 2026): "Translate to English" on a bubble,
+ * "Translate transcript" on a voice note. Kept so the second person to ask does not translate again.
+ */
+export const messageTranslations = pgTable(
+  "message_translations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    messageId: uuid("message_id").notNull().references(() => messages.id, { onDelete: "cascade" }),
+    targetLang: varchar("target_lang", { length: 10 }).notNull().default("en"),
+    text: text("text").notNull(),
+    lockedTerms: text("locked_terms").array().notNull().default(sql`'{}'::text[]`),
+    createdBy: uuid("created_by").references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("message_translations_msg_lang_idx").on(t.messageId, t.targetLang)],
+);
+
+/**
+ * Caregiver self-onboarding (Dec 14, 2026). A link is either "personal" (one invite, one packet) or
+ * "kiosk" (the walk-in office QR: every scan starts its own packet). Only the token's SHA-256 is
+ * stored; the link itself is shown once.
+ */
+export const staffOnboardingLinks = pgTable(
+  "staff_onboarding_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    kind: text("kind").notNull().default("personal"),
+    tokenHash: text("token_hash").notNull(),
+    /** Language the link opens in; null lets the caregiver choose on tap 1. */
+    language: varchar("language", { length: 10 }),
+    /** Who the office meant it for, as typed ("Fadumo Hassan"). Never shown on the public page. */
+    inviteeName: text("invitee_name"),
+    inviteePhone: text("invitee_phone"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("staff_onboarding_links_token_idx").on(t.tokenHash), index("staff_onboarding_links_org_idx").on(t.organizationId)],
+);
+
+/**
+ * One caregiver's onboarding packet: four steps (ID, credentials, the fraud acknowledgment, W-4 and
+ * direct deposit), then the office approves it, which creates the staff record. The packet keeps
+ * what the staff table has no column for (W-4 answers, bank account) encrypted at rest.
+ */
+export const staffOnboardingPackets = pgTable(
+  "staff_onboarding_packets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    linkId: uuid("link_id").notNull().references(() => staffOnboardingLinks.id, { onDelete: "cascade" }),
+    /** SHA-256 of the packet's own resume token (a kiosk scan mints one, so a second scan never shares a packet). */
+    tokenHash: text("token_hash").notNull(),
+    /** started | submitted | approved | declined */
+    status: text("status").notNull().default("started"),
+    language: varchar("language", { length: 10 }),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    firstName: text("first_name"),
+    lastName: text("last_name"),
+    dob: date("dob"),
+    gender: gender("gender"),
+    address1: text("address1"),
+    city: text("city"),
+    state: text("state"),
+    zip: text("zip"),
+    phone: text("phone"),
+    email: text("email"),
+    licenseLast4: text("license_last4"),
+    idFilePath: text("id_file_path"),
+    idDoneAt: timestamp("id_done_at", { withTimezone: true }),
+    /** [{ path, fileName, contentType, kind: "netstudy" | "credential", label }] */
+    files: jsonb("files").$type<OnboardingFile[]>().notNull().default([]),
+    netstudySubmittedOn: date("netstudy_submitted_on"),
+    credentialsDoneAt: timestamp("credentials_done_at", { withTimezone: true }),
+    ackVersion: text("ack_version"),
+    ackLanguage: varchar("ack_language", { length: 10 }),
+    ackTranslation: text("ack_translation"),
+    ackSignedName: text("ack_signed_name"),
+    ackSignedAt: timestamp("ack_signed_at", { withTimezone: true }),
+    ssnEncrypted: text("ssn_encrypted"),
+    ssnLast4: text("ssn_last4"),
+    /** { filingStatus, multipleJobs, dependentsAmount, otherIncome, deductions, extraWithholding } */
+    w4: jsonb("w4").$type<OnboardingW4 | null>(),
+    bankRouting: text("bank_routing"),
+    bankAccountEncrypted: text("bank_account_encrypted"),
+    bankAccountLast4: text("bank_account_last4"),
+    bankAccountType: text("bank_account_type"),
+    payDoneAt: timestamp("pay_done_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    approvedBy: uuid("approved_by").references(() => users.id),
+    staffId: uuid("staff_id").references(() => staff.id),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("staff_onboarding_packets_token_idx").on(t.tokenHash), index("staff_onboarding_packets_link_idx").on(t.linkId), index("staff_onboarding_packets_status_idx").on(t.organizationId, t.status)],
+);
+export interface OnboardingFile { path: string; fileName: string; contentType: string; kind: "netstudy" | "credential"; label: string }
+export interface OnboardingW4 { filingStatus: "single" | "married_joint" | "head"; multipleJobs: boolean; dependentsAmount: number; otherIncome: number; deductions: number; extraWithholding: number }
 
 /**
  * Channels and threads (Oct 16, 2026, the user's Slack-style reference). A channel is a standing

@@ -99,6 +99,40 @@ export async function readCredentialDocument(bytes: Uint8Array, mimeType: string
   return { ...response.parsed_output, text: response.parsed_output.text.slice(0, TEXT_CAP) };
 }
 
+/* ---------- caregiver ID: a Minnesota driver's license or state ID (Dec 14, 2026) ---------- */
+
+export const IdRead = z.object({
+  firstName: z.string().nullable().describe("First name as printed"),
+  middleName: z.string().nullable().describe("Middle name or initial, if printed"),
+  lastName: z.string().nullable().describe("Last name as printed"),
+  dob: z.string().nullable().describe("Date of birth, YYYY-MM-DD"),
+  sex: z.enum(["F", "M", "X"]).nullable().describe("Sex as printed on the card"),
+  address1: z.string().nullable().describe("Street address"),
+  city: z.string().nullable(),
+  state: z.string().nullable().describe("Two-letter state"),
+  zip: z.string().nullable().describe("Five-digit ZIP"),
+  licenseNumber: z.string().nullable().describe("The license or ID number"),
+  expiresOn: z.string().nullable().describe("Expiration date, YYYY-MM-DD"),
+  isIdCard: z.boolean().describe("True when this is a driver's license or state ID card"),
+});
+export type IdRead = z.infer<typeof IdRead>;
+
+const ID_SYSTEM = `You read the front of a United States driver's license or state identification card for an employer's new-hire form.
+Return each field exactly as printed. Dates must be YYYY-MM-DD. Use null for anything that is not printed or not legible. Never guess.
+If the picture is not an ID card, set isIdCard to false and return nulls.`;
+
+export async function readIdDocument(bytes: Uint8Array, mimeType: string, fileName: string): Promise<IdRead> {
+  const response = await (await client()).messages.parse({
+    model: providerModelId(MODEL),
+    max_tokens: 2_000,
+    system: ID_SYSTEM,
+    messages: [{ role: "user", content: [source(bytes, mimeType, fileName), { type: "text", text: "Read this ID card." }] }],
+    output_config: { format: zodOutputFormat(IdRead) },
+  });
+  if (!response.parsed_output) throw new Error("The ID could not be read.");
+  return response.parsed_output;
+}
+
 /* ---------- client intake: a referral packet, a support plan, a prior record ---------- */
 
 // Structured outputs allow at most 16 nullable fields per schema, and intake has more than that,
