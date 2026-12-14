@@ -150,6 +150,8 @@ export interface DenialRow {
   evv: Mark;
   status: Mark;
   shortPaid: boolean;
+  /** False for a true denial (835 CLP02 4) or a pre-adjudication rejection: nothing was paid, so there is nothing to void. */
+  voidable: boolean;
   /** "denied" from an 835, "rejected" by a 999 or 277CA before the payer adjudicated it. */
   kind: "denied" | "rejected";
 }
@@ -391,6 +393,7 @@ export async function loadBillingWorkspace(db: Db, orgId: string, range: { start
       evv: ln ? evvMark(ln, ln.evv.evvVisitId ? codes.get(ln.evv.evvVisitId) ?? null : null) : { label: "Accepted", tone: "quiet" },
       status: worked ? { label: "Appeal drafted", tone: "warn" } : { label: "Action needed", tone: "danger" },
       shortPaid, kind: rejected ? "rejected" : "denied",
+      voidable: !rejected && !!rem && rem.rc.statusCode !== "4",
     });
   }
   denials.sort((a, b) => b.date.localeCompare(a.date));

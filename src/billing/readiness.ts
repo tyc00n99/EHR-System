@@ -3,6 +3,7 @@
  * (`./claims` does it in bulk). Every check names its rule id, its source and where to fix it.
  */
 import { check, type Check, type Severity } from "./rules";
+import { mnPlanShort } from "./mn-payers";
 import { travelMessage, type TravelConflict } from "@/evv/travel";
 import { HIT_PCT } from "@/lib/note-similarity";
 import type { PlanDocsResult } from "@/lib/plan-docs";
@@ -98,6 +99,10 @@ export function resolvePayer(c: Coverage | null, defaultPayerId: string | null, 
   // A Minnesota MCO named on the coverage (UCare, Blue Plus, Medica, HealthPartners) is billed to that plan.
   const mco = mcoPayerId?.(c.payerName);
   if (mco) return mco;
+  // A Minnesota health plan EVVora has no billing profile for (Medica One, Hennepin Health, PrimeWest,
+  // South Country, Itasca, Molina) is never billed to DHS fee-for-service by default: that is a
+  // wrong-payer claim. It stays unrouted until the plan's Waystar payer ID and rules are confirmed.
+  if (mnPlanShort(c.payerName)) return null;
   if (c.waiver || /\b(MA|MHCP|DHS)\b|medical assistance|minnesota health care/i.test(c.payerName)) return defaultPayerId;
   return null;
 }

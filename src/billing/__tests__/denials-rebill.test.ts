@@ -12,7 +12,8 @@ import * as schema from "@/db/schema";
 import { applyCorrectionFixes, ensureBillingDefaults, pollClaimStatus, resubmitRejected, runClaims, submitCorrected, submitVoid } from "@/billing/claims";
 import { MockClearinghouse, type ClearinghouseConfig } from "@/billing/clearinghouse";
 import { activeAgreementFor, suggestFixes, type LiveAgreement } from "@/billing/denial-fixes";
-import { payerChips } from "@/billing/mn-payers";
+import { mnPlanShort, payerChips } from "@/billing/mn-payers";
+import { mcoForName } from "@/billing/profiles";
 import type { ClaimInput } from "@/billing/x12-837p";
 
 let w: World;
@@ -72,7 +73,13 @@ test("submitVoid sends CLM05-3 = 8 with REF*F8 = the payer's ICN and releases th
   const [file] = await w.db.select().from(schema.claimBatches).where(eq(schema.claimBatches.id, r.batchId));
   assert.match(file.fileText, /:B:8\*/);
   assert.match(file.fileText, /REF\*F8\*ICN-VOID-9~/);
-  assert.ok((await units(v.id)).every((u) => u.state === "released"), "a void releases every unit the claim held");
+  assert.ok((await units(v.id)).some((u) => u.state === "billed"), "a sent void keeps the units until the payer confirms it");
+  seq += 1;
+  mock.stageFile({ name: `v${seq}.835`, text: ISA("HP") + `ST*835*0001~BPR*I*0*C*ACH************20261030~TRN*1*EFT-91*1~N1*PR*MINNESOTA DHS~CLP*${claim.patientControlNumber}*22*-${claim.total}*-${claim.total}**MC*ICN-VOID-9~SE*6*0001~` });
+  await pollClaimStatus(w.db, w.a.orgId, admin(), mock);
+  [c] = await w.db.select().from(schema.claims).where(eq(schema.claims.id, claim.id));
+  assert.equal(c.status, "void", "the 835 reversal confirms the void");
+  assert.ok((await units(v.id)).every((u) => u.state === "released"), "the confirmed void releases every unit the claim held");
   const [version] = await w.db.select().from(schema.claimVersions).where(eq(schema.claimVersions.claimId, claim.id)).orderBy(desc(schema.claimVersions.versionNo)).limit(1);
   assert.equal(version.frequencyCode, "8");
   const [workup] = await w.db.select().from(schema.denialWorkups).where(eq(schema.denialWorkups.claimId, claim.id));
@@ -81,6 +88,32 @@ test("submitVoid sends CLM05-3 = 8 with REF*F8 = the payer's ICN and releases th
   assert.ok(actions.includes("denial.void"));
   const trail = (await w.db.select().from(schema.claimStatusEvents).where(eq(schema.claimStatusEvents.claimId, claim.id))).map((e) => e.source);
   assert.ok(trail.includes("void"));
+});
+
+test("a true denial (CLP02 4) cannot be voided; a short-paid claim can be corrected with Freq 7", async () => {
+  const v = await note(12);
+  const { claim } = await claimFor(v.id);
+  seq += 1;
+  mock.stageFile({ name: `d${seq}.835`, text: ISA("HP") + `ST*835*0001~BPR*I*0*C*ACH************20261020~TRN*1*EFT-92*1~N1*PR*MINNESOTA DHS~CLP*${claim.patientControlNumber}*4*${claim.total}*0**MC*ICN-DEN-1~CAS*CO*197*${claim.total}~SE*7*0001~` });
+  await pollClaimStatus(w.db, w.a.orgId, admin(), mock);
+  const [c] = await w.db.select().from(schema.claims).where(eq(schema.claims.id, claim.id));
+  assert.equal(c.status, "denied");
+  const r = await submitVoid(w.db, { orgId: w.a.orgId, actor: admin(), adapter: mock, claimId: claim.id });
+  assert.equal(r.ok, false);
+  assert.match(!r.ok ? r.problems.join(" ") : "", /nothing was paid to void/);
+
+  const v2 = await note(13);
+  const { claim: c2 } = await claimFor(v2.id);
+  const half = (Number(c2.total) / 2).toFixed(2);
+  seq += 1;
+  mock.stageFile({ name: `s${seq}.835`, text: ISA("HP") + `ST*835*0001~BPR*I*${half}*C*ACH************20261020~TRN*1*EFT-93*1~N1*PR*MINNESOTA DHS~CLP*${c2.patientControlNumber}*1*${c2.total}*${half}**MC*ICN-SHORT-1~CAS*CO*151*${half}~SE*7*0001~` });
+  await pollClaimStatus(w.db, w.a.orgId, admin(), mock);
+  const [paid] = await w.db.select().from(schema.claims).where(eq(schema.claims.id, c2.id));
+  assert.equal(paid.status, "paid");
+  const seven = await submitCorrected(w.db, { orgId: w.a.orgId, actor: admin(), adapter: mock, claimId: c2.id, fixes: {} });
+  assert.ok(seven.ok, JSON.stringify(seven));
+  const [after] = await w.db.select().from(schema.claims).where(eq(schema.claims.id, c2.id));
+  assert.deepEqual([after.status, after.frequencyCode], ["sent", "7"]);
 });
 
 test("resubmitRejected sends CLM05-3 = 1 with the fixes and no REF*F8", async () => {
@@ -154,6 +187,11 @@ test("activeAgreementFor prefers the billed agreement and skips inactive, archiv
 
 test("payer chips list only the payers present, in Minnesota order", () => {
   assert.deepEqual(payerChips(["Medica", "MN-ITS", "Molina", "MN-ITS"]), ["MN-ITS", "Medica", "Molina"]);
+  assert.equal(mnPlanShort("MOHP"), "Medica One", "MOHP is Medica One Health Plan, not Molina");
+  assert.equal(mnPlanShort("Medica One Health Plan"), "Medica One");
+  assert.equal(mnPlanShort("Molina Healthcare"), "Molina");
+  assert.equal(mcoForName("Medica One Health Plan"), null, "never billed under Medica's payer ID");
+  assert.equal(mcoForName("Medica")?.short, "Medica");
   assert.ok(!payerChips(["MN-ITS"]).includes("UCare"), "UCare only appears with UCare denials");
   assert.deepEqual(payerChips(["UCare", "PrimeWest"]), ["PrimeWest", "UCare"]);
 });

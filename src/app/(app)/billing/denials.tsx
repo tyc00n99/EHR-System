@@ -143,7 +143,7 @@ function DenialDrawer({ row, canResend, onClose, onPrev, onNext }: { row: Denial
   const canFix = (row.kind === "denied" && !!row.icn) || row.kind === "rejected";
   const types = resubmit
     ? [{ value: "1", label: "Corrected — Freq 1 (Waystar Resubmit)" }]
-    : [{ value: "7", label: "Corrected — Freq 7 (REF*F8)" }, { value: "8", label: "Void — Freq 8" }, { value: "appeal", label: "Appeal" }];
+    : [{ value: "7", label: "Corrected — Freq 7 (REF*F8)" }, ...(row.voidable ? [{ value: "8", label: "Void — Freq 8" }] : []), { value: "appeal", label: "Appeal" }];
   const field = "h-9 w-[150px] rounded-[9px] bg-white px-2.5 text-right text-[16px] text-[#1A1816] outline-none focus:ring-2 focus:ring-[#B85A3F]/25 sm:text-[13.5px]";
 
   const parsedUnits = row.lines.map((l) => ({ ...l, next: Number(lineUnits[l.ref] || 0) }));
@@ -249,7 +249,7 @@ function DenialDrawer({ row, canResend, onClose, onPrev, onNext }: { row: Denial
       </>}>
       <Alert tone="danger">{row.headline}</Alert>
       {confirmVoid && (
-        <Alert tone="warn">Void this claim with the payer (Freq 8)? This cancels the claim using original ICN <span className={IDENT}>{row.icn}</span>. Its units go back on the authorization.</Alert>
+        <Alert tone="warn">Void this claim with the payer (Freq 8)? This cancels the claim using original ICN <span className={IDENT}>{row.icn}</span>. Its units go back on the authorization once the payer&apos;s 835 confirms the reversal.</Alert>
       )}
       <Inset title={row.kind === "rejected" ? "Waystar Rejection" : "Waystar 835 Remittance"}>
         <Fact label="ERA / EFT #"><span className={MONO}>{row.era ?? "—"}</span></Fact>
