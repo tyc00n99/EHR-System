@@ -283,7 +283,7 @@ function ClockIn({ clients, preselect, isDsp, gps }: { clients: ClientOption[]; 
     try {
       if (!navigator.onLine) { await save(); return; }
       const r = await clockIn({ ...payload, lat: fix?.lat ?? null, lng: fix?.lng ?? null, accuracy: fix?.accuracy ?? null, idempotencyKey: key });
-      if (r.ok) { haptic("success"); if (r.warning) toast.warning(r.warning); router.refresh(); return; }
+      if (r.ok) { haptic("success"); if (r.warning) toast.warning(r.warning); if (r.authWarning) toast.warning(r.authWarning, { duration: 12000 }); router.refresh(); return; }
       if (r.retry) { await save(); return; }
       setError(r.message);
       haptic("error");

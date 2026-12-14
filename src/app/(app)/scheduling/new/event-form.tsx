@@ -9,6 +9,7 @@ import { cx, Select } from "@/components/kit";
 import { createShifts } from "../actions";
 import { DateInput } from "@/components/date-input";
 import { TimeInput } from "@/components/time-input";
+import { RunwayRow } from "../runway-row";
 
 /**
  * Create event, laid out field for field as the reference does it: a full page rather than a
@@ -63,6 +64,8 @@ export function EventForm({
   const [end, setEnd] = useState("13:00");
   const [recurrence, setRecurrence] = useState<string>("none");
   const [weekdays, setWeekdays] = useState<number[]>([]);
+  const [agreementId, setAgreementId] = useState("");
+  const [weeks, setWeeks] = useState(4);
 
   const forClient = useMemo(() => agreements.filter((a) => a.personId === personId), [agreements, personId]);
 
@@ -113,12 +116,19 @@ export function EventForm({
             <Label required after={personId && <Link href={`/clients/${personId}?tab=profile&section=authorizations`} className="text-[14px] font-medium text-primary hover:underline">Authorization utilization</Link>}>
               Event type
             </Label>
-            <Select name="serviceAgreementId" disabled={!personId}>
+            <Select name="serviceAgreementId" disabled={!personId} value={forClient.some((a) => a.id === agreementId) ? agreementId : ""} onChange={(e) => setAgreementId(e.target.value)}>
               <option value="">{personId ? "Select a session type" : "Select a client first"}</option>
               {forClient.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
             </Select>
             {personId && forClient.length === 0 && <p className="mt-1 text-[13px] text-warn">This client has no active authorization to schedule against.</p>}
             {err("serviceAgreementId") && <p className="mt-1 text-[13px] text-danger">{err("serviceAgreementId")}</p>}
+            <RunwayRow
+              agreementId={forClient.some((a) => a.id === agreementId) ? agreementId : ""}
+              date={date} start={start} end={end}
+              repeatWeeks={recurrence === "weekly" ? weeks : 1}
+              weekdays={recurrence === "weekly" ? weekdays : []}
+              className="mt-2"
+            />
           </div>
 
           <div className="mb-4 grid gap-4 md:grid-cols-3">
@@ -172,7 +182,7 @@ export function EventForm({
                 {weekdays.map((w) => <input key={w} type="hidden" name="weekdays[]" value={w} />)}
                 <div className="mt-3 flex items-center gap-2">
                   <span className="text-[14px] text-muted-foreground">for</span>
-                  <input type="number" name="repeatWeeks" min={1} max={26} defaultValue={4} className="h-9 w-20 rounded-lg border border-line bg-card px-2 text-[14px]" />
+                  <input type="number" name="repeatWeeks" min={1} max={26} value={weeks} onChange={(e) => setWeeks(Math.min(26, Math.max(1, Number(e.target.value) || 1)))} className="h-9 w-20 rounded-lg border border-line bg-card px-2 text-[14px]" />
                   <span className="text-[14px] text-muted-foreground">weeks</span>
                 </div>
               </div>

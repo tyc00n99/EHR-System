@@ -231,6 +231,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             defaultCounty={person.county} aiReady={aiReady} today={todayIso}
             agreements={active.map(({ agreement: a, unitsUsed }) => authItem(a, unitsUsed))}
             team={teamMembers} checklist={checklist}
+            renewal={{ agency: user.organizationName || "Our agency", client: { name: fullName(person), pmi: person.pmi, waiver: person.waiverProgram, county: person.county, caseManager: person.caseManagerName || null } }}
           />
           {manage && !person.medicationSupport && counts.meds === 0 && <div className="mt-4"><MedicationSupportToggle personId={id} on={false} manage /></div>}
         </div>

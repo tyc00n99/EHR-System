@@ -12,6 +12,8 @@ import type { GuardrailCheck } from "@/lib/shift-guardrail";
 import { checkShiftDraft, createShifts } from "./actions";
 import { EligibilityCard } from "./eligibility-card";
 import { setDraftShift } from "./draft-store";
+import { RunwayRow } from "./runway-row";
+import type { Runway } from "@/lib/auth-runway";
 
 /**
  * "Schedule shift", the drawer beside the grid (Dec 9, 2026, the user's mockup). Every change to
@@ -45,6 +47,9 @@ export function ShiftComposer({ clients, staff, agreements, defaultDate, default
   const [result, setResult] = useState<{ key: string; r: Result } | null>(null);
   const [checking, startCheck] = useTransition();
   const [bump, setBump] = useState(0);
+  const [runway, setRunway] = useState<Runway | null>(null);
+  const [overrun, setOverrun] = useState(false);
+  const overrunHeld = Boolean(runway?.exceedsUnits) && !overrun;
   const key = [staffId, personId, date, start, end, bump].join("|");
 
   useEffect(() => {
@@ -98,6 +103,8 @@ export function ShiftComposer({ clients, staff, agreements, defaultDate, default
                 <TimeInput name="end" value={end} onChange={(e) => setEnd(e.target.value)} />
               </div>
             </div>
+            <RunwayRow agreementId={agreement?.id ?? ""} date={date} start={start} end={end} override={overrun} onOverrideChange={setOverrun} onRunway={setRunway} className="mt-2" />
+            {state.errors?.serviceAgreementId && <p className="mt-1 text-[13px] text-danger">{state.errors.serviceAgreementId}</p>}
             {state.errors?.end && <p className="mt-1 text-[13px] text-danger">{state.errors.end}</p>}
           </div>
           <div>
@@ -124,8 +131,8 @@ export function ShiftComposer({ clients, staff, agreements, defaultDate, default
             </button>
           )}
           {blocked && !current?.suggestion && <p className="text-[13.5px] text-muted-foreground">No one else on this client&apos;s care team is cleared for this time.</p>}
-          <button type="submit" disabled={!ready || pending || blocked || checking || !current} className="flex h-11 w-full items-center justify-center rounded-lg bg-text-strong text-[15px] font-medium text-white hover:bg-text-strong/90 disabled:bg-gray-400 disabled:text-white/90">
-            {pending ? "Publishing" : blocked ? "Publish shift (resolve blocker)" : "Publish shift"}
+          <button type="submit" disabled={!ready || pending || blocked || checking || !current || overrunHeld} className="flex h-11 w-full items-center justify-center rounded-lg bg-text-strong text-[15px] font-medium text-white hover:bg-text-strong/90 disabled:bg-gray-400 disabled:text-white/90">
+            {pending ? "Publishing" : blocked ? "Publish shift (resolve blocker)" : overrunHeld ? "Publish shift (over authorization)" : "Publish shift"}
           </button>
         </div>
       </form>

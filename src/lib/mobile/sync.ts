@@ -93,7 +93,7 @@ async function applyOne(db: Db, user: Caregiver, op: SyncOp): Promise<SyncOutcom
   if (op.type === "service_note") return applyNote(db, user, op);
   if (op.type === "clock_in") {
     const r = await performClockIn(user, { ...common, personId: op.personId, serviceAgreementId: op.serviceAgreementId, placeOfService: op.placeOfService });
-    if (r.ok) return { clientEventId: op.clientEventId, status: r.duplicate ? "duplicate" : "applied", visitId: r.visitId, warning: r.warning };
+    if (r.ok) return { clientEventId: op.clientEventId, status: r.duplicate ? "duplicate" : "applied", visitId: r.visitId, warning: [r.warning, r.authWarning].filter(Boolean).join(" ") || undefined };
     return r.retry ? { clientEventId: op.clientEventId, status: "retry", message: r.message } : { clientEventId: op.clientEventId, status: "rejected", message: r.message, field: r.field };
   }
   // A clock-out names its visit, or its clock-in's event id when that clock-in was queued too.
