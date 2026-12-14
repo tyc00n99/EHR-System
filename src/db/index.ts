@@ -26,7 +26,7 @@ const g = globalThis as unknown as { __ehrDb?: Promise<Db>; __ehrSystem?: System
  * A read burst (see `withTenantRead`): one open transaction, already scoped to one agency, that
  * every query of that agency on the same connection joins instead of opening its own
  * BEGIN / SET LOCAL / COMMIT. `owner` is the real driver client, so a second database (tests run
- * several PGlite instances) never borrows another's transaction; `done` stops a stray, un-awaited
+ * several databases) never borrows another's transaction; `done` stops a stray, un-awaited
  * query from reaching a transaction that has already committed.
  */
 interface ReadBurst {
@@ -34,8 +34,6 @@ interface ReadBurst {
   orgId: string;
   tx: any;
   done: boolean;
-  /** PGlite only: statements in the burst run one at a time (it has a single connection anyway). */
-  lock?: Promise<unknown>;
 }
 const readBurst = (g.__evvoraReadBurst ??= new AsyncLocalStorage<ReadBurst>());
 const OPEN_BURST = Symbol.for("evvora.openReadBurst");
@@ -44,25 +42,6 @@ function burstFor(owner: unknown, scope: TenantScope): ReadBurst | undefined {
   const b = readBurst.getStore();
   if (!b || b.done || b.owner !== owner) return undefined;
   return scope.kind === "tenant" && scope.orgId === b.orgId ? b : undefined;
-}
-
-/** PGlite: the open burst whatever scope the next query needs (its one connection is held by it). */
-function pgliteBurst(owner: unknown): ReadBurst | undefined {
-  const b = readBurst.getStore();
-  return b && !b.done && b.owner === owner ? b : undefined;
-}
-
-/** Serialises work on a PGlite burst's transaction. */
-function inBurst<T>(b: ReadBurst, fn: () => Promise<T>): Promise<T> {
-  const run = (b.lock ?? Promise.resolve()).then(fn, fn);
-  b.lock = run.then(() => undefined, () => undefined);
-  return run;
-}
-
-/** Statements that move a PGlite burst's transaction into another scope and back. */
-function switchTo(scope: TenantScope): { text: string; params: string[] }[] {
-  const set = scopeStatement(scope);
-  return set ? [set] : [{ text: "reset role", params: [] }, { text: "select set_config('app.current_org_id', '', true)", params: [] }];
 }
 
 /**
@@ -126,7 +105,12 @@ export function scopedPostgres(real: any, system: SystemQuery, fixed?: TenantSco
   });
 }
 
-/** The same wrapper for PGlite (local development and the tests). */
+/**
+ * The same wrapper for PGlite (local development and the tests). It has no read burst: PGlite has a
+ * single connection, so a burst holding it deadlocks on any read started outside it and awaited
+ * inside it (React `cache()` shares one promise between the page and the layout). There is no
+ * network round trip to save locally anyway, so `withTenantRead` simply runs scoped there.
+ */
 export function scopedPglite(real: any, fixed?: TenantScope): any {
   const system: SystemQuery = async (text, params) => (await real.query(text, params)).rows;
   const scope = async () => fixed ?? (await resolveScope(system));
@@ -135,26 +119,6 @@ export function scopedPglite(real: any, fixed?: TenantScope): any {
       if (key === "query") {
         return async (q: string, p?: unknown[], o?: unknown) => {
           const sc = await scope();
-          const b = pgliteBurst(target);
-          if (b) {
-            // PGlite has one connection and the burst holds it, so every query goes through the burst's
-            // transaction: in its own savepoint (an error never poisons the burst), switched into the
-            // scope this query needs and back when that is not the burst's agency.
-            return inBurst(b, async () => {
-              const same = burstFor(target, sc) !== undefined;
-              await b.tx.query("savepoint evvora_q");
-              try {
-                if (!same) for (const st of switchTo(sc)) await b.tx.query(st.text, st.params);
-                const out = await b.tx.query(q, p, o);
-                await b.tx.query("release savepoint evvora_q");
-                if (!same) for (const st of switchTo({ kind: "tenant", orgId: b.orgId })) await b.tx.query(st.text, st.params);
-                return out;
-              } catch (e) {
-                await b.tx.query("rollback to savepoint evvora_q");
-                throw e;
-              }
-            });
-          }
           const set = scopeStatement(sc);
           if (!set) return target.query(q, p, o);
           return target.transaction(async (tx: any) => {
@@ -166,41 +130,10 @@ export function scopedPglite(real: any, fixed?: TenantScope): any {
       if (key === "transaction") {
         return async (fn: (tx: any) => unknown) => {
           const sc = await scope();
-          const b = pgliteBurst(target);
-          if (b) {
-            // Nested in a burst: a savepoint stands in for the transaction (rolled back on error).
-            return inBurst(b, async () => {
-              await b.tx.query("savepoint evvora_tx");
-              try {
-                for (const st of switchTo(sc)) await b.tx.query(st.text, st.params);
-                const out = await fn(b.tx);
-                await b.tx.query("release savepoint evvora_tx");
-                for (const st of switchTo({ kind: "tenant", orgId: b.orgId })) await b.tx.query(st.text, st.params);
-                return out;
-              } catch (e) {
-                await b.tx.query("rollback to savepoint evvora_tx");
-                throw e;
-              }
-            });
-          }
           const set = scopeStatement(sc);
           return target.transaction(async (tx: any) => {
             if (set) await tx.query(set.text, set.params);
             return fn(tx);
-          });
-        };
-      }
-      if (key === OPEN_BURST) {
-        return (orgId: string, fn: () => Promise<unknown>) => {
-          const set = scopeStatement({ kind: "tenant", orgId })!;
-          return target.transaction(async (tx: any) => {
-            await tx.query(set.text, set.params);
-            const b: ReadBurst = { owner: target, orgId, tx, done: false };
-            try {
-              return await readBurst.run(b, fn);
-            } finally {
-              b.done = true;
-            }
           });
         };
       }
@@ -304,8 +237,8 @@ export function withTenant<T>(db: Db, orgId: string, fn: (tx: Parameters<Paramet
  * Runs a burst of reads for one agency in ONE scoped transaction (Dec 14, 2026): a single
  * BEGIN / SET LOCAL / COMMIT instead of one per query. Every query `fn` makes for this agency, on
  * any handle over the same connection (getDb(), a bound handle, an EVV context), joins it; queries
- * for another scope keep their own (on PGlite they run inside it, switched there and back). Same
- * behaviour on Postgres and PGlite.
+ * for another scope keep their own. Postgres only: on PGlite (local development, tests) it is plain
+ * `runWithTenant`, with the same results, because a burst there would hold the one connection.
  *
  * Meant for reads. If the batched pass fails (for example one query errored and the transaction was
  * aborted), `fn` runs once more the ordinary way, so a burst can only ever be as reliable as the
