@@ -7,6 +7,7 @@ import { aggregatePayroll, asProvider, type PayrollStaffInput, type PayrollProvi
 import { workweekStart, type PayNote } from "@/lib/pay";
 import type { PayPeriod } from "@/lib/pay-period";
 import { fromLocalInput } from "@/lib/format";
+import { buildPayrollDirectory } from "@/lib/payroll-directory";
 
 /** The agency's payroll provider settings. */
 export async function getPayrollSettings(): Promise<{ provider: PayrollProvider | null; adpCompanyCode: string | null; adpBatchId: string }> {
@@ -19,7 +20,7 @@ export async function getPayrollSettings(): Promise<{ provider: PayrollProvider 
  * workweek holding the period's first day, as the Pay tab reads them. Deliberately no join to
  * `people`: payroll never needs a client's name, so it never reads one.
  */
-export async function loadPayrollInputs(period: PayPeriod): Promise<PayrollStaffInput[]> {
+export async function loadPayrollInputs(period: PayPeriod, opts: { clientNames?: boolean } = {}): Promise<PayrollStaffInput[]> {
   const db = await getDb();
   const ot = await getOvertimeRules();
   const from = fromLocalInput(`${workweekStart(period.startDate, ot.workweekStartDay)}T00:00`);
@@ -29,6 +30,13 @@ export async function loadPayrollInputs(period: PayPeriod): Promise<PayrollStaff
     .from(v)
     .where(and(ne(v.status, "void"), gte(v.clockInAt, from), lte(v.clockInAt, period.end)))
     .orderBy(asc(v.clockInAt));
+  // The Payroll page shows who each shift was with; exports never ask, so they never read a name.
+  const personIds = opts.clientNames ? [...new Set(notes.map((n) => n.personId))] : [];
+  const names = new Map<string, string>();
+  if (personIds.length) {
+    const p = schema.people;
+    for (const r of await db.select({ id: p.id, first: p.firstName, last: p.lastName, preferred: p.preferredName }).from(p).where(inArray(p.id, personIds))) names.set(r.id, `${r.preferred || r.first} ${r.last}`);
+  }
   const staffIds = [...new Set(notes.map((n) => n.staffId))];
   if (!staffIds.length) return [];
   const [team, rates] = await Promise.all([
@@ -40,7 +48,7 @@ export async function loadPayrollInputs(period: PayPeriod): Promise<PayrollStaff
     rates: rates.filter((r) => r.staffId === s.id).map((r) => ({ rate: Number(r.rate), effectiveFrom: r.effectiveFrom })),
     fallbackRate: Number(s.payRate ?? 0), hireDate: s.hireDate,
     notes: notes.filter((n) => n.staffId === s.id).map((r): PayNote => ({
-      id: r.id, personId: r.personId, clientName: "", serviceCode: r.serviceCode, modifiers: r.modifiers ?? [],
+      id: r.id, personId: r.personId, clientName: names.get(r.personId) ?? "", serviceCode: r.serviceCode, modifiers: r.modifiers ?? [],
       clockInAt: r.clockInAt, clockOutAt: r.clockOutAt, open: r.status === "in_progress" || !r.clockOutAt,
       staffSigned: Boolean(r.staffSignedAt), clientSigned: Boolean(r.clientSignedAt), clientReason: r.clientUnsignedReason,
     })),
@@ -50,6 +58,12 @@ export async function loadPayrollInputs(period: PayPeriod): Promise<PayrollStaff
 export async function payrollForPeriod(period: PayPeriod, includeHeld: boolean) {
   const [staff, rules] = await Promise.all([loadPayrollInputs(period), getOvertimeRules()]);
   return aggregatePayroll({ staff, period, rules, includeHeld });
+}
+
+/** The Payroll page's rows: caregivers, their clients and every shift in the period (Dec 14, 2026). */
+export async function payrollDirectory(period: PayPeriod) {
+  const [staff, rules] = await Promise.all([loadPayrollInputs(period, { clientNames: true }), getOvertimeRules()]);
+  return { ...buildPayrollDirectory({ staff, period, rules }), rules };
 }
 
 export async function userNames(ids: (string | null)[]) {

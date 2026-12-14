@@ -74,6 +74,11 @@
   --warn-soft: #FCF6EC;
   --danger: #A62B2B;
   --danger-soft: #FBF1F1;
+  /* Forest tint for selection and closed states, a warm well for expanded rows (Payroll, Dec 14, 2026). */
+  --ok-line: #CFE4D8;
+  --ok-hover: #275C43;
+  --well: #FAF9F7;
+  --rule-strong: #D9D6D2;
 
   /* Motion (emil-design-eng): strong ease-out for UI, a drawer curve for sheets. Never ease-in. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -182,6 +187,10 @@
   --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-ok-line: var(--ok-line);
+  --color-ok-hover: var(--ok-hover);
+  --color-well: var(--well);
+  --color-rule-strong: var(--rule-strong);
 
   --font-sans: var(--font-geist), -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: var(--font-newsreader), Georgia, serif;

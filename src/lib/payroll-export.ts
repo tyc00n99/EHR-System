@@ -57,9 +57,19 @@ export interface PayrollLine {
   /** Hours and pay sitting on held notes, whether or not they are included. */
   heldHours: number;
   heldPay: number;
+  /** Notes still clocked in. A caregiver with one is not pushable: no export, close or push carries them (Dec 14, 2026). */
+  openVisitCount?: number;
 }
 
 export interface PayrollTotals { regularHours: number; overtimeHours: number; grossPay: number; heldVisitCount: number; heldHours: number; heldPay: number; staff: number }
+
+/**
+ * EVV protection: a caregiver who is still clocked in is left out of every export, close and push
+ * until the visit is clocked out at the client's home. Payroll never closes a visit for them.
+ */
+export function pushableLines<T extends { openVisitCount?: number }>(lines: T[]): T[] {
+  return lines.filter((l) => !l.openVisitCount);
+}
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -69,9 +79,10 @@ export function aggregatePayroll({ staff, period, rules, includeHeld = false }: 
     const rates = s.rates.length ? s.rates : [{ rate: s.fallbackRate, effectiveFrom: s.hireDate }];
     const pay = computePay({ notes: s.notes, period, rates, rules, exempt: s.exempt });
     if (!pay.lines.length) continue;
-    let regular = 0, overtime = 0, gross = 0, heldHours = 0, heldPay = 0, ready = 0, held = 0;
+    let regular = 0, overtime = 0, gross = 0, heldHours = 0, heldPay = 0, ready = 0, held = 0, open = 0;
     for (const l of pay.lines) {
       const isHeld = l.held.length > 0;
+      if (l.held.includes("open")) open++;
       if (isHeld) { held++; heldHours += l.hours ?? 0; heldPay += l.pay ?? 0; } else ready++;
       if (isHeld && !includeHeld) continue;
       regular += l.regularHours; overtime += l.overtimeHours; gross += l.pay ?? 0;
@@ -81,7 +92,7 @@ export function aggregatePayroll({ staff, period, rules, includeHeld = false }: 
       staffId: s.staffId, staffName: `${s.firstName} ${s.lastName}`.trim(), firstName: s.firstName, lastName: s.lastName, title: s.title,
       payrollExternalId: s.payrollExternalId?.trim() || null,
       regularHours: round2(regular), overtimeHours: round2(overtime), hourlyRate: round2(rateOn(sorted, period.endDate)), grossPay: round2(gross),
-      readyVisitCount: ready, heldVisitCount: held, heldHours: round2(heldHours), heldPay: round2(heldPay),
+      readyVisitCount: ready, heldVisitCount: held, heldHours: round2(heldHours), heldPay: round2(heldPay), openVisitCount: open,
     });
   }
   lines.sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));

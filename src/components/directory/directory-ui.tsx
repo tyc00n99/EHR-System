@@ -219,7 +219,7 @@ export function MiniProgressBar({
   tone = "accent",
 }: {
   pct: number;
-  tone?: "ok" | "warn" | "danger" | "accent";
+  tone?: "ok" | "warn" | "danger" | "accent" | "clay";
 }) {
   const clamped = Math.max(0, Math.min(100, pct));
   const fill =
@@ -229,7 +229,9 @@ export function MiniProgressBar({
         ? "bg-[#9A5B13]"
         : tone === "danger"
           ? "bg-[#A62B2B]"
-          : "bg-primary";
+          : tone === "clay"
+            ? "bg-clay"
+            : "bg-primary";
   return (
     <div className="h-[4px] w-full overflow-hidden rounded-full bg-[#F2F1F0]">
       <div className={cn("h-full rounded-full transition-[width] duration-300", fill)} style={{ width: `${clamped}%` }} />
