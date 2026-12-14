@@ -4,6 +4,7 @@ import { fail, ok, requireCron } from "@/evv/api";
 import { getPolicy, makeCtx } from "@/evv/context";
 import { runRescuePings } from "@/evv/rescue";
 import { pushToStaff } from "@/lib/mobile/push";
+import { withCronHeartbeat } from "@/lib/cron-heartbeat";
 
 /**
  * "Shift starting in 15 minutes" pushes for the caregiver app. Runs every five minutes (vercel.json,
@@ -17,7 +18,10 @@ import { pushToStaff } from "@/lib/mobile/push";
  */
 export const maxDuration = 60;
 
-export async function GET(req: Request) {
+/** Heartbeat: one cron_runs row per run (counts only), alert after two failures in a row. */
+export const GET = withCronHeartbeat("shift-reminders", run);
+
+async function run(req: Request) {
   try {
     requireCron(req);
     const now = Date.now();

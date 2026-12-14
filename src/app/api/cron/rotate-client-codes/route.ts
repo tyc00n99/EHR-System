@@ -3,6 +3,7 @@ import { forEachOrganization, schema, type Db } from "@/db";
 import { getOrganization } from "@/db/queries";
 import { CODE_ROTATION_DAYS, issueClientCode } from "@/lib/client-code";
 import { smsConfigured } from "@/lib/sms";
+import { withCronHeartbeat } from "@/lib/cron-heartbeat";
 
 /**
  * Rotates signing codes on a schedule and texts the new one to the person.
@@ -13,7 +14,10 @@ import { smsConfigured } from "@/lib/sms";
  */
 export const maxDuration = 60;
 
-export async function GET(req: Request) {
+/** Heartbeat: one cron_runs row per run (counts only), alert after two failures in a row. */
+export const GET = withCronHeartbeat("rotate-client-codes", run);
+
+async function run(req: Request) {
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.get("authorization");
   const given = auth?.startsWith("Bearer ") ? auth.slice(7) : new URL(req.url).searchParams.get("key");

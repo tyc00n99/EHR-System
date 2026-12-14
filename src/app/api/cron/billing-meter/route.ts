@@ -2,6 +2,7 @@ import { getDb, runAsSystem } from "@/db";
 import { fail, ok, requireCron } from "@/evv/api";
 import { runDailyMeter } from "@/lib/platform/stripe-billing";
 import { getStripe, meterEventName, stripeConfigured } from "@/lib/stripe";
+import { withCronHeartbeat } from "@/lib/cron-heartbeat";
 
 /**
  * Daily usage meter (Dec 13, 2026): reports each billable agency's active clients (or active
@@ -10,7 +11,10 @@ import { getStripe, meterEventName, stripeConfigured } from "@/lib/stripe";
  */
 export const maxDuration = 60;
 
-export async function GET(req: Request) {
+/** Heartbeat: one cron_runs row per run (counts only), alert after two failures in a row. */
+export const GET = withCronHeartbeat("billing-meter", run);
+
+async function run(req: Request) {
   try {
     requireCron(req);
     if (!stripeConfigured()) return ok({ meter: { skipped: "stripe not configured" } });

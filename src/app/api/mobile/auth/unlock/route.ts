@@ -1,5 +1,5 @@
 import { getDb } from "@/db";
-import { rateLimit } from "@/evv/api";
+import { checkRates, clientIp, RATE_RULES } from "@/lib/rate-limit";
 import { json, problem, readBody } from "@/lib/mobile/http";
 import { bearerToken, unlockMobileSession } from "@/lib/mobile/session";
 
@@ -9,7 +9,8 @@ import { bearerToken, unlockMobileSession } from "@/lib/mobile/session";
  */
 export async function POST(req: Request) {
   const tok = bearerToken(req);
-  if (!rateLimit(`munlock:${tok ?? "none"}`)) return problem(429, "RATE_LIMITED", "Too many attempts. Sign in with your password.");
+  const limit = await checkRates([[RATE_RULES.authIp, clientIp(req.headers)], [RATE_RULES.unlockSession, tok ?? "none"]]);
+  if (!limit.ok) return problem(429, "RATE_LIMITED", "Too many attempts. Sign in with your password.", { retryAfterSeconds: limit.retryAfterSec }, { "Retry-After": String(limit.retryAfterSec) });
   const body = (await readBody(req)) as { unlockSecret?: unknown } | undefined;
   try {
     const r = await unlockMobileSession(await getDb(), tok, body?.unlockSecret);

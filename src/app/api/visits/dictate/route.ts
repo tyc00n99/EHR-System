@@ -9,6 +9,7 @@ import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { getCurrentUser, type CurrentUser } from "@/lib/auth";
 import { DictatedNoteSchema, dictationSystemPrompt, sanitizeDictation } from "@/lib/dictation";
 import { pickDictationLanguage, type DictationLanguageCode } from "@/lib/languages";
+import { checkRate, RATE_RULES, tooManyRequests } from "@/lib/rate-limit";
 import { MAX_AUDIO_BYTES, MULTILINGUAL_NOT_SET_UP, multilingualProvider, transcribe } from "@/lib/transcribe";
 
 /**
@@ -53,6 +54,9 @@ export async function GET() {
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user?.staffId) return json({ error: "Sign in first." }, 401);
+  // Each call can reach speech-to-text and the AI service: 30 a minute per person, across instances.
+  const limit = await checkRate(RATE_RULES.aiUser, user.id);
+  if (!limit.ok) return tooManyRequests(limit.retryAfterSec);
   let form: FormData;
   try { form = await req.formData(); } catch { return json({ error: "Send the recording as a form." }, 400); }
   const personId = z.uuid().safeParse(form.get("personId"));
