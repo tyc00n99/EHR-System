@@ -484,6 +484,13 @@
       "when": 1797220422239,
       "tag": "0068_payroll_line_visits",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797225470516,
+      "tag": "0069_rescue_pings",
+      "breakpoints": true
     }
   ]
 }

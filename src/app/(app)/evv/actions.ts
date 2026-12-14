@@ -18,7 +18,9 @@ import { audited } from "@/db/audited";
 import { pushToStaff } from "@/lib/mobile/push";
 import { requireAbility } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/format";
+import { smsConfigured } from "@/lib/sms";
 import { formToObject, type ActionState } from "@/lib/validation";
+import { z } from "zod";
 
 async function office(permission: EvvPermission): Promise<EvvCtx> {
   const user = await requireAbility("review");
@@ -157,6 +159,37 @@ export async function savePolicyAction(_prev: ActionState, fd: FormData): Promis
     });
     await evvAudit(ctx, "provider.configure", null, { policy: Object.keys(d) });
     return done("Policy saved.");
+  } catch (e) { return failed(e); }
+}
+
+const rescueSchema = z.object({
+  rescuePingsEnabled: z.boolean(),
+  lateClockInMinutes: z.coerce.number().int("Whole minutes only.").min(5, "Between 5 and 30 minutes.").max(30, "Between 5 and 30 minutes."),
+  lateClockOutMinutes: z.coerce.number().int("Whole minutes only.").min(5, "Between 5 and 30 minutes.").max(30, "Between 5 and 30 minutes."),
+  rescueSmsFallback: z.boolean(),
+});
+
+/** Caregiver rescue pings (Dec 14, 2026): on or off, the grace minutes, and the text fallback. */
+export async function saveRescueAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  try {
+    const ctx = await office("evv.configure");
+    const parsed = rescueSchema.safeParse({
+      rescuePingsEnabled: fd.get("rescuePingsEnabled") === "true",
+      lateClockInMinutes: fd.get("lateClockInMinutes"),
+      lateClockOutMinutes: fd.get("lateClockOutMinutes"),
+      rescueSmsFallback: fd.get("rescueSmsFallback") === "true",
+    });
+    if (!parsed.success) {
+      const errors: Record<string, string> = {};
+      for (const i of parsed.error.issues) errors[String(i.path[0])] ??= i.message;
+      return { message: "Check the highlighted fields.", errors };
+    }
+    // Texting cannot be turned on until Twilio is set up under a signed BAA.
+    if (parsed.data.rescueSmsFallback && !smsConfigured()) return { message: "Text fallback needs Twilio set up under a signed BAA (TWILIO_BAA_SIGNED=1)." };
+    const policy = await getPolicy(ctx, "MN");
+    await writer(ctx).update(schema.evvPolicies, policy.id, parsed.data);
+    await evvAudit(ctx, "provider.configure", null, { rescue: Object.keys(parsed.data) });
+    return done("Rescue pings saved.");
   } catch (e) { return failed(e); }
 }
 

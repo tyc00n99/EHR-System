@@ -6,7 +6,7 @@ import { DateInput } from "@/components/date-input";
 import type { EvvLiveInRelationship, EvvPayer, EvvPolicy, EvvProviderIdentifier, EvvProviderProfile, EvvServiceRule } from "@/db/schema";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import type { ActionState } from "@/lib/validation";
-import { addIdentifierAction, addLiveInAction, addPayerAction, addRuleAction, endLiveInAction, reconcileAction, retireRuleAction, runQueueAction, saveProviderAction, savePolicyAction, toggleIdentifierAction } from "../../evv/actions";
+import { addIdentifierAction, addLiveInAction, addPayerAction, addRuleAction, endLiveInAction, reconcileAction, retireRuleAction, runQueueAction, saveProviderAction, savePolicyAction, saveRescueAction, toggleIdentifierAction } from "../../evv/actions";
 import { ConnStrip } from "../conn-strip";
 import { useFormDirty } from "../dirty";
 import type { ServiceStatus } from "../service-status";
@@ -26,7 +26,7 @@ function useToast(state: ActionState, onOk?: () => void) {
  * EVV & HHAeXchange (Dec 14, 2026). Every write still goes through the EVV module's own audited
  * actions in evv/actions.ts; this pane only lays them out as split rows.
  */
-export function EvvPane(p: { status: ServiceStatus; adapterKey: string; environment: string; submissionEnabled: boolean; profile: EvvProviderProfile; identifiers: EvvProviderIdentifier[]; payers: EvvPayer[]; policy: EvvPolicy; rules: EvvServiceRule[]; liveIns: EvvLiveInRelationship[]; people: Opt[]; staff: Opt[]; syncs: EvvSync[]; submissions: EvvSubmissionRow[]; readiness: string[] }) {
+export function EvvPane(p: { status: ServiceStatus; adapterKey: string; environment: string; submissionEnabled: boolean; profile: EvvProviderProfile; identifiers: EvvProviderIdentifier[]; payers: EvvPayer[]; policy: EvvPolicy; rules: EvvServiceRule[]; liveIns: EvvLiveInRelationship[]; people: Opt[]; staff: Opt[]; syncs: EvvSync[]; submissions: EvvSubmissionRow[]; readiness: string[]; sms: { ready: boolean; reason: string } }) {
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<ActionState>) => start(async () => { const r = await fn(); if (r.ok) toast.success(r.message ?? "Done."); else toast.error(r.message ?? "Failed."); });
   const staffName = (id: string) => p.staff.find((s) => s.id === id)?.name ?? "Caregiver";
@@ -64,6 +64,7 @@ export function EvvPane(p: { status: ServiceStatus; adapterKey: string; environm
       </SplitRow>
       <ProviderRow profile={p.profile} />
       <PolicyRow policy={p.policy} />
+      <RescueRow policy={p.policy} sms={p.sms} />
       <IdentifiersRow identifiers={p.identifiers} payers={p.payers} />
       <RulesRow rules={p.rules} liveIns={p.liveIns} people={p.people} staff={p.staff} />
     </>
@@ -125,6 +126,34 @@ function PolicyRow({ policy }: { policy: EvvPolicy }) {
           <Toggle compact name="billingHoldOnNoncompliant" defaultChecked={policy.billingHoldOnNoncompliant} title="Hold billing on noncompliant visits" description="Off: they bill with a warning, per your claims-review process." />
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3"><GreenButton type="submit" disabled={pending}>{pending ? "Saving…" : "Save tolerances"}</GreenButton><FormNote state={state} /></div>
+      </form>
+    </SplitRow>
+  );
+}
+
+/**
+ * Caregiver rescue pings (Dec 14, 2026): the five-minute cron nudges a caregiver whose shift started
+ * with no clock-in, or ended with the visit still open, so the punch is made live instead of being
+ * fixed later as a manual edit that costs the month's MN DHS rate.
+ */
+function RescueRow({ policy, sms }: { policy: EvvPolicy; sms: { ready: boolean; reason: string } }) {
+  const [state, action, pending] = useActionState(saveRescueAction, {});
+  const { ref, formKey, markClean } = useFormDirty("evv-rescue", SECTION);
+  useToast(state, markClean);
+  const e = state.errors ?? {};
+  return (
+    <SplitRow id="evv-rescue" title="Caregiver Rescue Pings" description="Nudge a caregiver to punch live before a forgotten clock-in or clock-out becomes a manual edit. The push names no client, address or time.">
+      <form ref={ref} key={formKey} action={action}>
+        <Toggle compact name="rescuePingsEnabled" defaultChecked={policy.rescuePingsEnabled} title="Send rescue pings" description="A push to the caregiver app, once per shift, for a missed clock-in and again for a missed clock-out." />
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <F label="Missed clock-in after (min)" hint="Minutes past the shift start, 5 to 30. Pings stop 45 minutes in." error={e.lateClockInMinutes}><TextInput name="lateClockInMinutes" type="number" min={5} max={30} inputMode="numeric" defaultValue={String(policy.lateClockInMinutes)} required className="st-mono" /></F>
+          <F label="Missed clock-out after (min)" hint="Minutes past the shift end, 5 to 30. Pings stop an hour after." error={e.lateClockOutMinutes}><TextInput name="lateClockOutMinutes" type="number" min={5} max={30} inputMode="numeric" defaultValue={String(policy.lateClockOutMinutes)} required className="st-mono" /></F>
+        </div>
+        <div className="mt-4">
+          <Toggle compact name="rescueSmsFallback" defaultChecked={sms.ready && policy.rescueSmsFallback} disabled={!sms.ready} title="Also send a text"
+            description={sms.ready ? "Only to caregivers who agreed to work texts on their staff record. The text names the agency and nothing else." : sms.reason} />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3"><GreenButton type="submit" disabled={pending}>{pending ? "Saving…" : "Save rescue pings"}</GreenButton><FormNote state={state} /></div>
       </form>
     </SplitRow>
   );

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { cx, Select } from "@/components/kit";
 import { DateTimeInput } from "@/components/time-input";
 import { DHS_EDIT_ACTIONS, DHS_EDIT_REASONS } from "@/evv/dhs-codes";
+import { simulateManualEditImpact } from "@/evv/impact";
 import { reasonLabel } from "@/evv/labels";
 import type { visitDetail } from "@/evv/review";
 import { serviceShort } from "@/lib/note-fields";
@@ -40,7 +41,7 @@ function useToast(state: ActionState, onOk?: () => void) {
  * clock out on their phone, keep the shift open, and only behind an explicit, coded, explained
  * supervisor override close it by hand. Below xl it covers the screen.
  */
-export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextHref, closeHref, canCorrect, canResubmit, reviewers, standing }: {
+export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextHref, closeHref, canCorrect, canResubmit, reviewers, standing, monthBudget }: {
   detail: Detail;
   person: { name: string; pmi: string; dob: string | null; waiver: string | null };
   caregiver: string;
@@ -53,6 +54,8 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
   reviewers: { id: string; label: string }[];
   /** The range's real-time standing, for the live "if closed by hand" math. */
   standing: { verified: number; complete: number };
+  /** The visit's calendar month, which is how DHS grades the 80% floor. */
+  monthBudget?: MonthBudget | null;
 }) {
   const router = useRouter();
   const { drawerRef, instant, close, go } = useDrawerMotion(closeHref);
@@ -66,6 +69,10 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
   const form = useRef<HTMLFormElement>(null);
   const [reason, setReason] = useState<string>(v.editReasonCode ?? (manual ? "218" : "219"));
   const [action, setAction] = useState<string>(v.editActionCode ?? "123");
+  // Live values, so the drawer knows the moment a time differs from what was recorded.
+  const [inVal, setInVal] = useState(inAt);
+  const [outVal, setOutVal] = useState(outAt);
+  const timesEdited = canCorrect && (inVal !== inAt || outVal !== outAt);
   const now = latestPct(standing.verified, standing.complete);
   const ifClosed = pctIfClosed(standing.verified, standing.complete, 1);
   const first = caregiver.split(/\s+/)[0] ?? caregiver;
@@ -115,7 +122,7 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
       fd.set("dhsActionCode", action);
       fd.set("explanation", note.trim());
       const r = await correctVisitAction(v.id, {}, fd);
-      if (r.ok) { toast.success("Saved with DHS codes. Resubmitting to HHAX."); form.current?.reset(); router.refresh(); } else toast.error(r.message ?? "Could not save the correction.");
+      if (r.ok) { toast.success("Saved with DHS codes. Resubmitting to HHAX."); form.current?.reset(); setInVal(inAt); setOutVal(outAt); router.refresh(); } else toast.error(r.message ?? "Could not save the correction.");
       return;
     }
     const r = await resubmitAction(v.id);
@@ -166,8 +173,8 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
               <CodeSelects reason={reason} setReason={setReason} action={action} setAction={setAction} />
               {canCorrect && (<>
                 <div className="grid min-w-0 grid-cols-1 gap-2.5">
-                  <div className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Clock-in<div className="w-full min-w-0"><DateTimeInput key={`in-${inAt}`} name="clockInAt" defaultValue={inAt} /></div></div>
-                  <div className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Clock-out<div className="w-full min-w-0"><DateTimeInput key={`out-${outAt}`} name="clockOutAt" defaultValue={outAt} /></div></div>
+                  <div className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Clock-in<div className="w-full min-w-0"><DateTimeInput key={`in-${inAt}`} name="clockInAt" defaultValue={inAt} onChange={(e) => setInVal(e.target.value)} /></div></div>
+                  <div className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Clock-out<div className="w-full min-w-0"><DateTimeInput key={`out-${outAt}`} name="clockOutAt" defaultValue={outAt} onChange={(e) => setOutVal(e.target.value)} /></div></div>
                 </div>
                 <label className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Correction note<textarea name="explanation" rows={2} placeholder="Describe the verification source and the reason, for the HHAX audit." className="own-focus w-full min-w-0 rounded-[9px] border border-line bg-card px-3 py-2 text-[13.5px] font-normal text-text outline-none placeholder:text-hint" /></label>
               </>)}
@@ -178,11 +185,54 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
         </div>
         {!open && canResubmit && v.evvRequired && v.status !== "voided" && (
           <div className="sticky bottom-0 rounded-b-[14px] border-t border-line bg-card p-4">
-            <button type="button" disabled={pendingSave} onClick={save} className={cx("h-10 w-full rounded-[9px] bg-text text-[14px] font-semibold text-card hover:bg-black disabled:opacity-50", PRESS)}>{pendingSave ? "Saving…" : "Save and Resubmit to HHAX v2"}</button>
+            <ImpactCallout show={timesEdited} status={v.complianceStatus} budget={monthBudget ?? null} />
+            <button type="button" disabled={pendingSave} onClick={save} className={cx("h-10 w-full rounded-[9px] bg-text text-[14px] font-semibold text-card hover:bg-black active:scale-[0.98] disabled:opacity-50", PRESS)}>{pendingSave ? "Saving…" : "Save and Resubmit to HHAX v2"}</button>
           </div>
         )}
       </div>
     </aside>
+  );
+}
+
+export type MonthBudget = { monthLabel: string; compliant: number; exemptLiveIn: number; complete: number; floor?: number };
+
+/**
+ * What a manual time edit does to the month's MN DHS real-time rate, shown above Save the moment a
+ * time changes. A compliant visit edited by hand becomes a manual entry: it leaves the numerator
+ * and stays in the denominator. Amber while the month keeps its buffer, red when the edit lands
+ * below the floor, a muted line when the visit costs nothing.
+ */
+function ImpactCallout({ show, status, budget }: { show: boolean; status: string; budget: MonthBudget | null }) {
+  let body: React.ReactNode = null, tone = "text-muted-foreground";
+  if (budget) {
+    const month = budget.monthLabel;
+    const r = simulateManualEditImpact({
+      currentCompliant: budget.compliant, currentExemptLiveIn: budget.exemptLiveIn, currentComplete: budget.complete,
+      visitCurrentlyCountsAsCompliant: status === "COMPLIANT" || status === "EXEMPT_LIVE_IN", visitIsLiveInExempt: status === "EXEMPT_LIVE_IN", dhsMinPercent: budget.floor,
+    });
+    if (r.exempt) body = <>Live-in exempt, does not reduce the {month} rate.</>;
+    else if (r.alreadyNoncompliant) body = <>{status === "NONCOMPLIANT" ? "Already counted as manual" : "Not counted as real-time today"}, no additional impact on the {month} rate.</>;
+    else if (r.projectedPercent != null && r.currentPercent != null) {
+      if (r.crossesBelowFloor || r.alreadyBelowFloor) {
+        tone = "border-danger/20 bg-danger-soft text-danger";
+        body = <>Warning: this edit puts {month} at <b className="font-semibold tabular-nums">{fmtPct(r.projectedPercent)}</b>, below the {r.floor}% MN DHS floor{r.liveVisitsToReachFloor > 0 ? <span className="tabular-nums">. {r.liveVisitsToReachFloor} more live {r.liveVisitsToReachFloor === 1 ? "visit" : "visits"} would bring it back</span> : null}.</>;
+      } else {
+        tone = "border-warn/20 bg-warn-soft text-warn";
+        const delta = r.deltaPoints;
+        body = <>Manual time edit moves the {month} DHS rate from <b className="font-semibold tabular-nums">{fmtPct(r.currentPercent)} → {fmtPct(r.projectedPercent)}</b> <span className="tabular-nums">({delta < 0 ? "−" : "+"}{Math.abs(delta).toFixed(1)} pts, {r.manualEditsLeftBeforeFloor} {r.manualEditsLeftBeforeFloor === 1 ? "edit" : "edits"} left above {r.floor}%)</span>.</>;
+      }
+    }
+  }
+  const visible = show && body != null;
+  const boxed = tone !== "text-muted-foreground";
+  return (
+    <div aria-live="polite" className={cx("grid transition-[grid-template-rows,opacity] duration-[180ms] ease-out motion-reduce:transition-opacity", visible ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+      <div className="min-h-0 overflow-hidden">
+        {body != null && (
+          <p className={cx("mb-3 text-[13.5px] leading-snug", boxed ? cx("rounded-[11px] border px-3.5 py-2.5", tone) : cx("text-[13px]", tone))}>{body}</p>
+        )}
+      </div>
+    </div>
   );
 }
 
