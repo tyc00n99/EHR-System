@@ -1,3 +1,4 @@
+import { dictationVocabulary } from "@/lib/dictation-vocabulary";
 import { getAnthropicClient, providerModelId } from "@/lib/ai/client";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { and, eq } from "drizzle-orm";
@@ -37,6 +38,9 @@ async function savedLanguage(user: CurrentUser): Promise<string | null> {
   return row?.lang ?? null;
 }
 
+/** The stronger model for Somali, Hmong, Oromo and Karen plus the write-up can take longer than the default. */
+export const maxDuration = 60;
+
 export async function GET() {
   const user = await getCurrentUser();
   if (!user?.staffId) return json({ error: "Sign in first." }, 401);
@@ -64,7 +68,9 @@ export async function POST(req: Request) {
   const audio = form.get("audio");
   if (!heard && audio instanceof Blob) {
     if (audio.size > MAX_AUDIO_BYTES) return json({ error: "That recording is too long. Keep it under a few minutes." }, 413);
-    const r = await transcribe({ user, audio: await audio.arrayBuffer(), contentType: audio.type || "audio/webm", language });
+    // Spelling hints only; a failed lookup never stops the dictation.
+    const vocabulary = await dictationVocabulary(personId.data).catch(() => []);
+    const r = await transcribe({ user, audio: await audio.arrayBuffer(), contentType: audio.type || "audio/webm", language, vocabulary });
     if (r.status === 501) return json({ error: r.error, fallback: r.fallback }, 501);
     if (r.status !== 200) return json({ error: r.error }, r.status);
     heard = r.text.trim();

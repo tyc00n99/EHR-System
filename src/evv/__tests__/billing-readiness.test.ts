@@ -159,6 +159,11 @@ before(async () => {
     await w.db.update(schema.people).set({ address1: "1 Elm St", city: "Minneapolis", zip: "55401" }).where(eq(schema.people.id, id));
     await w.db.insert(schema.clientFundingSources).values({ personId: id, payer: "Medical Assistance", waiver: "CADI", priority: "primary", startDate: "2026-01-01" });
     await w.db.insert(schema.clientDiagnoses).values({ personId: id, icdCode: "F84.0", description: "Autism", isPrimary: true });
+    // The 245D plan documents the Audit Shield reads on each date of service.
+    for (const key of ["support_plan", "iapp"] as const) {
+      const [t] = await w.db.select().from(schema.documentTypes).where(eq(schema.documentTypes.key, key));
+      await w.db.insert(schema.clientDocuments).values({ personId: id, category: key, documentTypeId: t.id, title: key, fileName: `${key}.pdf`, filePath: `clients/${id}/${key}.pdf`, mimeType: "application/pdf", sizeBytes: 10, effectiveOn: "2026-01-01", uploadedBy: w.a.adminUserId });
+    }
   }
   await ensureBillingDefaults(w.db, w.a.orgId, admin());
 });
@@ -265,4 +270,34 @@ test("another agency's EVV records and authorizations never reach this agency's 
   assert.deepEqual((await line(v.id)).warnings.map((c) => c.id), ["evv_no_record"], "B's EVV record is not A's");
   assert.equal(await billableLines(w.sys, w.b.orgId, new Date("2026-09-28T00:00:00Z"), new Date("2026-09-29T00:00:00Z")).then((ls) => ls.find((l) => l.visitId === v.id)), undefined,
     "B's billing never lists A's note, even read as the system");
+});
+
+/* ---------- Audit Shield: travel, similarity, plan documents (Dec 14, 2026) ---------- */
+
+test("impossible travel between two clients holds both notes, through the same rules the packet reads", async () => {
+  const first = await note("2026-09-26T15:00:00Z", { clockOutLat: 44.9778, clockOutLng: -93.265, clockOutAccuracyM: 10 });
+  // 18 miles north, six minutes after the first clock-out.
+  const second = await note("2026-09-26T17:06:00Z", { personId: w.a.secondPersonId, clockInLat: 45.2378, clockInLng: -93.265, clockInAccuracyM: 10 });
+  const l1 = await line(first.id), l2 = await line(second.id);
+  assert.equal(l2.travel?.severity, "block");
+  assert.ok(l2.checks.some((c) => c.id === "impossible_travel" && c.fix === `?visit=${first.id}`));
+  assert.ok(l1.checks.some((c) => c.id === "impossible_travel" && c.fix === `?visit=${second.id}`));
+  assert.match(l2.holds.join(" "), /Clocked in 1[78](\.\d)? mi from .+'s clock-out in 6 min/);
+  const { auditShieldForRange } = await import("@/billing/claims");
+  const shield = await auditShieldForRange(w.db, w.a.orgId, { from: new Date("2026-09-26T05:00:00Z"), to: new Date("2026-09-26T23:59:59Z") });
+  assert.equal(shield.summary.byRule.impossible_travel, 2);
+  assert.ok(shield.summary.blocked >= 2);
+});
+
+test("a copied note warns by default and holds when the agency says so; missing plan documents warn", async () => {
+  const v = await note("2026-09-22T15:00:00Z", { maxSimilarityPct: 88 });
+  const l = await line(v.id);
+  assert.ok(l.warnings.some((c) => c.id === "note_similarity" && /88% similar/.test(c.message)));
+  const strict = (await billableLines(w.db, w.a.orgId, new Date("2026-09-22T05:00:00Z"), new Date("2026-09-22T23:59:59Z"), { shield: { similarity: "block" } })).find((x) => x.visitId === v.id)!;
+  assert.ok(strict.holds.some((h) => /88% similar/.test(h)));
+  // Archive the support plan: the date of service now has none on file.
+  await w.db.update(schema.clientDocuments).set({ archivedAt: new Date() }).where(eq(schema.clientDocuments.category, "support_plan"));
+  const missing = await line(v.id);
+  assert.ok(missing.warnings.some((c) => c.id === "client_plan_docs" && c.fix === `/clients/${w.a.personId}?tab=documents`));
+  await w.db.update(schema.clientDocuments).set({ archivedAt: null }).where(eq(schema.clientDocuments.category, "support_plan"));
 });
