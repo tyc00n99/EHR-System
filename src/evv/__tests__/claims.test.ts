@@ -7,7 +7,7 @@ import { billableLines, ensureBillingDefaults, pollClaimStatus, prepareCorrectio
 import { clearinghouseFromEnv, MockClearinghouse, type ClearinghouseConfig } from "@/billing/clearinghouse";
 import { centsToDecimal, lineCents, sumCents, toCents } from "@/billing/money";
 import { addAddendum } from "@/billing/notes";
-import { coverageFor, resolvePayer } from "@/billing/readiness";
+import { carvedOut, coverageFor, resolvePayer, unroutedReason } from "@/billing/readiness";
 import { build837P, type ClaimInput } from "@/billing/x12-837p";
 
 let w: World;
@@ -62,12 +62,40 @@ test("money is integer cents and refuses anything that is not", () => {
 
 test("waiver coverage, Elderly Waiver included, bills DHS fee-for-service; other payers need a link", () => {
   const base = { id: "c", payerId: null, memberId: null, priority: "primary", startDate: "2026-01-01", endDate: null, relationshipToSubscriber: "18" };
-  assert.equal(resolvePayer({ ...base, payerName: "Elderly Waiver", waiver: "EW" }, "dhs"), "dhs");
-  assert.equal(resolvePayer({ ...base, payerName: "Minnesota Health Care Programs (MA)", waiver: null }, "dhs"), "dhs");
-  assert.equal(resolvePayer({ ...base, payerName: "Medica One Health Plan", waiver: "CADI" }, "dhs"), null, "a plan without a billing profile is never billed to DHS FFS");
-  assert.equal(resolvePayer({ ...base, payerName: "Some Health Plan", waiver: null }, "dhs"), null);
-  assert.equal(resolvePayer({ ...base, payerName: "Some Health Plan", waiver: null, payerId: "plan" }, "dhs"), "plan");
+  const r = { defaultPayerId: "dhs" };
+  assert.equal(resolvePayer({ ...base, payerName: "Elderly Waiver", waiver: "EW" }, r), "dhs");
+  assert.equal(resolvePayer({ ...base, payerName: "Minnesota Health Care Programs (MA)", waiver: null }, r), "dhs");
+  assert.equal(resolvePayer({ ...base, payerName: "Some Health Plan", waiver: null }, r), null);
+  assert.equal(resolvePayer({ ...base, payerName: "Some Health Plan", waiver: null, payerId: "plan" }, r), "plan");
   assert.equal(coverageFor("2025-12-31", [{ ...base, payerName: "MA", waiver: "CADI" }]), null, "not yet in force");
+});
+
+test("disability waivers and AC are carved out of managed care: always MN DHS, never an MCO", () => {
+  const base = { id: "c", payerId: null, memberId: null, priority: "primary", startDate: "2026-01-01", endDate: null, relationshipToSubscriber: "18" };
+  // MCO billing on and every plan enabled: the carve-out still wins.
+  const on = { defaultPayerId: "dhs", mcoPayerId: () => "mco", isMcoPayer: (id: string) => id === "mco", mcoEnabled: (id: string) => id === "mco" };
+  for (const waiver of ["BI", "CAC", "CADI", "DD", "AC"]) {
+    for (const payerName of ["Blue Plus", "HealthPartners", "Medica", "Medica One Health Plan", "Hennepin Health", "Molina"]) {
+      assert.equal(resolvePayer({ ...base, payerName, waiver }, on), "dhs", `${waiver} under ${payerName}`);
+    }
+    assert.equal(resolvePayer({ ...base, payerName: "Blue Plus", waiver, payerId: "mco" }, on), "dhs", `${waiver} linked to an MCO still bills DHS`);
+  }
+  assert.ok(carvedOut("cadi") && !carvedOut("EW") && !carvedOut(null));
+});
+
+test("Elderly Waiver bills an MCO only when that plan is enabled; otherwise it is held, not sent to DHS", () => {
+  const base = { id: "c", payerId: null, memberId: null, priority: "primary", startDate: "2026-01-01", endDate: null, relationshipToSubscriber: "18" };
+  const off = { defaultPayerId: "dhs", mcoPayerId: () => null, isMcoPayer: (id: string) => id === "bp", mcoEnabled: () => false };
+  const on = { ...off, mcoPayerId: (n: string) => (/blue/i.test(n) ? "bp" : null), mcoEnabled: (id: string) => id === "bp" };
+  const ew = { ...base, payerName: "Blue Plus MSHO", waiver: "EW" };
+  assert.equal(resolvePayer(ew, off), null, "plan not enabled: held");
+  assert.match(unroutedReason(ew, off) ?? "", /BluePlus is not turned on/);
+  assert.equal(resolvePayer(ew, on), "bp");
+  assert.equal(resolvePayer({ ...ew, payerId: "bp" }, off), null, "an explicit link to a switched-off MCO is held too");
+  assert.equal(resolvePayer({ ...ew, payerId: "bp" }, on), "bp");
+  assert.equal(resolvePayer({ ...base, payerName: "HealthPartners", waiver: null }, on), null, "an MCO the agency did not enable is held");
+  assert.equal(resolvePayer({ ...base, payerName: "Elderly Waiver", waiver: "EW" }, off), "dhs", "fee-for-service EW bills MN-ITS");
+  assert.equal(unroutedReason({ ...base, payerName: "Some Health Plan", waiver: null }, off), null);
 });
 
 test("a note is held until the client has coverage and a diagnosis, then priced in cents", async () => {

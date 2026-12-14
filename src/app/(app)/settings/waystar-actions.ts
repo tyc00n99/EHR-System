@@ -60,3 +60,31 @@ export async function savePayerRouteAction(_prev: ActionState, fd: FormData): Pr
   revalidatePath("/billing");
   return { ok: true, message: "Payer route saved." };
 }
+
+/**
+ * Minnesota MCO billing for Elderly Waiver (Dec 14, 2026). Off by default: disability waivers and AC
+ * are carved out of managed care and always bill MN-ITS whatever this says. On, only the plans ticked
+ * here are active; turning it off switches every MCO off again. Audited.
+ */
+export async function saveMcoBillingAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireAbility("settings");
+  const on = fd.get("mcoEwBilling") === "true";
+  const db = await getDb();
+  const a = audited(db, { userId: user.id });
+  await ensureBillingDefaults(db, user.organizationId, { userId: user.id });
+  const [org] = await db.select({ id: schema.organizations.id, mcoEwBilling: schema.organizations.mcoEwBilling }).from(schema.organizations).where(eq(schema.organizations.id, user.organizationId));
+  if (!org) return { message: "Agency not found." };
+  if (org.mcoEwBilling !== on) await a.update(schema.organizations, org.id, { mcoEwBilling: on });
+  const rows = await db.select({ id: schema.payers.id, active: schema.payers.active }).from(schema.payers)
+    .where(and(eq(schema.payers.organizationId, user.organizationId), eq(schema.payers.kind, "mco")));
+  let enabled = 0;
+  for (const p of rows) {
+    const want = on && fd.get(`mco_${p.id}`) === "true";
+    if (want) enabled++;
+    if (p.active !== want) await a.update(schema.payers, p.id, { active: want });
+  }
+  revalidatePath("/settings");
+  revalidatePath("/billing");
+  if (!on) return { ok: true, message: "MCO billing is off. Every claim bills MN DHS (MN-ITS)." };
+  return { ok: true, message: enabled ? `Elderly Waiver billing on for ${enabled} plan${enabled === 1 ? "" : "s"}.` : "MCO billing is on, but no plan is enabled yet." };
+}

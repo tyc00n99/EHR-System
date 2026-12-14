@@ -30,7 +30,7 @@ import { billingEvent } from "./events";
 import { claimStatusFor, parse835, type Era } from "./x12-835";
 import { parse277CA, parse999 } from "./x12-ack";
 import { transactionSetOf } from "./x12";
-import { blocking, coverageFor, findOverlaps, readiness, resolvePayer, setupReadiness, warnings, type Check, type Coverage, type EvvFacts, type Overlap, type ShieldPolicy } from "./readiness";
+import { blocking, coverageFor, findOverlaps, readiness, resolvePayer, setupReadiness, unroutedReason, type PayerRouting, warnings, type Check, type Coverage, type EvvFacts, type Overlap, type ShieldPolicy } from "./readiness";
 
 export type LineState = "ready" | "hold" | "claimed";
 
@@ -170,11 +170,13 @@ export async function ensureBillingDefaults(db: Executor, orgId: string, actor: 
     // The payer follows the latest reviewed profile; claim versions keep the one they were built with.
     payer = await a.update(payers, payer.id, { profileVersion: DEFAULT_PROFILE.version });
   }
-  // The Minnesota MCOs, so coverage naming one routes to it through Waystar (Dec 10, 2026).
+  // The Minnesota MCOs, seeded switched off (Dec 14, 2026). Disability waivers and AC are carved out of
+  // managed care and always bill MN-ITS, so a 245D agency bills no MCO; an agency contracted for Elderly
+  // Waiver under MSHO or MSC+ turns MCO billing on and enables only its plans in Settings.
   const have = new Set((await db.select({ key: payers.key }).from(payers).where(eq(payers.organizationId, orgId))).map((p) => p.key));
   for (const m of MN_MCOS) {
     if (have.has(m.key)) continue;
-    await a.insert(payers, { organizationId: orgId, key: m.key, name: m.name, kind: m.kind, profileKey: m.key, profileVersion: m.version, isDefault: false });
+    await a.insert(payers, { organizationId: orgId, key: m.key, name: m.name, kind: m.kind, profileKey: m.key, profileVersion: m.version, isDefault: false, active: false });
   }
   return { provider, defaultPayer: payer };
 }
@@ -185,8 +187,12 @@ interface Context {
   used: Map<string, number>;
   live: Map<string, { id: string; status: string }>;
   defaultPayerId: string | null;
-  /** MCO profile key → payer id, for coverage that names a Minnesota health plan. */
+  /** MCO profile key → payer id, for coverage that names a Minnesota health plan the agency enabled. */
   mcoPayers: Map<string, string>;
+  /** Every managed-care payer row, enabled or not. */
+  mcoPayerIds: Set<string>;
+  /** Managed-care payers the agency enabled (MCO billing on and the plan active). */
+  enabledMcoIds: Set<string>;
   /** payer id → the last date of service it covers, for a payer whose Minnesota contract ended. */
   payerEnds: Map<string, { name: string; lastDate: string }>;
   /** Today in Central time, for the timely-filing warning. */
@@ -225,7 +231,7 @@ async function loadContext(db: Executor, orgId: string, rows: Row[], shield: Shi
   const staffIds = [...new Set(rows.map((r) => r.staffId))];
   // Travel looks a day either side, so the first and last visit of the window meet their neighbours.
   const tLo = new Date(+lo - 86_400_000), tHi = new Date(+hi + 86_400_000);
-  const [dxRows, covRows, usedRows, liveRows, payerRows, [policy], ruleRows, evvRows, spanRows, credRows, travelRows, docRows, typeRows] = await Promise.all([
+  const [dxRows, covRows, usedRows, liveRows, allPayerRows, [policy], ruleRows, evvRows, spanRows, credRows, travelRows, docRows, typeRows] = await Promise.all([
     db.select().from(clientDiagnoses).where(and(inArray(clientDiagnoses.personId, ids(personIds)), isNull(clientDiagnoses.archivedAt))),
     db.select().from(clientFundingSources).where(inArray(clientFundingSources.personId, ids(personIds))),
     db.select({ agreementId: authorizationUnits.serviceAgreementId, units: sql<number>`coalesce(sum(${authorizationUnits.units}), 0)::int` }).from(authorizationUnits)
@@ -233,8 +239,8 @@ async function loadContext(db: Executor, orgId: string, rows: Row[], shield: Shi
       .groupBy(authorizationUnits.serviceAgreementId),
     db.select({ visitId: claimLines.visitId, id: claims.id, status: claims.status }).from(claimLines).innerJoin(claims, eq(claimLines.claimId, claims.id))
       .where(and(eq(claims.organizationId, orgId), inArray(claimLines.visitId, ids(visitIds)), inArray(claims.status, [...LIVE_CLAIM]))),
-    db.select({ id: payers.id, isDefault: payers.isDefault, profileKey: payers.profileKey, profileVersion: payers.profileVersion, key: payers.key }).from(payers).where(and(eq(payers.organizationId, orgId), eq(payers.active, true))),
-    db.select({ hold: evvPolicies.billingHoldOnNoncompliant }).from(evvPolicies).where(and(eq(evvPolicies.organizationId, orgId), eq(evvPolicies.state, "MN"))),
+    db.select({ id: payers.id, isDefault: payers.isDefault, profileKey: payers.profileKey, profileVersion: payers.profileVersion, key: payers.key, kind: payers.kind, active: payers.active }).from(payers).where(eq(payers.organizationId, orgId)),
+    db.select({ hold: evvPolicies.billingHoldOnNoncompliant, mcoEwBilling: organizations.mcoEwBilling }).from(organizations).leftJoin(evvPolicies, and(eq(evvPolicies.organizationId, organizations.id), eq(evvPolicies.state, "MN"))).where(eq(organizations.id, orgId)),
     db.select().from(evvServiceRules).where(eq(evvServiceRules.organizationId, orgId)),
     db.select({
       id: evvVisits.id, visitId: evvVisits.visitId, evvRequired: evvVisits.evvRequired, compliance: evvVisits.complianceStatus, submission: evvVisits.submissionStatus, sharedCare: evvVisits.sharedCare,
@@ -254,6 +260,7 @@ async function loadContext(db: Executor, orgId: string, rows: Row[], shield: Shi
     db.select({ id: documentTypes.id, key: documentTypes.key, label: documentTypes.label, renewMonths: documentTypes.renewMonths, active: documentTypes.active }).from(documentTypes)
       .where(and(eq(documentTypes.organizationId, orgId), inArray(documentTypes.key, [...PLAN_DOC_KEYS]))),
   ]);
+  const payerRows = allPayerRows.filter((p) => p.active);
   dxRows.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const dx = new Map<string, string[]>();
   for (const r of dxRows) (dx.get(r.personId) ?? dx.set(r.personId, []).get(r.personId)!).push(r.icdCode);
@@ -309,11 +316,26 @@ async function loadContext(db: Executor, orgId: string, rows: Row[], shield: Shi
     used: new Map(usedRows.map((r) => [r.agreementId, Number(r.units)])),
     live: new Map(liveRows.map((r) => [r.visitId, { id: r.id, status: r.status }])),
     defaultPayerId: payerRows.find((p) => p.isDefault)?.id ?? null,
-    mcoPayers: new Map(payerRows.filter((p) => MN_MCOS.some((m) => m.key === p.key)).map((p) => [p.key, p.id])),
+    // Only plans the agency enabled, and only while MCO billing is on (the disability waiver carve-out).
+    mcoPayers: new Map(policy?.mcoEwBilling ? payerRows.filter((p) => MN_MCOS.some((m) => m.key === p.key)).map((p) => [p.key, p.id]) : []),
+    mcoPayerIds: new Set(allPayerRows.filter(isMcoRow).map((p) => p.id)),
+    enabledMcoIds: new Set(policy?.mcoEwBilling ? payerRows.filter(isMcoRow).map((p) => p.id) : []),
     payerEnds: new Map(payerRows.flatMap((p) => { const last = latestProfile(p.profileKey)?.lastDateOfService; return last ? [[p.id, { name: latestProfile(p.profileKey)!.short, lastDate: last }] as const] : []; })),
     today: centralDate(new Date()),
     evvAggregator: new Map(payerRows.map((p) => [p.id, profileOrNull(p.profileKey, p.profileVersion)?.evvAggregatorRecord ?? "warn"])),
     holdNoncompliant: policy?.hold ?? false,
+  };
+}
+
+const isMcoRow = (p: { kind: string; key: string }) => p.kind === "mco" || MN_MCOS.some((m) => m.key === p.key);
+
+/** The agency's payer routing, read from the loaded context. */
+function routingOf(ctx: Context): PayerRouting {
+  return {
+    defaultPayerId: ctx.defaultPayerId,
+    mcoPayerId: (name) => { const m = mcoForName(name); return m ? ctx.mcoPayers.get(m.key) ?? null : null; },
+    isMcoPayer: (id) => ctx.mcoPayerIds.has(id),
+    mcoEnabled: (id) => ctx.enabledMcoIds.has(id),
   };
 }
 
@@ -356,12 +378,14 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set(), o
     const date = centralDate(r.clockInAt);
     const claim = ctx.live.get(r.visitId) ?? null;
     const coverage = coverageFor(date, ctx.coverage.get(r.personId) ?? []);
-    const payerId = resolvePayer(coverage, ctx.defaultPayerId, (name) => { const m = mcoForName(name); return m ? ctx.mcoPayers.get(m.key) ?? null : null; });
+    const routing = routingOf(ctx);
+    const payerId = resolvePayer(coverage, routing);
+    const payerHint = coverage && !payerId ? unroutedReason(coverage, routing) : null;
     if (claim && !opts.auditClaimed) { if (!earlier.has(r.visitId)) out.push({ row: r, date, checks: [], coverage, payerId, claim, authLeft: null }); continue; }
     const authLeft = r.agUnits - (used.get(r.agreementId) ?? 0);
     const evaluated = readiness({
       date, personId: r.personId, visitId: r.visitId, staffId: r.staffId, renderingId: r.renderingId, returnedAt: r.returnedAt,
-      payerLastDate: payerId ? ctx.payerEnds.get(payerId) ?? null : null, today: ctx.today,
+      payerLastDate: payerId ? ctx.payerEnds.get(payerId) ?? null : null, today: ctx.today, payerHint,
       units: r.units, staffSignedAt: r.staffSignedAt, clientSignedAt: r.clientSignedAt, manualEntry: r.manualEntry, manualEvidenceAt: r.manualEvidenceAt,
       pmi: r.pmi, address: { address1: r.address1, city: r.city, zip: r.zip }, diagnoses: ctx.dx.get(r.personId) ?? [], coverage, payerId,
       serviceCode: r.serviceCode, modifiers: r.modifiers,

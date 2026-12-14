@@ -4,6 +4,7 @@
  */
 import { check, type Check, type Severity } from "./rules";
 import { mnPlanShort } from "./mn-payers";
+import { mcoForName } from "./profiles/mn-mco";
 import { individualRenderingRequired } from "./x12-837p";
 import { travelMessage, type TravelConflict } from "@/evv/travel";
 import { HIT_PCT } from "@/lib/note-similarity";
@@ -56,6 +57,8 @@ export interface ReadinessFacts {
   coverage: Coverage | null;
   /** The payer that coverage resolves to; null when it cannot be resolved. */
   payerId: string | null;
+  /** Why the coverage did not route, when it names an MCO that is not enabled. */
+  payerHint?: string | null;
   /** That payer's last covered date of service, when its Minnesota contract has ended (UCare: 2026-09-30). */
   payerLastDate?: { name: string; lastDate: string } | null;
   /** Today in Central time, for the 12-month timely-filing warning. Omitted, the check is skipped. */
@@ -95,21 +98,54 @@ export function coverageFor(date: string, rows: Coverage[]): Coverage | null {
 }
 
 /**
- * Which payer a coverage bills. An explicit link wins. Otherwise waiver coverage (CADI, BI, DD,
- * CAC, CFSS and Elderly Waiver alike) bills DHS fee-for-service: the agency's answer of Oct 19, 2026.
+ * Minnesota's disability waivers (BI, CAC, CADI, DD) and Alternative Care are carved out of managed
+ * care: their 245D claims always bill MN DHS (MN-ITS FFS) against the MMIS service agreement, even
+ * when the client carries an MCO card for medical care (mn-dhs-245d-billing, Dec 14, 2026).
  */
-export function resolvePayer(c: Coverage | null, defaultPayerId: string | null, mcoPayerId?: (payerName: string) => string | null): string | null {
+export const CARVED_OUT_WAIVERS: ReadonlySet<string> = new Set(["BI", "CAC", "CADI", "DD", "AC"]);
+export const carvedOut = (waiver: string | null | undefined) => Boolean(waiver && CARVED_OUT_WAIVERS.has(waiver.toUpperCase()));
+
+/** The short name of a Minnesota health plan a coverage names, or null. */
+const mnPlanName = (name: string) => mcoForName(name)?.short ?? mnPlanShort(name);
+
+/** How the agency's payers can be reached, for {@link resolvePayer}. */
+export interface PayerRouting {
+  /** The agency's MN DHS (MN-ITS FFS) payer. */
+  defaultPayerId: string | null;
+  /** The payer a Minnesota plan name bills, only when MCO billing is on and that plan is enabled. */
+  mcoPayerId?: (payerName: string) => string | null;
+  /** True for any managed-care payer row, enabled or not. */
+  isMcoPayer?: (payerId: string) => boolean;
+  /** True for an MCO payer the agency has enabled (MCO billing on and the plan active). */
+  mcoEnabled?: (payerId: string) => boolean;
+}
+
+/**
+ * Which payer a coverage bills. The carve-out is checked first, before any link or plan name: a
+ * disability waiver or AC never bills an MCO. Elderly Waiver, or coverage with no waiver, bills an
+ * MCO only when that plan is enabled for the agency; a plan that is not enabled stays unrouted rather
+ * than billing DHS, which would be a wrong-payer claim. Everything else waiver or MA bills DHS.
+ */
+export function resolvePayer(c: Coverage | null, routing: PayerRouting): string | null {
   if (!c) return null;
-  if (c.payerId) return c.payerId;
-  // A Minnesota MCO named on the coverage (Blue Plus, HealthPartners, Medica, Medica One, Hennepin
-  // Health, PrimeWest, South Country, Itasca, UCare) is billed to that plan.
+  const { defaultPayerId, mcoPayerId, isMcoPayer = () => false, mcoEnabled = () => false } = routing;
+  if (carvedOut(c.waiver)) return c.payerId && !isMcoPayer(c.payerId) ? c.payerId : defaultPayerId;
+  if (c.payerId) return isMcoPayer(c.payerId) && !mcoEnabled(c.payerId) ? null : c.payerId;
   const mco = mcoPayerId?.(c.payerName);
   if (mco) return mco;
-  // A Minnesota health plan EVVora has no billing profile for (Molina) is never billed to DHS fee-for-service by default: that is a
-  // wrong-payer claim. It stays unrouted until the plan's Waystar payer ID and rules are confirmed.
-  if (mnPlanShort(c.payerName)) return null;
+  // A Minnesota health plan that is not enabled here (or that EVVora has no billing profile for,
+  // like Molina) is never billed to DHS by default.
+  if (mnPlanName(c.payerName)) return null;
   if (c.waiver || /\b(MA|MHCP|DHS)\b|medical assistance|minnesota health care/i.test(c.payerName)) return defaultPayerId;
   return null;
+}
+
+/** Why a coverage did not route, in words for the hold, or null when nothing more can be said. */
+export function unroutedReason(c: Coverage, routing: Pick<PayerRouting, "isMcoPayer">): string | null {
+  const plan = mnPlanName(c.payerName);
+  const linkedMco = c.payerId && routing.isMcoPayer?.(c.payerId);
+  if (!plan && !linkedMco) return null;
+  return `${plan ?? "This MCO"} is not turned on for billing. Elderly Waiver under MSHO or MSC+ bills the plan once it is enabled in Settings, Waystar Billing; fee-for-service coverage bills MN DHS`;
 }
 
 const EXPECTED_POS = new Set(["12", "99"]);
@@ -144,7 +180,7 @@ export function readiness(f: ReadinessFacts): Check[] {
 
   if (!f.coverage) block("coverage", `No coverage in force on ${f.date}`, `${person}?tab=profile&section=funding`);
   else {
-    if (!f.payerId) block("payer", `Coverage "${f.coverage.payerName}" is not linked to a billing payer`, `${person}?tab=profile&section=funding`);
+    if (!f.payerId) block("payer", f.payerHint ?? `Coverage "${f.coverage.payerName}" is not linked to a billing payer`, f.payerHint ? "/settings?tab=waystar" : `${person}?tab=profile&section=funding`);
     else if (f.payerLastDate && f.date > f.payerLastDate.lastDate) block("payer_ended", `${f.payerLastDate.name} covers dates of service through ${f.payerLastDate.lastDate} only; update the client's coverage to the plan that took over`, `${person}?tab=profile&section=funding`);
     if (f.coverage.relationshipToSubscriber !== "18") block("subscriber", "Client is not the subscriber; dependent claims are not supported yet", `${person}?tab=profile&section=funding`);
   }

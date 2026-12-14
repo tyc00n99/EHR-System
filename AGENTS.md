@@ -856,7 +856,16 @@ Fixes the six high-severity gaps in `docs/billing-audit-2026-12-14.md`, followin
 - **Night supervision:** S5135 UA U1 / UA U2 / UA UN U1 / UA UN U2 are in `hcpcs.ts` and the EVV seed; migration 0071 adds the EVV rules to existing agencies. HHAX's MIWS table still lists only S5135:UA, and whether HHAX takes the U1/U2 forms is unconfirmed.
 - Still untouched until Tycoon sends the docs: Waystar/MCO companion-guide items and DHS's Q4 2026 prepayment EVV match rules.
 
+## Disability waiver carve-out and opt-in MCO billing (December 14, 2026)
+Tycoon's rule, also in `.claude/skills/mn-dhs-245d-billing`.
+- `resolvePayer(coverage, routing)` in `src/billing/readiness.ts` checks the carve-out first: BI, CAC, CADI, DD and AC (`CARVED_OUT_WAIVERS`) always bill the agency's MN DHS (MN-ITS FFS) payer, even when the coverage names or links an MCO. Elderly Waiver, or coverage with no waiver, bills an MCO only when that plan is enabled; a named or linked plan that is not enabled is held (`unroutedReason` says why and points to Settings), never sent to DHS. Fee-for-service EW still bills DHS.
+- "Enabled" = `organizations.mco_ew_billing` on **and** the plan's `payers.active`. `ensureBillingDefaults` seeds every MN MCO with `active: false`; migration 0073 adds the column (default false) and switched every existing `kind = 'mco'` payer off.
+- Settings, Waystar Billing, Payers: the "Bill Minnesota MCOs directly for Elderly Waiver (MSHO / MSC+)" switch (`saveMcoBillingAction`, audited) reveals one switch per plan; turning it off switches every MCO off again. Plans whose contract ended (UCare) are not offered.
+- The demo seed bills all three clients to MN DHS; Maren's and Devon's MCO cards are only in the coverage notes.
+- AC is in the carve-out set, but `waiver_program` has no AC value yet, so AC coverage cannot be recorded until it is added.
+
 <!-- BEGIN:nextjs-agent-rules -->
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
