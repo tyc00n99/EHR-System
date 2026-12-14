@@ -45,6 +45,11 @@ export const MN_EVV_RULE_SEED: RuleSeed[] = [
   { serviceCode: "S5135", requiredModifiers: ["UC"], excludedModifiers: ["UN"], label: "IHS without training", unitType: "fifteen_minute" },
   { serviceCode: "S5135", requiredModifiers: ["UC", "UN"], label: "Shared IHS without training", unitType: "fifteen_minute", sharedCare: true },
   { serviceCode: "S5135", requiredModifiers: ["UA"], label: "Night supervision", unitType: "fifteen_minute" },
+  // DHS-3945 awake/asleep lines, effective 2026-04-01 (migration 0072 adds them to existing agencies).
+  { serviceCode: "S5135", requiredModifiers: ["UA", "U1"], excludedModifiers: ["UN"], allowAdditionalModifiers: true, label: "Night supervision, 1:1 awake", unitType: "fifteen_minute" },
+  { serviceCode: "S5135", requiredModifiers: ["UA", "U2"], excludedModifiers: ["UN"], allowAdditionalModifiers: true, label: "Night supervision, 1:1 asleep", unitType: "fifteen_minute" },
+  { serviceCode: "S5135", requiredModifiers: ["UA", "UN", "U1"], allowAdditionalModifiers: true, label: "Shared night supervision, 1:2 awake", unitType: "fifteen_minute", sharedCare: true },
+  { serviceCode: "S5135", requiredModifiers: ["UA", "UN", "U2"], allowAdditionalModifiers: true, label: "Shared night supervision, 1:2 asleep", unitType: "fifteen_minute", sharedCare: true },
   { serviceCode: "T1019", requiredModifiers: [], label: "PCA / CFSS (all applicable modifiers)", unitType: "fifteen_minute" },
   { serviceCode: "S5150", requiredModifiers: [], label: "In-home respite, 15 minutes", unitType: "fifteen_minute" },
   { serviceCode: "S5151", requiredModifiers: [], label: "In-home respite, daily", unitType: "daily" },

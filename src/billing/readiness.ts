@@ -4,6 +4,7 @@
  */
 import { check, type Check, type Severity } from "./rules";
 import { mnPlanShort } from "./mn-payers";
+import { individualRenderingRequired } from "./x12-837p";
 import { travelMessage, type TravelConflict } from "@/evv/travel";
 import { HIT_PCT } from "@/lib/note-similarity";
 import type { PlanDocsResult } from "@/lib/plan-docs";
@@ -55,6 +56,10 @@ export interface ReadinessFacts {
   coverage: Coverage | null;
   /** The payer that coverage resolves to; null when it cannot be resolved. */
   payerId: string | null;
+  /** That payer's last covered date of service, when its Minnesota contract has ended (UCare: 2026-09-30). */
+  payerLastDate?: { name: string; lastDate: string } | null;
+  /** Today in Central time, for the 12-month timely-filing warning. Omitted, the check is skipped. */
+  today?: string;
   serviceCode: string;
   modifiers: string[];
   agreement: { status: string; startDate: string; endDate: string; serviceCode: string; modifiers: string[]; authorizedUnits: number; archivedAt: Date | null; renewalRequestedOn?: string | null };
@@ -96,11 +101,11 @@ export function coverageFor(date: string, rows: Coverage[]): Coverage | null {
 export function resolvePayer(c: Coverage | null, defaultPayerId: string | null, mcoPayerId?: (payerName: string) => string | null): string | null {
   if (!c) return null;
   if (c.payerId) return c.payerId;
-  // A Minnesota MCO named on the coverage (UCare, Blue Plus, Medica, HealthPartners) is billed to that plan.
+  // A Minnesota MCO named on the coverage (Blue Plus, HealthPartners, Medica, Medica One, Hennepin
+  // Health, PrimeWest, South Country, Itasca, UCare) is billed to that plan.
   const mco = mcoPayerId?.(c.payerName);
   if (mco) return mco;
-  // A Minnesota health plan EVVora has no billing profile for (Medica One, Hennepin Health, PrimeWest,
-  // South Country, Itasca, Molina) is never billed to DHS fee-for-service by default: that is a
+  // A Minnesota health plan EVVora has no billing profile for (Molina) is never billed to DHS fee-for-service by default: that is a
   // wrong-payer claim. It stays unrouted until the plan's Waystar payer ID and rules are confirmed.
   if (mnPlanShort(c.payerName)) return null;
   if (c.waiver || /\b(MA|MHCP|DHS)\b|medical assistance|minnesota health care/i.test(c.payerName)) return defaultPayerId;
@@ -108,6 +113,8 @@ export function resolvePayer(c: Coverage | null, defaultPayerId: string | null, 
 }
 
 const EXPECTED_POS = new Set(["12", "99"]);
+/** Warn this many days before a date of service reaches MHCP's 12-month timely-filing limit. */
+export const TIMELY_WARN_DAYS = 60;
 const RATIO_MODIFIERS = new Set(["UN", "UP", "UQ", "UR", "US"]);
 const addYear = (iso: string) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10); };
 
@@ -129,7 +136,8 @@ export function readiness(f: ReadinessFacts): Check[] {
   if (f.returnedAt) block("note_returned", "Sent back for correction and not resubmitted", note);
   if (f.manualEntry && !f.manualEvidenceAt) block("manual_evidence", "Manual entry: evidence not confirmed", "/attention");
   if (f.units <= 0) block("units", "No units", note);
-  if (!f.renderingId.trim()) block("rendering_id", "The caregiver has no NPI or UMPI on this note", `/staff/${f.staffId}`);
+  // Only individual-worker programs (T1019) name the caregiver on the claim; 245D agency waiver lines bill under the agency.
+  if (individualRenderingRequired(f.serviceCode) && !f.renderingId.trim()) block("rendering_id", `${f.serviceCode} names each worker on the claim, and this caregiver has no NPI or UMPI`, `/staff/${f.staffId}`);
   if (!/^\d{8}$/.test(f.pmi)) block("pmi", "PMI is not 8 digits", `${person}?tab=profile`);
   if (!f.diagnoses.length) block("diagnosis", "No diagnosis on the client's profile", `${person}?tab=profile&section=medical`);
   if (!f.address.address1 || !f.address.city || !f.address.zip) block("client_address", "Client's address is incomplete", `${person}/edit`);
@@ -137,6 +145,7 @@ export function readiness(f: ReadinessFacts): Check[] {
   if (!f.coverage) block("coverage", `No coverage in force on ${f.date}`, `${person}?tab=profile&section=funding`);
   else {
     if (!f.payerId) block("payer", `Coverage "${f.coverage.payerName}" is not linked to a billing payer`, `${person}?tab=profile&section=funding`);
+    else if (f.payerLastDate && f.date > f.payerLastDate.lastDate) block("payer_ended", `${f.payerLastDate.name} covers dates of service through ${f.payerLastDate.lastDate} only; update the client's coverage to the plan that took over`, `${person}?tab=profile&section=funding`);
     if (f.coverage.relationshipToSubscriber !== "18") block("subscriber", "Client is not the subscriber; dependent claims are not supported yet", `${person}?tab=profile&section=funding`);
   }
 
@@ -180,6 +189,12 @@ export function readiness(f: ReadinessFacts): Check[] {
     const docsFix = `${person}?tab=documents`;
     if (f.clientPlanDocs.missing.length) add("client_plan_docs", `Missing current ${f.clientPlanDocs.missing.join(" and ")} on file for ${f.date}`, docsFix);
     for (const x of f.clientPlanDocs.expired) add("client_plan_docs", `${x.label} expired ${x.expiredOn}, before this date of service`, docsFix);
+  }
+  if (f.today) {
+    const deadline = addYear(f.date);
+    const daysLeft = Math.round((Date.parse(`${deadline}T12:00:00Z`) - Date.parse(`${f.today}T12:00:00Z`)) / 86_400_000);
+    if (daysLeft < 0) warn("timely_filing", `Past the 12-month filing limit (${deadline}); bill only with a documented exception`, note);
+    else if (daysLeft <= TIMELY_WARN_DAYS) warn("timely_filing", `12-month filing limit is ${deadline} (${daysLeft} day${daysLeft === 1 ? "" : "s"} left)`, note);
   }
   if (f.dayHours !== undefined && f.dayHours > 16) (f.dayHours > 24 ? block : warn)("impossible_day", `The caregiver has ${f.dayHours.toFixed(1)} h of notes on ${f.date}`, note);
 

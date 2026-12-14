@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { desc, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { applyCorrectionFixes, ensureBillingDefaults, pollClaimStatus, resubmitRejected, runClaims, submitCorrected, submitVoid } from "@/billing/claims";
+import { applyCorrectionFixes, ensureBillingDefaults, pollClaimStatus, rebillDenied, resubmitRejected, runClaims, submitCorrected, submitVoid } from "@/billing/claims";
 import { MockClearinghouse, type ClearinghouseConfig } from "@/billing/clearinghouse";
 import { activeAgreementFor, suggestFixes, type LiveAgreement } from "@/billing/denial-fixes";
 import { mnPlanShort, payerChips } from "@/billing/mn-payers";
@@ -190,8 +190,47 @@ test("payer chips list only the payers present, in Minnesota order", () => {
   assert.equal(mnPlanShort("MOHP"), "Medica One", "MOHP is Medica One Health Plan, not Molina");
   assert.equal(mnPlanShort("Medica One Health Plan"), "Medica One");
   assert.equal(mnPlanShort("Molina Healthcare"), "Molina");
-  assert.equal(mcoForName("Medica One Health Plan"), null, "never billed under Medica's payer ID");
+  assert.equal(mcoForName("Medica One Health Plan")?.key, "mn-mohp", "its own profile, never Medica's payer ID");
+  assert.equal(mcoForName("MOHP")?.key, "mn-mohp");
+  assert.equal(mcoForName("Hennepin Health")?.key, "mn-hhmp");
+  assert.equal(mcoForName("PrimeWest Health")?.key, "mn-pwmp");
+  assert.equal(mcoForName("South Country Health Alliance")?.key, "mn-scmp");
+  assert.equal(mcoForName("IMCare")?.key, "mn-icmp");
+  assert.equal(mcoForName("Molina Healthcare"), null, "no Minnesota billing profile");
   assert.equal(mcoForName("Medica")?.short, "Medica");
   assert.ok(!payerChips(["MN-ITS"]).includes("UCare"), "UCare only appears with UCare denials");
   assert.deepEqual(payerChips(["UCare", "PrimeWest"]), ["PrimeWest", "UCare"]);
+});
+
+test("a true denial (CLP02 4) is billed again as a new Freq 1 claim with a new CLM01 and no REF*F8", async () => {
+  const v = await note(14);
+  const { claim } = await claimFor(v.id);
+  seq += 1;
+  mock.stageFile({ name: `n${seq}.835`, text: ISA("HP") + `ST*835*0001~BPR*I*0*C*ACH************20261020~TRN*1*EFT-94*1~N1*PR*MINNESOTA DHS~CLP*${claim.patientControlNumber}*4*${claim.total}*0**MC*ICN-DEN-2~CAS*CO*197*${claim.total}~SE*7*0001~` });
+  await pollClaimStatus(w.db, w.a.orgId, admin(), mock);
+  const r = await rebillDenied(w.db, { orgId: w.a.orgId, actor: admin(), adapter: mock, claimId: claim.id, fixes: {} });
+  assert.ok(r.ok, JSON.stringify(r));
+  const [after] = await w.db.select().from(schema.claims).where(eq(schema.claims.id, claim.id));
+  assert.deepEqual([after.status, after.frequencyCode, after.payerClaimNumber], ["sent", "1", null]);
+  assert.notEqual(after.patientControlNumber, claim.patientControlNumber, "a new CLM01");
+  const [batch] = await w.db.select().from(schema.claimBatches).where(eq(schema.claimBatches.id, after.batchId));
+  assert.match(batch.fileText, new RegExp(`CLM\\*${after.patientControlNumber}\\*[^~]*:B:1\\*`));
+  assert.doesNotMatch(batch.fileText, /REF\*F8/);
+  const u = await units(v.id);
+  assert.ok(u.some((x) => x.state === "billed"), "the new claim holds the units again");
+});
+
+test("a processed claim (CLP02 1, $0 paid) is not a denial: no new Freq 1, units stay billed", async () => {
+  const v = await note(15);
+  const { claim } = await claimFor(v.id);
+  seq += 1;
+  mock.stageFile({ name: `z${seq}.835`, text: ISA("HP") + `ST*835*0001~BPR*I*0*C*ACH************20261020~TRN*1*EFT-95*1~N1*PR*MINNESOTA DHS~CLP*${claim.patientControlNumber}*1*${claim.total}*0**MC*ICN-ZERO-1~CAS*CO*151*${claim.total}~SE*7*0001~` });
+  await pollClaimStatus(w.db, w.a.orgId, admin(), mock);
+  const [c] = await w.db.select().from(schema.claims).where(eq(schema.claims.id, claim.id));
+  assert.equal(c.status, "paid");
+  assert.ok((await units(v.id)).every((x) => x.state === "billed"));
+  const r = await rebillDenied(w.db, { orgId: w.a.orgId, actor: admin(), adapter: mock, claimId: claim.id, fixes: {} });
+  assert.equal(r.ok, false);
+  const seven = await submitCorrected(w.db, { orgId: w.a.orgId, actor: admin(), adapter: mock, claimId: claim.id, fixes: {} });
+  assert.ok(seven.ok, JSON.stringify(seven));
 });

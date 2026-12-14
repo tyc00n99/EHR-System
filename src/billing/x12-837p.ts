@@ -9,7 +9,10 @@
  *  - 2010BA subscriber is the client, identified by PMI (NM1*IL…*MI).
  *  - 2300 one claim per client and service agreement, REF*G1 = the agreement number.
  *  - 2400 one service line per note: SV1 with HCPCS + modifiers, units (UN), date of service.
- *  - 2420A rendering provider per line, NPI or UMPI, because different caregivers render lines.
+ *  - 2420A rendering provider only on lines for individual-worker programs (PCA/CFSS T1019, EIDBI,
+ *    NEMT; `individualRenderingRequired`). Standard 245D agency waiver lines bill under the agency's
+ *    own 2010AA / 2010BB REF*G2 and carry no 2420A (Tycoon, Dec 14, 2026, from the MN DHS billing
+ *    skill). The agency is never placed in 2310D/2420D NM1*DQ, which is a person-only loop.
  */
 import { centsToDecimal, sumCents } from "./money";
 
@@ -68,6 +71,19 @@ export interface ClaimInput {
   claimFilingIndicator?: string;
 }
 
+/**
+ * Codes whose program enrols each worker, so each line names its worker in 2420A: PCA/CFSS (T1019).
+ * EIDBI and NEMT also require it; EVVora bills neither today, so their codes are not listed here.
+ * Add them to this set before billing either program. Every other code (the 245D agency waiver
+ * services) bills under the agency alone and omits 2420A.
+ */
+export const INDIVIDUAL_RENDERING_CODES = new Set(["T1019"]);
+
+/** Whether a service line must name its individual worker in loop 2420A. */
+export function individualRenderingRequired(serviceCode: string): boolean {
+  return INDIVIDUAL_RENDERING_CODES.has(serviceCode.trim().toUpperCase());
+}
+
 /** Why a claim cannot go out yet, in words the office can act on. Empty means it can. */
 export function claimProblems(c: ClaimInput): string[] {
   const p: string[] = [];
@@ -79,7 +95,7 @@ export function claimProblems(c: ClaimInput): string[] {
   if ((c.frequencyCode === "7" || c.frequencyCode === "8") && !c.originalClaimNumber) p.push("A replacement or void needs the payer's claim number for the original claim");
   for (const l of c.lines) {
     if (l.units <= 0) p.push(`A line on ${l.date} has no units`);
-    if (!l.rendering.id) p.push(`No rendering NPI or UMPI on ${l.date}`);
+    if (individualRenderingRequired(l.serviceCode) && !l.rendering.id) p.push(`No caregiver NPI or UMPI on the ${l.serviceCode} line for ${l.date}`);
   }
   return [...new Set(p)];
 }
@@ -160,6 +176,8 @@ export function build837P(provider: BillingProvider, payer: Payer, env: Envelope
       seg("SV1", ["HC", l.serviceCode, ...l.modifiers.slice(0, 4)].join(":"), money(l.amountCents), "UN", l.units, "", "", "1");
       seg("DTP", "472", "D8", l.date.replace(/-/g, ""));
       seg("REF", "6R", l.ref.slice(0, 50));
+      // 2420A only for individual-worker programs; a 245D agency line bills under 2010AA / 2010BB alone.
+      if (!individualRenderingRequired(l.serviceCode) || !l.rendering.id) return;
       if (l.rendering.type === "npi") seg("NM1", "82", "1", clean(l.rendering.lastName, 60), clean(l.rendering.firstName, 35), "", "", "", "XX", digits(l.rendering.id));
       else { seg("NM1", "82", "1", clean(l.rendering.lastName, 60), clean(l.rendering.firstName, 35)); seg("REF", "G2", l.rendering.id); }
     });

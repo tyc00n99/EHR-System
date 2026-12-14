@@ -847,6 +847,15 @@ Tycoon's spec. `/me`'s pay card now says shift by shift what is ready for payrol
 - Payer chips are the payers present in the rows, ordered by `MN_PAYER_ORDER` in `src/billing/mn-payers.ts`. Molina, Hennepin Health, PrimeWest and South Country are recognised by name for labels only; none has a billing profile or payer ID, by design. UCare shows only when UCare denials exist. Denials sort by urgent cutoff (default), highest dollars or newest; `appealDaysLeft` drives an amber badge at 14 days or fewer and red at 3 or fewer or past.
 - Billing `PRIMARY` / `TONAL` / `Chip` press to 0.97 and stand still under reduced motion.
 
+## Minnesota billing rules from the Dec 14 audit (December 14, 2026)
+Fixes the six high-severity gaps in `docs/billing-audit-2026-12-14.md`, following `.claude/skills/mn-dhs-245d-billing` (which overrides provider-denial-workup).
+- **Rendering provider:** standard 245D agency waiver lines bill under the agency's 2010AA / 2010BB REF*G2 and carry **no 2420A**; a missing caregiver NPI/UMPI neither blocks nor warns on them. Only `INDIVIDUAL_RENDERING_CODES` in `x12-837p.ts` (T1019 today; add EIDBI and NEMT codes there before billing those programs) emit NM1*82 and hold on a missing worker ID. The agency is never put in 2310D/2420D NM1*DQ.
+- **Payers:** UCare (`UCARE_V1`, `lastDateOfService` 2026-09-30) holds later dates of service with `payer_ended`. Medica One (MOHP), Hennepin Health (HHMP), PrimeWest (PWMP), South Country (SCMP) and Itasca (ICMP) have profiles; their Waystar payer IDs come only from `WAYSTAR_PAYER_ID_<initials>` and a missing one refuses the file. Their SBR09 and windows inherit the MHCP profile and stay unverified until each plan's guide is read. Molina has no profile and stays unrouted.
+- **Denials:** CLP02 4 is the only true denial. A claim processed at $0 is "paid" at $0, keeps its units and is fixed with Freq 7 or 8. A true denial can be billed again with `rebillDenied` (Freq 1, new CLM01, no REF*F8; the old CLM01 and ICN stay on the claim version), offered first on MHCP fee-for-service.
+- **Timely filing:** `timely_filing` warns 60 days before, and after, 12 months from the date of service. It never blocks, and MCO limits are not checked.
+- **Night supervision:** S5135 UA U1 / UA U2 / UA UN U1 / UA UN U2 are in `hcpcs.ts` and the EVV seed; migration 0071 adds the EVV rules to existing agencies. HHAX's MIWS table still lists only S5135:UA, and whether HHAX takes the U1/U2 forms is unconfirmed.
+- Still untouched until Tycoon sends the docs: Waystar/MCO companion-guide items and DHS's Q4 2026 prepayment EVV match rules.
+
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 

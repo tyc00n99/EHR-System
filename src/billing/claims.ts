@@ -25,7 +25,7 @@ import { build837P, claimProblems, fileProblems, type BillingProvider, type Clai
 import type { ClearinghouseAdapter, ClearinghouseConfig } from "./clearinghouse";
 import { centsToDecimal, lineCents, sumCents, toCents, type Cents } from "./money";
 import { canonical, LIVE_CLAIM, lockNotes, sha256, unlockNotes } from "./notes";
-import { DEFAULT_PROFILE, MN_MCOS, mcoForName, payerProfile, type PayerProfile } from "./profiles";
+import { DEFAULT_PROFILE, MN_MCOS, latestProfile, mcoForName, payerProfile, type PayerProfile } from "./profiles";
 import { billingEvent } from "./events";
 import { claimStatusFor, parse835, type Era } from "./x12-835";
 import { parse277CA, parse999 } from "./x12-ack";
@@ -187,6 +187,10 @@ interface Context {
   defaultPayerId: string | null;
   /** MCO profile key → payer id, for coverage that names a Minnesota health plan. */
   mcoPayers: Map<string, string>;
+  /** payer id → the last date of service it covers, for a payer whose Minnesota contract ended. */
+  payerEnds: Map<string, { name: string; lastDate: string }>;
+  /** Today in Central time, for the timely-filing warning. */
+  today: string;
   /** payer id → what a missing or unaccepted EVV record does on that payer. */
   evvAggregator: Map<string, "block" | "warn" | "off">;
   holdNoncompliant: boolean;
@@ -306,6 +310,8 @@ async function loadContext(db: Executor, orgId: string, rows: Row[], shield: Shi
     live: new Map(liveRows.map((r) => [r.visitId, { id: r.id, status: r.status }])),
     defaultPayerId: payerRows.find((p) => p.isDefault)?.id ?? null,
     mcoPayers: new Map(payerRows.filter((p) => MN_MCOS.some((m) => m.key === p.key)).map((p) => [p.key, p.id])),
+    payerEnds: new Map(payerRows.flatMap((p) => { const last = latestProfile(p.profileKey)?.lastDateOfService; return last ? [[p.id, { name: latestProfile(p.profileKey)!.short, lastDate: last }] as const] : []; })),
+    today: centralDate(new Date()),
     evvAggregator: new Map(payerRows.map((p) => [p.id, profileOrNull(p.profileKey, p.profileVersion)?.evvAggregatorRecord ?? "warn"])),
     holdNoncompliant: policy?.hold ?? false,
   };
@@ -355,6 +361,7 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set(), o
     const authLeft = r.agUnits - (used.get(r.agreementId) ?? 0);
     const evaluated = readiness({
       date, personId: r.personId, visitId: r.visitId, staffId: r.staffId, renderingId: r.renderingId, returnedAt: r.returnedAt,
+      payerLastDate: payerId ? ctx.payerEnds.get(payerId) ?? null : null, today: ctx.today,
       units: r.units, staffSignedAt: r.staffSignedAt, clientSignedAt: r.clientSignedAt, manualEntry: r.manualEntry, manualEvidenceAt: r.manualEvidenceAt,
       pmi: r.pmi, address: { address1: r.address1, city: r.city, zip: r.zip }, diagnoses: ctx.dx.get(r.personId) ?? [], coverage, payerId,
       serviceCode: r.serviceCode, modifiers: r.modifiers,
@@ -371,7 +378,7 @@ function evaluate(rows: Row[], ctx: Context, earlier: Set<string> = new Set(), o
       clientPlanDocs: planDocsOn(date, ctx.planDocs.get(r.personId) ?? [], ctx.planTypes), clientPlanDocsPolicy: ctx.shield.planDocs,
     });
     // An audit of a claimed note asks whether the note holds up, not whether units are left: its own are already reserved.
-    const checks = claim ? evaluated.filter((c) => c.id !== "authorization_units") : evaluated;
+    const checks = claim ? evaluated.filter((c) => c.id !== "authorization_units" && c.id !== "timely_filing") : evaluated;
     if (claim) { if (!earlier.has(r.visitId)) out.push({ row: r, date, checks, coverage, payerId, claim, authLeft: null }); continue; }
     if (!blocking(checks).length) {
       used.set(r.agreementId, (used.get(r.agreementId) ?? 0) + r.units);
@@ -862,13 +869,16 @@ export function applyCorrectionFixes(prior: ClaimInput, f: CorrectionFixes, rate
   };
 }
 
-type RevisionKind = "corrected" | "void" | "resubmit";
+type RevisionKind = "corrected" | "void" | "resubmit" | "rebill";
 const REVISION: Record<RevisionKind, { frequency: "1" | "7" | "8"; action: "denial.rebill" | "denial.void" | "denial.resubmit"; label: string; statuses: string[] }> = {
   // A short-paid claim stays "paid" and shows on Denials; MHCP corrects a paid claim with Freq 7.
   corrected: { frequency: "7", action: "denial.rebill", label: "Corrected claim (Freq 7)", statuses: ["denied", "rejected", "paid"] },
   // "denied" covers a $0-paid claim the payer processed (CLP02 1-3); a true denial (CLP02 4) paid nothing to void.
   void: { frequency: "8", action: "denial.void", label: "Void (Freq 8)", statuses: ["accepted", "paid", "denied"] },
   resubmit: { frequency: "1", action: "denial.resubmit", label: "Corrected claim (Freq 1)", statuses: ["rejected"] },
+  // A true denial (835 CLP02 4) paid nothing to replace: DHS asks for a new frequency 1 claim with a new
+  // CLM01, and warns a frequency 7 on a denied claim can be held up to 90 days.
+  rebill: { frequency: "1", action: "denial.rebill", label: "New claim (Freq 1)", statuses: ["denied"] },
 };
 
 /**
@@ -876,8 +886,10 @@ const REVISION: Record<RevisionKind, { frequency: "1" | "7" | "8"; action: "deni
  *  - corrected: 837P frequency 7, REF*F8 = the payer's original ICN, with the fixes applied;
  *  - void: frequency 8, REF*F8 = the ICN, the lines exactly as billed; the claim's units are released;
  *  - resubmit: frequency 1 with the fixes and no REF*F8, for a claim Waystar or the payer's front end
- *    rejected (999 or 277CA) before it was adjudicated, so no ICN exists yet.
- * The claim keeps its CLM01 and moves back to "sent" under a new batch; a new claim version records
+ *    rejected (999 or 277CA) before it was adjudicated, so no ICN exists yet;
+ *  - rebill: frequency 1 with the fixes, no REF*F8 and a new CLM01, for a claim the payer denied
+ *    outright (835 CLP02 4). The old CLM01 and ICN stay on the claim version that replaced them.
+ * Except for a rebill, the claim keeps its CLM01 and moves back to "sent" under a new batch; a new claim version records
  * exactly what went out, with the workup and billing trail, in one audited transaction. If the
  * clearinghouse is not ready nothing is written; if delivery fails the claim returns to its prior
  * state and the attempt stays on the batch.
@@ -891,15 +903,19 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
   const [c] = await db.select().from(claims).where(and(eq(claims.id, opts.claimId), eq(claims.organizationId, opts.orgId)));
   if (!c || !c.currentVersionId) return { ok: false, problems: ["That claim was not found."] };
   if (!R.statuses.includes(c.status)) {
-    return { ok: false, problems: [kind === "void" ? "Only a claim the payer has accepted or paid can be voided." : kind === "resubmit" ? "Only a claim rejected before adjudication can be resubmitted as Freq 1." : "Only a denied, rejected or short-paid claim can be resent as corrected."] };
+    return { ok: false, problems: [kind === "void" ? "Only a claim the payer has accepted or paid can be voided." : kind === "resubmit" ? "Only a claim rejected before adjudication can be resubmitted as Freq 1." : kind === "rebill" ? "Only a claim the payer denied can be billed again as a new claim." : "Only a denied, rejected or short-paid claim can be resent as corrected."] };
+  }
+  if (kind === "rebill") {
+    const [last] = await db.select({ statusCode: remittanceClaims.statusCode }).from(remittanceClaims).where(and(eq(remittanceClaims.organizationId, opts.orgId), eq(remittanceClaims.claimId, c.id))).orderBy(desc(remittanceClaims.createdAt)).limit(1);
+    if (!last || last.statusCode !== "4") return { ok: false, problems: ["The payer processed this claim, so it is corrected with Freq 7 or voided with Freq 8, not billed again as a new claim."] };
   }
   if (kind === "void" && c.status === "denied") {
     const [last] = await db.select({ statusCode: remittanceClaims.statusCode }).from(remittanceClaims).where(and(eq(remittanceClaims.organizationId, opts.orgId), eq(remittanceClaims.claimId, c.id))).orderBy(desc(remittanceClaims.createdAt)).limit(1);
     if (!last || last.statusCode === "4") return { ok: false, problems: ["The payer denied this claim, so nothing was paid to void. Send a corrected claim instead."] };
   }
-  const cites = kind !== "resubmit";
+  const cites = kind === "corrected" || kind === "void";
   if (cites && !c.payerClaimNumber) return { ok: false, problems: [`The payer's original ICN is not on file, and a ${kind === "void" ? "void" : "corrected claim"} must cite it in REF*F8.`] };
-  if (!cites && c.payerClaimNumber) return { ok: false, problems: ["The payer has already assigned an ICN to this claim. Send a corrected claim (Freq 7) instead."] };
+  if (kind === "resubmit" && c.payerClaimNumber) return { ok: false, problems: ["The payer has already assigned an ICN to this claim. Send a corrected claim (Freq 7) instead."] };
   const [current] = await db.select().from(claimVersions).where(eq(claimVersions.id, c.currentVersionId));
   const profile = payerProfile(current.profileKey, current.profileVersion);
   if (!profile.frequencyCodes.includes(R.frequency)) return { ok: false, problems: [`${profile.name} does not take frequency ${R.frequency} claims.`] };
@@ -907,7 +923,9 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
   const f: CorrectionFixes = kind === "void" ? {} : opts.fixes ?? {};
   const fixed = applyCorrectionFixes(prior.claim, f, prior.agreement?.rateCents ?? 0);
   if (!fixed.ok) return fixed;
-  const claim: ClaimInput = { ...fixed.claim, frequencyCode: R.frequency, originalClaimNumber: cites ? c.payerClaimNumber : null };
+  // A rebill is a new claim to the payer: a new CLM01 (the claim row keeps one patient control number at a time).
+  const pcn = kind === "rebill" ? `EV${randomUUID().replace(/-/g, "").slice(0, 18).toUpperCase()}` : c.patientControlNumber;
+  const claim: ClaimInput = { ...fixed.claim, patientControlNumber: pcn, frequencyCode: R.frequency, originalClaimNumber: cites ? c.payerClaimNumber : null };
   const payer: Payer = { name: prior.payer.name, id: prior.payer.clearinghousePayerId || routePayerId(null, profile, cfg) };
   const problems = [...fileProblems(prior.provider, payer, { senderId: cfg.submitterId, receiverId: cfg.receiverId }), ...claimProblems(claim)];
   if (problems.length) return { ok: false, problems };
@@ -923,7 +941,7 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
       organizationId: opts.orgId, method: "clearinghouse", clearinghouse: opts.adapter.key, controlNumber, usage: cfg.usage, fileText: file,
       claimCount: 1, lineCount: claim.lines.length, total: centsToDecimal(totalCents), sentBy: opts.actor.userId,
     });
-    const snapshot = { ...prior, claim, replaces: { versionId: current.id, payerClaimNumber: c.payerClaimNumber }, fixes: f, envelope: { controlNumber, usage: cfg.usage, senderId: cfg.submitterId, receiverId: cfg.receiverId, receiverName: cfg.receiverName, builtAt: now.toISOString() } };
+    const snapshot = { ...prior, claim, replaces: { versionId: current.id, payerClaimNumber: c.payerClaimNumber, patientControlNumber: c.patientControlNumber }, fixes: f, envelope: { controlNumber, usage: cfg.usage, senderId: cfg.submitterId, receiverId: cfg.receiverId, receiverName: cfg.receiverName, builtAt: now.toISOString() } };
     const [{ lastV }] = await tx.select({ lastV: max(claimVersions.versionNo) }).from(claimVersions).where(eq(claimVersions.claimId, c.id));
     const version = await a.insert(claimVersions, {
       organizationId: opts.orgId, claimId: c.id, versionNo: (lastV ?? 1) + 1, frequencyCode: R.frequency, replacesVersionId: current.id, payerId: current.payerId,
@@ -946,13 +964,16 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
         await a.update(authorizationUnits, held.id, { claimVersionId: version.id, units: l.units, state: "reserved" });
       } else await a.insert(authorizationUnits, { organizationId: opts.orgId, serviceAgreementId: c.serviceAgreementId, visitId: l.ref, claimVersionId: version.id, units: l.units, state: "reserved" });
     }
-    await a.update(claims, c.id, { batchId: batch.id, currentVersionId: version.id, status: "sent", statusAt: now, statusMessage: `${R.label} sent`, total: centsToDecimal(totalCents), ackStage: null, ackAt: null, frequencyCode: R.frequency });
-    await a.insert(claimStatusEvents, { organizationId: opts.orgId, claimId: c.id, batchId: batch.id, source: kind, status: "submitted", message: `Freq ${R.frequency}${cites ? `, REF*F8 ${c.payerClaimNumber}` : ""}, batch #B-${controlNumber}`, at: now });
+    await a.update(claims, c.id, {
+      batchId: batch.id, currentVersionId: version.id, status: "sent", statusAt: now, statusMessage: `${R.label} sent`, total: centsToDecimal(totalCents), ackStage: null, ackAt: null, frequencyCode: R.frequency,
+      ...(kind === "rebill" ? { patientControlNumber: pcn, payerClaimNumber: null, paidAmount: null } : {}),
+    });
+    await a.insert(claimStatusEvents, { organizationId: opts.orgId, claimId: c.id, batchId: batch.id, source: kind, status: "submitted", message: `Freq ${R.frequency}${cites ? `, REF*F8 ${c.payerClaimNumber}` : ""}${kind === "rebill" ? `, new CLM01 ${pcn} (was ${c.patientControlNumber})` : ""}, batch #B-${controlNumber}`, at: now });
     await a.insert(denialWorkups, { organizationId: opts.orgId, claimId: c.id, remittanceClaimId: opts.remittanceClaimId ?? null, frequencyCode: R.frequency, claimVersionId: version.id, note: opts.note?.slice(0, 1000) || null, signedOffBy: opts.actor.userId! });
     await billingEvent(tx, opts.actor, {
       orgId: opts.orgId, action: R.action, claimId: c.id, before: { status: c.status, versionId: current.id },
       after: { status: "sent", versionId: version.id, frequencyCode: R.frequency, batchId: batch.id, fixed: fixedKeys },
-      reason: opts.note || (kind === "void" ? "Claim voided with the payer" : kind === "resubmit" ? "Rejected claim fixed and resubmitted" : "Corrected claim resent after denial"),
+      reason: opts.note || (kind === "void" ? "Claim voided with the payer" : kind === "resubmit" ? "Rejected claim fixed and resubmitted" : kind === "rebill" ? "Denied claim fixed and billed as a new claim" : "Corrected claim resent after denial"),
     });
     return { batchId: batch.id, versionId: version.id, file, controlNumber, moved };
   });
@@ -962,7 +983,7 @@ async function sendRevision(db: Db, kind: RevisionKind, opts: { orgId: string; a
     const why = outcome.status === "blocked" ? outcome.problems : [outcome.message];
     await db.transaction(async (tx) => {
       const a = audited(tx, opts.actor);
-      await a.update(claims, c.id, { batchId: c.batchId, currentVersionId: c.currentVersionId, status: c.status, statusAt: now, statusMessage: `${R.label} not delivered: ${why.join("; ")}`.slice(0, 300), total: c.total, frequencyCode: c.frequencyCode });
+      await a.update(claims, c.id, { batchId: c.batchId, currentVersionId: c.currentVersionId, status: c.status, statusAt: now, statusMessage: `${R.label} not delivered: ${why.join("; ")}`.slice(0, 300), total: c.total, frequencyCode: c.frequencyCode, patientControlNumber: c.patientControlNumber, payerClaimNumber: c.payerClaimNumber, paidAmount: c.paidAmount });
       await setUnits(tx, opts.actor, opts.orgId, [made.versionId], "released");
       for (const m of made.moved) await a.update(authorizationUnits, m.id, { claimVersionId: m.claimVersionId, units: m.units, state: m.state });
       await a.update(claimBatches, made.batchId, { voidedAt: now, voidedBy: opts.actor.userId, message: `Not delivered: ${why.join("; ")}`.slice(0, 300) });
@@ -986,6 +1007,14 @@ export function submitCorrected(db: Db, opts: { orgId: string; actor: Actor; ada
 /** Voids a claim with the payer (frequency 8, REF*F8 = the payer's ICN) and releases its authorization units. */
 export function submitVoid(db: Db, opts: { orgId: string; actor: Actor; adapter: ClearinghouseAdapter; claimId: string; note?: string | null; remittanceClaimId?: string | null; now?: Date }): Promise<CorrectionResult> {
   return sendRevision(db, "void", opts);
+}
+
+/**
+ * Bills a claim the payer denied outright (835 CLP02 4) again as a new frequency 1 claim with the
+ * fixes, a new CLM01 and no REF*F8: DHS's recommended path for MHCP fee-for-service denials.
+ */
+export function rebillDenied(db: Db, opts: { orgId: string; actor: Actor; adapter: ClearinghouseAdapter; claimId: string; fixes: CorrectionFixes; note?: string | null; remittanceClaimId?: string | null; now?: Date }): Promise<CorrectionResult> {
+  return sendRevision(db, "rebill", opts);
 }
 
 /** Resubmits a claim rejected before adjudication (999 or 277CA) as a fresh frequency 1 claim with the fixes, no REF*F8. */
