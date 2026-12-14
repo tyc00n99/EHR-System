@@ -885,6 +885,7 @@ Tycoon's rule, also in `.claude/skills/mn-dhs-245d-billing`.
 - The audit pane passes only when, who, action, table, an 8-character record id and the changed field **names**, never before or after values, and filters in place by text and kind.
 - The gear's Set up group is one Settings link; the account menus no longer carry "245D service types"; Agencies uses the new `globe` icon. ⌘K entries point at the Settings tabs.
 - `settings/ui.tsx` is a client module: a server pane may render its components but must not call `cx` from it (it 500s), so server panes keep their own `cx`.
+
 ## Caregiver app offline sync, voice notes and disaster recovery (December 14, 2026)
 Tycoon's prompt 3/3. Builds on "Native caregiver app and mobile API".
 - **The server never overwrites office work with a phone's late record.** `src/lib/mobile/sync.ts` answers `conflict` (reason `voided` | `closed` | `edited_by_office` | `signed_locked`) when a queued note or clock-out reaches a visit the office voided, closed, signed and locked, or edited (a `visit_edits` row by someone else touching a field the record would write). The phone's version is kept in `mobile_sync_conflicts` (migration `0075`, RLS + `tenant_isolation`; a typed client PIN is reduced to `{ mode: "pin", codeEntered: true }`) and one admin task per visit (`mobile_conflict:<visitId>`) lands under Compliance, Note Audit Flags. A replay of the same `clientEventId` returns the stored conflict, never a second row or a second visit. A clock-out whose visit only had its clock-in edited still applies.
