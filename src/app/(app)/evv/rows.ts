@@ -39,21 +39,27 @@ export function toRows(items: Item[], names: Names, subs: Record<string, LatestS
     const rejected = REJECTED.includes(st);
     const pending = AWAITING.includes(st);
     const tx = sub?.transactionId ?? v.externalReferenceId;
-    const sync: EvvRow["sync"] = rejected ? { kind: "rejected", text: `Rejected${sub?.vendorRejectionCode ? ` ${sub.vendorRejectionCode}` : ""}` }
-      : pending ? { kind: "pending", text: `Pending${tx ? ` (${tx})` : ""}` }
+    const open = v.status === "in_progress" || (Boolean(v.clockInAt) && !v.clockOutAt && v.status !== "completed");
+    const sync: EvvRow["sync"] = open ? { kind: "open", text: "Open clock-in" }
+      : rejected ? { kind: "rejected", text: `Rejected${sub?.vendorRejectionCode ? ` ${sub.vendorRejectionCode}` : ""}` }
+      : pending ? { kind: "pending", text: `Pending${tx ? ` ${tx}` : ""}` }
       : ACCEPTED.includes(st) ? { kind: "accepted", text: "Accepted" }
       : st === "queued" ? { kind: "unsent", text: "Queued" }
       : { kind: "none", text: v.evvRequired ? "Not sent" : "Not required" };
-    const capture: EvvRow["capture"] = manual ? { kind: "manual", text: `Manual${v.editReasonCode ? ` (${v.editReasonCode})` : ""}` }
+    const code = v.editReasonCode ? ` (${v.editReasonCode})` : "";
+    const capture: EvvRow["capture"] = open ? { kind: "clockin", text: "Clock-in only" }
+      : v.manualEntry ? { kind: "manual", text: `Manual${code}` }
+      : v.corrected ? { kind: "edited", text: `Edited${code}` }
       : unverified && v.status === "completed" ? { kind: "unverified", text: "Unverified" }
       : { kind: "gps", text: "GPS" };
-    const kicker = rejected ? `Rejected${sub?.vendorRejectionCode ? ` ${sub.vendorRejectionCode}` : ""}` : pending ? "Pending poll" : manual ? "Manual edit" : "Needs review";
+    const kicker = open ? "Open clock-in" : rejected ? `Rejected${sub?.vendorRejectionCode ? ` ${sub.vendorRejectionCode}` : ""}` : pending ? "Pending poll" : manual ? "Manual edit" : "Needs review";
     return {
       id: v.id,
       day: v.serviceDate ? dayFmt.format(new Date(`${v.serviceDate}T12:00:00Z`)) : "No date",
-      time: `${v.clockInAt ? timeFmt.format(v.clockInAt) : "—"} – ${v.clockOutAt ? timeFmt.format(v.clockOutAt) : "—"}`,
+      time: `${v.clockInAt ? timeFmt.format(v.clockInAt) : "—"} – ${v.clockOutAt ? timeFmt.format(v.clockOutAt) : open ? "Active" : "—"}`,
       dateIso: v.serviceDate ?? "",
       client: names.person[v.personId] ?? "Client",
+      personId: v.personId,
       pmi: v.memberId,
       caregiver: names.staff[v.staffId] ?? "Caregiver",
       staffId: v.staffId,
@@ -61,7 +67,8 @@ export function toRows(items: Item[], names: Names, subs: Record<string, LatestS
       code: [v.serviceCode, ...v.modifiers].join(" "),
       serviceCode: v.serviceCode,
       capture, sync,
-      exception: v.evvRequired && (rejected || pending || manual || unverified),
+      open,
+      exception: v.evvRequired && (open || rejected || pending || manual || unverified),
       kicker,
     };
   });

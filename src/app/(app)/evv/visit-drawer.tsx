@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronRight, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Send, ShieldCheck, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -12,17 +12,19 @@ import type { visitDetail } from "@/evv/review";
 import { serviceShort } from "@/lib/note-fields";
 import { fmtDateTime, toLocalInput } from "@/lib/format";
 import type { ActionState } from "@/lib/validation";
-import { acknowledgeAction, commentAction, correctVisitAction, exceptionAction, resubmitAction, reviewVisitAction, voidVisitAction } from "./actions";
-import { AMBER, KICKER, MONO, IDENT, RED, WELL } from "./ui";
+import { acknowledgeAction, commentAction, correctVisitAction, exceptionAction, promptCaregiverClockOutAction, resubmitAction, reviewVisitAction, voidVisitAction } from "./actions";
+import { useDrawerMotion } from "./motion";
+import { AMBER, IDENT, KICKER, MONO, PRESS, RED, WELL, fmtPct, pctIfClosed } from "./ui";
 
 type Detail = Awaited<ReturnType<typeof visitDetail>>;
 
 const TZ = "America/Chicago";
 const clock = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
+const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const REJECTED = ["rejected", "correction_required", "permanently_failed"];
 const AWAITING = ["submitted", "transmitting", "retry_scheduled", "blocked"];
-const tonal = "inline-flex h-8 items-center justify-center rounded-[8px] bg-[#f5f4f0] px-2.5 text-[13px] font-medium text-[#46413C] hover:bg-[#EEEEEF] hover:text-[#1A1816] disabled:opacity-40";
-const field = "border-0 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
+const tonal = "evv-press inline-flex h-8 items-center justify-center rounded-[8px] bg-panel px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-well hover:text-text disabled:opacity-40";
+const field = "border border-line bg-card";
 
 function useToast(state: ActionState, onOk?: () => void) {
   const cb = useRef(onOk);
@@ -31,12 +33,14 @@ function useToast(state: ActionState, onOk?: () => void) {
 }
 
 /**
- * The HHAX v2 correction drawer (Dec 10, 2026, the approved spec): a 416px white card beside the
- * table. Kicker, client and identifiers; the issue in one plain sentence; the visit's facts; the
- * MN DHS Appendix B reason and action codes; and one dark Save & Resubmit button. ↑ ↓ step through
- * the rows on screen and Esc closes. Below xl it covers the screen.
+ * The Visit Inspector (Dec 14, 2026, Option 2): a 424px drawer beside the table that slides in over
+ * 200ms and out over 160ms, and moves at 0ms when ↑ ↓ or Esc drove it. Kicker, client and
+ * identifiers; the issue in one plain sentence; the visit's facts; then either the MN DHS Appendix B
+ * correction (closed visits) or, for an open clock-in, the EVV safeguard: prompt the caregiver to
+ * clock out on their phone, keep the shift open, and only behind an explicit, coded, explained
+ * supervisor override close it by hand. Below xl it covers the screen.
  */
-export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextHref, closeHref, canCorrect, canResubmit, reviewers }: {
+export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextHref, closeHref, canCorrect, canResubmit, reviewers, standing }: {
   detail: Detail;
   person: { name: string; pmi: string; dob: string | null; waiver: string | null };
   caregiver: string;
@@ -47,52 +51,61 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
   canCorrect: boolean;
   canResubmit: boolean;
   reviewers: { id: string; label: string }[];
+  /** The range's real-time standing, for the live "if closed by hand" math. */
+  standing: { verified: number; complete: number };
 }) {
   const router = useRouter();
+  const { drawerRef, instant, close, go } = useDrawerMotion(closeHref);
   const v = detail.visit;
   const latest = detail.submissions[detail.submissions.length - 1];
   const st = v.submissionStatus ?? "";
-  const rejected = REJECTED.includes(st), pending = AWAITING.includes(st), manual = v.manualEntry || v.corrected;
+  const open = v.status === "in_progress" || (Boolean(v.clockInAt) && !v.clockOutAt && v.status !== "completed");
+  const rejected = !open && REJECTED.includes(st), pending = !open && AWAITING.includes(st), manual = v.manualEntry || v.corrected;
   const [pendingSave, start] = useTransition();
   const inAt = v.clockInAt ? toLocalInput(v.clockInAt) : "", outAt = v.clockOutAt ? toLocalInput(v.clockOutAt) : "";
   const form = useRef<HTMLFormElement>(null);
   const [reason, setReason] = useState<string>(v.editReasonCode ?? (manual ? "218" : "219"));
   const [action, setAction] = useState<string>(v.editActionCode ?? "123");
+  const now = latestPct(standing.verified, standing.complete);
+  const ifClosed = pctIfClosed(standing.verified, standing.complete, 1);
+  const first = caregiver.split(/\s+/)[0] ?? caregiver;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable || t.closest("[role=listbox],[role=dialog]"))) return;
-      if (e.key === "Escape") { e.preventDefault(); router.push(closeHref, { scroll: false }); }
-      else if (e.key === "ArrowUp" && prevHref) { e.preventDefault(); router.push(prevHref, { scroll: false }); }
-      else if (e.key === "ArrowDown" && nextHref) { e.preventDefault(); router.push(nextHref, { scroll: false }); }
+      if (e.key === "Escape") { e.preventDefault(); close(true); }
+      else if (e.key === "ArrowUp" && prevHref) { e.preventDefault(); go(prevHref, true); }
+      else if (e.key === "ArrowDown" && nextHref) { e.preventDefault(); go(nextHref, true); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router, closeHref, prevHref, nextHref]);
+  }, [close, go, prevHref, nextHref]);
   useEffect(() => { document.getElementById(`evv-row-${v.id}`)?.scrollIntoView({ block: "nearest" }); }, [v.id]);
 
-  const issue = rejected
-    ? `${latest?.rejectionMessage ?? "HHAX turned this visit back."} Confirm the DHS codes and resubmit.`
-    : pending ? "Sent to HHAX and waiting on the transaction status. Poll HHAX to check."
+  const inTime = v.clockInAt ? clock.format(v.clockInAt) : null;
+  const issue = open
+    ? `Shift clocked in electronically${inTime ? ` at ${inTime}` : ""}. It stays open and out of completed compliance until ${first} clocks out on mobile or by phone.`
+    : rejected ? `${latest?.rejectionMessage ?? "HHAeXchange turned this visit back."} Confirm the DHS reason and action codes, add a supervisor explanation, and resubmit.`
+    : pending ? "Sent to HHAeXchange and waiting on the transaction status. Poll HHAX to check."
     : manual ? "Entered or changed by hand. Confirm the DHS reason and action codes, then resubmit."
     : v.complianceReasons.length ? `${v.complianceReasons.map(reasonLabel).join(". ")}.`
     : "Review this visit and resubmit if anything changed.";
   const method = (type: string) => {
     const e = detail.events.find((x) => x.type === type);
-    if (!e) return "Missing";
+    if (!e) return type === "clock_out" && open ? `Awaiting ${first}'s mobile clock-out` : "Missing";
     if (e.verificationMethod === "manual" || (manual && !e.hasLocation)) return "Manual";
-    if (e.verificationMethod === "mobile") return e.hasLocation ? "GPS" : "No GPS";
+    if (e.verificationMethod === "mobile") return e.hasLocation ? "Mobile GPS" : "Mobile, no GPS";
     return e.verificationMethod === "ivr" ? "IVR" : e.verificationMethod.replace(/_/g, " ");
   };
   const fmtDob = person.dob ? `${person.dob.slice(5, 7)}/${person.dob.slice(8, 10)}/${person.dob.slice(0, 4)}` : null;
+  const schedule = `${v.serviceDate ? dayFmt.format(new Date(`${v.serviceDate}T12:00:00Z`)) : "No date"}, ${inTime ?? "—"} – ${v.clockOutAt ? clock.format(v.clockOutAt) : open ? "Active" : "—"}`;
 
   const save = () => start(async () => {
     const data = form.current ? new FormData(form.current) : new FormData();
     const clockIn = String(data.get("clockInAt") ?? inAt), clockOut = String(data.get("clockOutAt") ?? outAt), note = String(data.get("explanation") ?? "");
     const changed = canCorrect && (clockIn !== inAt || clockOut !== outAt);
     if (changed) {
-      if (!canCorrect) { toast.error("Changing times needs the correct permission."); return; }
       if (note.trim().length < 10) { toast.error("Say what was wrong and how you confirmed it (10 characters or more)."); return; }
       const fd = new FormData();
       if (clockIn !== inAt) fd.set("clockInAt", clockIn);
@@ -109,61 +122,63 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
     if (r.ok) { toast.success("Resubmitting to HHAX. Codes are recorded when a time is corrected."); router.refresh(); } else toast.error(r.message ?? "Could not resubmit.");
   });
 
+  const tone = open || pending || manual ? "text-warn" : rejected ? "text-danger" : "text-warn";
   return (
-    <aside aria-label="Visit" className="fixed inset-0 z-40 overflow-y-auto bg-[#F6F6F7] p-3 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:bg-transparent xl:p-0">
-      <div className="flex min-h-full flex-col rounded-[14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] xl:max-h-[calc(100vh-9rem)] xl:min-h-[560px] xl:overflow-y-auto">
-        <div className="flex-1 p-5">
+    <aside ref={drawerRef} data-state="enter" data-instant={instant ? "true" : "false"} aria-label="Visit" className="evv-drawer fixed inset-0 z-40 overflow-y-auto bg-well p-3 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:bg-transparent xl:p-0">
+      <div className="flex min-h-full flex-col rounded-[14px] border border-line bg-card xl:max-h-[calc(100vh-9rem)] xl:min-h-[560px] xl:overflow-y-auto">
+        <div className="min-w-0 flex-1 p-5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <div className={cx("text-[11px] font-semibold uppercase tracking-[0.08em]", rejected ? "text-[#A62B2B]" : "text-[#9A5B13]")}>{kicker}</div>
-              <div className="mt-0.5 truncate text-[19px] font-semibold text-[#1A1816]">{person.name}</div>
-              <div className={cx("mt-0.5 text-[12px] text-[#68625A]", IDENT)}>{["PMI " + person.pmi, fmtDob && `DOB ${fmtDob}`, person.waiver && `${person.waiver} Waiver`].filter(Boolean).join(" | ")}</div>
+              <div className={cx("text-[12px] font-semibold uppercase tracking-[0.08em]", rejected ? "text-danger" : tone)}>{kicker}</div>
+              <div className="mt-0.5 truncate text-[19px] font-semibold text-text">{person.name}</div>
+              <div className="mt-0.5 flex flex-wrap gap-x-3 text-[12.5px] text-muted-foreground">
+                <span className={IDENT}>PMI {person.pmi}</span>
+                {fmtDob && <span className={MONO}>DOB {fmtDob}</span>}
+                {person.waiver && <span>{person.waiver} Waiver</span>}
+              </div>
             </div>
             <div className="flex shrink-0 gap-1">
-              <button type="button" aria-label="Previous visit" disabled={!prevHref} onClick={() => prevHref && router.push(prevHref, { scroll: false })} className={cx(tonal, "w-8 px-0")}><ArrowUp size={14} /></button>
-              <button type="button" aria-label="Next visit" disabled={!nextHref} onClick={() => nextHref && router.push(nextHref, { scroll: false })} className={cx(tonal, "w-8 px-0")}><ArrowDown size={14} /></button>
-              <button type="button" aria-label="Close" onClick={() => router.push(closeHref, { scroll: false })} className={cx(tonal, "w-8 px-0")}><X size={14} /></button>
+              <button type="button" aria-label="Previous visit" disabled={!prevHref} onClick={() => prevHref && go(prevHref)} className={cx(tonal, "w-8 px-0")}><ChevronUp size={15} /></button>
+              <button type="button" aria-label="Next visit" disabled={!nextHref} onClick={() => nextHref && go(nextHref)} className={cx(tonal, "w-8 px-0")}><ChevronDown size={15} /></button>
+              <button type="button" aria-label="Close" onClick={() => close()} className={cx(tonal, "w-8 px-0")}><X size={15} /></button>
             </div>
           </div>
 
-          <div className={cx("mt-4 rounded-[11px] px-3.5 py-3 text-[13.5px] leading-snug", rejected ? RED : AMBER)}>{issue}</div>
+          <div className={cx("mt-4 rounded-[11px] border px-3.5 py-3 text-[13.5px] leading-snug", rejected ? "border-danger/20 bg-danger-soft text-danger" : "border-warn/20 bg-warn-soft text-warn")}>{issue}</div>
 
-          <div className={cx(WELL, "mt-3 px-3.5 py-3")}>
+          <div className={cx(WELL, "mt-3 border border-line px-3.5 py-3")}>
             <div className={KICKER}>Visit details</div>
             <dl className="mt-2 grid gap-1.5 text-[13.5px]">
-              <Row k="Service" v={<b className="font-semibold text-[#1A1816]">{serviceShort(v.serviceCode, v.modifiers)} ({[v.serviceCode, ...v.modifiers].join(" ")})</b>} />
+              <Row k="Service" v={<><b className="font-semibold text-text">{serviceShort(v.serviceCode, v.modifiers)}</b> <span className={cx("text-muted-foreground", IDENT)}>({[v.serviceCode, ...v.modifiers].join(" ")})</span></>} />
               <Row k="Caregiver" v={caregiver} />
-              <Row k="Clock-In / Out" v={<span className={MONO}>{v.clockInAt ? clock.format(v.clockInAt) : "—"} {method("clock_in")} → {v.clockOutAt ? clock.format(v.clockOutAt) : "—"} {method("clock_out")}</span>} />
-              <Row k="EVVMSID" v={<span className={cx("text-[12.5px]", IDENT)}>~{v.id.slice(0, 18)}</span>} />
+              <Row k="Schedule" v={<span className={MONO}>{schedule}</span>} />
+              <Row k="Clock-in" v={method("clock_in")} />
+              <Row k="Clock-out" v={method("clock_out")} />
+              <Row k="EVVMSID" v={<span className={cx("text-[12.5px]", IDENT)}>{open ? "Active shift, not submitted" : `~${v.id.slice(0, 18)}`}</span>} />
             </dl>
           </div>
 
-          <form ref={form} onSubmit={(e) => e.preventDefault()} className={cx(WELL, "mt-3 grid gap-2.5 px-3.5 py-3")}>
-            <div className={KICKER}>MN DHS Appendix B</div>
-            <label className="grid gap-1 text-[13px] font-medium text-[#46413C]">Reason Code
-              <Select value={reason} onChange={(e) => setReason(e.target.value)} className={field} aria-label="Reason code">
-                {Object.entries(DHS_EDIT_REASONS).map(([c, l]) => <option key={c} value={c}>{c} — {l}</option>)}
-              </Select>
-            </label>
-            <label className="grid gap-1 text-[13px] font-medium text-[#46413C]">Action Code
-              <Select value={action} onChange={(e) => setAction(e.target.value)} className={field} aria-label="Action code">
-                {Object.entries(DHS_EDIT_ACTIONS).map(([c, l]) => <option key={c} value={c}>{c} — {l}</option>)}
-              </Select>
-            </label>
-            {canCorrect && (<>
-              <div className="grid grid-cols-1 gap-2.5">
-                <div className="grid gap-1 text-[13px] font-medium text-[#46413C]">Clock-in<DateTimeInput key={`in-${inAt}`} name="clockInAt" defaultValue={inAt} /></div>
-                <div className="grid gap-1 text-[13px] font-medium text-[#46413C]">Clock-out<DateTimeInput key={`out-${outAt}`} name="clockOutAt" defaultValue={outAt} /></div>
-              </div>
-              <label className="grid gap-1 text-[13px] font-medium text-[#46413C]">Correction note<textarea name="explanation" rows={2} className="own-focus rounded-[9px] bg-white px-3 py-2 text-[13.5px] font-normal text-[#1A1816] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" /></label>
-            </>)}
-          </form>
+          {open ? (
+            <OpenShiftSafeguard visitId={v.id} caregiver={first} now={now} ifClosed={ifClosed} inAt={inAt} canCorrect={canCorrect} onKeepOpen={() => close()} />
+          ) : (
+            <form ref={form} onSubmit={(e) => e.preventDefault()} className={cx(WELL, "mt-3 grid min-w-0 gap-2.5 border border-line px-3.5 py-3")}>
+              <div className={KICKER}>MN DHS Appendix B</div>
+              <CodeSelects reason={reason} setReason={setReason} action={action} setAction={setAction} />
+              {canCorrect && (<>
+                <div className="grid min-w-0 grid-cols-1 gap-2.5">
+                  <div className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Clock-in<div className="w-full min-w-0"><DateTimeInput key={`in-${inAt}`} name="clockInAt" defaultValue={inAt} /></div></div>
+                  <div className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Clock-out<div className="w-full min-w-0"><DateTimeInput key={`out-${outAt}`} name="clockOutAt" defaultValue={outAt} /></div></div>
+                </div>
+                <label className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Correction note<textarea name="explanation" rows={2} placeholder="Describe the verification source and the reason, for the HHAX audit." className="own-focus w-full min-w-0 rounded-[9px] border border-line bg-card px-3 py-2 text-[13.5px] font-normal text-text outline-none placeholder:text-hint" /></label>
+              </>)}
+            </form>
+          )}
 
           <MoreActions detail={detail} reviewers={reviewers} canCorrect={canCorrect} canResubmit={canResubmit} />
         </div>
-        {canResubmit && v.evvRequired && v.status !== "voided" && (
-          <div className="sticky bottom-0 rounded-b-[14px] bg-white p-4 pt-2">
-            <button type="button" disabled={pendingSave} onClick={save} className="h-10 w-full rounded-[9px] bg-[#1A1816] text-[14px] font-semibold text-white hover:bg-black disabled:opacity-50">{pendingSave ? "Saving…" : "Save & Resubmit to HHAX v2"}</button>
+        {!open && canResubmit && v.evvRequired && v.status !== "voided" && (
+          <div className="sticky bottom-0 rounded-b-[14px] border-t border-line bg-card p-4">
+            <button type="button" disabled={pendingSave} onClick={save} className={cx("h-10 w-full rounded-[9px] bg-text text-[14px] font-semibold text-card hover:bg-black disabled:opacity-50", PRESS)}>{pendingSave ? "Saving…" : "Save and Resubmit to HHAX v2"}</button>
           </div>
         )}
       </div>
@@ -171,8 +186,86 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
   );
 }
 
+const latestPct = (verified: number, complete: number) => (complete === 0 ? null : Math.round((verified / complete) * 1000) / 10);
+
+function CodeSelects({ reason, setReason, action, setAction }: { reason: string; setReason: (v: string) => void; action: string; setAction: (v: string) => void }) {
+  return (<>
+    <label className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Reason code
+      <Select value={reason} onChange={(e) => setReason(e.target.value)} className={cx(field, "w-full min-w-0")} aria-label="Reason code">
+        {Object.entries(DHS_EDIT_REASONS).map(([c, l]) => <option key={c} value={c}>{c}, {l}</option>)}
+      </Select>
+    </label>
+    <label className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Action code
+      <Select value={action} onChange={(e) => setAction(e.target.value)} className={cx(field, "w-full min-w-0")} aria-label="Action code">
+        {Object.entries(DHS_EDIT_ACTIONS).map(([c, l]) => <option key={c} value={c}>{c}, {l}</option>)}
+      </Select>
+    </label>
+  </>);
+}
+
+/**
+ * The MN DHS EVV safeguard for an open clock-in. Closing a live GPS shift from the office turns it
+ * into a noncompliant manual entry, so the primary action asks the caregiver to clock out on their
+ * phone; the manual close sits behind a fold, an acknowledgment, Appendix B codes and a note.
+ */
+function OpenShiftSafeguard({ visitId, caregiver, now, ifClosed, inAt, canCorrect, onKeepOpen }: { visitId: string; caregiver: string; now: number | null; ifClosed: number | null; inAt: string; canCorrect: boolean; onKeepOpen: () => void }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [ack, setAck] = useState(false);
+  const [reason, setReason] = useState("218");
+  const [action, setAction] = useState("123");
+  const [outAt, setOutAt] = useState("");
+  const [note, setNote] = useState("");
+  const prompt = () => start(async () => {
+    const r = await promptCaregiverClockOutAction(visitId);
+    if (r.ok) toast.success(r.message ?? "Clock-out prompt sent."); else toast.error(r.message ?? "Could not send the prompt.");
+    router.refresh();
+  });
+  const ready = ack && Boolean(reason) && Boolean(action) && Boolean(outAt) && note.trim().length >= 10;
+  const override = () => start(async () => {
+    const fd = new FormData();
+    fd.set("clockOutAt", outAt);
+    fd.set("reasonCode", "SUPERVISOR_REVIEW");
+    fd.set("dhsReasonCode", reason);
+    fd.set("dhsActionCode", action);
+    fd.set("explanation", note.trim());
+    const r = await correctVisitAction(visitId, {}, fd);
+    if (r.ok) { toast.success("Closed by supervisor override with DHS codes. It counts as a manual entry."); router.refresh(); } else toast.error(r.message ?? "Could not close the shift.");
+  });
+  const drop = now != null && ifClosed != null ? <><b className={MONO}>{fmtPct(now)}</b> to <b className={MONO}>{fmtPct(ifClosed)}</b></> : null;
+  return (
+    <>
+      <div className="mt-3 rounded-[11px] border border-ok/25 bg-ok-soft px-3.5 py-3">
+        <div className={cx(KICKER, "flex items-center gap-1.5 text-ok")}><ShieldCheck size={14} aria-hidden />MN DHS EVV safeguard</div>
+        <p className="mt-1.5 text-[13.5px] leading-snug text-text">Closing this shift by hand turns a live GPS visit into a noncompliant manual entry{drop ? <>, taking the MN DHS EVV rate from {drop}</> : null}.</p>
+        <button type="button" disabled={pending} onClick={prompt} className={cx("mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-[9px] bg-ok text-[14px] font-semibold text-white hover:bg-ok-hover disabled:opacity-50", PRESS)}><Send size={14} aria-hidden />{pending ? "Sending…" : "Prompt Caregiver Mobile Clock-Out"}</button>
+        <button type="button" onClick={onKeepOpen} className={cx("mt-2 h-9 w-full rounded-[9px] border border-ok/25 bg-card text-[13.5px] font-medium text-ok hover:bg-well", PRESS)}>Keep Open for Active Shift</button>
+      </div>
+      {canCorrect && (
+        <details className="group mt-3 rounded-[11px] border border-line">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3.5 py-2.5 text-[13px] font-medium text-muted-foreground hover:text-text [&::-webkit-details-marker]:hidden">
+            <ChevronRight size={14} aria-hidden className="transition-transform duration-150 group-open:rotate-90" />Supervisor manual override{ifClosed != null ? <span className={MONO}>&nbsp;(reduces EVV to {fmtPct(ifClosed)})</span> : null}
+          </summary>
+          <div className="grid min-w-0 gap-2.5 border-t border-line px-3.5 py-3">
+            <label className="flex items-start gap-2 text-[13px] text-text">
+              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 size-3.5 accent-[var(--text)]" />
+              <span>I confirm {caregiver} cannot clock out on their phone or by phone call, and that this visit will count as a noncompliant manual entry.</span>
+            </label>
+            <CodeSelects reason={reason} setReason={setReason} action={action} setAction={setAction} />
+            <div className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Clock-out<div className="w-full min-w-0"><DateTimeInput key={`ov-${inAt}`} name="overrideClockOut" defaultValue="" onChange={(e) => setOutAt(e.target.value)} /></div></div>
+            <label className="grid min-w-0 gap-1 text-[13px] font-medium text-text">Supervisor note
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Who confirmed the end time and how (10 characters or more)." className="own-focus w-full min-w-0 rounded-[9px] border border-line bg-card px-3 py-2 text-[13.5px] font-normal text-text outline-none placeholder:text-hint" />
+            </label>
+            <button type="button" disabled={!ready || pending} onClick={override} className={cx("h-9 rounded-[9px] bg-text text-[13.5px] font-semibold text-card hover:bg-black disabled:opacity-40", PRESS)}>Close shift by override</button>
+          </div>
+        </details>
+      )}
+    </>
+  );
+}
+
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
-  return <div className="flex items-baseline justify-between gap-3"><dt className="shrink-0 text-[#68625A]">{k}</dt><dd className="min-w-0 text-right text-[#1A1816]">{v}</dd></div>;
+  return <div className="flex items-baseline justify-between gap-3"><dt className="shrink-0 text-muted-foreground">{k}</dt><dd className="min-w-0 text-right text-text">{v}</dd></div>;
 }
 
 /** Everything else a reviewer can do, folded: review, void, acknowledge, exceptions, comments, history. */
@@ -184,8 +277,8 @@ function MoreActions({ detail, reviewers, canCorrect, canResubmit }: { detail: D
   const open = detail.exceptions.filter((e) => e.status === "open" || e.status === "acknowledged");
   return (
     <details className="group mt-3">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-[9px] px-1 py-1.5 text-[13px] font-medium text-[#68625A] hover:text-[#1A1816] [&::-webkit-details-marker]:hidden">
-        <ChevronRight size={14} aria-hidden className="transition-transform group-open:rotate-90" />More{open.length ? ` (${open.length} open)` : ""}
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-[9px] px-1 py-1.5 text-[13px] font-medium text-muted-foreground hover:text-text [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={14} aria-hidden className="transition-transform duration-150 group-open:rotate-90" />Version history and audit trail{open.length ? ` (${open.length} open)` : ""}
       </summary>
       <div className="mt-1 grid gap-3">
         <div className="flex flex-wrap gap-1.5">
@@ -201,10 +294,10 @@ function MoreActions({ detail, reviewers, canCorrect, canResubmit }: { detail: D
         )}
         <div className={cx(WELL, "px-3.5 py-3 text-[13px]")}>
           <div className={KICKER}>History</div>
-          <ul className="mt-2 grid gap-1 text-[#46413C]">
-            {detail.submissions.map((s) => <li key={s.id} className="flex justify-between gap-3"><span className={IDENT}>{s.transactionId ?? s.externalReferenceId ?? "—"}</span><span className="text-[#68625A]">{fmtDateTime(s.lastAttemptAt ?? s.requestedAt)}</span></li>)}
-            {detail.submissions.length === 0 && <li className="text-[#68625A]">Not sent yet.</li>}
-            {detail.comments.map((c) => <li key={c.id}><span className="text-[#68625A]">{fmtDateTime(c.createdAt)}</span> {c.body}</li>)}
+          <ul className="mt-2 grid gap-1 text-text">
+            {detail.submissions.map((s) => <li key={s.id} className="flex justify-between gap-3"><span className={IDENT}>{s.transactionId ?? s.externalReferenceId ?? "—"}</span><span className="text-muted-foreground">{fmtDateTime(s.lastAttemptAt ?? s.requestedAt)}</span></li>)}
+            {detail.submissions.length === 0 && <li className="text-muted-foreground">Not sent yet.</li>}
+            {detail.comments.map((c) => <li key={c.id}><span className="text-muted-foreground">{fmtDateTime(c.createdAt)}</span> {c.body}</li>)}
           </ul>
           <CommentForm visitId={v.id} />
         </div>
@@ -234,9 +327,9 @@ function VoidForm({ visitId, undo, onDone }: { visitId: string; undo: boolean; o
   const [pending, start] = useTransition();
   return (
     <div className={cx(WELL, "grid gap-2 px-3.5 py-3")}>
-      <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder={undo ? "Why the void is undone" : "Why this visit is voided"} className="own-focus rounded-[9px] bg-white px-3 py-2 text-[13.5px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" />
+      <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder={undo ? "Why the void is undone" : "Why this visit is voided"} className="own-focus rounded-[9px] border border-line bg-card px-3 py-2 text-[13.5px] outline-none" />
       <div className="flex gap-1.5">
-        <button type="button" disabled={pending || reason.trim().length < 5} onClick={() => start(async () => { const r = await voidVisitAction(visitId, reason, undo); if (r.ok) { toast.success(r.message); onDone(); } else toast.error(r.message ?? "Failed."); })} className="h-8 rounded-[8px] bg-[#1A1816] px-3 text-[13px] font-semibold text-white disabled:opacity-40">{undo ? "Undo void" : "Void visit"}</button>
+        <button type="button" disabled={pending || reason.trim().length < 5} onClick={() => start(async () => { const r = await voidVisitAction(visitId, reason, undo); if (r.ok) { toast.success(r.message); onDone(); } else toast.error(r.message ?? "Failed."); })} className="h-8 rounded-[8px] bg-text px-3 text-[13px] font-semibold text-card disabled:opacity-40">{undo ? "Undo void" : "Void visit"}</button>
         <button type="button" onClick={onDone} className={tonal}>Cancel</button>
       </div>
     </div>
@@ -248,9 +341,9 @@ function AckForm({ visitId, onDone }: { visitId: string; onDone: () => void }) {
   useToast(state, onDone);
   return (
     <form action={action} className={cx(WELL, "grid gap-2 px-3.5 py-3")}>
-      <input name="externalReferenceId" required placeholder="Aggregator reference" aria-label="Aggregator reference" className="own-focus h-9 rounded-[9px] bg-white px-3 text-[13.5px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" />
-      <input name="note" placeholder="Where the confirmation came from" aria-label="Note" className="own-focus h-9 rounded-[9px] bg-white px-3 text-[13.5px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" />
-      <div className="flex gap-1.5"><button type="submit" disabled={pending} className="h-8 rounded-[8px] bg-[#1A1816] px-3 text-[13px] font-semibold text-white disabled:opacity-40">Save</button><button type="button" onClick={onDone} className={tonal}>Cancel</button></div>
+      <input name="externalReferenceId" required placeholder="Aggregator reference" aria-label="Aggregator reference" className="own-focus h-9 rounded-[9px] border border-line bg-card px-3 text-[13.5px] outline-none" />
+      <input name="note" placeholder="Where the confirmation came from" aria-label="Note" className="own-focus h-9 rounded-[9px] border border-line bg-card px-3 text-[13.5px] outline-none" />
+      <div className="flex gap-1.5"><button type="submit" disabled={pending} className="h-8 rounded-[8px] bg-text px-3 text-[13px] font-semibold text-card disabled:opacity-40">Save</button><button type="button" onClick={onDone} className={tonal}>Cancel</button></div>
     </form>
   );
 }
@@ -261,7 +354,7 @@ function CommentForm({ visitId }: { visitId: string }) {
   useToast(state, () => form.current?.reset());
   return (
     <form ref={form} action={action} className="mt-2 flex gap-1.5">
-      <input name="body" required placeholder="Add an internal comment" aria-label="Internal comment" className="own-focus h-8 min-w-0 flex-1 rounded-[8px] bg-white px-3 text-[13px] shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none" />
+      <input name="body" required placeholder="Add an internal comment" aria-label="Internal comment" className="own-focus h-8 min-w-0 flex-1 rounded-[8px] border border-line bg-card px-3 text-[13px] outline-none" />
       <button type="submit" disabled={pending} className={tonal}>Add</button>
     </form>
   );

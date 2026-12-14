@@ -1,0 +1,61 @@
+/* EVV motion (Dec 14, 2026, Option 2 Operational Triage). Transform and opacity only, never
+   `transition: all`, never ease-in, never scale(0). Keyboard-driven changes run at 0ms by adding
+   `data-instant`. Everything collapses to opacity or nothing under reduced motion. */
+
+/* The view switcher's gliding indicator, positioned from a ref (never React state). */
+.evv-seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 0;
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 1px 3px rgba(24, 22, 21, 0.08);
+  transition: transform 200ms var(--ease-out), width 200ms var(--ease-out);
+  will-change: transform;
+}
+.evv-seg-thumb[data-instant="true"] { transition-duration: 0ms; }
+
+/* Subtle press feedback. */
+.evv-press { transition: transform 120ms var(--ease-out), background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
+.evv-press:active:not(:disabled) { transform: scale(0.97); }
+
+/* The 424px drawers: 200ms in, 160ms out, on the drawer curve. */
+@keyframes evv-drawer-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes evv-drawer-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
+.evv-drawer[data-state="enter"] { animation: evv-drawer-in 200ms var(--ease-drawer) both; }
+.evv-drawer[data-state="exit"] { animation: evv-drawer-out 160ms var(--ease-drawer) both; }
+.evv-drawer[data-instant="true"] { animation-duration: 0ms; }
+
+/* Underline filter tabs: the active rule grows from the centre, no layout move. */
+.evv-utab { position: relative; }
+.evv-utab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+  transform: scaleX(0.6);
+  opacity: 0;
+  transition: transform 200ms var(--ease-out), opacity 150ms var(--ease-out);
+}
+.evv-utab[aria-pressed="true"]::after { transform: scaleX(1); opacity: 1; }
+
+/* Triage tiles and bars. */
+.evv-tile { transition: box-shadow 150ms var(--ease-out), transform 120ms var(--ease-out); }
+.evv-tile:active { transform: scale(0.97); }
+.evv-tile[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+.evv-bar { transform-origin: left center; transition: transform 300ms var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  .evv-seg-thumb, .evv-utab::after, .evv-bar, .evv-press, .evv-tile { transition: none; }
+  .evv-press:active:not(:disabled), .evv-tile:active { transform: none; }
+  .evv-drawer[data-state="enter"] { animation: evv-fade-in 150ms linear both; }
+  .evv-drawer[data-state="exit"] { animation: evv-fade-out 120ms linear both; }
+}
+@keyframes evv-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes evv-fade-out { from { opacity: 1; } to { opacity: 0; } }
