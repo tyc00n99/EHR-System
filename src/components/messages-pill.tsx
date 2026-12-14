@@ -22,7 +22,7 @@ export function MessagesPill({ unread, side = "right" }: { unread: number; /** L
   const label = unread ? `Messages, ${unread} unread` : "Messages, all caught up";
   return (
     <>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-label={label} aria-expanded={open} title="Messages"
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-label={label} aria-expanded={open} title="Messages" data-messages-pill={side}
         className={cx(
           "fixed bottom-6 z-30 flex", side === "right" ? "right-6" : "left-[26px]", " h-12 items-center gap-2.5 rounded-full bg-white pl-[18px] pr-[14px]",
           "shadow-[0_0_0_1px_rgba(24,22,21,0.10),0_10px_28px_-8px_rgba(24,22,21,0.16)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#FAFAFA] active:scale-[0.97]",

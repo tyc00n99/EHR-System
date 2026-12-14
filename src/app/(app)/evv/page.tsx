@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getDb, schema } from "@/db";
 import { getPayRules } from "@/db/pay-queries";
 import { listPeople, listStaff } from "@/db/queries";
-import { fmtDateRange } from "@/components/filter-pill";
+import { fmtDateRange } from "@/lib/date-range";
 import { adapterFromEnv } from "@/evv/adapters";
 import { getPolicy, makeCtx } from "@/evv/context";
 import { closingMonthFor } from "@/evv/cutoff";

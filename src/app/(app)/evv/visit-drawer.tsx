@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { cx, Select } from "@/components/kit";
+import { PinButton } from "@/components/pin-button";
 import { DateTimeInput } from "@/components/time-input";
 import { DHS_EDIT_ACTIONS, DHS_EDIT_REASONS } from "@/evv/dhs-codes";
 import { playbookForRejection } from "@/evv/hhax-playbooks";
@@ -149,6 +150,7 @@ export function VisitDrawer({ detail, person, caregiver, kicker, prevHref, nextH
               </div>
             </div>
             <div className="flex shrink-0 gap-1">
+              <PinButton type="visit" id={v.visitId ?? v.id} compact className="bg-panel" />
               <button type="button" aria-label="Previous visit" disabled={!prevHref} onClick={() => prevHref && go(prevHref)} className={cx(tonal, "w-8 px-0")}><ChevronUp size={15} /></button>
               <button type="button" aria-label="Next visit" disabled={!nextHref} onClick={() => nextHref && go(nextHref)} className={cx(tonal, "w-8 px-0")}><ChevronDown size={15} /></button>
               <button type="button" aria-label="Close" onClick={() => close()} className={cx(tonal, "w-8 px-0")}><X size={15} /></button>
