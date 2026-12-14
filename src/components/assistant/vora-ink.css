@@ -1,0 +1,102 @@
+/* Vora, the assistant's mark (Dec 14, 2026, from the Vora Enterprise Kit). */
+:root {
+  --vora-ink: #191916;
+  --vora-warm-ivory: #f8f6ef;
+  --vora-signal-orange: #ff501b;
+  --vora-peach: #ff7647;
+  --vora-warm-gray: #686761;
+  --vora-verified: #16a34a;
+  --vora-review: #d97706;
+  --vora-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --vora-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+.vora-ink {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.vora-ink .pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: stroke 200ms ease;
+}
+
+.vora-ink[data-state="complete"] .pulse,
+.vora-ink[data-state="approved"] .pulse {
+  stroke: var(--vora-verified, #16a34a);
+}
+
+.vora-ink[data-state="review"] .pulse {
+  stroke: var(--vora-review, #d97706);
+}
+
+/* Tactile button response on pointer-down */
+.vora-trigger {
+  transition: transform 100ms var(--vora-ease-out), border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.vora-trigger:active {
+  transform: scale(0.97);
+}
+
+/* Blur-bridged status text swap */
+.vora-status-text {
+  display: inline-block;
+  transition: filter 160ms var(--vora-ease-out), opacity 160ms var(--vora-ease-out);
+}
+
+.vora-status-text[data-swapping="true"] {
+  filter: blur(2px);
+  opacity: 0.45;
+}
+
+/* Trigger-anchored popover: 220ms enter, 150ms exit */
+.vora-popover-surface {
+  transform-origin: var(--vora-origin, 0% 10%);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(25, 25, 22, 0.1);
+  border-radius: 14px;
+  box-shadow: 0 16px 36px rgba(25, 25, 22, 0.1);
+  opacity: 0;
+  transform: scale(0.95) translateY(-4px);
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--vora-ease-out),
+    transform 150ms var(--vora-ease-out);
+}
+
+.vora-popover-surface[data-open="true"] {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  pointer-events: auto;
+  transition:
+    opacity 220ms var(--vora-ease-out),
+    transform 220ms var(--vora-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vora-trigger:hover {
+    border-color: rgba(25, 25, 22, 0.22);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .vora-popover-surface {
+    background: #ffffff;
+    backdrop-filter: none;
+  }
+}
+
+/* Reduced motion: the mark still shows each state as a still pose (set inline by vora-mark.tsx). */
+@media (prefers-reduced-motion: reduce) {
+  .vora-trigger,
+  .vora-status-text,
+  .vora-popover-surface {
+    transition-property: opacity, stroke, color, background-color, border-color !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}

@@ -55,7 +55,7 @@ export function useAssistant(baseContext: AssistantContext, facts?: () => NoteDr
       });
       if (!res.ok || !res.body) {
         const msg = await res.json().then((j: { message?: string }) => j.message).catch(() => null);
-        patch(answer.id, (t) => ({ ...t, pending: false, status: undefined, error: msg ?? "EVVora AI could not answer. Try again." }));
+        patch(answer.id, (t) => ({ ...t, pending: false, status: undefined, error: msg ?? "Vora could not answer. Try again." }));
         return;
       }
       const reader = res.body.getReader();

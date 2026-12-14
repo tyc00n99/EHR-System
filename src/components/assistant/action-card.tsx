@@ -12,7 +12,7 @@ import type { AssistantActionProposal } from "@/lib/ai/assistant/types";
  * Agent 2.0 action cards (Dec 12, 2026, Tycoon's mockups): a kicker, a title, a badge on the right,
  * the evidence, and a lock footer that says what the button does and that it is logged. Nothing
  * happens until the person presses the primary button; the server re-checks every rule then.
- * `onApproved` runs only after the server says it worked: the answer's Loona nods on it.
+ * `onApproved` runs only after the server says it worked: the answer's Vora mark settles green on it.
  */
 
 const IDENT = "[font-variant-numeric:tabular-nums_slashed-zero]";

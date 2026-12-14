@@ -71,7 +71,7 @@ export default async function ClientsPage() {
   const title = office ? "Clients" : "My clients";
   return (
     <>
-      <PageTopBar glass right={office ? <AskAiPill label="Ask AI about clients" question="Which clients need attention today, and why?" /> : null}>
+      <PageTopBar glass right={office ? <AskAiPill label="Ask Vora about clients" question="Which clients need attention today, and why?" /> : null}>
         <Crumbs items={[{ label: "Care Delivery" }, { label: title }]} />
       </PageTopBar>
       <ClientsTable title={title} rows={rows} canAdd={can(user, "manage_people")} canSchedule={can(user, "schedule")} />

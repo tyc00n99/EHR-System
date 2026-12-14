@@ -9,13 +9,12 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#ffffff",
     theme_color: "#ffffff",
-    // The user's EVVORA app icon. It carries its own padding on a light ground, so the same
-    // file serves as the maskable icon without the mark being clipped by a round mask.
+    // The Vora mark on a full-bleed ink square (Dec 14, 2026). The mark sits inside the maskable
+    // safe zone, so the same file serves as the maskable icon.
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-      { src: "/evvora-icon-1024.png", sizes: "1024x1024", type: "image/png", purpose: "any" },
     ],
   };
 }

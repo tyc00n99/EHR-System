@@ -32,7 +32,7 @@ export default async function PayPeriodPage({ searchParams }: PageProps<"/pay-pe
   const arrow = "flex size-8 items-center justify-center rounded-full text-[#68625A] transition-colors hover:bg-[#F6F6F7] hover:text-[#1A1816]";
   return (
     <>
-      <PageTopBar right={<AskAiPill label="Ask AI to reconcile hours" question={`Reconcile DSP hours paid against hours billed for the ${period.label} pay period. Which notes or holds explain the gap?`} />}>
+      <PageTopBar right={<AskAiPill label="Ask Vora to reconcile hours" question={`Reconcile DSP hours paid against hours billed for the ${period.label} pay period. Which notes or holds explain the gap?`} />}>
         <Crumbs items={[{ label: "Pay period", href: "/pay-period" }, { label: period.label }]} />
         <span className="ml-1 flex items-center">
           <Link href={`/pay-period?period=${prev.startDate}`} aria-label="Previous pay period" className={arrow}><ChevronLeft className="size-4" /></Link>
