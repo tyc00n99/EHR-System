@@ -32,14 +32,14 @@ export function contentHash(p: OutboundVisit): string {
  * Makes sure the aggregator holds this caregiver's current record before one of their visits goes.
  * Sends only when it never has, or when what it holds has changed. Returns a reason when it could not.
  */
-export async function ensureCaregiverSynced(ctx: EvvCtx, adapter: EvvAggregatorAdapter, staffId: string): Promise<{ ok: true } | { ok: false; outcome: SubmissionOutcome }> {
+export async function ensureCaregiverSynced(ctx: EvvCtx, adapter: EvvAggregatorAdapter, staffId: string, opts: { force?: boolean } = {}): Promise<{ ok: true } | { ok: false; outcome: SubmissionOutcome }> {
   if (!adapter.syncCaregiver) return { ok: true };
   const record = await buildCaregiver(ctx, staffId);
   if (!record) return { ok: false, outcome: { kind: "rejected", rejection: { category: "validation", vendorCode: null, message: "Caregiver not found.", retryable: false }, transport: "local" } };
   const environment = envOf();
   const hash = createHash("sha256").update(JSON.stringify(record)).digest("hex");
   const [row] = await ctx.db.select().from(schema.evvCaregiverSyncs).where(and(eq(schema.evvCaregiverSyncs.organizationId, ctx.orgId), eq(schema.evvCaregiverSyncs.staffId, staffId), eq(schema.evvCaregiverSyncs.aggregator, adapter.key), eq(schema.evvCaregiverSyncs.environment, environment))).limit(1);
-  if (row?.status === "synced" && row.payloadHash === hash) return { ok: true };
+  if (!opts.force && row?.status === "synced" && row.payloadHash === hash) return { ok: true };
   const outcome = await adapter.syncCaregiver(record);
   const now = ctx.now();
   const patch = outcome.kind === "accepted" || outcome.kind === "pending"

@@ -12,7 +12,7 @@ import { REASON_LABEL, type ReasonCode } from "./types";
 export interface ComplianceSummary {
   label: "Estimated internal compliance rate — not the official DHS determination";
   range: { from: string; to: string };
-  totals: { evvRequired: number; complete: number; compliant: number; noncompliant: number; incomplete: number; exemptLiveIn: number; pendingReview: number; manualOrCorrected: number; accepted: number; rejected: number; unsubmitted: number };
+  totals: { evvRequired: number; complete: number; compliant: number; noncompliant: number; incomplete: number; exemptLiveIn: number; pendingReview: number; manualOrCorrected: number; accepted: number; rejected: number; unsubmitted: number; awaitingPoll: number };
   estimatedCompliancePercent: number | null;
   byCaregiver: { staffId: string; name: string; required: number; compliant: number; percent: number | null }[];
   byService: { serviceCode: string; modifiers: string; required: number; compliant: number; percent: number | null }[];
@@ -41,6 +41,7 @@ export async function complianceSummary(ctx: EvvCtx, from: string, to: string): 
     accepted: required.filter((r) => r.visit.submissionStatus === "accepted" || r.visit.submissionStatus === "accepted_with_warning").length,
     rejected: required.filter((r) => ["rejected", "correction_required", "permanently_failed"].includes(r.visit.submissionStatus ?? "")).length,
     unsubmitted: complete.filter((r) => !r.visit.submissionStatus || ["queued", "retry_scheduled", "blocked"].includes(r.visit.submissionStatus)).length,
+    awaitingPoll: complete.filter((r) => r.visit.submissionStatus === "submitted" || r.visit.submissionStatus === "transmitting").length,
   };
   const group = <K extends string>(key: (r: (typeof rows)[number]) => K, extra: (r: (typeof rows)[number]) => Record<string, unknown>) => {
     const m = new Map<K, { required: number; compliant: number; extra: Record<string, unknown> }>();

@@ -6,6 +6,7 @@ import { listPeople, listStaff } from "@/db/queries";
 import { fmtDateRange } from "@/components/filter-pill";
 import { adapterFromEnv } from "@/evv/adapters";
 import { getPolicy, makeCtx } from "@/evv/context";
+import { closingMonthFor } from "@/evv/cutoff";
 import { DHS_EDIT_REASONS } from "@/evv/dhs-codes";
 import { simulateManualEditImpact } from "@/evv/impact";
 import { SUBMISSION } from "@/evv/labels";
@@ -33,6 +34,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 86_400_000;
 const isoAdd = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const monthLong = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 const shiftMonth = (ym: string, n: number) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
 const monthEnd = (ym: string) => isoAdd(`${shiftMonth(ym, 1)}-01`, -1);
 const QUEUE_KEYS = ["needsAttention", "rejected", "manualOrCorrected", "staffId", "serviceCode", "personId", "submissionGroup", "approachingDeadline", "openExceptionsOnly", "complianceStatus", "submissionStatus"];
@@ -191,12 +193,15 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
   // Compliance: the score, six months of trend, caregivers and edit codes.
   const endMonth = to.slice(0, 7);
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(endMonth, i - 5));
-  const [summary, trend, policy, edits] = await Promise.all([
+  const deadlineDay = (await getPolicy(ctx, "MN")).submissionDeadlineDay;
+  const closing = closingMonthFor(today, deadlineDay);
+  const [summary, trend, policy, edits, closingSummary] = await Promise.all([
     complianceSummary(ctx, from, to),
     Promise.all(months.map((m) => complianceSummary(ctx, `${m}-01`, monthEnd(m)).then((x) => ({ month: m, percent: x.estimatedCompliancePercent, totals: x.totals })))),
     getPolicy(ctx, "MN"),
     db.select({ staffId: schema.evvVisits.staffId, manual: schema.evvVisits.manualEntry, corrected: schema.evvVisits.corrected, code: schema.evvVisits.editReasonCode, status: schema.evvVisits.status, required: schema.evvVisits.evvRequired })
       .from(schema.evvVisits).where(and(eq(schema.evvVisits.organizationId, ctx.orgId), gte(schema.evvVisits.serviceDate, from), lte(schema.evvVisits.serviceDate, to), ne(schema.evvVisits.status, "voided"))),
+    complianceSummary(ctx, closing.from, closing.to),
   ]);
   const manualByStaff: Record<string, number> = {};
   const openByStaff: Record<string, number> = {};
@@ -215,7 +220,14 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
   const last = trend[trend.length - 1];
   const budget = simulateManualEditImpact({ currentCompliant: last.totals.compliant, currentExemptLiveIn: last.totals.exemptLiveIn, currentComplete: last.totals.complete, visitCurrentlyCountsAsCompliant: false, visitIsLiveInExempt: false, dhsMinPercent: policy.complianceThresholdPercent });
   const monthBuffer = last.totals.complete ? { monthLabel: monthName.format(new Date(`${last.month}-15T12:00:00Z`)), editsLeft: budget.manualEditsLeftNow, liveNeeded: budget.liveVisitsToReachFloor, floor: budget.floor } : null;
-  const extras: ComplianceExtras = { trend: trend.map(({ month, percent }) => ({ month, percent })), monthBuffer, manualByStaff, openByStaff, editCodes, due: submissionDeadlineFor(to, policy.submissionDeadlineDay), today };
+  const extras: ComplianceExtras = { trend: trend.map(({ month, percent }) => ({ month, percent })), monthBuffer, manualByStaff, openByStaff, editCodes, due: submissionDeadlineFor(to, policy.submissionDeadlineDay), today,
+    cutoff: {
+      monthLabel: monthLong.format(new Date(`${closing.month}-15T12:00:00Z`)), deadline: closing.deadline, deadlineDay, daysLeft: closing.daysLeft,
+      unsubmitted: closingSummary.totals.unsubmitted, rejected: closingSummary.totals.rejected, awaitingPoll: closingSummary.totals.awaitingPoll,
+      complete: closingSummary.totals.complete, accepted: closingSummary.totals.accepted,
+      approaching: summary.approachingDeadline.count,
+      canRun: hasEvvPermission(user, "evv.manage_integration"),
+    } };
   const keep = new URLSearchParams(Object.entries(sp).filter(([k, v]) => !["visit", "roster"].includes(k) && typeof v === "string") as [string, string][]);
   const withParam = (k: string, v: string) => { const q = new URLSearchParams(keep); q.set(k, v); return `/evv?${q}`; };
   const hrefs = { queue: `/evv?tab=queue&from=${from}&to=${to}`, roster: withParam("roster", "1"), dates: `from=${from}&to=${to}`, keep: keep.toString() };
