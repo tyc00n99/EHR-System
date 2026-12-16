@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { audited } from "@/db/audited";
 import { getVisitRecord } from "@/db/queries";
+import { syncIncidentForVisit } from "@/db/incidents";
 import { addAddendum, lockedMessage, signedLockMessage } from "@/billing/notes";
 import { aiConfigured, explainAiError } from "@/lib/ai/extract-agreement";
 import { requireAbility, requireUser } from "@/lib/auth";
@@ -147,6 +148,11 @@ export async function saveDocumentation(_prev: ActionState, fd: FormData): Promi
     // The rolling rule never blocks the signature that was just saved.
     try { if (await applyRollingRule(db, { userId: user.id }, v.staffId)) revalidatePath("/compliance"); }
     catch (err) { console.error("audit protection rule failed", err instanceof Error ? err.message : "unknown"); }
+  }
+  // A reported incident opens its report and the notices the office owes. Never blocks the save.
+  if (parseIncident(incidentNote).kind === "report") {
+    try { await syncIncidentForVisit(db, { userId: user.id }, v.id); revalidatePath("/attention"); }
+    catch (err) { console.error("incident sync failed", err instanceof Error ? err.message : "unknown"); }
   }
   revalidateVisit(v.id, v.personId);
   return { message: d.staffSign ? "Documentation signed and saved." : "Documentation saved." };

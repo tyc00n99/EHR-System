@@ -3097,3 +3097,67 @@ export const assistantSummaries = pgTable(
   },
   (t) => [index("assistant_summaries_user_idx").on(t.userId, t.createdAt)],
 );
+
+/**
+ * Incidents flagged on a service record (Dec 16, 2026). One report per visit, built from the
+ * caregiver's incident attestation (`visits.incident_note`); the notices are the people the agency
+ * has to tell within the deadline. Labels hold plain wording, never statute numbers.
+ */
+export const incidentReports = pgTable(
+  "incident_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    visitId: uuid("visit_id").notNull().references(() => visits.id, { onDelete: "cascade" }),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    reportedByStaffId: uuid("reported_by_staff_id").references(() => staff.id),
+    /** INC-2026-041: per agency, per year, in order of creation. */
+    incidentCode: text("incident_code").notNull(),
+    /** serious_injury | maltreatment | eumr | medication_error | other */
+    category: text("category").notNull().default("other"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    summary: text("summary").notNull(),
+    /** open | all_logged | closed */
+    status: text("status").notNull().default("open"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("incident_reports_visit_idx").on(t.visitId), uniqueIndex("incident_reports_code_idx").on(t.organizationId, t.incidentCode), index("incident_reports_person_idx").on(t.personId)],
+);
+
+export const incidentNotices = pgTable(
+  "incident_notices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    incidentId: uuid("incident_id").notNull().references(() => incidentReports.id, { onDelete: "cascade" }),
+    /** maarc | legal_rep | case_manager | licensing_review */
+    noticeType: text("notice_type").notNull(),
+    title: text("title").notNull(),
+    /** Plain timing or channel: "Due within 24 hours", "Phone call", "County portal". */
+    channelHint: text("channel_hint").notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    loggedAt: timestamp("logged_at", { withTimezone: true }),
+    loggedByUserId: uuid("logged_by_user_id").references(() => users.id),
+    method: text("method"),
+    referenceCode: text("reference_code"),
+    /** The notice as it stood before the last log, so Undo restores it exactly. */
+    previousSnapshot: jsonb("previous_snapshot").$type<Record<string, unknown>>(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("incident_notices_incident_idx").on(t.incidentId)],
+);
+
+/** Supervisor updates recorded after the notices went out. Insert-only. */
+export const incidentFollowUps = pgTable(
+  "incident_follow_ups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    incidentId: uuid("incident_id").notNull().references(() => incidentReports.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    ...timestamps,
+  },
+  (t) => [index("incident_follow_ups_incident_idx").on(t.incidentId)],
+);

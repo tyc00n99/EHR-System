@@ -1,0 +1,75 @@
+/* Statutory requirements margin (Dec 16, 2026). Plain CSS so the unlayered heading rules in
+   globals.css cannot resize these labels. Only transform, opacity and grid rows move. */
+
+:root {
+  --ease-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  --sm-eyebrow: #2d5a7b;
+  --sm-surface: #fafafa;
+}
+
+.sm-rail {
+  background: var(--sm-surface);
+  user-select: text;
+  line-height: 1.45;
+}
+
+.sm-eyebrow {
+  color: var(--sm-eyebrow);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sm-heading {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-strong);
+}
+
+.sm-num { font-variant-numeric: tabular-nums; }
+
+/* Expanding form: grid rows from 0fr to 1fr. Opening arrives over 190ms, closing leaves in 120ms. */
+.sm-expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 120ms var(--ease-out), opacity 120ms var(--ease-out);
+}
+.sm-expand[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 190ms var(--ease-arrive), opacity 190ms var(--ease-arrive);
+}
+.sm-expand > div { min-height: 0; overflow: hidden; }
+.sm-expand[data-instant="true"] { transition: none; }
+
+/* A notice settling into its logged state. */
+.sm-notice { transition: opacity 190ms var(--ease-arrive), transform 190ms var(--ease-arrive); }
+.sm-notice[data-pending="true"] { opacity: 0.6; }
+
+.sm-press { transition: transform 100ms var(--ease-out), background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
+.sm-press:active { transform: scale(0.97); }
+
+/* The flagged incident in the note links to the margin by colour. */
+.sm-callout {
+  box-shadow: inset 3px 0 0 var(--accent-clay);
+  background: var(--row-selected);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-expand, .sm-expand[data-open="true"], .sm-notice, .sm-press { transition: opacity 120ms linear; }
+  .sm-press:active { transform: none; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .sm-header { background: #ffffff !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+
+@media (prefers-contrast: more) {
+  .sm-rail { background: #ffffff; border-color: #6b6b6b !important; }
+  .sm-eyebrow { color: #1a3a52; }
+  .sm-muted { color: var(--text) !important; }
+  .sm-callout { box-shadow: inset 4px 0 0 var(--accent-clay-text); }
+}

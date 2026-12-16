@@ -40,7 +40,7 @@ function SectionHead({ n, title }: { n: number; title: string }) {
 
 export function RecordForm({
   visitId, personId, personFirst, medDate, locked, lockedLabel, aiReady = false, completed, manual,
-  supportOptions, skillsOptions, defaults, tasks, outcomes, meds, incident0, footer, evv, baselines = [], visitDay = "",
+  supportOptions, skillsOptions, defaults, tasks, outcomes, meds, incident0, footer, evv, baselines = [], visitDay = "", incidentCode,
 }: {
   visitId: string; personId: string; personFirst: string; medDate: string;
   locked: boolean; lockedLabel?: string | null; aiReady?: boolean; completed: boolean; manual: boolean;
@@ -52,7 +52,7 @@ export function RecordForm({
   incident0: FormIncident;
   footer: { entry: string; staff: string; staffTitle: string; renderingId: string; clientSigned: string | null; clientSignedAt: string | null; clientSignMethod: string | null; clientName: string; unsignedReason: string | null; supervisor: string };
   evv: { items: { k: string; v: string; ok: boolean }[]; verified: number; postSignEdits: number };
-  baselines?: AuditBaseline[]; visitDay?: string;
+  baselines?: AuditBaseline[]; visitDay?: string; incidentCode?: string;
 }) {
   const [state, submit, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     // Best-effort device location for the note history; never blocks the save.
@@ -300,7 +300,8 @@ export function RecordForm({
               <span className="ml-auto text-[13.5px] text-muted-foreground">Audit edits: {evv.postSignEdits} post-signing</span>
             </div>
             {incidentKind === "report" && (
-              <div className={cx("mt-3 grid gap-3 rounded-xl p-4 sm:grid-cols-2", SOFT)}>
+              <div className={cx("mt-3 grid gap-3 rounded-xl p-4 sm:grid-cols-2", incidentCode ? "sm-callout" : SOFT)} aria-describedby={incidentCode ? "incident-code" : undefined}>
+                {incidentCode && <div id="incident-code" className="sm-num text-[12.5px] font-medium text-clay-text sm:col-span-2">Incident {incidentCode}, see Required notices</div>}
                 <label className="grid gap-1 text-[13.5px] font-medium sm:col-span-2">What happened<Textarea name="incidentWhat" value={what} onChange={(ev) => setWhat(ev.target.value)} className="min-h-16 font-normal" /></label>
                 <label className="grid gap-1 text-[13.5px] font-medium sm:col-span-2">Immediate action taken<Textarea name="incidentAction" value={action} onChange={(ev) => setAction(ev.target.value)} className="min-h-14 font-normal" /></label>
                 <div className="grid gap-1 text-[13.5px] font-medium">Legal representative notified<DateTimeInput name="incidentLegalRep" />{incident0.legalRep && <span className="text-[12.5px] font-normal text-muted-foreground">On file: {incident0.legalRep}</span>}</div>

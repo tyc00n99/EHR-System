@@ -12,6 +12,7 @@ import { lockedMessage } from "@/billing/notes";
 import { fromLocalInput, toLocalInput } from "@/lib/format";
 import { computeUnits } from "@/lib/units";
 import { mirrorEdit, mirrorManualVisit, mirrorVoid } from "@/evv/bridge";
+import { syncIncidentForVisit } from "@/db/incidents";
 import { performClockIn, performClockOut, type ClockInInput, type ClockOutInput, type ClockResult } from "./clock-core";
 import { geocodeAddress } from "@/lib/geocode";
 import { activitiesFor, skillsFor } from "@/lib/templates";
@@ -248,6 +249,10 @@ export async function createManualNote(_prev: ActionState, fd: FormData): Promis
     });
     id = row.id;
     await mirrorManualVisit(row, user);
+    if (row.incidentNote) {
+      try { await syncIncidentForVisit(db, { userId: user.id }, row.id); }
+      catch (err) { console.error("incident sync failed", err instanceof Error ? err.message : "unknown"); }
+    }
   } catch (e) {
     return { message: e instanceof Error ? e.message : "Could not save the note." };
   }
