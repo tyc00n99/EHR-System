@@ -18,6 +18,7 @@ import { aiConfigured } from "@/lib/ai/extract-agreement";
 import { NotePreview } from "@/components/note-preview";
 import { Toaster } from "@/components/ui/sonner";
 import { gearGroups, type NavCounts } from "@/lib/nav";
+import { NavPane, NavPendingProvider, NavProgress } from "@/components/nav-pending";
 import { PipelineDrawer, PipelineSidebar, PipelineSidebarProvider, type PayPeriodCard, type PipelineCounts } from "@/components/pipeline-sidebar";
 import { cookies } from "next/headers";
 import { SIDEBAR_COOKIE, readDockPref } from "@/lib/sidebar-pref";
@@ -131,18 +132,22 @@ async function OfficeShell({ user, orgName, unread, palette, pipeline, gear, chi
     <ModulePanelProvider>
     <HubProvider homeOpen={false}>
     <PipelineSidebarProvider initial={dock}>
+    <NavPendingProvider>
     <PinnedWorkspaceProvider>
     <div className="app-frame flex h-screen overflow-hidden bg-white">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-page focus:p-3 focus:text-primary">Skip to content</a>
       <PipelineSidebar {...sidebar} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {/* 2px hairline, only when a switch is still pending after 150ms (nav-pending.tsx). */}
+        <NavProgress />
         <PipelineDrawer {...sidebar} />
         {/* Below lg a pinned record is a slim frosted bar here; lg and up it is the split on the right. */}
         <PinnedMobileBar />
         {/* ⌘K opens the Command + Ask Vora palette; the sidebar's Ask Vora row advertises it. */}
         <div className="sr-only"><CommandPalette entries={palette} office abilities={user.abilities} vora={aiConfigured()} /></div>
         <main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-white px-4 pb-24 pt-5 md:px-8 md:pt-6">
-          <div className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
+          {/* Dims softly while a slow switch is in flight; the outgoing page stays put, never a white wipe. */}
+          <NavPane>{children}</NavPane>
         </main>
       </div>
       {/* The pinned reference pane: its own scroll, kept across every route change on the left. */}
@@ -153,6 +158,7 @@ async function OfficeShell({ user, orgName, unread, palette, pipeline, gear, chi
       <Toaster position="top-right" richColors closeButton />
     </div>
     </PinnedWorkspaceProvider>
+    </NavPendingProvider>
     </PipelineSidebarProvider>
     </HubProvider>
     </ModulePanelProvider>

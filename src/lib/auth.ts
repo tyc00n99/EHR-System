@@ -142,8 +142,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   return loginRequired() ? null : await firstAdmin();
 });
 
-/** Redirects to /login when signed out. */
-export async function requireUser(): Promise<CurrentUser> {
+/**
+ * Redirects to /login when signed out. Memoised per request (React cache), so the layout and the
+ * page share one answer and never look the session up twice.
+ */
+export const requireUser = cache(async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) {
     const reason = sessionEnd().reason;
@@ -151,7 +154,7 @@ export async function requireUser(): Promise<CurrentUser> {
   }
   if (!mayUseApp(user.organizationStatus, user.isPlatformAdmin)) redirect("/suspended");
   return user;
-}
+});
 
 /** Redirects to /login when signed out, or home when the role lacks the ability (Settings → Roles decides). */
 export async function requireAbility(ability: Ability): Promise<CurrentUser> {

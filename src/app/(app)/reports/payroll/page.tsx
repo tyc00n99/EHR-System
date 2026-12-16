@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { getDb, schema } from "@/db";
+import { getDb, schema, withTenantRead } from "@/db";
 import { listPeriodBatches } from "@/db/payroll-batches";
 import { getPayRules } from "@/db/pay-queries";
 import { batchStatus, clearedOf, getPayrollSettings, payrollConnectionCards, payrollDirectory, userNames } from "@/db/payroll-queries";
@@ -24,6 +24,11 @@ export default async function PayrollPage({ searchParams }: PageProps<"/reports/
   const user = await requireAbility("view_pay");
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : null);
+  // Every read on this page runs in one scoped transaction (Dec 16, 2026), not one per query.
+  return withTenantRead(user.organizationId, () => payrollBody(user, sp, str));
+}
+
+async function payrollBody(user: Awaited<ReturnType<typeof requireAbility>>, sp: Awaited<PageProps<"/reports/payroll">["searchParams"]>, str: (k: string) => string | null) {
   const rules = await getPayRules();
   const period = payPeriodFromParam(str("period"), rules);
   const current = currentPayPeriod(rules);

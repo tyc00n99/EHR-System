@@ -1,4 +1,5 @@
 import { LinkButton } from "@/components/kit";
+import { withTenantRead } from "@/db";
 import { NotesTable } from "./notes-table";
 import { MySessions } from "./my-sessions";
 import { VisitSheet } from "./record/visit-sheet";
@@ -26,8 +27,11 @@ export default async function VisitsPage({ searchParams }: PageProps<"/visits">)
     return <MySessions staffId={user.staffId} openVisit={typeof sp.visit === "string" ? sp.visit : null} />;
   }
   const personId = typeof sp.person === "string" ? sp.person : undefined;
-  const person = personId ? await getPerson(personId) : null;
-  const vt = await buildVisitTable({ sp, personId, staffId: user.abilities.includes("edit_visits") ? undefined : (user.staffId ?? undefined) });
+  // Both reads at once, in one scoped transaction (Dec 16, 2026).
+  const [person, vt] = await withTenantRead(user.organizationId, () => Promise.all([
+    personId ? getPerson(personId) : null,
+    buildVisitTable({ sp, personId, staffId: user.abilities.includes("edit_visits") ? undefined : (user.staffId ?? undefined) }),
+  ]));
   const openVisit = typeof sp.visit === "string" ? sp.visit : null;
 
   const cur = currentPayPeriod(vt.rules), last = shiftPayPeriod(cur, -1, vt.rules);
