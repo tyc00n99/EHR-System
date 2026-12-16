@@ -26,7 +26,15 @@ export function normalizeScopes(raw: unknown): ShareScopes {
 }
 export const anyScope = (s: ShareScopes) => s.units || s.goals || s.notes || s.signOff;
 
-export interface ShareRecipient { role: ShareRole; name: string; email: string | null; phone: string | null; /** "Hennepin County" or the contact's relationship. */ detail: string | null }
+export interface ShareRecipient { role: ShareRole; name: string; email: string | null; phone: string | null; /** "Hennepin County" or the contact's relationship. */ detail: string | null; /** The contact's preferred language from their record, when there is one. */ language?: string | null }
+
+/**
+ * Languages a summary may be sent in (Dec 16, 2026, Tycoon): Somali only when the record says the
+ * client or the chosen recipient reads Somali. Everyone else gets English, and the composer hides the choice.
+ */
+export function shareLanguages(clientLanguage: string | null | undefined, recipientLanguage: string | null | undefined): ShareLang[] {
+  return clientLanguage === "so" || recipientLanguage === "so" ? ["en", "so"] : ["en"];
+}
 
 /** Everything the document can show, read from live records. The composer filters it by the switches. */
 export interface ShareData {

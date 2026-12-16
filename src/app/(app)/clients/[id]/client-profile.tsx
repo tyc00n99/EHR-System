@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { deleteProfileRow, saveProfileRow, type SectionKey } from "./profile-actions";
 import { AvailabilityEditor, type Schedule } from "./availability-editor";
 import type { ActionState } from "@/lib/validation";
+import { DICTATION_LANGUAGES, dictationLanguage } from "@/lib/languages";
 
 /**
  * The client Profile tab as a two-column dossier (Dec 9, 2026, Tycoon's spec): everything static
@@ -19,7 +20,7 @@ import type { ActionState } from "@/lib/validation";
  * authorizations live on Overview only, the activity library on Programming only.
  */
 
-export interface ContactRow { id: string; name: string; relationship: string; phone: string | null; email: string | null; notes: string | null; isPrimary: boolean; isLegalRepresentative: boolean }
+export interface ContactRow { id: string; name: string; relationship: string; phone: string | null; email: string | null; notes: string | null; isPrimary: boolean; isLegalRepresentative: boolean; preferredLanguage: string }
 export interface DiagnosisRow { id: string; icdCode: string; description: string; diagnosedOn: string | null; isPrimary: boolean }
 export interface LocationRow { id: string; type: string; label: string | null; address1: string | null; address2: string | null; city: string | null; state: string | null; zip: string | null; posCode: string; isDefault: boolean }
 export interface FundingRow { id: string; payer: string; waiver: string | null; memberId: string | null; priority: string; startDate: string; endDate: string | null; notes: string | null }
@@ -212,6 +213,7 @@ export function ClientProfile({ personId, manage, editHref, contacts, diagnoses,
                       <span className="text-[14px] text-[#68625A]">{c.relationship}</span>
                       {c.isPrimary && <Tag tone="primary">Primary</Tag>}
                       {c.isLegalRepresentative && <Tag tone="legal">Legal rep</Tag>}
+                      {c.preferredLanguage !== "en" && <span className="text-[13.5px] text-[#68625A]">Reads {dictationLanguage(c.preferredLanguage).englishName}</span>}
                     </div>
                     {(c.phone || c.email) && (
                       <div className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-[14px] text-[#1A1816]">
@@ -416,6 +418,7 @@ const FORMS: Record<SectionKey, { title: string; fields: FieldSpec[] }> = {
       { name: "relationship", label: "Relationship", required: true, placeholder: "Mother, sister, guardian…" },
       { name: "phone", label: "Phone number", half: true },
       { name: "email", label: "Email", half: true, type: "email" },
+      { name: "preferredLanguage", label: "Preferred language", type: "select", options: DICTATION_LANGUAGES.map((l) => [l.code, l.englishName]) },
       { name: "isPrimary", label: "Call this person first", type: "checkbox" },
       { name: "isLegalRepresentative", label: "Legal representative", type: "checkbox" },
       { name: "notes", label: "Notes", type: "textarea" },
@@ -491,7 +494,7 @@ function ProfileDrawer({ personId, section, row, onDone }: { personId: string; s
 
   const value = (n: string) => {
     const v = row?.[n];
-    if (v == null) return "";
+    if (v == null) return n === "preferredLanguage" ? "en" : "";
     if (v instanceof Date) return v.toISOString().slice(0, 10);
     return String(v);
   };

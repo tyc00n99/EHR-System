@@ -6,6 +6,7 @@ import { PERSON_STATUS, WAIVERS, type ActionState } from "@/lib/validation";
 import type { Person } from "@/db/schema";
 import { DateInput } from "@/components/date-input";
 import { MN_COUNTIES } from "@/lib/mn-counties";
+import { DICTATION_LANGUAGES } from "@/lib/languages";
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
 
@@ -39,9 +40,12 @@ export function PersonForm({ action, defaults, cancelHref, top, submitLabel = "S
                   <option value="undisclosed">Undisclosed</option>
                 </Select>
               </Field>
-              <Field label="PMI #" error={e.pmi} hint="8 digits" className="md:col-span-3"><Input name="pmi" inputMode="numeric" pattern="[0-9]{8}" defaultValue={d.pmi} required /></Field>
-              <Field label="Waiver program" error={e.waiverProgram} className="md:col-span-3">
+              <Field label="PMI #" error={e.pmi} hint="8 digits" className="md:col-span-2"><Input name="pmi" inputMode="numeric" pattern="[0-9]{8}" defaultValue={d.pmi} required /></Field>
+              <Field label="Waiver program" error={e.waiverProgram} className="md:col-span-2">
                 <Select name="waiverProgram" defaultValue={d.waiverProgram ?? "CADI"}>{WAIVERS.map((w) => <option key={w} value={w}>{w}</option>)}</Select>
+              </Field>
+              <Field label="Preferred language" error={e.preferredLanguage} className="col-span-2 md:col-span-2">
+                <Select name="preferredLanguage" defaultValue={d.preferredLanguage ?? "en"}>{DICTATION_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.englishName}</option>)}</Select>
               </Field>
             </div>
           </Card>

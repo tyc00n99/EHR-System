@@ -976,6 +976,7 @@ Tycoon's "3 winners" step 3. `/clients/[id]?tab=share` (needs `manage_people`) i
 - The public page resolves the link by token as the system, then runs everything inside the link's agency. Before the PIN it shows only the agency name. Signing writes an admin task (`share_signed`) for the coordinator. `/share/[token]/notes.pdf` serves the client-signed notes from the last 90 days; `/share/**` is in `PDF_ROUTE_GLOBS`.
 - Recipients come from the case manager on the client row and legal-representative contacts (plus `guardianName`). Somali strings are ours and need a native speaker's review; service names and outcome titles stay in English, which the Somali copy says.
 - Styles are `src/components/share/share.css` (rem type, transform/opacity motion, reduced-motion, reduced-transparency and more-contrast queries). No "245D", statute numbers or middots; `client-share.test.ts` checks the files.
+- **Somali only when a record says Somali** (Dec 16, 2026, Tycoon). `people.preferred_language` and `client_contacts.preferred_language` (migration `0079_client_language`, codes from `src/lib/languages.ts`, default `en`) are set on the client form and the contact drawer. `shareLanguages(client, recipient)` offers Somali only when either is `so`; otherwise the composer hides the Language control and sends English. `sendShareLink` and `saveShareSettings` re-check it from the records (`languageAllowed`), never from what the browser sends. The case manager has no language field, so for them Somali follows the client's record.
 
 # This is NOT the Next.js you know
 

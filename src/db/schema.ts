@@ -650,6 +650,8 @@ export const people = pgTable(
     dob: date("dob").notNull(),
     /** Sex recorded at birth. Nullable: rows created before this existed have none. */
     sexAtBirth: gender("sex_at_birth"),
+    /** Language the client reads (Dec 16, 2026): a code from src/lib/languages.ts. Decides whether a Share summary may be sent in Somali. */
+    preferredLanguage: varchar("preferred_language", { length: 10 }).notNull().default("en"),
     /** PMI number (PMI #), 8 digits. Goes to the aggregator and 837P loop 2010BA/NM109. */
     pmi: text("pmi").notNull(),
     waiverProgram: waiverProgram("waiver_program").notNull(),
@@ -1611,6 +1613,8 @@ export const clientContacts = pgTable(
     isPrimary: boolean("is_primary").notNull().default(false),
     /** True where the contact can make decisions, which changes who has to sign what. */
     isLegalRepresentative: boolean("is_legal_representative").notNull().default(false),
+    /** Language this contact reads (Dec 16, 2026): a code from src/lib/languages.ts. */
+    preferredLanguage: varchar("preferred_language", { length: 10 }).notNull().default("en"),
     notes: text("notes"),
     ...timestamps,
   },
