@@ -139,7 +139,9 @@ test("rate limiter: pure sliding window allows the limit, refuses the next, and 
 
 test("rate limiter: the shared table enforces the limit across instances and resets with the window", async () => {
   const rule: RateRule = { name: "test_shared", limit: 5, windowMs: 60_000 };
-  const t0 = Date.UTC(2026, 11, 14, 12, 0, 0);
+  // Anchored to the real clock: the limiter's random sweep deletes rows whose expiry is before
+  // now(), so a fixed past date could wipe the counter mid-test.
+  const t0 = Math.floor(Date.now() / rule.windowMs) * rule.windowMs;
   // Each call clears the in-memory copy, as a fresh serverless instance would have none.
   const call = async (subject: string, now: number) => { resetMemoryRateLimits(); return checkRate(rule, subject, { db: w.sys, now }); };
   for (let i = 0; i < 5; i++) assert.ok((await call("10.0.0.1", t0 + i * 1000)).ok, `call ${i + 1} allowed`);
