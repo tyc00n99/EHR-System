@@ -456,6 +456,8 @@ footer { padding: 90px 0 46px; }
   .wash { opacity: .3; }
 }
 </style>
+<link rel="stylesheet" href="/site/motion-bands.css">
+<script src="/site/motion-bands.js" defer></script>
 </head>
 <body>
 
@@ -479,9 +481,9 @@ footer { padding: 90px 0 46px; }
   <div class="nav-in">
     <a class="logo" href="/" aria-label="EVVora home"><svg viewBox="0 0 1360 360" width="83" height="22" role="img" aria-label="EVVora"><use href="#wm"/></svg></a>
     <div class="nav-links">
-      <a href="#tour">Product Tour</a>
+      <a href="#how-it-works">How it works</a>
       <a href="#problem">Problem</a>
-      <a href="#fix">How it works</a>
+      <a href="#fix">Walkthrough</a>
       <a href="#screens">245D Screens</a>
       <a href="#pricing">Pricing</a>
       <a href="#faq">FAQ</a>
@@ -494,7 +496,7 @@ footer { padding: 90px 0 46px; }
   </div>
 </nav>
 <div class="drawer" id="drawer">
-  <a href="#tour">Product Tour</a><a href="#problem">Problem</a><a href="#fix">How it works</a><a href="#screens">245D Screens</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="/login">Log in</a>
+  <a href="#how-it-works">How it works</a><a href="#problem">Problem</a><a href="#fix">Walkthrough</a><a href="#screens">245D Screens</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="/login">Log in</a>
   <button class="btn btn-ink" type="button" data-open-demo style="margin-top:14px">See it in action</button>
 </div>
 
@@ -515,7 +517,7 @@ footer { padding: 90px 0 46px; }
     <p class="lead hero-in d2">EVVora is the record Minnesota 245D agencies run on. Visits are verified, service notes stay honest, and claims leave for MN-ITS in minutes instead of a weekend.</p>
     <div class="ctas hero-in d3">
       <button class="btn btn-ink" type="button" data-open-demo>See it in action <span class="arr" aria-hidden="true">&rarr;</span></button>
-      <a class="btn btn-ghost" href="#tour">Watch the tour</a>
+      <a class="btn btn-ghost" href="#how-it-works">See how it works</a>
     </div>
     <div class="trust hero-in d4">
       <span><svg aria-hidden="true"><use href="#ck"/></svg>Built for Minnesota Chapter 245D</span>
@@ -528,72 +530,418 @@ footer { padding: 90px 0 46px; }
 </section>
 
 <!-- PRODUCT TOUR -->
-<section class="tour" id="tour" aria-label="Product tour">
-  <div class="tour-frame rv">
-    <div class="win">
-      <div class="win-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title" id="tour-title">evvora / clients / kevin nguyen</span><span class="win-tag" id="tour-tag">01 of 04</span></div>
-      <div class="shell">
-        <aside class="side" aria-hidden="true">
-          <div class="org"><i>N</i>Northstar Home Supports</div>
-          <a data-nav="clients"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c.6-2.6 2.6-4 5-4s4.4 1.4 5 4"/></svg>Clients</a>
-          <a data-nav="team"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5.5" cy="6" r="2"/><circle cx="11" cy="6" r="2"/><path d="M1.5 13.5c.5-2 2-3 4-3s3.5 1 4 3M9 10.6c.6-.4 1.2-.6 2-.6 2 0 3.5 1 4 3"/></svg>Team</a>
-          <a data-nav="schedule"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>Schedule</a>
-          <a data-nav="notes"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.5h6l3 3v10H4z"/><path d="M6.5 8h4M6.5 11h4"/></svg>Notes</a>
-          <a data-nav="evv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.5l5.5 2v4.2c0 3.2-2.3 5.8-5.5 6.8-3.2-1-5.5-3.6-5.5-6.8V3.5z"/><path d="M5.5 8l1.8 1.8L10.8 6"/></svg>EVV</a>
-          <a data-nav="billing"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="3.5" width="13" height="9" rx="2"/><path d="M1.5 6.5h13"/></svg>Billing</a>
-        </aside>
-        <div class="main">
-          <div class="scene on" id="sc-0" data-nav="clients" data-title="evvora / clients / kevin nguyen">
-            <div class="crumb">Clients, Kevin Nguyen</div>
-            <h4>Clock-out, IHS w/ training, 17 units</h4>
-            <div class="sc-grid">
-              <div class="tile pop p1"><div class="k">GPS at clock-out</div><div class="v">38 ft from the client's home</div><div style="margin-top:10px"><span class="chip ok">Location matched</span></div></div>
-              <div class="tile pop p2"><div class="k">Client signature</div><div class="v">Face ID or a private code</div>
-                <div class="tdots" aria-label="Signing code"><i>4</i><i>8</i><i>2</i><i>9</i><i>1</i><i>3</i></div></div>
-            </div>
-            <div class="bar-line pop p4"><span><b>Payroll hold cleared.</b> Signed by Kevin with his own code.</span><span class="chip ok">Ready to pay</span></div>
-          </div>
-          <div class="scene" id="sc-1" data-nav="notes" data-title="evvora / notes / ai and audit">
-            <div class="crumb">Notes, Kevin Nguyen, Dec 9</div>
-            <h4>EVVora AI drafts from what Emma marked</h4>
-            <div class="sc-grid">
-              <div class="tile pop p1"><div class="k">Caregiver bullets</div><ul class="bul"><li>picture schedule, 1 verbal prompt</li><li>8:30 meds per MAR</li><li>mailbox walk, curb reminder</li></ul></div>
-              <div class="tile pop p2"><div class="k">Draft, ready to sign</div><p class="prose" style="margin:6px 0 0">Kevin completed his morning routine with one verbal prompt and took his 8:30 medications as listed on the MAR.</p></div>
-            </div>
-            <div class="bar-line pop p3"><div class="mini-ring"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="none" stroke="#EEF0F2" stroke-width="7"/><circle class="arc" cx="32" cy="32" r="28" fill="none" stroke="#1F6B4A" stroke-width="7" stroke-linecap="round" stroke-dasharray="175.9"/></svg><div><b>97%</b> unique<div style="font-size:12.5px;color:var(--muted)">against the last 14 days of notes</div></div></div><span class="chip ok">Licensor-ready</span></div>
-          </div>
-          <div class="scene" id="sc-2" data-nav="evv" data-title="evvora / evv / hhax v2">
-            <div class="crumb">EVV, December</div>
-            <h4>HHAeXchange v2 compliance</h4>
-            <div class="tile pop p1" style="margin-top:16px"><div style="display:flex;align-items:baseline;gap:10px"><b class="num" style="font-size:38px;letter-spacing:-0.03em">96.4%</b><span class="chip ok">Above the 80% line</span></div><div class="meter"><i></i><span class="th"></span></div></div>
-            <div class="rows">
-              <div class="row pop p2"><div><b>Kevin N., Dec 9</b><div class="id">EVVMSID ~EVV-2026-118402</div></div><span class="chip ok">Accepted</span></div>
-              <div class="row pop p3"><div><b>Marcus D., Dec 8</b><div class="id">Reason 204 attached, original times kept</div></div><span class="chip ok">Accepted on resend</span></div>
-            </div>
-          </div>
-          <div class="scene" id="sc-3" data-nav="billing" data-title="evvora / billing / mn-its">
-            <div class="crumb">Billing, Nov 29 to Dec 12</div>
-            <h4>MN-ITS 837P batch</h4>
-            <div class="tabs" aria-hidden="true"><span>Queue</span><span id="tab-sent">Sent</span><span>Denials</span><span>Paid</span></div>
-            <div class="stats3">
-              <div class="tile pop p1"><div class="k">Claims</div><div class="v">48</div></div>
-              <div class="tile pop p2"><div class="k">Submitted</div><div class="v">$14,820</div></div>
-              <div class="tile pop p3"><div class="k">Elapsed</div><div class="v" id="tour-timer">00:00</div></div>
-            </div>
-            <div class="bar-line pop p4"><span>1 unsigned shift held back. Nothing bills without a signature.</span><span class="chip warn">1 held</span></div>
-          </div>
+<!-- BAND A: CONNECTED ECOSYSTEM HUB -->
+<section class="ev-hub" id="ecosystem" aria-labelledby="ev-hub-title">
+  <div class="ev-hub-wrap">
+    <h2 class="ev-hub-title" id="ev-hub-title">All your agency context, in one place.</h2>
+    <div class="ev-hub-pillars">
+      <div>
+        <h3 class="ev-hub-ptitle">Live EVV &amp; signatures</h3>
+        <p class="ev-hub-pdesc">Captures GPS clock-ins plus Apple and Android client Face ID sign-offs automatically.</p>
+      </div>
+      <div>
+        <h3 class="ev-hub-ptitle">Clean claims pipeline</h3>
+        <p class="ev-hub-pdesc">Matches HHAeXchange authorizations against notes before sending batches through Waystar to State Medicaid.</p>
+      </div>
+      <div>
+        <h3 class="ev-hub-ptitle">1-click payroll sync</h3>
+        <p class="ev-hub-pdesc">Closes verified pay periods straight into QuickBooks, Gusto and ADP without manual spreadsheets.</p>
+      </div>
+    </div>
+
+    <div class="ev-hub-stage" id="ev-hub-stage">
+      <svg class="ev-hub-fx" id="ev-hub-fx" aria-hidden="true" fill="none"></svg>
+
+      <!-- Left: connected sources -->
+      <div class="ev-hub-sources" aria-label="Connected systems">
+        <div class="ev-hub-src" data-hub-src="0" style="--ev-hub-c:#224B85">
+          <span class="ev-hub-logo" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 40 40" fill="none">
+              <circle cx="20" cy="7.5" r="3.4" fill="#224B85"/>
+              <path d="M12.5 13.5L27.5 32.5" stroke="#224B85" stroke-width="3.7" stroke-linecap="round"/>
+              <path d="M27.5 13.5L12.5 32.5" stroke="#224B85" stroke-width="3.7" stroke-linecap="round"/>
+              <circle cx="11.2" cy="22.8" r="2.4" fill="#F47D20"/>
+              <circle cx="28.8" cy="22.8" r="2.1" fill="#224B85"/>
+            </svg>
+          </span>
+          <span class="ev-hub-meta"><span class="ev-hub-name">HHAeXchange</span><span class="ev-hub-status"><span class="ev-hub-wait">Connecting…</span><span class="ev-hub-live ev-tnum">24 authorizations synced</span></span></span>
+          <span class="ev-hub-check" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.2L6.6 11.3L12.8 4.8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </div>
+
+        <div class="ev-hub-src" data-hub-src="1" style="--ev-hub-c:#F15A22">
+          <span class="ev-hub-logo" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 40 40" fill="none">
+              <polygon points="18.3,3.5 3.5,18.3 15.2,15.2" fill="#F15A22"/>
+              <polygon points="21.7,3.5 36.5,18.3 24.8,15.2" fill="#FF6B2B"/>
+              <polygon points="36.5,21.7 21.7,36.5 24.8,24.8" fill="#F15A22"/>
+              <polygon points="3.5,21.7 18.3,36.5 15.2,24.8" fill="#E04914"/>
+            </svg>
+          </span>
+          <span class="ev-hub-meta"><span class="ev-hub-name">Waystar</span><span class="ev-hub-status"><span class="ev-hub-wait">Connecting…</span><span class="ev-hub-live ev-tnum">$14,820 clean claims</span></span></span>
+          <span class="ev-hub-check" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.2L6.6 11.3L12.8 4.8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </div>
+
+        <div class="ev-hub-src" data-hub-src="2" style="--ev-hub-c:#2CA01C">
+          <span class="ev-hub-logo ev-hub-logo-trio" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="11" fill="#2CA01C"/>
+              <path d="M9.6 8.3A3.7 3.7 0 0 0 9.6 15.7V13.8A1.8 1.8 0 0 1 9.6 10.2V16.8H11.5V8.3H9.6ZM14.4 15.7A3.7 3.7 0 0 0 14.4 8.3V10.2A1.8 1.8 0 0 1 14.4 13.8V7.2H12.5V15.7H14.4Z" fill="#FFFFFF"/>
+            </svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="10" r="5" stroke="#F45D48" stroke-width="3"/>
+              <path d="M17 10V15.2C17 18.2 14.8 20.5 11.8 20.5C9.5 20.5 7.8 19.4 6.9 18" stroke="#F45D48" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M2.2 15.8L5.3 7.6H7.2L10.3 15.8M3.4 13.2H9.1" stroke="#D0271D" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M11.6 7.8H14C16 7.8 17.2 9.1 17.2 11.7C17.2 14.3 16 15.6 14 15.6H11.6V7.8Z" stroke="#D0271D" stroke-width="2.1" stroke-linejoin="round"/>
+              <path d="M18.8 15.8V7.8H21C22.4 7.8 23.2 8.7 23.2 10.1C23.2 11.5 22.4 12.4 21 12.4H18.8" stroke="#D0271D" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="ev-hub-meta"><span class="ev-hub-name">Payroll (QB, Gusto, ADP)</span><span class="ev-hub-status"><span class="ev-hub-wait">Connecting…</span><span class="ev-hub-live ev-tnum">38 staff timesheets</span></span></span>
+          <span class="ev-hub-check" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.2L6.6 11.3L12.8 4.8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </div>
+
+        <div class="ev-hub-src" data-hub-src="3" style="--ev-hub-c:#3DDC84">
+          <span class="ev-hub-logo ev-hub-logo-duo" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <path d="M15.65 12.76c-.02-2.25 1.84-3.34 1.92-3.39-1.05-1.53-2.68-1.74-3.25-1.76-1.37-.14-2.7.82-3.4.82-.71 0-1.79-.8-2.95-.78-1.5.02-2.9.88-3.67 2.23-1.58 2.74-.4 6.78 1.12 8.99.75 1.09 1.64 2.31 2.81 2.26 1.14-.05 1.57-.73 2.94-.73 1.37 0 1.76.73 2.95.71 1.22-.02 1.99-1.1 2.73-2.19.86-1.26 1.21-2.49 1.23-2.55-.03-.01-2.41-.93-2.43-3.61zM13.42 6.13c.62-.76 1.04-1.81.92-2.87-.89.04-1.98.59-2.62 1.34-.57.66-1.07 1.73-.94 2.76 1 .08 2.02-.48 2.64-1.23z" fill="#191919"/>
+            </svg>
+            <svg width="25" height="24" viewBox="0 0 24 24" fill="none">
+              <path d="M7.6 5.7L6.1 3.3C5.9 3 6.0 2.6 6.3 2.4C6.6 2.2 7.0 2.3 7.2 2.6L8.8 5.1C9.8 4.6 10.9 4.4 12 4.4C13.1 4.4 14.2 4.6 15.2 5.1L16.8 2.6C17.0 2.3 17.4 2.2 17.7 2.4C18.0 2.6 18.1 3.0 17.9 3.3L16.4 5.7C18.9 7.0 20.6 9.5 20.8 12.5H3.2C3.4 9.5 5.1 7.0 7.6 5.7Z" fill="#3DDC84"/>
+              <circle cx="8.6" cy="9.4" r="1.05" fill="#FFFFFF"/>
+              <circle cx="15.4" cy="9.4" r="1.05" fill="#FFFFFF"/>
+              <path d="M5.5 13.6H18.5V17.4C18.5 18.4 17.7 19.2 16.7 19.2H7.3C6.3 19.2 5.5 18.4 5.5 17.4V13.6Z" fill="#3DDC84"/>
+            </svg>
+          </span>
+          <span class="ev-hub-meta"><span class="ev-hub-name">Client Face ID</span><span class="ev-hub-status"><span class="ev-hub-wait">Connecting…</span><span class="ev-hub-live ev-tnum">10 client signatures</span></span></span>
+          <span class="ev-hub-check" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.2L6.6 11.3L12.8 4.8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </div>
+
+        <div class="ev-hub-src" data-hub-src="4" style="--ev-hub-c:#3F5B7A">
+          <span class="ev-hub-logo" aria-hidden="true">
+            <svg width="32" height="32" viewBox="0 0 40 40" fill="none">
+              <path d="M7 15.5L20 7.5L33 15.5" stroke="#3F5B7A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M11 18V29M17 18V29M23 18V29M29 18V29" stroke="#3F5B7A" stroke-width="3" stroke-linecap="round"/>
+              <path d="M7.5 33H32.5" stroke="#3F5B7A" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="20" cy="13" r="1.9" fill="#2CA01C"/>
+            </svg>
+          </span>
+          <span class="ev-hub-meta"><span class="ev-hub-name">State Medicaid</span><span class="ev-hub-status"><span class="ev-hub-wait">Connecting…</span><span class="ev-hub-live ev-tnum">835 ERA &amp; eligibility</span></span></span>
+          <span class="ev-hub-check" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.2L6.6 11.3L12.8 4.8" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </div>
+        <p class="ev-hub-foot">and every waiver payer you bill</p>
+      </div>
+
+      <!-- Center: Vora hub -->
+      <div class="ev-hub-core" id="ev-hub-core">
+        <svg class="ev-hub-orbits" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+          <circle class="ev-hub-orb o1" cx="100" cy="100" r="63" stroke="#224B85" stroke-width="2.3" stroke-dasharray="52 350" stroke-linecap="round"/>
+          <circle class="ev-hub-orb o2" cx="100" cy="100" r="72" stroke="#F15A22" stroke-width="2.2" stroke-dasharray="64 395" stroke-linecap="round"/>
+          <circle class="ev-hub-orb o3" cx="100" cy="100" r="81" stroke="#16A34A" stroke-width="2" stroke-dasharray="48 468" stroke-linecap="round"/>
+          <circle class="ev-hub-orb o4" cx="100" cy="100" r="90" stroke="#78BE21" stroke-width="1.8" stroke-dasharray="42 530" stroke-linecap="round"/>
+        </svg>
+        <div class="ev-hub-circle">
+          <svg class="ev-hub-vora" viewBox="0 0 100 100" fill="none" role="img" aria-label="Vora">
+            <path d="M15 23L35 67" stroke="#191916" stroke-width="22" stroke-linecap="round"/>
+            <path d="M85 23L60 78" stroke="#191916" stroke-width="22" stroke-linecap="round"/>
+            <path class="ev-hub-pulse" d="M49 20L49 32" stroke="#FF501B" stroke-width="12" stroke-linecap="round"/>
+          </svg>
         </div>
       </div>
-      <div class="tour-ctrl">
-        <button class="play" type="button" id="tour-play" aria-label="Pause tour"><svg width="12" height="12" viewBox="0 0 12 12" id="tour-ico" aria-hidden="true"><path d="M3 2v8M9 2v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-        <div class="ch" aria-label="Tour chapters">
-          <button class="on" type="button" data-ch="0">01 Clock-out</button>
-          <button type="button" data-ch="1">02 AI + Audit</button>
-          <button type="button" data-ch="2">03 HHAeXchange</button>
-          <button type="button" data-ch="3">04 MN-ITS &lt;5m</button>
+
+      <!-- Right: EVVora workspace -->
+      <div class="ev-hub-panel" aria-label="EVVora">
+        <div class="ev-hub-phead">
+          <span class="ev-hub-brand"><i class="ev-hub-bdot" aria-hidden="true"></i>EVVora</span>
+          <span class="ev-hub-state"><i aria-hidden="true"></i><span class="ev-hub-state-wait">Syncing context…</span><span class="ev-hub-state-live">All systems live</span></span>
+        </div>
+        <div class="ev-hub-grid">
+          <!-- Scheduling -->
+          <article class="ev-hub-card" data-hub-card="0" style="--ev-hub-c:#0D9488">
+            <div class="ev-hub-chead"><span class="ev-hub-ctitle"><i aria-hidden="true"></i>EVVora Scheduling</span><span class="ev-hub-cbadge">Vora cover</span></div>
+            <div class="ev-hub-cbody">
+              <div class="ev-hub-skel" aria-hidden="true"><i style="width:76%"></i><i style="width:60%"></i><i style="width:68%"></i></div>
+              <div class="ev-hub-ui ev-hub-sched">
+                <div class="ev-hub-hours ev-tnum"><span>Staff</span><span>9 AM</span><span>1 PM</span><span>5 PM</span></div>
+                <div class="ev-hub-lane"><span class="ev-hub-who">Amara O.</span><span class="ev-hub-track"><span class="ev-hub-shift ev-hub-shift-a"><span>Devon Brooks</span><span>IHS</span></span></span></div>
+                <div class="ev-hub-lane"><span class="ev-hub-who ev-hub-swap"><span class="ev-hub-x1">Open</span><span class="ev-hub-x2">Sam N.</span></span><span class="ev-hub-track"><span class="ev-hub-shift ev-hub-shift-open"><span>Needs cover</span><span class="ev-tnum">2–5 PM</span></span><span class="ev-hub-shift ev-hub-shift-done"><span>Clara Jensen</span><span class="ev-tnum">2–5 PM</span></span></span></div>
+                <div class="ev-hub-note ev-tnum"><span>48h overtime guard</span><span class="ev-hub-swap"><span class="ev-hub-x1">1 open slot</span><span class="ev-hub-x2 ev-hub-ok">10 / 10 filled</span></span></div>
+                <div class="ev-hub-pop" aria-hidden="true">
+                  <div class="ev-hub-pop-head"><span>Vora cover</span><span class="ev-tnum">Clara Jensen, 2–5 PM</span></div>
+                  <div class="ev-hub-pop-row"><span><b>Sam Nguyen</b><small class="ev-tnum">34h / 48h, 11 min drive</small></span><span class="ev-hub-assign"><span class="ev-hub-x1">Assign</span><span class="ev-hub-x2">Assigned</span></span></div>
+                </div>
+              </div>
+            </div>
+          </article>
+          <!-- Face ID -->
+          <article class="ev-hub-card" data-hub-card="1" style="--ev-hub-c:#16A34A">
+            <div class="ev-hub-chead"><span class="ev-hub-ctitle"><i aria-hidden="true"></i>Client Face ID</span><span class="ev-hub-cbadge">iOS &amp; Android</span></div>
+            <div class="ev-hub-cbody">
+              <div class="ev-hub-skel" aria-hidden="true"><i style="width:68%"></i><i style="width:82%"></i><i style="width:54%"></i></div>
+              <div class="ev-hub-ui ev-hub-fid">
+                <div class="ev-hub-fid-top"><span><b>Clara Jensen</b><small class="ev-tnum">IHS 2–5 PM sign-off</small></span>
+                  <span class="ev-hub-os" aria-hidden="true">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="#191919"><path d="M15.65 12.76c-.02-2.25 1.84-3.34 1.92-3.39-1.05-1.53-2.68-1.74-3.25-1.76-1.37-.14-2.7.82-3.4.82-.71 0-1.79-.8-2.95-.78-1.5.02-2.9.88-3.67 2.23-1.58 2.74-.4 6.78 1.12 8.99.75 1.09 1.64 2.31 2.81 2.26 1.14-.05 1.57-.73 2.94-.73 1.37 0 1.76.73 2.95.71 1.22-.02 1.99-1.1 2.73-2.19.86-1.26 1.21-2.49 1.23-2.55-.03-.01-2.41-.93-2.43-3.61zM13.42 6.13c.62-.76 1.04-1.81.92-2.87-.89.04-1.98.59-2.62 1.34-.57.66-1.07 1.73-.94 2.76 1 .08 2.02-.48 2.64-1.23z"/></svg>
+                    <svg width="14" height="13" viewBox="0 0 24 24" fill="#3DDC84"><path d="M7.6 5.7L6.1 3.3C5.9 3 6.0 2.6 6.3 2.4C6.6 2.2 7.0 2.3 7.2 2.6L8.8 5.1C9.8 4.6 10.9 4.4 12 4.4C13.1 4.4 14.2 4.6 15.2 5.1L16.8 2.6C17.0 2.3 17.4 2.2 17.7 2.4C18.0 2.6 18.1 3.0 17.9 3.3L16.4 5.7C18.9 7.0 20.6 9.5 20.8 12.5H3.2C3.4 9.5 5.1 7.0 7.6 5.7Z"/></svg>
+                  </span></div>
+                <div class="ev-hub-scan">
+                  <svg class="ev-hub-face" width="30" height="30" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                    <path d="M4 11V6.5C4 5.1 5.1 4 6.5 4H11M25 4H29.5C30.9 4 32 5.1 32 6.5V11M32 25V29.5C32 30.9 30.9 32 29.5 32H25M11 32H6.5C5.1 32 4 30.9 4 29.5V25" stroke="#1C1917" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M13 13V15.5M23 13V15.5M18 13V19C18 19.8 17.3 20.5 16.5 20.5H16M13.5 24C14.8 25.5 16.3 26.2 18 26.2C19.7 26.2 21.2 25.5 22.5 24" stroke="#1C1917" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                  <i class="ev-hub-beam" aria-hidden="true"></i>
+                  <span class="ev-hub-signed"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8.2L6.6 11.3L12.8 4.8" stroke="#15803D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Client signed</span>
+                </div>
+                <div class="ev-hub-bar"><i></i></div>
+                <div class="ev-hub-note ev-tnum"><span class="ev-hub-swap"><span class="ev-hub-x1">Waiting for Face ID…</span><span class="ev-hub-x2 ev-hub-ok">Signed by Clara Jensen</span></span><span class="ev-hub-ok">GPS 100%</span></div>
+              </div>
+            </div>
+          </article>
+          <!-- Billing -->
+          <article class="ev-hub-card" data-hub-card="2" style="--ev-hub-c:#F15A22">
+            <div class="ev-hub-chead"><span class="ev-hub-ctitle"><i aria-hidden="true"></i>EVVora Billing</span><span class="ev-hub-cbadge">Waystar EDI</span></div>
+            <div class="ev-hub-cbody">
+              <div class="ev-hub-skel" aria-hidden="true"><i style="width:74%"></i><i style="width:62%"></i><i style="width:70%"></i></div>
+              <div class="ev-hub-ui ev-hub-ws">
+                <div class="ev-hub-steps ev-tnum"><i class="ev-hub-steps-fill" aria-hidden="true"></i><span>Scrub 837P</span><span>277CA</span><span>Paid 835</span></div>
+                <div class="ev-hub-row ev-tnum"><span>Devon Brooks</span><span>$216.00</span><span class="ev-hub-tag"><span class="ev-hub-x1">Queued</span><span class="ev-hub-x2">Paid EFT</span></span></div>
+                <div class="ev-hub-row ev-tnum"><span>Clara Jensen</span><span>$179.60</span><span class="ev-hub-tag"><span class="ev-hub-x1">Queued</span><span class="ev-hub-x2">Paid EFT</span></span></div>
+                <div class="ev-hub-row ev-tnum"><span>Maren Solberg</span><span>$4,140.40</span><span class="ev-hub-tag"><span class="ev-hub-x1">Queued</span><span class="ev-hub-x2">Paid EFT</span></span></div>
+                <div class="ev-hub-note ev-tnum"><span class="ev-hub-swap"><span class="ev-hub-x1">Batch #418 staged</span><span class="ev-hub-x2 ev-hub-ok">835 ERA reconciled</span></span><b>$14,820</b></div>
+              </div>
+            </div>
+          </article>
+          <!-- Payroll -->
+          <article class="ev-hub-card" data-hub-card="3" style="--ev-hub-c:#2CA01C">
+            <div class="ev-hub-chead"><span class="ev-hub-ctitle"><i aria-hidden="true"></i>Payroll Close</span><span class="ev-hub-cbadge ev-tnum">Day 14 of 14</span></div>
+            <div class="ev-hub-cbody">
+              <div class="ev-hub-skel" aria-hidden="true"><i style="width:64%"></i><i style="width:78%"></i><i style="width:56%"></i></div>
+              <div class="ev-hub-ui ev-hub-pay">
+                <div class="ev-hub-note ev-tnum"><b>Nov 29–Dec 12</b><span>38 staff</span></div>
+                <div class="ev-hub-bar ev-hub-bar-ink"><i></i></div>
+                <div class="ev-hub-chips"><span style="--ev-hub-k:#2CA01C">QB</span><span style="--ev-hub-k:#F45D48">Gusto</span><span style="--ev-hub-k:#D0271D">ADP</span></div>
+                <div class="ev-hub-note ev-tnum"><span class="ev-hub-swap"><span class="ev-hub-x1">Ready to push</span><span class="ev-hub-x2 ev-hub-ok">1,248 hrs closed</span></span><span class="ev-hub-cta"><span class="ev-hub-x1">Close &amp; push</span><span class="ev-hub-x2">Pushed</span></span></div>
+              </div>
+            </div>
+          </article>
         </div>
       </div>
-      <div class="prog" aria-hidden="true"><i id="tour-prog"></i></div>
+
+      <button class="ev-hub-toggle" id="ev-hub-toggle" type="button" aria-label="Pause animation" aria-pressed="false">
+        <svg class="ev-hub-ipause" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2.2" y="1.8" width="2.4" height="8.4" rx="0.8"/><rect x="7.4" y="1.8" width="2.4" height="8.4" rx="0.8"/></svg>
+        <svg class="ev-hub-iplay" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 2L10 6L3 10V2Z"/></svg>
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- BAND B: DARK OBSIDIAN JOURNEY -->
+<section class="ev-journey" id="how-it-works" aria-labelledby="ev-journey-title">
+  <div class="ev-journey-wrap">
+    <header class="ev-journey-head">
+      <h2 id="ev-journey-title">Here’s how it works.</h2>
+      <p>One record, six stops, one paid claim.</p>
+    </header>
+
+    <div class="ev-journey-stage" id="ev-journey-stage">
+      <svg class="ev-journey-svg" viewBox="0 0 1120 1820" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="journeyGrad" x1="0" y1="108" x2="0" y2="1650" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#5BA8D6"/>
+            <stop offset="28%" stop-color="#6FC2B0"/>
+            <stop offset="56%" stop-color="#C8B26B"/>
+            <stop offset="80%" stop-color="#E88940"/>
+            <stop offset="100%" stop-color="#FF501B"/>
+          </linearGradient>
+        </defs>
+        <path class="ev-journey-track" d="M 150 108 C 150 245 520 215 520 355 L 520 535 C 520 685 130 645 130 805 C 130 965 960 930 960 1080 C 960 1235 130 1215 130 1380 C 95 1665 560 1605 560 1650"/>
+        <path id="activePath" class="ev-journey-active" d="M 150 108 C 150 245 520 215 520 355 L 520 535 C 520 685 130 645 130 805 C 130 965 960 930 960 1080 C 960 1235 130 1215 130 1380 C 95 1665 560 1605 560 1650" stroke="url(#journeyGrad)"/>
+        <g id="drawHead">
+          <circle class="ev-journey-halo" r="12" fill="#5BA8D6" opacity="0.28"/>
+          <circle class="ev-journey-core" r="4.8" fill="#5BA8D6" stroke="#FFFFFF" stroke-width="1.6"/>
+        </g>
+        <g id="ev-journey-sun" class="ev-journey-sun"></g>
+      </svg>
+
+      <svg class="ev-journey-rail" viewBox="0 0 32 720" preserveAspectRatio="none" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="ev-journey-rail-grad" x1="0" y1="0" x2="0" y2="720" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#5BA8D6"/>
+            <stop offset="28%" stop-color="#6FC2B0"/>
+            <stop offset="56%" stop-color="#C8B26B"/>
+            <stop offset="80%" stop-color="#E88940"/>
+            <stop offset="100%" stop-color="#FF501B"/>
+          </linearGradient>
+        </defs>
+        <path class="ev-journey-track" d="M 16 0 C 30 60 2 120 16 180 C 30 240 2 300 16 360 C 30 420 2 480 16 540 C 30 600 2 660 16 720" vector-effect="non-scaling-stroke"/>
+        <path class="ev-journey-rail-active" d="M 16 0 C 30 60 2 120 16 180 C 30 240 2 300 16 360 C 30 420 2 480 16 540 C 30 600 2 660 16 720" stroke="url(#ev-journey-rail-grad)" vector-effect="non-scaling-stroke"/>
+      </svg>
+
+      <div class="ev-journey-group" aria-hidden="true"><span>During the visit, caregiver app</span></div>
+
+      <!-- Stop 0 -->
+      <div class="ev-journey-node" data-x="150" data-y="108" style="left:150px;top:108px;--ev-journey-c:#5BA8D6" aria-hidden="true">★</div>
+      <article class="ev-journey-card" style="left:196px;top:38px;width:570px;--ev-journey-ui:290px">
+        <div>
+          <div class="ev-journey-kicker">Start here</div>
+          <h3>Service Agreement &amp; schedule</h3>
+          <p>The Service Agreement is loaded upfront, so 15-minute units and staff orientation are enforced automatically.</p>
+        </div>
+        <div class="ev-journey-ui">
+          <div class="ev-journey-top"><span class="ev-tnum">IHS T2031, Clara J.</span><span class="ev-journey-pill ok ev-tnum">28h left</span></div>
+          <div class="ev-journey-meter"><i class="ev-journey-units"></i></div>
+          <div class="ev-journey-shift"><span class="ev-tnum">Thu 2:00–6:00 PM, Amira H.</span><span class="ev-journey-okt">Oriented ✓</span></div>
+        </div>
+      </article>
+
+      <!-- Stop 1 -->
+      <div class="ev-journey-node" data-x="520" data-y="355" style="left:520px;top:355px;--ev-journey-c:#6FC2B0" aria-hidden="true">1</div>
+      <article class="ev-journey-card" style="left:564px;top:294px;width:526px;--ev-journey-ui:270px">
+        <div>
+          <h3>GPS clock-in &amp; tasks</h3>
+          <p>Punch time locks on tap, even offline with zero cell signal.</p>
+        </div>
+        <div class="ev-journey-ui">
+          <div class="ev-journey-top"><span class="ev-tnum ev-journey-gps"><i aria-hidden="true"></i>GPS 12 m, 8:02 AM</span><span class="ev-journey-pill warn">Offline queue</span></div>
+          <div class="ev-journey-task"><span>Care Plan, meal prep</span><i class="ev-journey-chk t1" aria-hidden="true">✓</i></div>
+          <div class="ev-journey-task"><span>Care Plan, mobility</span><i class="ev-journey-chk t2" aria-hidden="true">✓</i></div>
+        </div>
+      </article>
+
+      <!-- Stop 2 -->
+      <div class="ev-journey-node" data-x="520" data-y="535" style="left:520px;top:535px;--ev-journey-c:#7FC59B" aria-hidden="true">2</div>
+      <article class="ev-journey-card" style="left:564px;top:462px;width:526px;--ev-journey-ui:276px">
+        <div>
+          <h3>Voice note &amp; client Face ID</h3>
+          <p>The caregiver dictates the visit note; the client verifies with Face ID or their own signing code.</p>
+        </div>
+        <div class="ev-journey-ui">
+          <div class="ev-journey-top"><span class="ev-tnum">22s visit voice note</span><span class="ev-journey-wave-wrap"><span class="ev-journey-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="ev-tnum ev-journey-mut">00:22</span></span></div>
+          <div class="ev-journey-fid">
+            <div class="ev-journey-fbox" aria-hidden="true">
+              <svg class="ev-journey-fsvg" width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M9 9.5v1.3M15 9.5v1.3M12 9.5v2.7l-.8.5M9.5 15.2a3.4 3.4 0 0 0 5 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <i class="ev-journey-beam"></i>
+              <span class="ev-journey-fchk"><svg width="9" height="9" viewBox="0 0 12 12" fill="none"><path class="ev-journey-fpath" d="M2.5 6.2L5 8.7L9.5 3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </div>
+            <div class="ev-journey-fmeta">
+              <div class="ev-journey-ftitle"><span>Client Face ID</span><span class="ev-journey-fbadge"><span class="b1">Scanning…</span><span class="b2">Verified</span></span></div>
+              <div class="ev-journey-fstat">Matched, Clara J. ✓</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Stop 3 -->
+      <div class="ev-journey-node" data-x="130" data-y="805" style="left:130px;top:805px;--ev-journey-c:#C8B26B" aria-hidden="true">3</div>
+      <article class="ev-journey-card" style="left:176px;top:728px;width:616px;--ev-journey-ui:330px">
+        <div>
+          <h3>Auto-sync to HHAeXchange</h3>
+          <p>EVVora streams GPS, punch times and tasks straight into HHAeXchange, keeping your EVV Standing well past the 80% threshold.</p>
+        </div>
+        <div class="ev-journey-ui">
+          <div class="ev-journey-pipe">
+            <div class="ev-journey-pnode">
+              <span class="ev-journey-sq dark" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 100 100" fill="none">
+                  <path d="M15 23L35 67" stroke="#F8F6EF" stroke-width="22" stroke-linecap="round"/>
+                  <path d="M85 23L60 78" stroke="#F8F6EF" stroke-width="22" stroke-linecap="round"/>
+                  <path d="M49 20L49 32" stroke="#FF501B" stroke-width="14" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="ev-journey-ptext"><b>EVVora</b><small class="ev-tnum">#408</small></span>
+            </div>
+            <div class="ev-journey-bridge">
+              <span class="ev-journey-blabel">GPS + punch</span>
+              <span class="ev-journey-bwire"><i class="ev-journey-dash"></i><i class="ev-journey-pkt p1"></i><i class="ev-journey-pkt p2"></i><i class="ev-journey-pkt p3"></i></span>
+            </div>
+            <div class="ev-journey-pnode">
+              <span class="ev-journey-sq light" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 40 40" fill="none">
+                  <circle cx="20" cy="7.5" r="3.4" fill="#224B85"/>
+                  <path d="M12.5 13.5L27.5 32.5" stroke="#224B85" stroke-width="3.7" stroke-linecap="round"/>
+                  <path d="M27.5 13.5L12.5 32.5" stroke="#224B85" stroke-width="3.7" stroke-linecap="round"/>
+                  <circle cx="11.2" cy="22.8" r="2.4" fill="#F47D20"/>
+                  <circle cx="28.8" cy="22.8" r="2.1" fill="#224B85"/>
+                </svg>
+              </span>
+              <span class="ev-journey-ptext"><b>HHAeXchange</b><small class="ok">Matched ✓</small></span>
+            </div>
+          </div>
+          <div class="ev-journey-meter"><i class="ev-journey-evv"></i><span class="ev-journey-m80" aria-hidden="true"></span></div>
+          <div class="ev-journey-split"><span class="ev-tnum">EVV Standing <b>100.0%</b> (≥ 80%)</span><span class="ev-tnum ev-journey-okt">200 OK ✓</span></div>
+        </div>
+      </article>
+
+      <!-- Stop 4: Vora, card left of the node -->
+      <div class="ev-journey-node" data-x="960" data-y="1080" style="left:960px;top:1080px;--ev-journey-c:#E88940" aria-hidden="true">4</div>
+      <article class="ev-journey-card ev-journey-vora" style="left:250px;top:1002px;width:580px;--ev-journey-ui:318px">
+        <div>
+          <h3>Vora, your agency agent</h3>
+          <p>Finds oriented coverage, flags compliance gaps and clears claim blockers before billing.</p>
+        </div>
+        <div class="ev-journey-ui ev-journey-vui">
+          <div class="ev-journey-composer">
+            <svg class="ev-journey-vmark" width="16" height="16" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+              <path d="M15 23L35 67" stroke="currentColor" stroke-width="24" stroke-linecap="round"/>
+              <path d="M85 23L60 78" stroke="currentColor" stroke-width="24" stroke-linecap="round"/>
+              <path class="ev-journey-vpulse" d="M49 20L49 32" stroke="#FF501B" stroke-width="14" stroke-linecap="round"/>
+            </svg>
+            <span class="ev-journey-prompt ev-tnum">Cover Noah 2–6p &amp; scrub claims<i class="ev-journey-caret" aria-hidden="true"></i></span>
+            <span class="ev-journey-send" aria-hidden="true">↑</span>
+          </div>
+          <div class="ev-journey-action">
+            <span class="ev-journey-ameta"><b class="ev-tnum">Amira H., 36h/wk, oriented</b><small class="ev-tnum">0 OT, 13/13 creds, clean</small></span>
+            <span class="ev-journey-assign"><span class="a1">Assign Amira →</span><span class="a2">Assigned ✓</span></span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Stop 5 -->
+      <div class="ev-journey-node" data-x="130" data-y="1380" style="left:130px;top:1380px;--ev-journey-c:#F2692B" aria-hidden="true">5</div>
+      <article class="ev-journey-card" style="left:176px;top:1292px;width:630px;--ev-journey-ui:346px">
+        <div>
+          <h3>EVVora billing &amp; payroll</h3>
+          <p>Clean 837P batches route through Waystar to payers while verified pay periods push straight to payroll.</p>
+        </div>
+        <div class="ev-journey-ui">
+          <div class="ev-journey-top">
+            <span class="ev-journey-ws">
+              <span class="ev-journey-sq light sm" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 40 40" fill="none">
+                  <polygon points="18.3,3.5 3.5,18.3 15.2,15.2" fill="#F15A22"/>
+                  <polygon points="21.7,3.5 36.5,18.3 24.8,15.2" fill="#FF6B2B"/>
+                  <polygon points="36.5,21.7 21.7,36.5 24.8,24.8" fill="#F15A22"/>
+                  <polygon points="3.5,21.7 18.3,36.5 15.2,24.8" fill="#E04914"/>
+                </svg>
+              </span>
+              <span>Waystar 837P claims</span>
+            </span>
+            <span class="ev-journey-pill accent ev-tnum">837P live</span>
+          </div>
+          <div class="ev-journey-kpis">
+            <div><small>Ready</small><b class="ev-tnum">$190.10</b></div>
+            <div><small>Sent</small><b class="ev-tnum">$1.9k</b></div>
+            <div><small>Paid</small><b class="ev-tnum">$3.8k</b></div>
+          </div>
+          <div class="ev-journey-rev"><span class="ev-tnum">Clara J., T2031, $190.10</span><span class="ev-journey-okt">837P sent ✓</span></div>
+          <div class="ev-journey-pp">
+            <div class="ev-journey-top"><span>Pay period</span><span class="ev-tnum ev-journey-mut">Day 10 of 14</span></div>
+            <div class="ev-journey-meter"><i class="ev-journey-pay"></i></div>
+            <div class="ev-journey-split"><span class="ev-tnum">3 visits cleared</span><span class="ev-journey-okt">QB, Gusto ✓</span></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Finale -->
+      <div class="ev-journey-node ev-journey-fin" data-x="560" data-y="1650" style="left:560px;top:1650px;--ev-journey-c:#FF501B" aria-hidden="true">✓</div>
+      <div class="ev-journey-finale" id="ev-journey-finale">
+        <h3>Verified Care. Paid Faster.</h3>
+        <p>Every visit verified, every claim scrubbed, every dollar collected — automatically.</p>
+        <div class="ev-journey-chips"><span class="ev-tnum">100% EVV Match</span><span>Zero Denials</span><span>Audit-Ready</span></div>
+      </div>
     </div>
   </div>
 </section>
@@ -887,7 +1235,7 @@ footer { padding: 90px 0 46px; }
   <div class="wrap">
     <div class="fgrid">
       <div><a class="logo" href="/" aria-label="EVVora home"><svg viewBox="0 0 1360 360" width="91" height="24" role="img" aria-label="EVVora"><use href="#wm"/></svg></a><p>EVV, service notes and billing for Minnesota 245D home and community-based services.</p></div>
-      <div><h5>Product</h5><a href="#tour">Product tour</a><a href="#fix">How it works</a><a href="#screens">245D screens</a><a href="#pricing">Pricing</a></div>
+      <div><h5>Product</h5><a href="#how-it-works">How it works</a><a href="#fix">Walkthrough</a><a href="#screens">245D screens</a><a href="#pricing">Pricing</a></div>
       <div><h5>Clinical</h5><a href="/clinical">Service notes</a><a href="/clinical">Medication record</a><a href="/clinical">Client signature</a></div>
       <div><h5>Operations</h5><a href="/practice">Billing and claims</a><a href="/practice">EVV compliance</a><a href="/questions">Questions</a></div>
       <div><h5>Company</h5><a href="mailto:demo@evvora.com?subject=EVVora%20walkthrough">Book a walkthrough</a><a href="mailto:demo@evvora.com">Contact</a><a href="/login">Staff sign in</a></div>
@@ -957,46 +1305,6 @@ footer { padding: 90px 0 46px; }
     rx.classList.add("out");
     setTimeout(function () { ri = (ri + 1) % events.length; rt.textContent = events[ri][0]; rx.textContent = events[ri][1]; rx.classList.remove("out"); }, 360);
   }, 3200);
-
-  /* product tour */
-  var scenes = Array.prototype.slice.call(document.querySelectorAll(".scene"));
-  var chBtns = Array.prototype.slice.call(document.querySelectorAll(".ch button"));
-  var sideLinks = document.querySelectorAll(".side a");
-  var CH_MS = 6500, ch = 0, playing = !reduce, chStart = 0, elapsed = 0, visible = false, tourTimer = null;
-  function setChapter(i) {
-    ch = i; chStart = performance.now(); elapsed = 0;
-    scenes.forEach(function (s, k) { s.classList.toggle("on", k === i); });
-    chBtns.forEach(function (b, k) { b.classList.toggle("on", k === i); b.setAttribute("aria-pressed", k === i ? "true" : "false"); });
-    var navKey = scenes[i].getAttribute("data-nav");
-    sideLinks.forEach(function (a) { a.classList.toggle("on", a.getAttribute("data-nav") === navKey); });
-    $("tour-title").textContent = scenes[i].getAttribute("data-title");
-    $("tour-tag").textContent = "0" + (i + 1) + " of 04";
-    $("tab-sent").classList.toggle("on", i === 3);
-    if (tourTimer) { clearTimeout(tourTimer); tourTimer = null; }
-    $("tour-timer").textContent = "00:00";
-    if (i === 3) tourTimer = setTimeout(function () { countTo($("tour-timer"), 0, 222, 2200, fmtTime); }, reduce ? 0 : 1000);
-  }
-  function setPlay(p) {
-    playing = p;
-    $("tour-play").setAttribute("aria-label", p ? "Pause tour" : "Play tour");
-    $("tour-ico").innerHTML = p ? '<path d="M3 2v8M9 2v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' : '<path d="M3 1.5l7 4.5-7 4.5z" fill="currentColor"/>';
-    chStart = performance.now() - elapsed;
-  }
-  function tick(now) {
-    if (playing && visible) {
-      elapsed = now - chStart;
-      $("tour-prog").style.width = Math.min(100, elapsed / CH_MS * 100) + "%";
-      if (elapsed >= CH_MS) setChapter((ch + 1) % scenes.length);
-    } else { chStart = now - elapsed; }
-    requestAnimationFrame(tick);
-  }
-  chBtns.forEach(function (b, k) { b.addEventListener("click", function () { setChapter(k); $("tour-prog").style.width = "0%"; }); });
-  $("tour-play").addEventListener("click", function () { setPlay(!playing); });
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver(function (es) { visible = es[0].isIntersecting; }, { threshold: 0.3 }).observe($("tour"));
-  } else { visible = true; }
-  setChapter(0); setPlay(playing);
-  requestAnimationFrame(tick);
 
   /* walkthrough steps */
   var steps = Array.prototype.slice.call(document.querySelectorAll(".step"));

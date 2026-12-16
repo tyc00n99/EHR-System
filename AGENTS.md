@@ -947,6 +947,9 @@ Built to Tycoon's kit (`docs/design-refs/workspace-3a/` holds the screenshots). 
 - `requireUser` and `getOrganization` are React `cache`d. The list pages (clients, staff, scheduling, visits, compliance, evv, billing, payroll) run their reads inside `withTenantRead`; keep writes (e.g. `ensureBillingDefaults`, `travelPoints`) outside a burst, since a write holding a lock inside the burst can deadlock an audited transaction on another connection.
 - Measured locally (production build, PGlite): active pill moves in one frame (7 to 18ms), repeat switches paint in 30 to 43ms, cold switches 100 to 240ms, zero skeleton frames.
 
+## Home page hub and journey bands (December 16, 2026)
+Built to Tycoon's EVVora Site Motion Kit. `public/site/index.html` replaces the old product-tour window with two bands: `#ecosystem` (light hub: five connected systems, the Vora hub, a four-card EVVora workspace that animates on a loop while on screen, with a pause button) and `#how-it-works` (full-bleed #161614 S-curve journey of six stops and the "Verified Care. Paid Faster." finale, drawn by scroll; a vertical squiggle rail below 1140px). All their CSS is `public/site/motion-bands.css`, all JS `public/site/motion-bands.js` (defer); every class is `.ev-hub-*` or `.ev-journey-*` (plus `.ev-tnum`), never `.glow` or `.bp`. `?static` and reduced motion show the finished state with no motion. No "245D", "MN-ITS", DHS form numbers or the agency's name inside either band. The nav's old "How it works" link to `#fix` reads "Walkthrough" now. The tour CSS is left in the inline style unused.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
