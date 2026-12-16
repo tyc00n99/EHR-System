@@ -483,7 +483,6 @@ footer { padding: 90px 0 46px; }
     <div class="nav-links">
       <a href="#how-it-works">How it works</a>
       <a href="#problem">Problem</a>
-      <a href="#fix">Walkthrough</a>
       <a href="#screens">245D Screens</a>
       <a href="#pricing">Pricing</a>
       <a href="#faq">FAQ</a>
@@ -496,7 +495,7 @@ footer { padding: 90px 0 46px; }
   </div>
 </nav>
 <div class="drawer" id="drawer">
-  <a href="#how-it-works">How it works</a><a href="#problem">Problem</a><a href="#fix">Walkthrough</a><a href="#screens">245D Screens</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="/login">Log in</a>
+  <a href="#how-it-works">How it works</a><a href="#problem">Problem</a><a href="#screens">245D Screens</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><a href="/login">Log in</a>
   <button class="btn btn-ink" type="button" data-open-demo style="margin-top:14px">See it in action</button>
 </div>
 
@@ -1018,159 +1017,6 @@ footer { padding: 90px 0 46px; }
   </div>
 </section>
 
-<!-- GLACIER MIST BAND -->
-<section class="sec mist" id="fix">
-  <div class="wrap">
-    <div class="head-row rv">
-      <div>
-        <span class="eyebrow">The fix</span>
-        <h2 class="h2">One record from <em>clock-in to paid claim.</em></h2>
-      </div>
-      <p class="sub" style="margin:0">Five things EVVora does that a spreadsheet and three portals never will. Pick a step and try it.</p>
-    </div>
-
-    <div class="fix">
-      <div class="steps" id="steps" role="tablist" aria-label="EVVora walkthrough">
-        <div class="rail" aria-hidden="true"><i id="rail"></i></div>
-        <button class="step on" role="tab" aria-selected="true" aria-controls="pane-0" id="step-0" type="button"><span class="dot">01</span><span class="sn">Verify</span><h3>Face ID and the client's own signing code</h3><p>GPS is matched at clock-out, then the client signs with Face ID or a private code only they know. No signature, no payroll.</p></button>
-        <button class="step" role="tab" aria-selected="false" aria-controls="pane-1" id="step-1" type="button" tabindex="-1"><span class="dot">02</span><span class="sn">AI Assist</span><h3>245D AI that never invents a fact</h3><p>Caregiver bullets become objective prose linked to the CSSP and the MAR. Only what was marked goes in.</p></button>
-        <button class="step" role="tab" aria-selected="false" aria-controls="pane-2" id="step-2" type="button" tabindex="-1"><span class="dot">03</span><span class="sn">Audit Tracker</span><h3>Copy-paste caught before it's submitted</h3><p>Every draft is compared with the client's last 14 days of notes. Cloned text is held until it describes this visit.</p></button>
-        <button class="step" role="tab" aria-selected="false" aria-controls="pane-3" id="step-3" type="button" tabindex="-1"><span class="dot">04</span><span class="sn">HHAeXchange</span><h3>Automatic EVV compliance</h3><p>Visits go to the state aggregator at clock-out. Exceptions resend with the right reason code and the original clock times.</p></button>
-        <button class="step" role="tab" aria-selected="false" aria-controls="pane-4" id="step-4" type="button" tabindex="-1"><span class="dot">05</span><span class="sn">MN-ITS Billing</span><h3>An 837P batch in under five minutes</h3><p>Verified, signed shifts become scrubbed claim lines. Anything unsigned is set aside and the rest go out together.</p></button>
-      </div>
-
-      <div class="stage-wrap">
-        <div class="win">
-          <div class="win-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title" id="stage-title">evvora / clock-out</span><span class="win-tag" id="stage-tag">01 of 05</span></div>
-          <div class="panes">
-            <div class="pane on" id="pane-0" role="tabpanel" aria-labelledby="step-0">
-              <h4>Verify the visit</h4>
-              <div class="meta">IHS w/ training, Tue Dec 9, 8:00 AM to 12:15 PM, 17 units</div>
-              <div class="v-grid">
-                <div class="box v-card">
-                  <div class="k">Caregiver at clock-out</div>
-                  <div class="v">Emma J., GPS 38 ft from home</div>
-                  <div style="margin-top:10px"><span class="chip ok">Location matched</span></div>
-                  <div class="faceid" id="faceid" aria-hidden="true">
-                    <svg viewBox="0 0 92 92" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M8 26V16a8 8 0 0 1 8-8h10M66 8h10a8 8 0 0 1 8 8v10M84 66v10a8 8 0 0 1-8 8H66M26 84H16a8 8 0 0 1-8-8V66"/><path d="M32 34v6M60 34v6M46 36v16h-5M36 62c6 5 14 5 20 0"/></svg>
-                    <span class="sweep"></span>
-                  </div>
-                  <div class="flabel" id="faceid-label">Client signs with Face ID</div>
-                </div>
-                <div class="box v-card">
-                  <div class="k">Or the client's signing code</div>
-                  <div class="v">Only Kevin knows it</div>
-                  <div class="code" id="code" aria-label="Signing code"><span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="gap"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span></div>
-                  <div class="flabel" id="code-label">Nobody can type it for him</div>
-                </div>
-              </div>
-              <div class="box payroll"><span class="t" id="pay-t">Payroll hold: waiting for the client's signature</span><span class="chip warn" id="pay-chip">On hold</span></div>
-              <div class="act"><button class="btn btn-ink btn-sm" type="button" id="btn-face">Sign with Face ID</button><button class="btn btn-ghost btn-sm" type="button" id="btn-code">Enter code instead</button></div>
-            </div>
-
-            <div class="pane" id="pane-1" role="tabpanel" aria-labelledby="step-1">
-              <h4>Write the service note</h4>
-              <div class="meta">Emma's bullets from the shift, before EVVora AI</div>
-              <div class="box ai-in"><ul><li>morning routine w/ picture schedule, 1 verbal prompt</li><li>8:30 meds given per MAR, no refusals</li><li>walked to mailbox, needed reminder to stop at curb</li><li>made toast w/ hand-over-hand at the stove</li></ul></div>
-              <div class="box ai-out" aria-live="polite">
-                <div class="txt" id="ai-txt"><span style="color:var(--faint)">The narrative appears here.</span></div>
-                <div class="ai-tags" id="ai-tags"><span class="chip b">CSSP outcome 2</span><span class="chip b">MAR 8:30 matched</span><span class="chip b">17 units, 4.25 h</span><span class="chip ok">Objective language</span></div>
-              </div>
-              <div class="act"><button class="btn btn-ink btn-sm" type="button" id="btn-ai">Write the narrative</button><span class="hint">Nothing is added that Emma didn't mark.</span></div>
-            </div>
-
-            <div class="pane" id="pane-2" role="tabpanel" aria-labelledby="step-2">
-              <h4>Note audit tracker</h4>
-              <div class="meta">Compared with Kevin's notes from the last 14 days</div>
-              <div class="au">
-                <div class="box au-doc" id="au-doc">
-                  <span class="ln" id="au-1"><mark>Kevin had a good day and completed all tasks with staff support.</mark></span>
-                  <span class="ln" id="au-2"><mark>Staff assisted with ADLs and meals as needed.</mark></span>
-                  <span class="ln" id="au-3">Took 8:30 Lisinopril with water at the table.</span>
-                  <span class="ln" id="au-4"><mark>Kevin was in a good mood and had no behaviors.</mark></span>
-                </div>
-                <div class="box ring">
-                  <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50" fill="none" stroke="#EEF0F2" stroke-width="10"/><circle class="arc" id="au-arc" cx="60" cy="60" r="50" fill="none" stroke="#B3261E" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="263.9"/></svg>
-                  <div class="rnum"><span class="num" id="au-num">16%</span></div>
-                  <div class="rl" id="au-lab">unique, 84% overlaps prior shifts</div>
-                </div>
-              </div>
-              <div class="box au-status"><span style="font-size:14px;font-weight:600" id="au-st">Submission blocked until the note describes this visit</span><span class="chip bad" id="au-chip">Blocked</span></div>
-              <div class="act"><button class="btn btn-ink btn-sm" type="button" id="btn-au">Rewrite flagged lines</button><span class="hint">Rewritten from this shift's own facts.</span></div>
-            </div>
-
-            <div class="pane" id="pane-3" role="tabpanel" aria-labelledby="step-3">
-              <h4>EVV compliance, HHAeXchange v2</h4>
-              <div class="meta">December, all EVV-required visits</div>
-              <div class="box hx-top">
-                <div class="hx-big"><b id="hx-pct">94.2%</b><span class="chip ok">Above threshold</span></div>
-                <div class="hx-meter"><i id="hx-bar"></i><span class="th"></span><span class="thl">80% MN Stat. 256B.073</span></div>
-              </div>
-              <div class="hx-list">
-                <div class="hx-row"><div><div class="who">Kevin N., Dec 9</div><div class="id">EVVMSID ~EVV-2026-118402</div></div><span class="chip ok">Accepted</span></div>
-                <div class="hx-row"><div><div class="who">Ruth C., Dec 9</div><div class="id">EVVMSID ~EVV-2026-118397</div></div><span class="chip ok">Accepted</span></div>
-                <div class="hx-row ex" id="hx-ex"><div><div class="who">Marcus D., Dec 8</div><div class="id">Clock-out missing, original 2:00 PM to 6:00 PM</div></div>
-                  <div class="swap"><button class="btn btn-ink btn-sm now" type="button" id="btn-hx">Attach reason 204 and resend</button><span class="chip ok later">Accepted on resend</span></div></div>
-                <div class="hx-row"><div><div class="who">Hal L., Dec 8</div><div class="id">EVVMSID ~EVV-2026-118361</div></div><span class="chip ok">Accepted</span></div>
-              </div>
-              <div class="act" id="hx-act"><span class="hint">Clock times are kept as recorded. Only the reason code is added.</span></div>
-            </div>
-
-            <div class="pane" id="pane-4" role="tabpanel" aria-labelledby="step-4">
-              <h4>MN-ITS 837P batch</h4>
-              <div class="meta">Pay period Nov 29 to Dec 12, sent through Waystar</div>
-              <div class="bl-head">
-                <div class="box"><div class="k">Claims scrubbed</div><div class="v"><span id="bl-n">0</span> / 48</div></div>
-                <div class="box"><div class="k">Batch total</div><div class="v" id="bl-amt">$0.00</div></div>
-                <div class="box"><div class="k">Held</div><div class="v" id="bl-held">0</div></div>
-              </div>
-              <div class="bl-lines">
-                <div class="bl-line"><span class="hc">H2014:UC:U3</span><span class="bar"><i></i></span><span class="n">18 claims</span><span class="amt">$6,210.00</span></div>
-                <div class="bl-line"><span class="hc">S5135:UA</span><span class="bar"><i></i></span><span class="n">14 claims</span><span class="amt">$4,165.00</span></div>
-                <div class="bl-line"><span class="hc">H2015:U3</span><span class="bar"><i></i></span><span class="n">10 claims</span><span class="amt">$3,020.00</span></div>
-                <div class="bl-line"><span class="hc">S5150</span><span class="bar"><i></i></span><span class="n">5 claims</span><span class="amt">$1,425.00</span></div>
-                <div class="bl-line held" id="bl-heldrow"><span class="hc">S5135:UA</span><span class="bar"><i></i></span><span class="n">1 claim</span><span class="amt" style="color:var(--warn)">Unsigned</span></div>
-              </div>
-              <div class="box bl-foot"><span><span style="font-size:13px;color:var(--muted)">Elapsed</span> <span class="timer" id="bl-timer">00:00</span></span><span class="chip b" id="bl-chip">Ready to run</span></div>
-              <div class="act"><button class="btn btn-ink btn-sm" type="button" id="btn-bl">Run the batch</button><span class="hint">The unsigned shift waits. Nothing bills without a signature.</span></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="mq rv" aria-label="Payers and systems EVVora works with">
-      <div class="mq-label">Works with Minnesota DHS, the state aggregator and the managed care plans</div>
-      <div class="mq-track">
-        <span>MN-ITS 837P</span><span>HHAeXchange v2</span><span>MIWS</span><span>MICS</span><span>MINN</span><span>MIHH</span><span>BCMP</span>
-        <span aria-hidden="true">MN-ITS 837P</span><span aria-hidden="true">HHAeXchange v2</span><span aria-hidden="true">MIWS</span><span aria-hidden="true">MICS</span><span aria-hidden="true">MINN</span><span aria-hidden="true">MIHH</span><span aria-hidden="true">BCMP</span>
-        <span aria-hidden="true">MN-ITS 837P</span><span aria-hidden="true">HHAeXchange v2</span><span aria-hidden="true">MIWS</span><span aria-hidden="true">MICS</span><span aria-hidden="true">MINN</span><span aria-hidden="true">MIHH</span><span aria-hidden="true">BCMP</span>
-        <span aria-hidden="true">MN-ITS 837P</span><span aria-hidden="true">HHAeXchange v2</span><span aria-hidden="true">MIWS</span><span aria-hidden="true">MICS</span><span aria-hidden="true">MINN</span><span aria-hidden="true">MIHH</span><span aria-hidden="true">BCMP</span>
-      </div>
-      <div class="mq-track rev">
-        <span>HPMP</span><span>HHMP</span><span>MDMP</span><span>PWMP</span><span>SCMP</span><span>MOHP</span><span>ICMP</span>
-        <span aria-hidden="true">HPMP</span><span aria-hidden="true">HHMP</span><span aria-hidden="true">MDMP</span><span aria-hidden="true">PWMP</span><span aria-hidden="true">SCMP</span><span aria-hidden="true">MOHP</span><span aria-hidden="true">ICMP</span>
-        <span aria-hidden="true">HPMP</span><span aria-hidden="true">HHMP</span><span aria-hidden="true">MDMP</span><span aria-hidden="true">PWMP</span><span aria-hidden="true">SCMP</span><span aria-hidden="true">MOHP</span><span aria-hidden="true">ICMP</span>
-        <span aria-hidden="true">HPMP</span><span aria-hidden="true">HHMP</span><span aria-hidden="true">MDMP</span><span aria-hidden="true">PWMP</span><span aria-hidden="true">SCMP</span><span aria-hidden="true">MOHP</span><span aria-hidden="true">ICMP</span>
-      </div>
-    </div>
-
-    <div id="screens" style="margin-top:110px;scroll-margin-top:80px">
-      <div class="rv">
-        <span class="eyebrow">245D screens</span>
-        <h2 class="h2">The real product, <em>not a mockup.</em></h2>
-        <p class="sub">Screens from EVVora with a sample agency. The same record your office and caregivers use.</p>
-      </div>
-      <div class="screens">
-        <figure class="shot rv"><div class="win"><div class="win-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title">evvora / clients / overview</span></div><div class="img"><img src="/site/img/screen-record.jpg" width="2000" height="1083" loading="lazy" decoding="async" alt="EVVora client record showing authorizations with units left, the care team and the signing code"></div></div><figcaption><b>Client record.</b> Authorizations with units left, the care team and the signing code on one page.</figcaption></figure>
-        <figure class="shot rv"><div class="win"><div class="win-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title">evvora / clients / medication</span></div><div class="img"><img src="/site/img/screen-mar.jpg" width="1600" height="908" loading="lazy" decoding="async" alt="EVVora weekly medication administration record with given, refused and held marks and caregiver initials"></div></div><figcaption><b>Weekly MAR.</b> Given, refused, held or missed, with the initials of whoever recorded it.</figcaption></figure>
-        <figure class="shot rv"><div class="win"><div class="win-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title">evvora / notes / daily service note</span></div><div class="img"><img src="/site/img/screen-note.jpg" width="1600" height="1224" loading="lazy" decoding="async" alt="EVVora printed daily service note with narrative, supports, outcomes and medication administration"></div></div><figcaption><b>Daily service note.</b> The printed note a licensor reads, built from the visit itself.</figcaption></figure>
-        <figure class="shot rv"><div class="win"><div class="win-bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-title">evvora / notes</span></div><div class="img"><img src="/site/img/notes.jpg" width="1600" height="800" loading="lazy" decoding="async" alt="EVVora notes list with hours, unsigned flags and EVV status for each visit"></div></div><figcaption><b>Notes.</b> Every visit with its hours, signature and EVV status, filterable by period.</figcaption></figure>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- PRICING -->
 <section class="sec" id="pricing">
   <div class="wrap">
@@ -1235,7 +1081,7 @@ footer { padding: 90px 0 46px; }
   <div class="wrap">
     <div class="fgrid">
       <div><a class="logo" href="/" aria-label="EVVora home"><svg viewBox="0 0 1360 360" width="91" height="24" role="img" aria-label="EVVora"><use href="#wm"/></svg></a><p>EVV, service notes and billing for Minnesota 245D home and community-based services.</p></div>
-      <div><h5>Product</h5><a href="#how-it-works">How it works</a><a href="#fix">Walkthrough</a><a href="#screens">245D screens</a><a href="#pricing">Pricing</a></div>
+      <div><h5>Product</h5><a href="#how-it-works">How it works</a><a href="#screens">245D screens</a><a href="#pricing">Pricing</a></div>
       <div><h5>Clinical</h5><a href="/clinical">Service notes</a><a href="/clinical">Medication record</a><a href="/clinical">Client signature</a></div>
       <div><h5>Operations</h5><a href="/practice">Billing and claims</a><a href="/practice">EVV compliance</a><a href="/questions">Questions</a></div>
       <div><h5>Company</h5><a href="mailto:demo@evvora.com?subject=EVVora%20walkthrough">Book a walkthrough</a><a href="mailto:demo@evvora.com">Contact</a><a href="/login">Staff sign in</a></div>
@@ -1305,139 +1151,6 @@ footer { padding: 90px 0 46px; }
     rx.classList.add("out");
     setTimeout(function () { ri = (ri + 1) % events.length; rt.textContent = events[ri][0]; rx.textContent = events[ri][1]; rx.classList.remove("out"); }, 360);
   }, 3200);
-
-  /* walkthrough steps */
-  var steps = Array.prototype.slice.call(document.querySelectorAll(".step"));
-  var panes = Array.prototype.slice.call(document.querySelectorAll(".pane"));
-  var titles = ["evvora / clock-out", "evvora / notes / ai", "evvora / notes / audit", "evvora / evv / hhax v2", "evvora / billing / mn-its"];
-  function show(i, focus) {
-    steps.forEach(function (s, k) { var on = k === i; s.classList.toggle("on", on); s.classList.toggle("done", k < i); s.setAttribute("aria-selected", on ? "true" : "false"); s.tabIndex = on ? 0 : -1; });
-    panes.forEach(function (p, k) { p.classList.toggle("on", k === i); });
-    $("rail").style.height = ((i + 1) / steps.length * 100) + "%";
-    $("stage-title").textContent = titles[i];
-    $("stage-tag").textContent = "0" + (i + 1) + " of 05";
-    if (focus) steps[i].focus();
-  }
-  steps.forEach(function (s, k) {
-    s.addEventListener("click", function () { show(k); });
-    s.addEventListener("keydown", function (e) {
-      var n = null;
-      if (e.key === "ArrowDown" || e.key === "ArrowRight") n = (k + 1) % steps.length;
-      if (e.key === "ArrowUp" || e.key === "ArrowLeft") n = (k - 1 + steps.length) % steps.length;
-      if (n !== null) { e.preventDefault(); show(n, true); }
-    });
-  });
-  show(0);
-
-  /* 01 verify */
-  var face = $("faceid"), faceL = $("faceid-label"), codeEl = $("code"), codeL = $("code-label");
-  var payT = $("pay-t"), payC = $("pay-chip"), bFace = $("btn-face"), bCode = $("btn-code"), verifying = false, verified = false;
-  function cleared(how) { payT.textContent = "Signed by the client " + how + ". Payroll hold cleared."; payC.textContent = "Cleared"; payC.className = "chip ok"; bFace.textContent = "Reset"; bFace.disabled = false; verifying = false; verified = true; }
-  function resetVerify() {
-    face.className = "faceid"; faceL.textContent = "Client signs with Face ID";
-    codeEl.querySelectorAll(".slot").forEach(function (s) { s.textContent = ""; s.classList.remove("f"); });
-    codeL.textContent = "Nobody can type it for him";
-    payT.textContent = "Payroll hold: waiting for the client's signature"; payC.textContent = "On hold"; payC.className = "chip warn";
-    bFace.textContent = "Sign with Face ID"; bCode.disabled = false; verified = false;
-  }
-  bFace.addEventListener("click", function () {
-    if (verified) { resetVerify(); return; }
-    if (verifying) return; verifying = true; bFace.disabled = true; bCode.disabled = true;
-    face.className = "faceid scan"; faceL.textContent = "Kevin looks at the phone";
-    setTimeout(function () { face.className = "faceid ok"; faceL.textContent = "Face ID matched Kevin's passkey"; cleared("with Face ID"); }, reduce ? 50 : 2300);
-  });
-  bCode.addEventListener("click", function () {
-    if (verifying || verified) return; verifying = true; bFace.disabled = true; bCode.disabled = true;
-    var digits = ["4", "8", "2", "9", "1", "3"], slots = codeEl.querySelectorAll(".slot"), i = 0;
-    codeL.textContent = "Kevin enters his code";
-    (function next() {
-      if (i < digits.length) {
-        var s = slots[i]; s.textContent = digits[i]; s.classList.add("f");
-        (function (el) { setTimeout(function () { el.textContent = "•"; }, reduce ? 0 : 350); })(s);
-        i++; setTimeout(next, reduce ? 0 : 260);
-      } else { setTimeout(function () { codeL.textContent = "Code matched"; cleared("with his signing code"); }, reduce ? 0 : 450); }
-    })();
-  });
-
-  /* 02 AI */
-  var aiText = "Kevin completed his morning routine using his picture schedule and needed one verbal prompt to move from dressing to grooming. At 8:30 he took his scheduled medications as listed on the MAR with no refusals. He walked to the mailbox with staff, which supports CSSP outcome 2, and needed one reminder to stop at the curb before crossing. In the kitchen he made toast with hand-over-hand support at the stove. 17 units (4.25 hours) of IHS w/ training were provided.";
-  var aiBtn = $("btn-ai"), aiOut = $("ai-txt"), aiTags = $("ai-tags"), aiBusy = false, aiDone = false;
-  aiBtn.addEventListener("click", function () {
-    if (aiBusy) return;
-    if (aiDone) { aiOut.innerHTML = '<span style="color:var(--faint)">The narrative appears here.</span>'; aiTags.classList.remove("on"); aiBtn.textContent = "Write the narrative"; aiDone = false; return; }
-    aiBusy = true; aiBtn.disabled = true;
-    function done() { aiTags.classList.add("on"); aiBtn.textContent = "Reset"; aiBtn.disabled = false; aiBusy = false; aiDone = true; }
-    if (reduce) { aiOut.textContent = aiText; done(); return; }
-    aiOut.innerHTML = '<span id="ai-s"></span><span class="cur"></span>';
-    var span = $("ai-s"), n = 0;
-    var t = setInterval(function () { n += 3; span.textContent = aiText.slice(0, n); if (n >= aiText.length) { clearInterval(t); aiOut.textContent = aiText; done(); } }, 16);
-  });
-
-  /* 03 audit */
-  var auBtn = $("btn-au"), auDone = false;
-  var auFixed = {
-    "au-1": "Kevin finished his picture-schedule routine with one verbal prompt between dressing and grooming.",
-    "au-2": "He made toast with hand-over-hand support at the stove and ate at the table.",
-    "au-4": "He laughed while sorting the mail and asked twice when his sister would visit."
-  };
-  var auOrig = {}; Object.keys(auFixed).forEach(function (k) { auOrig[k] = $(k).innerHTML; });
-  function ringTo(pct, color) { $("au-arc").style.strokeDashoffset = String(314.16 * (1 - pct / 100)); $("au-arc").style.stroke = color; }
-  auBtn.addEventListener("click", function () {
-    var num = $("au-num");
-    if (auDone) {
-      Object.keys(auOrig).forEach(function (k) { $(k).innerHTML = auOrig[k]; });
-      $("au-doc").classList.remove("fixed"); ringTo(16, "#B3261E"); num.textContent = "16%";
-      $("au-lab").textContent = "unique, 84% overlaps prior shifts";
-      $("au-st").textContent = "Submission blocked until the note describes this visit";
-      $("au-chip").textContent = "Blocked"; $("au-chip").className = "chip bad";
-      auBtn.textContent = "Rewrite flagged lines"; auDone = false; return;
-    }
-    Object.keys(auFixed).forEach(function (k) { $(k).innerHTML = "<mark>" + auFixed[k] + "</mark>"; });
-    $("au-doc").classList.add("fixed"); ringTo(97, "#1F6B4A");
-    countTo(num, 16, 97, 1200, function (v) { return Math.round(v) + "%"; });
-    $("au-lab").textContent = "unique and licensor-ready";
-    $("au-st").textContent = "Ready to sign and submit";
-    $("au-chip").textContent = "Cleared"; $("au-chip").className = "chip ok";
-    auBtn.textContent = "Reset"; auDone = true;
-  });
-
-  /* 04 hhax */
-  var hxBtn = $("btn-hx"), hxReset = null;
-  hxBtn.addEventListener("click", function () {
-    hxBtn.disabled = true; $("hx-ex").classList.add("sent"); $("hx-bar").style.width = "96.4%";
-    countTo($("hx-pct"), 94.2, 96.4, 1100, function (v) { return v.toFixed(1) + "%"; });
-    if (!hxReset) {
-      hxReset = document.createElement("button"); hxReset.type = "button"; hxReset.className = "btn btn-ghost btn-sm"; hxReset.textContent = "Reset";
-      hxReset.addEventListener("click", function () { $("hx-ex").classList.remove("sent"); $("hx-bar").style.width = "94.2%"; $("hx-pct").textContent = "94.2%"; hxBtn.disabled = false; hxReset.remove(); hxReset = null; });
-      setTimeout(function () { if (hxReset) $("hx-act").prepend(hxReset); }, reduce ? 0 : 1200);
-    }
-  });
-
-  /* 05 billing */
-  var blBtn = $("btn-bl"), blRunning = false, blDone = false;
-  var bars = Array.prototype.slice.call(document.querySelectorAll("#pane-4 .bl-line:not(.held) .bar i"));
-  var heldRow = $("bl-heldrow"), heldBar = heldRow.querySelector(".bar i");
-  function resetBilling() {
-    bars.forEach(function (b) { b.style.width = "0"; }); heldBar.style.width = "0"; heldRow.style.opacity = "";
-    $("bl-n").textContent = "0"; $("bl-amt").textContent = "$0.00"; $("bl-held").textContent = "0"; $("bl-timer").textContent = "00:00";
-    $("bl-chip").textContent = "Ready to run"; $("bl-chip").className = "chip b"; blBtn.textContent = "Run the batch"; blDone = false;
-  }
-  blBtn.addEventListener("click", function () {
-    if (blRunning) return;
-    if (blDone) { resetBilling(); return; }
-    blRunning = true; blBtn.disabled = true; $("bl-chip").textContent = "Scrubbing"; $("bl-chip").className = "chip warn";
-    var dur = reduce ? 10 : 3400, t0 = performance.now();
-    bars.forEach(function (b, i) { setTimeout(function () { b.style.width = "100%"; }, reduce ? 0 : i * 600); });
-    setTimeout(function () { heldRow.style.opacity = "1"; heldBar.style.width = "100%"; $("bl-held").textContent = "1"; }, reduce ? 0 : 2500);
-    (function f(now) {
-      var p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 2);
-      $("bl-n").textContent = String(Math.round(48 * e));
-      $("bl-amt").textContent = fmtMoney(14820 * e);
-      $("bl-timer").textContent = fmtTime(222 * p);
-      if (p < 1) requestAnimationFrame(f);
-      else { $("bl-timer").textContent = "03:42"; $("bl-chip").textContent = "Submitted in under 5 min"; $("bl-chip").className = "chip ok"; blBtn.textContent = "Reset"; blBtn.disabled = false; blRunning = false; blDone = true; }
-    })(t0);
-  });
 
   /* pricing */
   var range = $("pr-range");
