@@ -6,7 +6,8 @@ import { MoreVertical } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { prefetchNoteBytes } from "@/components/note-bytes";
 import { cx } from "@/components/kit";
-import { fmtElapsed, fmtRange, fmtSpan, fmtTime, hourLabel, hours1, LOW_UNITS, NEAR_CAP, WEEK_CAP, type SchedRow, type SchedShift } from "./schedule-types";
+import { fmtElapsed, fmtRange, fmtSpan, fmtTime, hourLabel, hours1, LOW_UNITS, type SchedRow, type SchedShift } from "./schedule-types";
+import { fmtMoneyShort } from "@/lib/schedule-overtime";
 import type { TipHandlers } from "./shift-tip";
 import s from "./schedule.module.css";
 
@@ -43,6 +44,23 @@ export function useWarmNotes(events: { status: string; visitId?: string | null }
 
 export interface Pick { shift: SchedShift; el: HTMLElement }
 
+/** A scheduled shift past the weekly overtime line: "$62 OT", or "2.5h OT" when dollars are hidden. */
+const otLabel = (sh: SchedShift) => (sh.status !== "scheduled" || sh.overtimeHours <= 0 ? null : sh.preventableOtCost != null ? `${fmtMoneyShort(sh.preventableOtCost)} OT` : `${hours1(sh.overtimeHours)}h OT`);
+const otAria = (sh: SchedShift) => { const l = otLabel(sh); return l ? `, ${sh.overtimeHours} overtime hours${sh.preventableOtCost != null ? `, ${fmtMoneyShort(sh.preventableOtCost)} premium` : ""}` : ""; };
+
+/**
+ * Weekly hours against the agency's overtime line: a 3px track whose fill scales from the left
+ * (transform only, 280ms), espresso at straight time, amber past the line.
+ */
+export function CapacityBar({ hours, line, label }: { hours: number; line: number; label: string }) {
+  const scale = Math.max(0, Math.min(1, hours / line));
+  return (
+    <div className={s.capTrack} role="meter" aria-valuemin={0} aria-valuemax={line} aria-valuenow={Math.round(hours * 10) / 10} aria-label={label}>
+      <div className={s.capFill} data-over={hours > line} style={{ transform: `scaleX(${scale})` }} />
+    </div>
+  );
+}
+
 const CAT: Record<string, string> = { ihs: s.ihs, hm: s.hm, respite: s.respite, other: s.other };
 const catClass = (sh: SchedShift) => (sh.open ? s.open : CAT[sh.category] ?? s.other);
 
@@ -65,8 +83,9 @@ const rubber = (x: number, d = 110) => Math.sign(x) * (1 - 1 / ((Math.abs(x) * 0
 const ROW_LANE = 58;
 
 export function DayTimeline({
-  rows, shifts, group, filter, startHour, endHour, isToday, nowMin, selectedId, canManage, onPick, onMove, onLiveDrag, tip,
+  rows, shifts, group, filter, startHour, endHour, isToday, nowMin, selectedId, canManage, onPick, onMove, onLiveDrag, tip, weeklyLine,
 }: {
+  weeklyLine: number;
   rows: SchedRow[];
   shifts: SchedShift[];
   group: "staff" | "client";
@@ -123,7 +142,7 @@ export function DayTimeline({
           {lanesRows.map((r) => {
             const mine = openLane ? shifts : shifts.filter((x) => (group === "staff" ? x.staffId : x.personId) === r.id);
             const { at, count } = lanes(mine);
-            const amber = r.weekHours >= NEAR_CAP;
+            const amber = r.weekHours >= weeklyLine - 2;
             return (
               <div key={r.id} className={cx("grid grid-cols-[180px_1fr] border-b border-[#181615]/[0.06]", openLane && "bg-[#FFF8F6]")}>
                 <div className="flex items-center gap-2.5 border-r border-[#181615]/[0.07] px-3 py-2">
@@ -138,11 +157,9 @@ export function DayTimeline({
                       <div className="min-w-0 flex-1">
                         <Link href={r.href} className="block truncate text-[13.5px] font-semibold text-[#1a1816] hover:underline">{r.name}</Link>
                         <div className="text-[12.5px] text-[#68625a] [font-variant-numeric:tabular-nums]">
-                          {hours1(r.todayHours)}h today, <span className={cx(amber && "font-semibold text-[#B45309]")}>{Math.round(r.weekHours)}h/{WEEK_CAP}h</span>
+                          {hours1(r.todayHours)}h today, <span className={cx(amber && "font-semibold text-[#9A5B13]")}>{hours1(r.weekHours)}h/{weeklyLine}h</span>
                         </div>
-                        <div className="mt-1 h-[3px] w-full overflow-hidden rounded-full bg-[#181615]/[0.07]" role="meter" aria-valuemin={0} aria-valuemax={WEEK_CAP} aria-valuenow={Math.round(r.weekHours)} aria-label={`${r.name}, weekly hours`}>
-                          <div className={cx("h-full rounded-full", amber ? "bg-[#B45309]" : "bg-[#231F1D]")} style={{ width: `${Math.min(100, (r.weekHours / WEEK_CAP) * 100)}%` }} />
-                        </div>
+                        {group === "staff" && <div className="mt-1"><CapacityBar hours={r.weekHours} line={weeklyLine} label={`${r.name}, weekly hours`} /></div>}
                       </div>
                     </>
                   )}
@@ -251,7 +268,7 @@ function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selec
       data-selected={selected}
       data-dragging={dragging}
       data-cancelled={shift.status === "cancelled"}
-      data-pill={shift.offered != null || shift.unitsLeft != null}
+      data-pill={shift.offered != null || shift.unitsLeft != null || otLabel(shift) != null}
       onPointerDown={onDown}
       onPointerMove={onMoveEv}
       onPointerUp={(e) => { suppress.current = Boolean(drag.current?.moved); onUp(e); }}
@@ -261,7 +278,7 @@ function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selec
       onMouseLeave={tip.leave}
       onFocus={(e) => tip.enter(shift, e.currentTarget, title)}
       onBlur={tip.leave}
-      aria-label={`${title}, ${fmtRange(shift.startMin, shift.endMin)}, ${shift.service}${shift.live ? ", live EVV" : ""}${shift.open ? ", needs a DSP" : ""}${shift.unitsLeft != null ? `, ${shift.unitsLeft} units left` : ""}${shift.offered != null ? `, offered to ${shift.offered}` : ""}`}
+      aria-label={`${title}, ${fmtRange(shift.startMin, shift.endMin)}, ${shift.service}${shift.live ? ", live EVV" : ""}${shift.open ? ", needs a DSP" : ""}${shift.unitsLeft != null ? `, ${shift.unitsLeft} units left` : ""}${shift.offered != null ? `, offered to ${shift.offered}` : ""}${otAria(shift)}`}
       className={cx(s.card, catClass(shift))}
       style={{ left: `${left}%`, width: `calc(${Math.max(width, 2)}% - 4px)`, top, height: ROW_LANE - 8, transform: dx ? `translateX(${dx}px)` : undefined, transition: dragging ? "none" : undefined }}
     >
@@ -269,6 +286,7 @@ function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selec
       <span className={s.cardTitle}>{title}</span>
       <span className={s.cardMeta}>{fmtRange(shift.startMin, shift.endMin)}, {shift.service}</span>
       {shift.offered != null ? <span className={cx(s.cornerPill, s.offerPill)}>Offered ({shift.offered})</span>
+        : otLabel(shift) ? <span className={cx(s.cornerPill, s.otPill)}>{otLabel(shift)}</span>
         : shift.unitsLeft != null ? <span className={cx(s.cornerPill, s.unitsPill)}>{shift.unitsLeft}u left</span>
         : shift.live ? <span className={s.live} aria-hidden /> : null}
     </button>
@@ -302,7 +320,8 @@ function StatusPill({ sh, nowMin }: { sh: SchedShift; nowMin: number }) {
   return null;
 }
 
-export function WeekGrid({ days, rows, shifts, group, nowMin, selectedId, canManage, composeHref, onPick, tip }: {
+export function WeekGrid({ days, rows, shifts, group, nowMin, selectedId, canManage, composeHref, onPick, tip, weeklyLine }: {
+  weeklyLine: number;
   days: WeekDay[];
   rows: SchedRow[];
   shifts: SchedShift[];
@@ -334,7 +353,7 @@ export function WeekGrid({ days, rows, shifts, group, nowMin, selectedId, canMan
 
         {rows.map((r) => {
           const mine = shifts.filter((x) => x[key] === r.id);
-          const amber = r.weekHours >= NEAR_CAP;
+          const amber = r.weekHours >= weeklyLine - 2;
           const low = r.auth ? r.auth.left < LOW_UNITS : false;
           return (
             <div key={r.id} className={cx(s.wkRow, "grid")} style={{ gridTemplateColumns: cols }}>
@@ -345,9 +364,10 @@ export function WeekGrid({ days, rows, shifts, group, nowMin, selectedId, canMan
                 </div>
                 <div className={s.railSub}>
                   {group === "staff"
-                    ? <><span className={cx(amber && "font-semibold text-[#9a5b13]")}>{hours1(r.weekHours)}h</span> of {WEEK_CAP}h this week</>
+                    ? <><span className={cx(amber && "font-semibold text-[#9a5b13]")}>{hours1(r.weekHours)}h</span> of {weeklyLine}h this week</>
                     : <>{hours1(r.weekHours)}h scheduled this week</>}
                 </div>
+                {group === "staff" && <div className="mt-1.5"><CapacityBar hours={r.weekHours} line={weeklyLine} label={`${r.name}, weekly hours`} /></div>}
                 {group === "client" && r.auth && (
                   <>
                     <div className={s.meterHead} data-low={low}><span>Auth units</span><span>{r.auth.left}u left</span></div>
@@ -403,7 +423,7 @@ function WeekCard({ shift: sh, title, nowMin, selected, onPick, tip }: { shift: 
       onMouseLeave={tip.leave}
       onFocus={(e) => tip.enter(sh, e.currentTarget, title)}
       onBlur={tip.leave}
-      aria-label={`${title}, ${fmtSpan(sh.startMin, sh.endMin)}, ${sh.service}${sh.live ? ", live EVV" : ""}${sh.open ? ", needs a DSP" : ""}${sh.status === "missed" ? ", missed" : ""}${sh.unitsLeft != null ? `, ${sh.unitsLeft} units left` : ""}${sh.offered != null ? `, offered to ${sh.offered}` : ""}`}
+      aria-label={`${title}, ${fmtSpan(sh.startMin, sh.endMin)}, ${sh.service}${sh.live ? ", live EVV" : ""}${sh.open ? ", needs a DSP" : ""}${sh.status === "missed" ? ", missed" : ""}${sh.unitsLeft != null ? `, ${sh.unitsLeft} units left` : ""}${sh.offered != null ? `, offered to ${sh.offered}` : ""}${otAria(sh)}`}
       className={cx(s.card, s.wcard, catClass(sh))}
     >
       <span className={s.wcardTop}>
@@ -412,6 +432,7 @@ function WeekCard({ shift: sh, title, nowMin, selected, onPick, tip }: { shift: 
       </span>
       <span className={s.cardTitle}>{title}</span>
       <span className={s.cardMeta}>{sh.service}</span>
+      {otLabel(sh) && <span className={cx(s.pill, s.pillOt, s.wcardOt)}>{otLabel(sh)}</span>}
     </button>
   );
 }
