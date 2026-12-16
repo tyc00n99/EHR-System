@@ -1,5 +1,8 @@
 "use client";
 
+import { fmtMoney } from "@/lib/schedule-overtime";
+import { useOtSaved } from "./ot-saved";
+import type { OtHeader } from "./schedule-types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -32,6 +35,10 @@ export interface HeaderState {
   openCount: number;
   liveCount: number;
   attentionCount: number;
+  /** The workweek's overtime, for people who manage the schedule. */
+  ot: OtHeader | null;
+  /** yyyy-mm-dd the workweek on screen starts. */
+  week: string;
 }
 
 export function ScheduleHeader({ state, canManage }: { state: HeaderState; canManage: boolean }) {
@@ -91,6 +98,7 @@ export function ScheduleHeader({ state, canManage }: { state: HeaderState; canMa
           <Link href={state.next} scroll={false} aria-label="Next (Right arrow)" className={cx(s.press, s.dateArrow)}><Icon.chevronRight size={15} /></Link>
         </div>
         <Seg label="View" items={[{ key: "daily", label: "Day", href: state.links.daily }, { key: "weekly", label: "Week", href: state.links.weekly }]} active={state.view} />
+        {state.ot && <OtStatus ot={state.ot} week={state.week} />}
         <div className="ml-auto flex flex-wrap items-center gap-2.5">
           <FilterMenu aria-label="Service" value={state.svc} options={svcOptions} align="end" onChange={(v) => router.push(state.svcLinks[v as HeaderState["svc"]], { scroll: false })} className={cx(s.press, s.menuBtn)} />
           <FilterMenu aria-label="Status" value={state.filter} options={statusOptions} align="end" onChange={(v) => router.push(state.links[v as HeaderState["filter"]], { scroll: false })} className={cx(s.press, s.menuBtn)} />
@@ -188,4 +196,19 @@ function Search({ value, placeholder }: { value: string; placeholder: string }) 
       />
     </form>
   );
+}
+
+/**
+ * The workweek's overtime beside the dates: "1 preventable OT shift, $62.40 recoverable" in amber,
+ * or "0 OT shifts" quietly, in sage with what a swap saved in this tab.
+ */
+function OtStatus({ ot, week }: { ot: OtHeader; week: string }) {
+  const saved = useOtSaved(week);
+  if (ot.otShiftCount > 0) {
+    const what = ot.recoverableOtDollars != null ? `${fmtMoney(ot.recoverableOtDollars)} recoverable` : `${ot.otHours.toFixed(1)}h over ${ot.weeklyLine}h`;
+    return <span className={s.otStatus} role="status" title={`Shifts past the ${ot.weeklyLine}-hour weekly line. Open one to find straight-time cover.`}>{ot.otShiftCount} preventable OT shift{ot.otShiftCount === 1 ? "" : "s"}, {what}</span>;
+  }
+  return saved > 0
+    ? <span className={s.otStatus} data-tone="ok" role="status">0 OT shifts, {fmtMoney(saved)} saved</span>
+    : <span className={s.otStatus} data-tone="quiet" role="status">0 OT shifts</span>;
 }

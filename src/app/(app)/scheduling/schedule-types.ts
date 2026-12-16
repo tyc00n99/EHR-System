@@ -47,7 +47,17 @@ export interface SchedShift {
   authLeft: number | null;
   /** Chicago minutes past midnight of the clock-in, for a live shift's running time. */
   liveSinceMin: number | null;
+  /** Hours of this shift past the agency's weekly overtime line, counted through the workweek in start order. */
+  overtimeHours: number;
+  /**
+   * The overtime premium on those hours (hours x rate x (multiplier - 1)), in dollars. Null when the
+   * viewer may not see pay rates or no rate is on file; the card then says the hours instead.
+   */
+  preventableOtCost: number | null;
 }
+
+/** The week's overtime for the header: shifts carrying overtime and the premium they cost. */
+export interface OtHeader { otShiftCount: number; recoverableOtDollars: number | null; otHours: number; weeklyLine: number }
 
 export interface SchedRow {
   id: string;

@@ -23,6 +23,9 @@ import { overrunMessage, seriesDates, shiftUnits, unitsAndHours, type Runway } f
 import { agreementRunway } from "@/lib/auth-runway-server";
 import { bridgeEndDate, renewalPending, serviceEndDate } from "@/lib/renewal-bridge";
 import { fieldErrors, formToObject, shiftSchema, type ActionState } from "@/lib/validation";
+import { payRatesFor, getOvertimeRules } from "@/db/pay-queries";
+import { rateOn } from "@/lib/pay";
+import { addedOvertime, coverCost, rankCover } from "@/lib/schedule-overtime";
 
 const { shifts } = schema;
 
@@ -483,6 +486,18 @@ async function scheduledWeekHours(staffId: string, startAt: Date, weekStartDay: 
 
 export interface CoverCandidate {
   staffId: string; name: string; weekHours: number; projected: number; nearOt: boolean;
+  /**
+   * Nothing on file holds this caregiver back: assigned and oriented, no guardrail blocker or
+   * pending item, and no overdue compliance item. Ineligible caregivers never reach the list.
+   */
+  compliant: boolean;
+  /** Stays at or under the agency's weekly overtime line with this shift added. */
+  straightTime: boolean;
+  /**
+   * The shift's cost now (with the premium on any overtime it adds) minus its cost with this
+   * caregiver. Null when the viewer may not see pay rates, or no rate is on file for either side.
+   */
+  savingsDollars: number | null;
   /** Estimated drive to this client: from the visit before (same day) or from home. Null when no point is known. */
   away: number | null;
   /** The drive does not fit: "Finishes 10 AM, ~24 min away" / "Next at Noon, ~5 min away". */
@@ -496,22 +511,38 @@ type ShiftRow = typeof shifts.$inferSelect;
 async function coverCandidates(s: ShiftRow, actorUserId: string) {
   const db = await getDb();
   const { staff, assignments, organizations, people } = schema;
-  const [[org], active, team] = await Promise.all([
+  const [[org], active, team, rules] = await Promise.all([
     db.select({ workweekStartDay: organizations.workweekStartDay }).from(organizations).where(eq(organizations.id, await currentOrganizationId(db))).limit(1),
     db.select({ id: staff.id }).from(staff).where(eq(staff.active, true)),
     db.select({ staffId: assignments.staffId, orientedOn: assignments.orientedOn, f: staff.firstName, l: staff.lastName })
       .from(assignments).innerJoin(staff, eq(staff.id, assignments.staffId))
       .where(and(eq(assignments.personId, s.personId), eq(assignments.active, true), eq(staff.active, true))),
+    getOvertimeRules(),
   ]);
   const shiftHours = (s.endAt.getTime() - s.startAt.getTime()) / 3_600_000;
-  const eligible: typeof team = [];
+  const eligible: (typeof team[number] & { compliant: boolean })[] = [];
+  // Why each care-team member is left out, in plain words (never a statute number).
+  const excludedReasons: ExcludedReason[] = [];
   for (const t of team) {
-    if (t.staffId === s.staffId || !t.orientedOn) continue;
-    if (await hasClash(t.staffId, s.startAt, s.endAt, s.id)) continue;
+    if (t.staffId === s.staffId) continue;
+    const name = `${t.f} ${t.l}`;
+    if (!t.orientedOn) { excludedReasons.push({ staffId: t.staffId, name, reason: "Not oriented" }); continue; }
+    if (await hasClash(t.staffId, s.startAt, s.endAt, s.id)) { excludedReasons.push({ staffId: t.staffId, name, reason: "Overlaps another visit" }); continue; }
     const g = await guardrailFor(t.staffId, s.personId, s.startAt, s.endAt);
-    if (!g || g.blocked) continue;
-    eligible.push(t);
+    if (!g || g.blocked) { excludedReasons.push({ staffId: t.staffId, name, reason: g ? guardrailReason(g.checks) : "Not eligible" }); continue; }
+    const elig = await checkEligibility(t.staffId, s.personId);
+    if (elig.problem) { excludedReasons.push({ staffId: t.staffId, name, reason: "Not eligible" }); continue; }
+    eligible.push({ ...t, compliant: !g.pending && !elig.warning });
   }
+  // Pay: the booked caregiver's cost against each candidate's, at the rates in effect that day.
+  const day = chicagoDate(s.startAt);
+  const payRows = await db.select({ id: staff.id, payRate: staff.payRate, exempt: staff.overtimeExempt }).from(staff)
+    .where(inArray(staff.id, [s.staffId, ...eligible.map((e) => e.staffId)]));
+  const rateBook = await payRatesFor(payRows);
+  const rateOf = (id: string) => rateOn(rateBook.get(id) ?? [], day);
+  const exemptOf = (id: string) => payRows.find((r) => r.id === id)?.exempt ?? false;
+  const sourceWeek = await scheduledWeekHours(s.staffId, s.startAt, org?.workweekStartDay ?? 0, s.id);
+  const sourceOt = exemptOf(s.staffId) ? 0 : addedOvertime(sourceWeek, shiftHours, rules.weeklyHours);
   // The same Chicago day's visits for everyone eligible, for the drive before and after.
   const dayStart = fromLocalInput(`${chicagoDate(s.startAt)}T00:00`), dayEnd = new Date(dayStart.getTime() + 36 * 3_600_000);
   const sameDay = eligible.length
@@ -532,12 +563,40 @@ async function coverCandidates(s: ShiftRow, actorUserId: string) {
     else if (next && outMins != null && outMins > (next.startAt.getTime() - s.endAt.getTime()) / 60000) tight = `Next at ${chicagoClock(next.startAt)}, ~${outMins} min away`;
     const weekHours = await scheduledWeekHours(t.staffId, s.startAt, org?.workweekStartDay ?? 0);
     const projected = weekHours + shiftHours;
-    candidates.push({ staffId: t.staffId, name: `${t.f} ${t.l}`, weekHours: Math.round(weekHours * 10) / 10, projected: Math.round(projected * 10) / 10, nearOt: projected >= 40, away: inMins, tight });
+    const cost = coverCost({
+      hours: shiftHours, rules,
+      source: { rate: rateOf(s.staffId), weekHoursBefore: sourceWeek, exempt: exemptOf(s.staffId) },
+      candidate: { rate: rateOf(t.staffId), weekHoursBefore: weekHours, exempt: exemptOf(t.staffId) },
+    });
+    const priced = rateOf(s.staffId) > 0 && rateOf(t.staffId) > 0;
+    candidates.push({
+      staffId: t.staffId, name: `${t.f} ${t.l}`, weekHours: Math.round(weekHours * 10) / 10, projected: Math.round(projected * 10) / 10,
+      nearOt: projected >= rules.weeklyHours - 2, away: inMins, tight,
+      compliant: t.compliant, straightTime: cost.straightTime, savingsDollars: priced ? cost.savingsDollars : null,
+    });
   }
-  candidates.sort((a, b) => Number(Boolean(a.tight)) - Number(Boolean(b.tight)) || a.weekHours - b.weekHours || a.name.localeCompare(b.name));
+  const ranked = rankCover(candidates.map((c) => ({ ...c, savingsDollars: c.savingsDollars ?? 0, orig: c })), sourceOt > 0).map((c) => c.orig);
   const others = active.filter((a) => a.id !== s.staffId).length;
+  const notOnTeam = Math.max(0, others - candidates.length - excludedReasons.length);
   const [p] = await db.select({ f: people.firstName, l: people.lastName }).from(people).where(eq(people.id, s.personId)).limit(1);
-  return { client: p ? `${p.f} ${p.l}` : "this client", candidates, excluded: Math.max(0, others - candidates.length) };
+  return {
+    client: p ? `${p.f} ${p.l}` : "this client", candidates: ranked, excluded: Math.max(0, others - candidates.length),
+    excludedReasons, notOnTeam, weeklyLine: rules.weeklyHours, sourceOtHours: sourceOt,
+  };
+}
+
+export interface ExcludedReason { staffId: string; name: string; reason: string }
+
+/** The first guardrail blocker, in a few plain words. */
+function guardrailReason(checks: GuardrailCheck[]): string {
+  const b = checks.find((c) => c.state === "blocker");
+  switch (b?.key) {
+    case "background": return "Expired credential";
+    case "medication": return "No medication certificate";
+    case "care_team": return "Not on the care team";
+    case "orientation": return "Not oriented";
+    default: return "Not eligible";
+  }
 }
 
 /** The shift's open, unexpired offer, with the names it went to. */
@@ -564,14 +623,34 @@ async function expireOffers(shiftIds: string[], userId: string, except?: string)
  * Caregivers who can take this shift: active, on the client's care team and oriented to them, no
  * guardrail blocker, nobody else booked in that window. Comfortable travel first, then lowest weekly hours.
  */
-export async function findDspCover(shiftId: string): Promise<{ error: string } | { client: string; range: string; candidates: CoverCandidate[]; eligible: number; excluded: number; offer: OpenOffer | null }> {
+export interface CoverResult {
+  client: string; range: string; candidates: CoverCandidate[]; eligible: number; excluded: number; offer: OpenOffer | null;
+  /** Care-team members left out and why (not oriented, overlapping visit, expired credential). */
+  excludedReasons: ExcludedReason[];
+  /** Active caregivers not on this client's care team, counted but not listed. */
+  notOnTeam: number;
+  /** Overtime hours this shift adds for the caregiver booked on it now. */
+  sourceOtHours: number;
+  /** The agency's weekly overtime line, in hours. */
+  weeklyLine: number;
+  /** The viewer may see dollars (pay rates). */
+  money: boolean;
+}
+
+export async function findDspCover(shiftId: string): Promise<{ error: string } | CoverResult> {
   const user = await requireAbility("schedule");
   const s = await loadShift(shiftId);
   if (!s) return { error: "That shift is gone." };
   if (await liveVisit(s)) return { error: "A caregiver is clocked in on this visit, so cover can't be swapped in." };
   if (s.status !== "scheduled") return { error: "Only a scheduled shift can be covered." };
   const c = await coverCandidates(s, user.id);
-  return { client: c.client, range: chicagoRange(s.startAt, s.endAt), candidates: c.candidates.slice(0, 5), eligible: c.candidates.length, excluded: c.excluded, offer: await openOffer(s.id) };
+  // Savings are pay rates seen sideways, so only people who may see pay get the dollars.
+  const money = user.abilities.includes("view_pay");
+  const candidates = c.candidates.slice(0, 5).map((x) => (money ? x : { ...x, savingsDollars: null }));
+  return {
+    client: c.client, range: chicagoRange(s.startAt, s.endAt), candidates, eligible: c.candidates.length, excluded: c.excluded, offer: await openOffer(s.id),
+    excludedReasons: c.excludedReasons.slice(0, 8), notOnTeam: c.notOnTeam, sourceOtHours: c.sourceOtHours, weeklyLine: c.weeklyLine, money,
+  };
 }
 
 export async function assignDspCover(shiftId: string, staffId: string): Promise<{ ok?: boolean; message: string; undo?: Undo }> {

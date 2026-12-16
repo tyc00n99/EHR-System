@@ -23,6 +23,10 @@ export function ScheduleBoard(props: {
   startHour: number;
   endHour: number;
   rows: SchedRow[];
+  /** The agency's weekly overtime line, in hours. */
+  weeklyLine: number;
+  /** yyyy-mm-dd the workweek on screen starts (the header's saved-overtime tally). */
+  week: string;
   weekDays: WeekDay[];
   shifts: SchedShift[];
   suggestions: Record<string, Suggestion[]>;
@@ -118,6 +122,7 @@ export function ScheduleBoard(props: {
           onMove={onMove}
           onLiveDrag={onLiveDrag}
           tip={tipHandlers}
+          weeklyLine={props.weeklyLine}
         />
       ) : (
         <WeekGrid
@@ -131,6 +136,7 @@ export function ScheduleBoard(props: {
           composeHref={(row, day) => { const u = new URLSearchParams(props.composeBase.split("?")[1] ?? ""); u.set("row", row); u.set("date", day); return `/scheduling?${u}`; }}
           onPick={onPick}
           tip={tipHandlers}
+          weeklyLine={props.weeklyLine}
         />
       )}
       <ShiftTip tip={tip} nowMin={now} />
@@ -143,6 +149,7 @@ export function ScheduleBoard(props: {
           clients={props.clients}
           startLocked={picked.locked}
           startMove={picked.move ?? null}
+          week={props.week}
           onRevert={() => unmove(picked.shift.id)}
           onClose={() => setPicked(null)}
         />

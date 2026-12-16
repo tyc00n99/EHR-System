@@ -5,15 +5,18 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
+import { ChevronRight } from "lucide-react";
 import { VoraMark, VoraPopover, VoraStatusText, type VoraState } from "@/components/assistant/vora-mark";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
 import { prefetchNoteBytes } from "@/components/note-bytes";
 import {
   assignDspCover, broadcastOpenShift, findDspCover, precheckClientSwap, precheckReschedule, rescheduleShift, restoreShift, swapShiftClient, withdrawBroadcastOffer,
-  type CoverCandidate, type LiveInfo, type MoveCheck, type OpenOffer, type PrecheckItem, type Scope, type Undo,
+  type CoverCandidate, type CoverResult, type LiveInfo, type MoveCheck, type OpenOffer, type PrecheckItem, type Scope, type Undo,
 } from "./actions";
 import { fmtRange, initials, weekdayPlural, type SchedShift, type Suggestion } from "./schedule-types";
+import { bestMatch, fmtMoney } from "@/lib/schedule-overtime";
+import { addOtSaved } from "./ot-saved";
 import s from "./schedule.module.css";
 
 /**
@@ -27,7 +30,7 @@ import s from "./schedule.module.css";
 type Precheck = { from: string; to: string; checks: PrecheckItem[]; blocked: boolean; switchTo: string | null; canFindCover: boolean; personId: string };
 type Result =
   | { kind: "precheck"; data: Precheck }
-  | { kind: "cover"; client: string; range: string; candidates: CoverCandidate[]; eligible: number; excluded: number; offer: OpenOffer | null }
+  | ({ kind: "cover" } & CoverResult)
   | { kind: "offered"; offer: OpenOffer; texted: number }
   | { kind: "series"; startMin: number; endMin: number; series: boolean; followingCount: number; from: string; to: string; client: string; caregiver: string; checks: MoveCheck[] }
   | { kind: "lock"; live: LiveInfo; targetId?: string }
@@ -37,8 +40,10 @@ export interface Anchor { top: number; bottom: number; left: number; right: numb
 
 const W = 404;
 
-export function PointAsk({ shift, anchor, suggestions, clients, startLocked, startMove, onRevert, onClose }: {
+export function PointAsk({ shift, anchor, suggestions, clients, startLocked, startMove, onRevert, onClose, week }: {
   shift: SchedShift;
+  /** yyyy-mm-dd the workweek on screen starts, for the header's "saved" tally. */
+  week: string;
   anchor: Anchor;
   suggestions: Suggestion[];
   clients: Suggestion[];
@@ -59,6 +64,10 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
   // Set for a beat after an action lands, so the mark settles green before the panel closes.
   const [done, setDone] = useState(false);
   const [busy, start] = useTransition();
+  // A keyboard close skips the exit transition (0ms); a pointer close plays the 120ms exit.
+  const [instant, setInstant] = useState(false);
+  // The overtime card opens straight on cover, so it reads as one tool: "Straight-time cover".
+  const inOt = shift.status === "scheduled" && !shift.live && shift.overtimeHours > 0;
   const closing = useRef<number | undefined>(undefined);
   // A dragged recurring card waits here until a scope is chosen; closing without one puts it back.
   const pendingMove = useRef(Boolean(startMove));
@@ -75,24 +84,28 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
   useEffect(() => {
     const raf = requestAnimationFrame(() => setState("open"));
     if (startMove) checkMove(startMove.startMin);
+    else if (inOt && !startLocked) start(async () => { const r = await findDspCover(shift.id); setResult("error" in r ? { kind: "info", text: r.error } : { kind: "cover", ...r }); });
     return () => { cancelAnimationFrame(raf); window.clearTimeout(closing.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const finish = () => { if (pendingMove.current) { pendingMove.current = false; revert.current?.(); } onClose(); };
-  const close = () => { setState("closed"); closing.current = window.setTimeout(finish, 150); };
+  const close = () => { setState("closed"); window.clearTimeout(closing.current); closing.current = window.setTimeout(finish, 120); };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setState("closed"); closing.current = window.setTimeout(() => { if (pendingMove.current) { pendingMove.current = false; revert.current?.(); } onClose(); }, 150); } };
+    // Esc closes at once, interrupting an opening panel from wherever it is.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setInstant(true); setState("closed"); window.clearTimeout(closing.current); closing.current = window.setTimeout(() => { if (pendingMove.current) { pendingMove.current = false; revert.current?.(); } onClose(); }, 0); } };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const withUndo = (r: { ok?: boolean; message: string; undo?: Undo; warning?: string }) => {
+  const withUndo = (r: { ok?: boolean; message: string; undo?: Undo; warning?: string }, opts?: { saved?: number }) => {
     if (!r.ok) { toast.error(r.message); return; }
     pendingMove.current = false;
     const undo = r.undo;
+    const saved = opts?.saved ?? 0;
+    if (saved > 0) addOtSaved(week, saved);
     toast.success(r.message, {
       ...(r.warning ? { description: `Tight drive: ${r.warning}` } : {}),
-      ...(undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); router.refresh(); }); } } } : {}),
+      ...(undo ? { action: { label: "Undo", onClick: () => { void restoreShift(undo).then((u) => { (u.ok ? toast.success : toast.error)(u.message); if (u.ok && saved > 0) addOtSaved(week, -saved); router.refresh(); }); } } } : {}),
     });
     router.refresh();
     setDone(true);
@@ -133,7 +146,7 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
     });
   };
   const runCover = () => {
-    setAsk("Find DSP cover");
+    setAsk(inOt ? null : "Find DSP cover");
     setResult(null);
     start(async () => {
       const r = await findDspCover(shift.id);
@@ -186,8 +199,9 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
     || (result?.kind === "cover" && (result.candidates.length === 0 || result.candidates.some((c) => c.nearOt)));
   const aiState: VoraState = done ? "complete" : busy ? "thinking" : typing || text.trim() ? "listening" : held && result ? "review" : "idle";
   const statusLabel = done ? "Done"
-    : busy ? (ask === "Find DSP cover" ? "Checking orientation, hours, drive" : "Checking")
+    : busy ? (ask === "Find DSP cover" || (inOt && !ask) ? "Checking orientation, hours, drive" : "Checking")
     : aiState === "listening" ? "Listening"
+    : result?.kind === "cover" || inOt ? "Straight-time cover"
     : aiState === "review" ? "Needs your review"
     : "Vora";
 
@@ -211,11 +225,14 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
       className="fixed z-[60]"
       style={{ width: W, left, ...(below ? { top: anchor.bottom + 8 } : { bottom: vh - anchor.top + 8 }) }}
     >
-    <VoraPopover open={state === "open"} origin={origin} className="flex max-h-[min(560px,calc(100vh-24px))] flex-col overflow-hidden">
+    <VoraPopover open={state === "open"} origin={origin} instant={instant} className={cx(s.coverPop, "flex max-h-[min(560px,calc(100vh-24px))] flex-col overflow-hidden")}>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#181615]/[0.07] px-3 py-2.5">
         <button type="button" onClick={close} aria-label="Close" className={cx(s.btn, "flex size-7 shrink-0 items-center justify-center rounded-full")}>✕</button>
         <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-[#191916]" aria-live="polite"><VoraMark size={24} state={aiState} /><VoraStatusText text={statusLabel} className="truncate" /></span>
-        <Link href={`/scheduling?shift=${shift.id}`} scroll={false} onClick={close} className={cx(s.btn, "shrink-0 rounded-full px-3 py-1 text-[12.5px] font-semibold")}>Quick Edit</Link>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <kbd className={s.kbd} aria-label="Escape closes">Esc</kbd>
+          <Link href={`/scheduling?shift=${shift.id}`} scroll={false} onClick={close} className={cx(s.btn, "shrink-0 rounded-full px-3 py-1 text-[12.5px] font-semibold")}>Quick Edit</Link>
+        </span>
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" aria-live="polite">
@@ -224,9 +241,9 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
             <b className="text-[#B45309]">Authorization renewal:</b> only {shift.unitsLeft} unit{shift.unitsLeft === 1 ? "" : "s"} left on {shift.personName.split(" ")[0]}&apos;s {shift.service} authorization. Ask the case manager for the renewal before this runs out.
           </div>
         )}
-        {!ask && <Starters shift={shift} others={others} onSwap={runSwap} onCover={runCover} />}
+        {!ask && !(inOt && (busy || result?.kind === "cover")) && <Starters shift={shift} others={others} onSwap={runSwap} onCover={runCover} />}
         {ask && <div className="flex justify-end"><span className={cx(s.ask, "max-w-[85%] rounded-2xl rounded-br-md px-3.5 py-2 text-[13.5px] font-medium")}>{ask}</span></div>}
-        {ask && busy && <div className="rounded-xl bg-[#f4f3f1] px-3 py-3 text-[13px] text-[#68625a]">Checking…</div>}
+        {(ask || inOt) && busy && <div className="rounded-xl bg-[#f4f3f1] px-3 py-3 text-[13px] text-[#68625a]">Checking…</div>}
         {result && !busy && (
           <div className="space-y-2 rounded-xl bg-[#f4f3f1] p-2.5">
             {result.kind === "info" && <p className="px-1 text-[13px] text-[#1a1816]">{result.text}</p>}
@@ -251,38 +268,22 @@ export function PointAsk({ shift, anchor, suggestions, clients, startLocked, sta
               </div>
             </>)}
 
-            {result.kind === "cover" && (<>
-              <Row icon="pass"><span className="font-semibold">DSP Cover, {result.client} ({result.range})</span></Row>
-              <p className="px-1 text-[12.5px] text-[#68625a]">Ranked by orientation & training, drive-time buffer, and lowest weekly hours{result.excluded ? ` (${result.excluded} unoriented or busy excluded)` : ""}.</p>
-              {result.candidates.length === 0 && <Row icon="block">Nobody on {result.client}&apos;s care team is oriented and free for this window.</Row>}
-              {result.offer ? (
-                <OfferCard offer={result.offer} busy={busy} onWithdraw={() => withdraw(result.offer!.id)} />
-              ) : result.eligible >= 2 && (
-                <div className="flex items-center gap-3 rounded-lg bg-[#f4f1ff] px-3 py-2.5 ring-1 ring-[#ded6fb]">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-semibold text-[#1a1816]">First-to-claim shift offer</div>
-                    <div className="text-[12px] leading-snug text-[#5a4f96]">In-app message, plus a text when texting is on. The first DSP to accept gets it.</div>
-                  </div>
-                  <button type="button" disabled={busy} onClick={offerAll} className={cx(s.ask, "shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold")}>Offer to all {result.eligible} eligible DSPs</button>
-                </div>
-              )}
-              {result.candidates.map((c) => (
-                <div key={c.staffId} className="flex items-center gap-2.5 rounded-lg bg-white px-2.5 py-2 ring-1 ring-[#181615]/[0.06]">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#f1f0ee] text-[11.5px] font-semibold text-[#46413c]">{initials(c.name)}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-[#1a1816]">{c.name}{c.nearOt && <span className="rounded bg-[#FCF6EC] px-1.5 py-px text-[11px] font-semibold text-[#9A5B13]">Near 40h OT</span>}</div>
-                    <div className="flex items-center gap-1.5 text-[12.5px] text-[#68625a] [font-variant-numeric:tabular-nums]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#156B45]"><Check small />Oriented</span>
-                      {c.tight ? <span className="rounded-full bg-[#fff7ed] px-1.5 py-px text-[11.5px] font-semibold text-[#B45309] ring-1 ring-[#f5d6ad]">{c.tight}</span>
-                        : c.away != null ? <span className="font-semibold text-[#156B45]">~{c.away} min away</span> : <span>Free {result.range}</span>}
-                      <span>{c.weekHours.toFixed(1)}h/wk</span>
-                    </div>
-                  </div>
-                  <button type="button" disabled={busy} onClick={() => start(async () => withUndo(await assignDspCover(shift.id, c.staffId)))} className={cx(s.btnInk, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Assign</button>
-                </div>
-              ))}
-              <button type="button" onClick={() => { setAsk(null); setResult(null); }} className={cx(s.btn, "rounded-lg px-3 py-1.5 text-[13px] font-semibold")}>Close</button>
-            </>)}
+            {result.kind === "cover" && (
+              <CoverList
+                shift={shift}
+                result={result}
+                busy={busy}
+                onAssign={(c) => start(async () => {
+                  const r = await assignDspCover(shift.id, c.staffId);
+                  const saved = c.savingsDollars != null && c.savingsDollars > 0 ? c.savingsDollars : 0;
+                  const slot = `${dayLabel}, ${fmtRange(shift.startMin, shift.endMin)}`;
+                  withUndo(r.ok ? { ...r, message: `Assigned ${slot} to ${c.name}${saved ? `, saved ${fmtMoney(saved)}` : ""}` } : r, { saved });
+                })}
+                onOffer={offerAll}
+                onWithdraw={(id) => withdraw(id)}
+                onDone={() => { if (inOt) close(); else { setAsk(null); setResult(null); } }}
+              />
+            )}
 
             {result.kind === "series" && (<>
               {result.series && <Row><span className="font-semibold">Recurring series, every {plural.replace(/s$/, "")}</span></Row>}
@@ -421,5 +422,115 @@ function Cross() {
       <circle cx="9" cy="9" r="9" fill="#FBF1F1" />
       <path d="M6.2 6.2l5.6 5.6M11.8 6.2l-5.6 5.6" fill="none" stroke="#A62B2B" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
+  );
+}
+
+/**
+ * Straight-time cover (Dec 16, 2026). Eligible caregivers as a radio list, the best straight-time
+ * match pre-selected when the shift is in overtime, each row with its saving, the hours it moves
+ * them to, the drive, and whether their file is fully compliant. One primary button swaps.
+ */
+function CoverList({ shift, result, busy, onAssign, onOffer, onWithdraw, onDone }: {
+  shift: SchedShift;
+  result: CoverResult;
+  busy: boolean;
+  onAssign: (c: CoverCandidate) => void;
+  onOffer: () => void;
+  onWithdraw: (id: string) => void;
+  onDone: () => void;
+}) {
+  const inOt = result.sourceOtHours > 0;
+  const best = bestMatch(result.candidates.map((c) => ({ ...c, savingsDollars: c.savingsDollars ?? (c.straightTime ? 0.01 : 0), orig: c })), inOt)?.orig ?? null;
+  const [chosen, setChosen] = useState<string | null>(best?.staffId ?? result.candidates[0]?.staffId ?? null);
+  const [showOut, setShowOut] = useState(false);
+  const pick = result.candidates.find((c) => c.staffId === chosen) ?? null;
+  const hoursJump = (c: CoverCandidate) => `${Math.round(c.weekHours)}→${Math.round(c.projected)}h`;
+  const unavailable = result.excludedReasons.length + result.notOnTeam;
+
+  const onKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const i = result.candidates.findIndex((c) => c.staffId === chosen);
+    const n = result.candidates[(i + (e.key === "ArrowDown" ? 1 : -1) + result.candidates.length) % result.candidates.length];
+    if (n) { setChosen(n.staffId); (e.currentTarget.querySelector(`[data-staff="${n.staffId}"]`) as HTMLElement | null)?.focus(); }
+  };
+
+  return (
+    <>
+      <div className="px-1">
+        <div className="text-[13.5px] font-semibold text-[#1a1816]">{result.client}, {result.range}</div>
+        <p className="text-[12.5px] leading-snug text-[#68625a]">
+          {inOt
+            ? <>{shift.staffName} goes {result.sourceOtHours.toFixed(1)}h past the {result.weeklyLine}h weekly line on this shift{shift.preventableOtCost != null ? <>, a <span className="font-semibold text-[#9A5B13] [font-variant-numeric:tabular-nums]">{fmtMoney(shift.preventableOtCost)}</span> overtime premium</> : ""}.</>
+            : <>Oriented caregivers who are free, ranked by drive and lowest weekly hours.</>}
+        </p>
+      </div>
+      {result.candidates.length === 0 && <Row icon="block">Nobody on {result.client}&apos;s care team is oriented and free for this window.</Row>}
+
+      {result.candidates.length > 0 && (
+        <div role="radiogroup" aria-label="Caregivers who can cover" className="space-y-1.5" onKeyDown={onKeys}>
+          {result.candidates.map((c) => {
+            const on = c.staffId === chosen;
+            return (
+              <button
+                key={c.staffId}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                tabIndex={on ? 0 : -1}
+                data-staff={c.staffId}
+                onClick={() => setChosen(c.staffId)}
+                onDoubleClick={() => onAssign(c)}
+                className={s.coverRow}
+              >
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#f1f0ee] text-[11.5px] font-semibold text-[#46413c]">{initials(c.name)}</span>
+                <span className="min-w-0 flex-1">
+                  {best?.staffId === c.staffId && <span className={cx(s.bestMatch, "block")}>Best match</span>}
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-[13.5px] font-semibold text-[#1a1816]">{c.name}</span>
+                    {c.savingsDollars != null && c.savingsDollars > 0 && <span className={s.save}>Save {fmtMoney(c.savingsDollars)}</span>}
+                    {c.savingsDollars != null && c.savingsDollars < 0 && <span className={s.cost}>Costs {fmtMoney(-c.savingsDollars)} more</span>}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-[#68625a] [font-variant-numeric:tabular-nums]">
+                    <span className={cx(!c.straightTime && "font-semibold text-[#9A5B13]")}>{hoursJump(c)}{!c.straightTime ? " OT" : ""}</span>
+                    {c.tight ? <span className="font-semibold text-[#B45309]">{c.tight}</span> : c.away != null ? <span>{c.away} min drive</span> : null}
+                    {c.compliant
+                      ? <span className={s.compliant}><span className={s.compliantBox} aria-hidden><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5" /></svg></span>Compliant</span>
+                      : <span className={s.reviewTag}>Check their file</span>}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {pick && (
+        <button type="button" disabled={busy} onClick={() => onAssign(pick)} className={s.swapCta}>
+          {pick.savingsDollars != null && pick.savingsDollars > 0 ? `Swap to ${pick.name}, save ${fmtMoney(pick.savingsDollars)}` : `Swap to ${pick.name}`}
+        </button>
+      )}
+
+      {result.offer ? (
+        <OfferCard offer={result.offer} busy={busy} onWithdraw={() => onWithdraw(result.offer!.id)} />
+      ) : result.eligible >= 2 && (
+        <button type="button" disabled={busy} onClick={onOffer} className={cx(s.btn, "w-full rounded-lg px-3 py-1.5 text-[12.5px] font-semibold")}>Offer to all {result.eligible} eligible, first to claim</button>
+      )}
+
+      <div className="flex items-center justify-between px-1">
+        {unavailable > 0
+          ? <button type="button" aria-expanded={showOut} onClick={() => setShowOut((v) => !v)} className={s.unavailToggle}><span className="inline-flex items-center gap-1">{unavailable} unavailable<ChevronRight size={13} aria-hidden style={{ transform: showOut ? "rotate(90deg)" : "none", transition: "transform 160ms cubic-bezier(0.23, 1, 0.32, 1)" }} /></span></button>
+          : <span />}
+        <button type="button" onClick={onDone} className={cx(s.btn, "rounded-lg px-3 py-1 text-[12.5px] font-semibold")}>Close</button>
+      </div>
+      <div className={s.unavailList} data-open={showOut} aria-hidden={!showOut}>
+        <ul className="min-h-0 overflow-hidden px-1 text-[12.5px] text-[#68625a]">
+          {result.excludedReasons.map((x) => (
+            <li key={x.staffId} className="flex justify-between gap-3 py-0.5"><span className="truncate text-[#1a1816]">{x.name}</span><span className="shrink-0">{x.reason}</span></li>
+          ))}
+          {result.notOnTeam > 0 && <li className="py-0.5">{result.notOnTeam} more not on {result.client.split(" ")[0]}&apos;s care team</li>}
+        </ul>
+      </div>
+    </>
   );
 }

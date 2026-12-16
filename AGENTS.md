@@ -947,6 +947,14 @@ Built to Tycoon's kit (`docs/design-refs/workspace-3a/` holds the screenshots). 
 - `requireUser` and `getOrganization` are React `cache`d. The list pages (clients, staff, scheduling, visits, compliance, evv, billing, payroll) run their reads inside `withTenantRead`; keep writes (e.g. `ensureBillingDefaults`, `travelPoints`) outside a burst, since a write holding a lock inside the burst can deadlock an audited transaction on another connection.
 - Measured locally (production build, PGlite): active pill moves in one frame (7 to 18ms), repeat switches paint in 30 to 43ms, cold switches 100 to 240ms, zero skeleton frames.
 
+## Overtime-aware straight-time cover (December 16, 2026)
+Tycoon's "3 winners" prompt 3. `src/lib/schedule-overtime.ts` (pure, tested in `schedule-overtime.test.ts`) is the only overtime math on the schedule.
+- The weekly line and multiplier come from the agency's settings (`getOvertimeRules`, default 48 h and 1.5), never a hard-coded 40. Workweeks start on `workweek_start_day`; daily overtime is not modelled here; exempt staff never carry overtime. Rates are the rate in effect on the shift's date (`payRatesFor` + `rateOn`).
+- Cards: `attributeOvertime` walks each caregiver's workweek in start order and gives each scheduled shift the overtime hours it pushes past the line; a shift that crosses it wears an amber "$23 OT" pill (or "2.0h OT" for logins without `view_pay`). The header pill counts preventable OT shifts and their recoverable premium, or "0 OT shifts" (sage "$X saved" after swaps this tab, kept in sessionStorage as numbers only, `ot-saved.ts`).
+- Staff rows carry a 3px capacity bar (`CapacityBar`, transform scaleX, 280ms) against the agency's line, amber only once past it.
+- Clicking an OT shift opens Point & Ask as "Straight-time cover": `findDspCover` ranks candidates with `rankCover` (compliant, straight-time and saving first), each with "Save $X" or "Costs $X more", the hour jump, drive time and a sage "Compliant" checkbox (never "245D clear", never a check mark glyph), plus "<n> unavailable" with reasons. The CTA swaps through the unchanged `assignDspCover`; the toast's Undo is `restoreShift`.
+- Popover timing lives in `.coverPop` (190ms in, 120ms out, 0ms from the keyboard via `VoraPopover instant`). No middots in this copy: commas.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
