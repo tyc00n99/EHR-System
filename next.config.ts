@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 import { NATIVE_HOME, NATIVE_UA_PATTERN } from "./src/lib/native-app";
 
 /** Route areas that hold, or will hold, PDF routes (route.ts) and pages whose actions render PDFs. */
-const PDF_ROUTE_GLOBS = ["/clients/**", "/reports/**", "/visits/**", "/staff/**", "/incidents/**", "/billing/**", "/me/**", "/payroll/**"];
+const PDF_ROUTE_GLOBS = ["/clients/**", "/reports/**", "/visits/**", "/staff/**", "/incidents/**", "/billing/**", "/me/**", "/payroll/**", "/share/**"];
 /** The font files @react-pdf reads at render time, resolved from the project root. */
 const PDF_FONT_FILES = ["./src/fonts/**/*"];
 
