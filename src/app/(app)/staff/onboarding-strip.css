@@ -1,0 +1,57 @@
+/* Team compact onboarding strip (Dec 16, 2026, Tycoon's "Scan to join" spec).
+   Transitions only, so every open and close can reverse mid-flight. No transition: all, no ease-in. */
+.onbx {
+  --onbx-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --onbx-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  --onbx-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+.onbx-copy { user-select: text; -webkit-user-select: text; }
+
+/* Inline drawers: grid rows 0fr to 1fr, closed panels are inert. */
+.onbx-expand { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 210ms var(--onbx-drawer), opacity 160ms var(--onbx-out); }
+.onbx-expand[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.onbx-expand > div { min-height: 0; overflow: hidden; }
+
+/* Scan to join: highlighted in clay, solid espresso while its pass is open. */
+.onbx-scan { border-color: #E8B9A9; background: #FDF2EE; color: #8F3F29; box-shadow: 0 1px 2px rgba(184, 90, 63, 0.08);
+  transition: background-color 140ms var(--onbx-out), border-color 140ms var(--onbx-out), color 140ms var(--onbx-out), transform 100ms var(--onbx-out); }
+@media (hover: hover) and (pointer: fine) { .onbx-scan:hover { background: #FAE7E0; } }
+.onbx-scan[aria-expanded="true"] { border-color: #231F1D; background: #231F1D; color: #fff; }
+.onbx-btn { transition: background-color 140ms var(--onbx-out), border-color 140ms var(--onbx-out), transform 100ms var(--onbx-out); }
+@media (hover: hover) and (pointer: fine) { .onbx-btn:hover { background: #F6F6F7; } }
+.onbx-scan:active, .onbx-btn:active, .onbx-press:active { transform: scale(0.97); }
+
+/* The walk-in pass popover: stays mounted, grows from its button's corner. */
+.onbx-pop { transform-origin: top right; opacity: 0; transform: scale(0.95) translateY(-6px); visibility: hidden; pointer-events: none;
+  transition: opacity 120ms var(--onbx-out), transform 120ms var(--onbx-out), visibility 0s linear 120ms; }
+.onbx-pop[data-open="true"] { opacity: 1; transform: none; visibility: visible; pointer-events: auto;
+  transition: opacity 190ms var(--onbx-arrive), transform 190ms var(--onbx-arrive), visibility 0s; }
+
+/* Desk Kiosk window (Base UI dialog). */
+.onbx-backdrop { opacity: 1; background: rgba(24, 22, 21, 0.35); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); transition: opacity 190ms var(--onbx-arrive); }
+.onbx-backdrop[data-starting-style], .onbx-backdrop[data-ending-style] { opacity: 0; }
+.onbx-backdrop[data-ending-style] { transition-duration: 120ms; transition-timing-function: var(--onbx-out); }
+.onbx-modal { opacity: 1; transform: scale(1); transition: opacity 190ms var(--onbx-arrive), transform 190ms var(--onbx-arrive); }
+.onbx-modal[data-starting-style], .onbx-modal[data-ending-style] { opacity: 0; transform: scale(0.96); }
+.onbx-modal[data-ending-style] { transition-duration: 120ms; transition-timing-function: var(--onbx-out); }
+
+.onbx-bar { transform-origin: left; transition: transform 280ms var(--onbx-out); }
+.onbx-swap { animation: onbx-swap 160ms var(--onbx-out) both; }
+@keyframes onbx-swap { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .onbx-expand, .onbx-scan, .onbx-btn, .onbx-bar { transition: none; }
+  .onbx-scan:active, .onbx-btn:active, .onbx-press:active { transform: none; }
+  .onbx-pop, .onbx-pop[data-open="true"] { transform: none; transition: opacity 120ms linear, visibility 0s linear 120ms; }
+  .onbx-pop[data-open="true"] { transition: opacity 120ms linear, visibility 0s; }
+  .onbx-modal, .onbx-modal[data-starting-style], .onbx-modal[data-ending-style] { transform: none; transition: opacity 120ms linear; }
+  .onbx-swap { animation: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .onbx-backdrop { background: rgba(24, 22, 21, 0.6); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .onbx-strip, .onbx-pop, .onbx-field { border-color: #8C857D !important; }
+  .onbx-scan { border-color: #8F3F29; }
+  .onbx-muted { color: #3F3A35 !important; }
+}

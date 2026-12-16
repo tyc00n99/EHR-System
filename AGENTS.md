@@ -977,6 +977,14 @@ Tycoon's "3 winners" step 3. `/clients/[id]?tab=share` (needs `manage_people`) i
 - Recipients come from the case manager on the client row and legal-representative contacts (plus `guardianName`). Somali strings are ours and need a native speaker's review; service names and outcome titles stay in English, which the Somali copy says.
 - Styles are `src/components/share/share.css` (rem type, transform/opacity motion, reduced-motion, reduced-transparency and more-contrast queries). No "245D", statute numbers or middots; `client-share.test.ts` checks the files.
 
+## Team onboarding strip and "Scan to join" (December 16, 2026)
+Built to Tycoon's mockup. The two tall cards above the Team table (Active Mobile Self-Onboarding Links, Walk-In Office QR) are now one 44px strip (`staff/onboarding-strip.tsx`, pieces in `onboarding-strip-view.tsx`, styles `onboarding-strip.css`, rules in `src/lib/onboarding-strip.ts`).
+- Left: dot + "Mobile self-onboarding" + "0 in progress" or a clay "N in progress" pill with names and percents on `md`+. Right, in order: **+ Send invite** (inline name + "Phone or email" form), **Scan to join** (clay, espresso while open; the only QR trigger on the page), **Review N** (only with rows: step, percent bar, Resend, turn off, Approve & Activate).
+- `sendOnboardingInvite` makes a 7-day personal link (language chosen by the caregiver on tap 1), texts it (Twilio + BAA) or emails it (Resend), and shows the URL once when neither could send. Messages name the agency only. The old dialog with language and days is gone (`createOnboardingInvite` still exists).
+- `resendOnboardingInvite` mints a new token **on the same link and its started packet** (they share the token hash), so answers stay, the old URL dies, and the link stays open at least 7 more days. Texted when the invite has a phone; email invites get a copy-link toast because the email is not stored (no migration).
+- The walk-in pass is a persistent popover (190ms in, 120ms out, Esc returns focus to Scan to join) with Copy link (morphs to Copied for 1.6s) and Desk Kiosk (a Base UI dialog; `/staff/kiosk` full screen still exists).
+- `RoundedQr` (`src/components/rounded-qr.tsx`, model in `src/lib/rounded-qr.ts`) draws the real `qrcode` matrix as 0.72 rounded dots with squircle finder eyes, 4-module quiet zone, nothing in the centre. **Alignment patterns are drawn solid too**: as pure dots, jsQR failed to read the code at most sizes; with them solid it decoded at every size and blur tried. `kioskLink` now returns only the URL.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
