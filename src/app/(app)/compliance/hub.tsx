@@ -1,23 +1,25 @@
 "use client";
 
-import { Dialog } from "@base-ui/react/dialog";
 import { Popover } from "@base-ui/react/popover";
-import { Check, Clock, Download, FileX, Hourglass, Minus, Search, TriangleAlert, X } from "lucide-react";
+import { Check, Clock, Download, FileX, Hourglass, Minus, Search, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/components/kit";
+import { Crumbs, PageTopBar } from "@/components/page-top-bar";
+import { askVora } from "@/components/palette-bus";
+import { VoraMark } from "@/components/assistant/vora-mark";
 import { cellMatches, cellText, STATUS_WORD, type CellStatus, type HubCell, type HubCounts, type HubFilter } from "@/lib/compliance-hub";
+import { sortRows, type HorizonBucket, type PillarKey } from "@/lib/compliance-matrix";
 import { fmtDate } from "@/lib/format";
 import { HIT_PCT, RULE_HITS, WINDOW } from "@/lib/note-similarity";
 import { Marked } from "../visits/record/audit-protection";
 import { TaskActions } from "../tasks/task-actions";
-import { StaffTiers, type TierRow } from "./staff-tiers";
-import { staffTier } from "@/lib/compliance-hub";
+import { filterRows, HorizonStrip, Inspector, StaffMatrix, useInspectorKeys, type MatrixRow } from "./audit-matrix";
 
-export type View = "staff" | "clients" | "notes" | "export";
+export type View = "staff" | "clients" | "notes";
 
-export interface StaffRow extends TierRow { cells: HubCell[] }
+export type StaffRow = MatrixRow;
 export interface ClientRow { id: string; name: string; pmi: string; waiver: string; county: string; fraction: { ok: number; total: number }; cells: HubCell[] }
 export interface FlagRow { id: string; title: string; summary: string; status: "open" | "resolved"; severity: "needs_review" | "blocker"; stamp: string; resolvedOn: string }
 export interface FlagDetail {
@@ -30,7 +32,7 @@ export interface FlagDetail {
 
 type Col = { key: string; label: string };
 
-/* ------------------------------------------------------------------ status chips */
+/* ------------------------------------------------------------------ status chips (client matrix) */
 
 const TONE: Record<CellStatus, string> = {
   ok: "bg-[var(--cp-green-soft)] text-[var(--cp-green)] border-[var(--cp-green-ring)]",
@@ -54,7 +56,7 @@ function StatusIcon({ status, size = 13 }: { status: CellStatus; size?: number }
 
 function Chip({ status, children, className }: { status: CellStatus; children: ReactNode; className?: string }) {
   return (
-    <span className={cx("inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2.5 text-[13px] font-medium cp-num", TONE[status], className)}>
+    <span className={cx("inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[12.5px] font-medium cp-num", TONE[status], className)}>
       <StatusIcon status={status} />{children}
     </span>
   );
@@ -63,40 +65,48 @@ function Chip({ status, children, className }: { status: CellStatus; children: R
 function fractionTone(f: { ok: number; total: number }, cells: HubCell[]) {
   if (f.ok < f.total) return "text-[var(--cp-danger)]";
   if (cells.some((c) => c.status === "due_soon")) return "text-[var(--cp-warn)]";
-  return "text-[var(--cp-green)]";
+  return "text-[var(--cp-ink)]";
 }
 
 /* ------------------------------------------------------------------ the hub */
 
-export function ComplianceHub({ initialView, initialFilter, initialQuery, counts, clientColumns, staff, clients, flags }: {
-  initialView: View; initialFilter: HubFilter; initialQuery: string; counts: HubCounts;
-  staffColumns: Col[]; clientColumns: Col[]; staff: StaffRow[]; clients: ClientRow[];
+type Open = { id: string; pillar: PillarKey | null } | null;
+
+export function ComplianceHub({ initialView, initialFilter, initialHorizon, initialQuery, initialAudit, initialOpen, canWrite, counts, clientColumns, staff, clients, flags }: {
+  initialView: View; initialFilter: HubFilter; initialHorizon: HorizonBucket; initialQuery: string; initialAudit: boolean; initialOpen: Open; canWrite: boolean;
+  counts: HubCounts; clientColumns: Col[]; staff: StaffRow[]; clients: ClientRow[];
   flags: { tab: "open" | "resolved"; open: FlagRow[]; resolved: FlagRow[]; currentId: string | null; detail: FlagDetail | null; missingStaff: boolean };
 }) {
   const [view, setView] = useState<View>(initialView);
   const [filter, setFilter] = useState<HubFilter>(initialFilter);
+  const [horizon, setHorizon] = useState<HorizonBucket>(initialHorizon);
   const [q, setQ] = useState(initialQuery);
-  const [drawer, setDrawerState] = useState<{ id: string | null; open: boolean }>({ id: null, open: false });
-  const setDrawer = (id: string | null) => setDrawerState((d) => (id ? { id, open: true } : { id: d.id, open: false }));
+  const [audit, setAudit] = useState(initialAudit);
+  const [open, setOpen] = useState<Open>(initialOpen);
+  const [shown, setShown] = useState(Boolean(initialOpen));
+  const [instant, setInstant] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
-  // The URL holds the view, filter and search so a reload or a shared link lands on the same matrix.
+  // The URL holds the view, filters, search, Audit mode and the open inspector, so a reload lands in place.
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     p.set("view", view);
     if (filter === "all") p.delete("filter"); else p.set("filter", filter);
+    if (horizon === "all") p.delete("horizon"); else p.set("horizon", horizon);
     if (q.trim()) p.set("q", q.trim()); else p.delete("q");
+    if (audit) p.set("audit", "1"); else p.delete("audit");
+    if (shown && open) { p.set("staff", open.id); if (open.pillar) p.set("pillar", open.pillar); else p.delete("pillar"); } else { p.delete("staff"); p.delete("pillar"); }
     if (view !== "notes") { p.delete("tab"); p.delete("task"); }
     const next = `${window.location.pathname}?${p}`;
     if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, "", next);
-  }, [view, filter, q]);
+  }, [view, filter, horizon, q, audit, open, shown]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
-      if (t && (t.closest("input, textarea, select, [contenteditable=true]"))) return;
+      if (t && t.closest("input, textarea, select, [contenteditable=true]")) return;
       if (!search.current) return;
       e.preventDefault();
       search.current.focus();
@@ -105,70 +115,121 @@ export function ComplianceHub({ initialView, initialFilter, initialQuery, counts
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const drawerRow = staff.find((s) => s.id === drawer.id) ?? null;
-  const pct = counts.readiness.pct;
+  const sorted = useMemo(() => sortRows(staff), [staff]);
+  const rows = useMemo(() => filterRows(sorted, horizon, q), [sorted, horizon, q]);
+  const order = useMemo(() => rows.map((r) => r.id), [rows]);
+  const current = staff.find((s) => s.id === open?.id) ?? null;
 
-  const tiers = { green: 0, amber: 0, red: 0 };
-  for (const r of staff) tiers[staffTier(r.file)]++;
-  const qq = q.trim().toLowerCase();
-  const staffShown = qq ? staff.filter((r) => `${r.fullName} ${r.title}`.toLowerCase().includes(qq)) : staff;
-  const tabs: [View, string][] = [["staff", `Staff 245D (${staff.length})`], ["clients", `Client 245D (${clients.length})`], ["notes", `Note Audit Flags (${counts.flags.open})`], ["export", "DHS Export"]];
-  const idx = Math.max(0, tabs.findIndex(([k]) => k === view));
+  const openRow = useCallback((id: string, pillar: PillarKey | null) => { setInstant(false); setOpen({ id, pillar }); setShown(true); setView("staff"); }, []);
+  const step = useCallback((id: string) => { setInstant(true); setOpen({ id, pillar: null }); setShown(true); }, []);
+  const close = useCallback(() => { setInstant(false); setShown(false); }, []);
+  useInspectorKeys(shown, order, open?.id ?? null, step, close);
+
+  const late = staff.filter((r) => r.pillars.some((p) => p.state === "late")).length;
+  const tabs: { id: View; label: string; n: number }[] = [
+    { id: "staff", label: "Staff", n: staff.length },
+    { id: "clients", label: "Clients", n: clients.length },
+    { id: "notes", label: "Note audits", n: counts.flags.open },
+  ];
 
   return (
-    <div className="mx-auto max-w-[1440px]">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <h1 className="cp3-title">245D Compliance</h1>
-        <div className="flex flex-wrap items-center gap-2 cp-num" aria-label="Staff by tier">
-          <span className="cp3-chip" data-tone="green">{tiers.green} current</span>
-          <span className="cp3-chip" data-tone="amber">{tiers.amber} due</span>
-          <span className="cp3-chip" data-tone="red">{tiers.red} late</span>
+    <div className="am-root">
+      <PageTopBar glass right={
+        <>
+          <button type="button" role="switch" aria-checked={audit} onClick={() => setAudit((a) => !a)}
+            className="am-btn h-8 rounded-full border border-[var(--cp-line)] bg-white px-2.5 text-[12.5px] text-[var(--cp-ink)]">
+            <span className="am-switch" aria-hidden data-on={audit ? "" : undefined}><span className="am-switch-knob" /></span>
+            Audit mode
+          </button>
+          <span className="max-sm:hidden"><button type="button" onClick={() => askVora(late ? `Which compliance items are late, and what should I fix first?` : `Summarize where our staff compliance stands.`)}
+            className="am-btn h-8 px-2.5 text-[12.5px] text-[var(--cp-ink2)] hover:text-[var(--cp-ink)]">
+            <VoraMark size={16} state="idle" />Ask Vora about compliance
+          </button></span>
+        </>
+      }>
+        <Crumbs items={[{ label: "Documentation" }, { label: "Compliance" }]} />
+      </PageTopBar>
+
+      <div className="am-expand -mt-2" data-open={audit ? "" : undefined} aria-hidden={!audit}>
+        <div>
+          <div className="mb-4 rounded-[10px] bg-[#EEF4F9] px-3.5 py-2.5 text-[0.8125rem] text-[#2D5A7B]" role="status">
+            <strong className="font-semibold">Surveyor inspection view.</strong> Read-only verification. Click any green check to preview the signed certificate PDF.
+          </div>
         </div>
-        <span className="text-[0.875rem] text-[var(--cp-ink2)]">Sorted: Compliant → Due → Late</span>
-        <div className="ml-auto flex flex-wrap items-center gap-3">
-          {(view === "staff" || view === "clients") && (
-            <label className="relative w-full sm:w-56">
-              <span className="sr-only">Filter rows</span>
-              <Search size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--cp-hint)]" />
-              <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter rows"
-                className="own-focus h-9 w-full rounded-full border border-[var(--cp-line2)] bg-[var(--cp-sheet)] pr-8 pl-8 text-base text-[var(--cp-ink)] outline-none placeholder:text-[var(--cp-hint)] focus:border-[var(--cp-ink2)] sm:text-[0.9375rem]" />
-              <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[0.75rem] text-[var(--cp-hint)]">/</kbd>
+      </div>
+
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <h1 className="am-title">Compliance</h1>
+        <SegTabs tabs={tabs} value={view} onPick={setView} />
+        <div className="ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {view !== "notes" && (
+            <label className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
+              <span className="sr-only">Search {view === "staff" ? "staff" : "clients"}</span>
+              <Search size={14} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--cp-hint)]" />
+              <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={view === "staff" ? "Search staff" : "Search clients"}
+                className="am-input h-9 w-full pr-8 pl-8 text-base sm:text-[0.8125rem]" />
+              <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] text-[var(--cp-hint)]">/</kbd>
             </label>
           )}
-          <SegTabs tabs={tabs} index={idx} onPick={(k) => setView(k)} />
+          <a href="/compliance/packet.csv" className="am-btn am-btn-ghost h-9 px-3 text-[0.8125rem]"><Download size={14} aria-hidden />Export binder</a>
         </div>
       </header>
 
-      <section className="mt-5">
-        {view === "staff" && <StaffTiers rows={staffShown} startCollapsed={filter !== "all"} onOpenFile={setDrawer} />}
+      <section className="mt-4">
+        {view === "staff" && (
+          <>
+            <HorizonStrip rows={sorted} bucket={horizon} onBucket={setHorizon} />
+            <StaffMatrix rows={rows} audit={audit} canWrite={canWrite} activeId={shown ? open?.id ?? null : null} onOpen={openRow} />
+          </>
+        )}
         {view === "clients" && (
-          <div className="rounded-2xl border border-[var(--cp-line)] bg-[var(--cp-sheet)] p-5 md:p-6">
-            <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="Status filter">
-              {([["all", "All"], ["late", "Late & missing"], ["due30", "Due 30d"]] as const).map(([k, label]) => (
-                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
-                  className={cx("cp-seg cp-press h-8 rounded-full border px-3 text-[0.8125rem] font-medium", filter === k ? "border-[var(--cp-ink)] bg-[var(--cp-ink)] text-[var(--cp-sheet)]" : "border-[var(--cp-line2)] bg-[var(--cp-sheet)] text-[var(--cp-ink2)]")}>{label}</button>
+          <>
+            <div className="flex flex-wrap gap-1.5 border-y border-[var(--cp-line)] py-2.5" role="group" aria-label="Status filter">
+              {([["all", "All"], ["late", "Late & missing"], ["due30", "Due in 30 days"]] as const).map(([k, label]) => (
+                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className="am-bucket">{label}</button>
               ))}
             </div>
             <ClientMatrix columns={clientColumns} rows={clients} filter={filter} q={q} />
-          </div>
+          </>
         )}
-        {view === "notes" && (
-          <div className="rounded-2xl border border-[var(--cp-line)] bg-[var(--cp-sheet)] p-5 md:p-6">
-            <NoteFlags flags={flags} onOpenFile={(id) => (staff.some((s) => s.id === id) ? setDrawer(id) : router.push(`/staff/${id}?tab=compliance`))} />
-          </div>
-        )}
-        {view === "export" && (
-          <div className="rounded-2xl border border-[var(--cp-line)] bg-[var(--cp-sheet)] p-6 md:p-8">
-            <h2 className="text-[1.25rem] font-semibold text-[var(--cp-ink)]" style={{ fontFamily: "var(--font-sans)" }}>DHS export</h2>
-            <p className="mt-2 max-w-[65ch] text-[0.9375rem] leading-6 text-[var(--cp-ink2)] cp-num">
-              One line for every staff personnel item and every required client document, with its status, due date and the file on record. Readiness today is {pct}% ({counts.readiness.ok} of {counts.readiness.total} items). The download is logged as a records export.
-            </p>
-            <a href="/compliance/packet.csv" className="cp3-pill cp3-pill-dark cp3-press mt-5 inline-flex items-center gap-2"><Download size={15} aria-hidden />Download DHS packet (CSV)</a>
-          </div>
-        )}
+        {view === "notes" && <NoteFlags flags={flags} onOpenFile={(id) => (staff.some((s) => s.id === id) ? openRow(id, null) : router.push(`/staff/${id}?tab=compliance`))} />}
       </section>
 
-      <StaffDrawer row={drawerRow} open={drawer.open && Boolean(drawerRow)} onClose={() => setDrawer(null)} />
+      <Inspector row={current} pillar={open?.pillar ?? null} open={shown && Boolean(current)} audit={audit} canWrite={canWrite} instant={instant} onClose={close} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ gliding segmented tabs */
+
+function SegTabs({ tabs, value, onPick }: { tabs: { id: View; label: string; n: number }[]; value: View; onPick: (v: View) => void }) {
+  const track = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
+  // The thumb is moved by writing its style from refs, never state, so a switch is one compositor move.
+  useLayoutEffect(() => {
+    const btn = track.current?.querySelector<HTMLElement>(`[data-seg="${value}"]`);
+    const t = thumb.current;
+    if (!btn || !t) return;
+    t.style.width = `${btn.offsetWidth}px`;
+    t.style.transform = `translateX(${btn.offsetLeft}px)`;
+    t.style.opacity = "1";
+  }, [value, tabs]);
+  const i = tabs.findIndex((t) => t.id === value);
+  return (
+    <div ref={track} role="tablist" aria-label="Compliance views" className="am-seg"
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const next = (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+        onPick(tabs[next]!.id);
+        track.current?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
+      }}>
+      <span ref={thumb} aria-hidden className="am-seg-thumb" />
+      {tabs.map((t) => (
+        <button key={t.id} type="button" role="tab" data-seg={t.id} aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1} onClick={() => onPick(t.id)} className="am-seg-btn">
+          {t.label}<span className="am-count">{t.n}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -176,7 +237,7 @@ export function ComplianceHub({ initialView, initialFilter, initialQuery, counts
 /* ------------------------------------------------------------------ matrices */
 
 const TH = "px-2.5 py-3 text-left text-[13.5px] font-semibold whitespace-nowrap text-[var(--cp-ink2)]";
-const STICKY_TH = "sticky left-0 z-10 min-w-[148px] border-r border-[var(--cp-line)] bg-[var(--cp-recess)] px-4 sm:min-w-[220px]";
+const STICKY_TH = "sticky left-0 z-10 min-w-[148px] border-r border-[var(--cp-line)] bg-white px-4 sm:min-w-[220px]";
 const STICKY_TD = "sticky left-0 z-10 min-w-[148px] max-w-[148px] border-r border-[var(--cp-line)] bg-[var(--cp-sheet)] px-4 py-3 sm:min-w-[220px] sm:max-w-[320px]";
 
 function Legend() {
@@ -201,12 +262,12 @@ function ClientMatrix({ columns, rows, filter, q }: { columns: Col[]; rows: Clie
         <p className="max-w-[65ch] text-[14px] leading-6 text-[var(--cp-ink2)]">Click any cell to renew or inspect the client plan documents your agency requires.</p>
         <Legend />
       </div>
-      <div className="overflow-x-auto rounded-xl border border-[var(--cp-line)]">
+      <div className="overflow-x-auto">
         <table className="w-full border-collapse">
-          <thead className="bg-[var(--cp-recess)]">
+          <thead>
             <tr>
-              <th scope="col" className={cx(TH, STICKY_TH)}>Person Served</th>
-              <th scope="col" className={TH}>245D Docs</th>
+              <th scope="col" className={cx(TH, STICKY_TH)}>Client</th>
+              <th scope="col" className={TH}>On file</th>
               {columns.map((c) => <th key={c.key} scope="col" className={TH}>{c.label}</th>)}
             </tr>
           </thead>
@@ -251,7 +312,7 @@ function CellPopover({ cell, who, dim, fixHref, openHref, onFullFile, client }: 
           <Popover.Popup className="cp-pop w-[min(340px,calc(100vw-24px))] rounded-xl border border-[var(--cp-line)] bg-[var(--cp-sheet)] p-4 text-[var(--cp-ink)] shadow-[0_12px_32px_rgba(26,24,22,0.14)] outline-none">
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] text-[var(--cp-ink2)] cp-num">{who}{cell.cite ? `, ${cell.cite}` : ""}</div>
+                <div className="text-[13px] text-[var(--cp-ink2)] cp-num">{who}</div>
                 <Popover.Title render={<div />} className="mt-0.5 text-[15.5px] font-semibold leading-snug">{cell.label}</Popover.Title>
               </div>
               <Chip status={cell.status} className="h-6 rounded-full px-2 text-[12.5px]">{STATUS_WORD[cell.status]}</Chip>
@@ -265,61 +326,12 @@ function CellPopover({ cell, who, dim, fixHref, openHref, onFullFile, client }: 
               {ok
                 ? <Link href={openHref} className="cp-press inline-flex h-9 items-center rounded-lg border border-[var(--cp-line2)] px-3 text-[14px] font-medium hover:border-[var(--cp-hint)]">{client ? "Open documents" : "Open in staff file"}</Link>
                 : <Link href={fixHref} className="cp-press inline-flex h-9 items-center rounded-lg bg-[var(--cp-green)] px-3.5 text-[14px] font-medium text-[var(--cp-sheet)] hover:bg-[var(--cp-green-hover)]">{fixLabel}</Link>}
-              {onFullFile && <Popover.Close onClick={onFullFile} className="text-[14px] font-semibold text-[var(--cp-green)] hover:underline">Full 13-item file</Popover.Close>}
+              {onFullFile && <Popover.Close onClick={onFullFile} className="text-[14px] font-semibold text-[var(--cp-green)] hover:underline">Full file</Popover.Close>}
             </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
-  );
-}
-
-/* ------------------------------------------------------------------ staff drawer */
-
-function StaffDrawer({ row: r, open, onClose }: { row: StaffRow | null; open: boolean; onClose: () => void }) {
-  return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="cp-backdrop fixed inset-0 z-40 bg-[rgba(26,24,22,0.28)]" />
-        <Dialog.Popup className="cp-drawer fixed inset-y-0 right-0 z-50 flex w-full flex-col bg-[var(--cp-sheet)] text-[var(--cp-ink)] shadow-[-12px_0_40px_rgba(26,24,22,0.16)] outline-none sm:w-[560px]">
-          {r && (
-            <>
-              <div className="flex items-start gap-3 border-b border-[var(--cp-line)] px-6 py-5">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-[var(--cp-green)] cp-num">MN DHS 245D.095 personnel file</div>
-                  <Dialog.Title render={<div />} className="mt-1 text-[22px] font-semibold leading-tight">{r.fullName}</Dialog.Title>
-                  <Dialog.Description className="mt-1 text-[14px] text-[var(--cp-ink2)] cp-num">{r.title ? `${r.title}, ` : ""}{r.fraction.ok}/{r.fraction.total} statutory items met</Dialog.Description>
-                </div>
-                <Dialog.Close className="cp-press inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--cp-line2)] px-2.5 text-[13px] text-[var(--cp-ink2)] hover:text-[var(--cp-ink)]" aria-label="Close (Esc)">
-                  <X size={14} aria-hidden />Esc
-                </Dialog.Close>
-              </div>
-              <ul className="flex-1 overflow-y-auto px-6 py-2">
-                {r.file.map((c) => (
-                  <li key={c.key} className="flex items-start gap-3 border-b border-[var(--cp-line)] py-3.5 last:border-b-0">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="text-[15px] font-semibold">{c.label}</span>
-                        {c.cite && <span className="text-[12.5px] text-[var(--cp-hint)] cp-num">{c.cite}</span>}
-                      </div>
-                      <p className="mt-0.5 max-w-[65ch] text-[14px] leading-6 text-[var(--cp-ink2)] cp-num">{c.detail}</p>
-                    </div>
-                    <Chip status={c.status} className="h-7 rounded-full">{STATUS_WORD[c.status]}</Chip>
-                    {c.status !== "ok" && c.status !== "none" && c.key !== "hire" && (
-                      <Link href={`/staff/${r.id}?tab=compliance&item=${c.key}&record=1`} className="cp-press inline-flex h-7 items-center rounded-lg bg-[var(--cp-green)] px-2.5 text-[13px] font-medium text-[var(--cp-sheet)] hover:bg-[var(--cp-green-hover)]">Fix</Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <div className="flex items-center justify-between gap-3 border-t border-[var(--cp-line)] px-6 py-4">
-                <span className="text-[13px] text-[var(--cp-ink2)]">Records and files are kept on the staff record.</span>
-                <Link href={`/staff/${r.id}?tab=compliance`} className="cp-press inline-flex h-9 items-center rounded-lg border border-[var(--cp-line2)] px-3 text-[14px] font-medium hover:border-[var(--cp-hint)]">Open staff file</Link>
-              </div>
-            </>
-          )}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
   );
 }
 
@@ -331,7 +343,7 @@ function NoteFlags({ flags, onOpenFile }: { flags: { tab: "open" | "resolved"; o
   const d = flags.detail;
   const first = d?.name.split(" ")[0] ?? "";
   return (
-    <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+    <div className="mt-2 grid gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           {([["open", "Open", flags.open.length], ["resolved", "Resolved", flags.resolved.length]] as const).map(([k, label, n]) => (
@@ -377,7 +389,7 @@ function NoteFlags({ flags, onOpenFile }: { flags: { tab: "open" | "resolved"; o
                   <h2 className="mt-1 text-[22px] leading-tight text-[var(--cp-ink)]">{d.name} — Note Similarity Pattern</h2>
                   <div className="mt-1 text-[14px] text-[var(--cp-ink2)]">Client: {d.client}{d.service ? ` (${d.service})` : ""}, Window: Last {WINDOW} completed visits</div>
                 </div>
-                <button type="button" onClick={() => onOpenFile(d.staffId)} className="cp-press inline-flex h-9 items-center rounded-lg border border-[var(--cp-line2)] bg-[var(--cp-sheet)] px-3 text-[14px] font-medium text-[var(--cp-ink)] hover:border-[var(--cp-hint)]">Open 245D staff file</button>
+                <button type="button" onClick={() => onOpenFile(d.staffId)} className="cp-press inline-flex h-9 items-center rounded-lg border border-[var(--cp-line2)] bg-[var(--cp-sheet)] px-3 text-[14px] font-medium text-[var(--cp-ink)] hover:border-[var(--cp-hint)]">Open staff file</button>
               </div>
 
               <div className="flex items-center gap-4 rounded-xl border border-[var(--cp-warn-ring)] border-l-[3px] border-l-[var(--cp-warn)] bg-[var(--cp-sheet)] px-4 py-3">
@@ -424,32 +436,3 @@ function NoteFlags({ flags, onOpenFile }: { flags: { tab: "open" | "resolved"; o
 }
 
 
-/* ------------------------------------------------------------------ segmented tabs (3A-1) */
-
-/**
- * Dual-layer segmented control: a muted label layer, and an ink layer with white labels clipped to
- * the selected segment with clip-path: inset(). Only the clip moves, so the label never changes
- * colour mid-slide and a second click reverses from wherever it is.
- */
-function SegTabs({ tabs, index, onPick }: { tabs: [View, string][]; index: number; onPick: (v: View) => void }) {
-  const n = tabs.length;
-  const clip = `inset(0 ${((n - index - 1) / n) * 100}% 0 ${(index / n) * 100}% round 10px)`;
-  return (
-    <div role="tablist" aria-label="Compliance views" className="cp3-seg relative grid rounded-[12px] p-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-        e.preventDefault();
-        const next = (index + (e.key === "ArrowRight" ? 1 : n - 1)) % n;
-        onPick(tabs[next]![0]);
-        (e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")[next])?.focus();
-      }}>
-      {tabs.map(([k, label], i) => (
-        <button key={k} type="button" role="tab" aria-selected={i === index} tabIndex={i === index ? 0 : -1} onClick={() => onPick(k)}
-          className="cp3-seg-label relative z-0 h-9 whitespace-nowrap px-4 text-[0.875rem] font-medium cp-num">{label}</button>
-      ))}
-      <div aria-hidden className="cp3-seg-ink pointer-events-none absolute inset-1 grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, clipPath: clip }}>
-        {tabs.map(([k, label]) => <span key={k} className="flex h-9 items-center justify-center whitespace-nowrap px-4 text-[0.875rem] font-medium text-white cp-num">{label}</span>)}
-      </div>
-    </div>
-  );
-}

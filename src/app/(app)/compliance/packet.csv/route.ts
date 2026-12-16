@@ -30,7 +30,7 @@ export async function GET() {
   for (const p of active) {
     for (const i of buildDocumentChecklist(clientDocs.get(p.id) ?? [], types, today)) {
       const x = clientCell(i, today);
-      rows.push({ section: "Client 245D documents", name: `${p.lastName}, ${p.firstName}`, id: `PMI ${p.pmi}`, item: x.label, status: STATUS_WORD[x.status], due: due(x.due), detail: x.detail, file: x.pdf ?? "" });
+      rows.push({ section: "Client documents", name: `${p.lastName}, ${p.firstName}`, id: `PMI ${p.pmi}`, item: x.label, status: STATUS_WORD[x.status], due: due(x.due), detail: x.detail, file: x.pdf ?? "" });
     }
   }
   await audited(await getDb(), { userId: user.id }).phiAccess({ action: "export", resource: "compliance", recordId: null, meta: { report: "dhs_packet", format: "csv", staff: staffRows.length, clients: active.length } });

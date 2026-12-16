@@ -13,9 +13,9 @@
   --cp-ink2: #68625a;
   --cp-hint: #8c857d;
   --cp-green: #2f6b4f;
-  --cp-green-hover: #285c44;
+  --cp-green-hover: var(--ok-hover, #275C43);
   --cp-green-soft: #ebf4ef;
-  --cp-green-ring: #cfe3d7;
+  --cp-green-ring: var(--ok-line, #CFE4D8);
   --cp-warn: #9a5b13;
   --cp-warn-soft: #fcf6ec;
   --cp-warn-ring: #eed9bb;
@@ -137,4 +137,91 @@
   .cp3-tick { box-shadow: inset 0 0 0 1px #1a1816; }
   .cp3-tier, .cp3-head { border-color: #1a1816; }
   .cp3-seg { box-shadow: inset 0 0 0 1.5px #1a1816; }
+}
+
+
+/* ================================================================== */
+/* Audit Readiness Matrix (Dec 16, 2026). One white sheet, hairlines,  */
+/* no cards; motion is transform and opacity only, on the app's eases. */
+/* ================================================================== */
+
+.am-root { color-scheme: light; color: var(--cp-ink); }
+.am-title { font-family: var(--font-display, "Newsreader"), Georgia, serif; font-size: 1.75rem; line-height: 1.12; letter-spacing: -0.026em; font-weight: 500; color: var(--cp-ink); }
+
+/* Gliding white-thumb segmented tabs on a soft stone track. */
+.am-seg { position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: #F4F3F1; }
+.am-seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(24, 22, 21, 0.08), 0 0 0 1px rgba(24, 22, 21, 0.08); opacity: 0; transition: transform 220ms var(--ease-out), opacity 120ms var(--ease-out); }
+.am-seg-btn { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 0.8125rem; font-weight: 500; color: var(--cp-ink2); white-space: nowrap; transition: color 150ms var(--ease-out); }
+.am-seg-btn[aria-selected="true"] { color: var(--cp-ink); font-weight: 600; }
+.am-seg-btn .am-count { font-size: 12px; color: var(--cp-hint); font-variant-numeric: tabular-nums; }
+
+.am-input { color-scheme: light; background: #FFFFFF; color: #1A1816; border: 1px solid var(--cp-line); border-radius: 9px; font-size: 1rem; }
+@media (min-width: 640px) { .am-input { font-size: 0.8125rem; } }
+.am-input:focus { outline: none; border-color: var(--accent-clay); }
+
+.am-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; font-weight: 500; transition: transform 140ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+.am-btn:active { transform: scale(0.97); }
+.am-btn-ghost { border: 1px solid var(--cp-line); background: #FFFFFF; color: var(--cp-ink); }
+.am-btn-resolve { border: 1px solid #E8B9A9; background: #FDF2EE; color: #8F3F29; font-weight: 600; }
+.am-btn-ok { background: var(--ok); color: #FFFFFF; }
+@media (hover: hover) and (pointer: fine) {
+  .am-btn-ghost:hover { background: #FAFAF9; }
+  .am-btn-resolve:hover { background: #FAE7E0; }
+  .am-btn-ok:hover { background: var(--ok-hover); }
+  .am-row:hover { background: #FAFAF9; }
+  .am-pillar:hover { transform: scale(1.06); }
+}
+
+/* Readiness horizon: hairlines above and below, nothing boxed. */
+.am-horizon { min-height: 52px; border-top: 1px solid var(--cp-line); border-bottom: 1px solid var(--cp-line); }
+.am-bar { height: 6px; width: 112px; overflow: hidden; border-radius: 999px; background: var(--cp-line); }
+.am-bar-fill { height: 100%; width: 100%; border-radius: 999px; background: var(--ok); transform-origin: left center; transition: transform 300ms var(--ease-out); }
+.am-bucket { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--cp-ink2); transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 140ms var(--ease-out); }
+.am-bucket:active { transform: scale(0.97); }
+.am-bucket[aria-pressed="true"] { background: #F4F3F1; color: var(--cp-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--cp-line); }
+
+/* Pillar cells. Valid credentials are green, never grey. */
+.am-pillar { display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; transition: transform 140ms var(--ease-out); }
+.am-pillar:active { transform: scale(0.97); }
+.am-pillar[data-state="ok"] { width: 28px; height: 28px; background: var(--ok-soft); color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok-line); }
+.am-pillar[data-state="due"] { height: 26px; padding: 0 10px; background: var(--warn-soft, #FCF6EC); color: var(--warn); box-shadow: inset 0 0 0 1px #F3D8AD; }
+.am-pillar[data-state="late"] { height: 26px; padding: 0 10px; background: var(--danger-soft, #FBF1F1); color: var(--danger); box-shadow: inset 0 0 0 1px #F4CACA; }
+.am-pillar[data-state="none"] { height: 26px; padding: 0 10px; font-weight: 500; color: var(--cp-hint); background: transparent; }
+
+/* Instant-scrub tooltip: 180ms to warm up, then 0ms between neighbours. */
+.am-tip { position: fixed; z-index: 70; pointer-events: none; opacity: 0; transform: translate(-50%, calc(-100% - 8px)) scale(0.96); transform-origin: 50% 100%; transition: opacity 110ms var(--ease-out), transform 110ms var(--ease-out); max-width: 280px; }
+.am-tip[data-open] { opacity: 1; transform: translate(-50%, calc(-100% - 8px)) scale(1); }
+.am-tip[data-instant] { transition-duration: 0ms; }
+
+/* Scrimless inspector: the matrix behind it stays bright and clickable. */
+.am-sheet { position: fixed; top: 0; right: 0; bottom: 0; z-index: 45; width: min(410px, 100vw); background: #FFFFFF; border-left: 1px solid var(--cp-line); box-shadow: -8px 0 30px rgba(24, 22, 21, 0.08); transform: translateX(100%); visibility: hidden; transition: transform 240ms var(--ease-drawer), visibility 0ms linear 240ms; }
+.am-sheet[data-open] { transform: translateX(0); visibility: visible; transition: transform 240ms var(--ease-drawer), visibility 0ms; }
+.am-sheet[data-instant], .am-sheet[data-instant] * { transition-duration: 0ms !important; }
+
+/* Disclosures expand on grid rows, never on height. */
+.am-expand { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 210ms var(--ease-drawer), opacity 160ms var(--ease-out); }
+.am-expand[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.am-expand > div { overflow: hidden; min-height: 0; }
+
+/* The surveyor switch. */
+.am-switch { position: relative; display: inline-flex; width: 32px; height: 18px; flex-shrink: 0; border-radius: 999px; background: #DFDCD8; padding: 2px; transition: background-color 160ms var(--ease-out); }
+.am-switch[data-on] { background: #2D5A7B; }
+.am-switch-knob { width: 14px; height: 14px; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 2px rgba(24, 22, 21, 0.2); transition: transform 180ms var(--ease-out); }
+.am-switch[data-on] .am-switch-knob { transform: translateX(14px); }
+
+.am-drop[data-over] { border-color: var(--ok); background: var(--ok-soft); }
+
+@media (prefers-reduced-motion: reduce) {
+  .am-root *, .am-sheet, .am-sheet *, .am-tip { transition-property: opacity, background-color, border-color, color !important; transition-duration: 150ms !important; }
+  .am-sheet { transform: none; opacity: 0; }
+  .am-sheet[data-open] { opacity: 1; }
+  .am-tip, .am-tip[data-open] { transform: translate(-50%, calc(-100% - 8px)); }
+  .am-pillar:hover, .am-pillar:active, .am-btn:active, .am-bucket:active { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .am-root [data-page-top-bar] { background: #FFFFFF !important; backdrop-filter: none !important; }
+}
+@media (prefers-contrast: more) {
+  .am-horizon, .am-sheet, .am-input, .am-btn-ghost { border-color: #524D47; }
+  .am-pillar[data-state="ok"] { box-shadow: inset 0 0 0 1px var(--ok); }
 }

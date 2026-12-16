@@ -1,5 +1,6 @@
 "use client";
 
+import { sidebarBadge } from "@/lib/compliance-matrix";
 import Link from "next/link";
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -36,6 +37,8 @@ export interface PipelineCounts {
   noteHolds: number | null;
   /** Staff with an overdue compliance item (the review queue's danger rows); null without review. */
   complianceLate?: number | null;
+  /** Compliance items coming due (the review queue's other compliance rows); null without review. */
+  complianceDue?: number | null;
   /** Estimated EVV compliance for the pay period; null when unknown or not allowed. */
   evvPercent: number | null;
   /** Ready-to-bill total, preformatted; null without billing. */
@@ -101,7 +104,7 @@ function stages(abilities: readonly string[], c: PipelineCounts): { stage: Stage
     },
     ...(has("review") ? [{
       key: "compliance", href: "/compliance", label: "Compliance", title: "Compliance", icon: ComplianceIcon,
-      value: c.complianceLate ? <span className="font-medium text-[#A62B2B]">{num(c.complianceLate)} late</span> : null,
+      value: c.complianceLate == null ? null : <ComplianceBadge late={c.complianceLate} due={c.complianceDue ?? 0} />,
       active: (p: string) => p.startsWith("/compliance"),
     } as Item, {
       key: "evv", href: "/evv", label: "EVV Sync", title: "EVV Sync", icon: EvvIcon,
@@ -754,4 +757,11 @@ function WaystarRailItem({ counts, path, tab }: { counts: PipelineCounts; path: 
       )}
     </>
   );
+}
+
+/** Live Compliance badge: late in crimson, else due in amber, else "All current" in green. */
+function ComplianceBadge({ late, due }: { late: number; due: number }) {
+  const b = sidebarBadge(late, due);
+  const color = b.tone === "danger" ? "text-[#A62B2B]" : b.tone === "warn" ? "text-[#9A5B13]" : "text-[#2F6B4F]";
+  return <span className={`font-medium [font-variant-numeric:tabular-nums] ${color}`}>{b.text}</span>;
 }

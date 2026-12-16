@@ -64,6 +64,7 @@ function buildPipeline(user: ShellUser, office: boolean, counts: NavCounts, s: N
       scheduledToday: base.scheduledToday,
       noteHolds: office ? counts.unsigned + counts.returned : null,
       complianceLate: office ? counts.complianceLate : null,
+      complianceDue: office ? Math.max(0, counts.compliance - counts.complianceLate) : null,
       evvPercent: evvPercent ?? null,
       readyToBill: billing ? fmtMoney(billing.readyCents / 100) : null,
       denials: billing ? billing.deniedCount : null,

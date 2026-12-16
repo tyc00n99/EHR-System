@@ -47,3 +47,25 @@ export async function setPreferredLanguageAction(language: string): Promise<{ ok
   await audited(db, { userId: user.id }).update(schema.staff, user.staffId, { preferredLanguage: language });
   return { ok: true, message: "Dictation language saved." };
 }
+
+/**
+ * A caregiver sends a certificate to the office from My Hub (Dec 16, 2026), the other end of the
+ * Compliance inspector's "Request PDF". The file lands on their own staff file, unattached; the
+ * office attaches it to the item when they record the renewal, so nothing counts as current until
+ * someone in the office has read it.
+ */
+export async function uploadMyDocument(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  if (!user.staffId) return { message: "Only team members with a staff record can upload here." };
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size === 0) return { errors: { file: "Choose a file" } };
+  const what = String(fd.get("what") ?? "").trim().slice(0, 120) || "Document";
+  const { storeStaffFile } = await import("@/lib/staff-file-store");
+  const { categoryForCredential } = await import("@/lib/staff-documents");
+  const stored = await storeStaffFile(user.id, user.staffId, file, { category: categoryForCredential(String(fd.get("type") ?? "")), title: `${what} (sent from My Hub)` });
+  if (stored.error) return { errors: { file: stored.error } };
+  revalidatePath("/me");
+  revalidatePath("/compliance");
+  revalidatePath(`/staff/${user.staffId}`);
+  return { ok: true, message: "Sent. The office will attach it to your file." };
+}

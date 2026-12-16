@@ -237,7 +237,7 @@ export const DEFAULT_TASKS = [
   { code: "household", label: "Household tasks" },
 ] as const;
 
-export const CREDENTIAL_TYPE_VALUES = ["application", "duties_acknowledgment", "position_requirements", "qualifications", "background_study", "background_study_results", "orientation", "maltreatment_reporting", "annual_training", "evaluation", "first_supervised_contact", "first_unsupervised_contact", "first_aid", "cpr", "drivers_license", "auto_insurance", "other"] as const;
+export const CREDENTIAL_TYPE_VALUES = ["application", "duties_acknowledgment", "position_requirements", "qualifications", "background_study", "background_study_results", "orientation", "maltreatment_reporting", "annual_training", "evaluation", "first_supervised_contact", "first_unsupervised_contact", "first_aid", "cpr", "medication_admin", "drivers_license", "auto_insurance", "other"] as const;
 
 export const credentialSchema = z
   .object({
