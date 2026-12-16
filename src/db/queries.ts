@@ -1,16 +1,18 @@
 import "server-only";
+import { cache } from "react";
 import { currentOrganizationId } from "@/db";
 import { and, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, or, sql, sum } from "drizzle-orm";
 import { getDb, schema } from "./index";
 
 const { people, staff, sites, programs, serviceAgreements, visits, visitEdits, auditLog, users, organizations, assignments, staffCredentials, clientDocuments, documentTypes, goals, goalQuestions, goalResponses, shifts, medications, medicationAdministrations } = schema;
 
-export async function getOrganization() {
+/** The signed-in agency's row. Memoised per request: the layout and every page ask for it. */
+export const getOrganization = cache(async function getOrganization() {
   const db = await getDb();
   const [org] = await db.select().from(organizations).where(eq(organizations.id, await currentOrganizationId(db))).limit(1);
   if (!org) throw new Error("Organization is not configured. Run `npm run db:seed`.");
   return org;
-}
+});
 
 export async function listPeople() {
   const db = await getDb();

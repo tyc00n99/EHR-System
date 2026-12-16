@@ -1,4 +1,4 @@
-import { getDb } from "@/db";
+import { getDb, withTenantRead } from "@/db";
 import { ensureBillingDefaults } from "@/billing/claims";
 import { clearinghouseFromEnv } from "@/billing/clearinghouse";
 import { loadBillingWorkspace } from "@/billing/workspace";
@@ -32,7 +32,8 @@ export default async function BillingPage({ searchParams }: PageProps<"/billing"
   const db = await getDb();
   const orgId = user.organizationId;
   await ensureBillingDefaults(db, orgId, { userId: user.id }).catch(() => ensureBillingDefaults(db, orgId, { userId: user.id }));
-  const ws = await loadBillingWorkspace(db, orgId, range, today);
+  // The workspace's reads in one scoped transaction (Dec 16, 2026); the defaults above may write, so they stay outside it.
+  const ws = await withTenantRead(orgId, () => loadBillingWorkspace(db, orgId, range, today));
   const adapter = clearinghouseFromEnv();
   const health = adapter.health();
 

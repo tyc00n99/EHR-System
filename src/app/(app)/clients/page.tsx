@@ -1,4 +1,5 @@
 import { listActiveAssignmentsSummary, listAgreementsWithUsage, listAssignmentsForStaff, listPeople } from "@/db/queries";
+import { withTenantRead } from "@/db";
 import { clientNoteFacts } from "@/db/pipeline-queries";
 import { billingSnapshot } from "@/lib/ai/assistant/briefing";
 import { can, requireUser } from "@/lib/auth";
@@ -17,7 +18,8 @@ const lowAuth = (left: number, authorized: number) => left < 4 || left / Math.ma
 export default async function ClientsPage() {
   const user = await requireUser();
   const office = can(user, "all_clients");
-  const [people, agreements, assignments, facts, billing] = await Promise.all([
+  // One scoped transaction for the whole read (Dec 16, 2026), not one per query.
+  const [people, agreements, assignments, facts, billing] = await withTenantRead(user.organizationId, async () => Promise.all([
     !office
       ? (user.staffId ? (await listAssignmentsForStaff(user.staffId)).filter((a) => a.assignment.active).map((a) => a.person) : [])
       : listPeople(),
@@ -25,7 +27,7 @@ export default async function ClientsPage() {
     listActiveAssignmentsSummary(),
     clientNoteFacts(),
     can(user, "billing") ? billingSnapshot().catch(() => null) : null,
-  ]);
+  ]));
 
   // The authorization that matters most per person: the active one with the least left.
   const auth = new Map<string, { code: string; modifiers: string[]; left: number; authorized: number; endDate: string }>();

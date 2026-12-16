@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { getDb, schema } from "@/db";
+import { getDb, schema, withTenantRead } from "@/db";
 import { getPayRules } from "@/db/pay-queries";
 import { listPeople, listStaff } from "@/db/queries";
 import { fmtDateRange } from "@/lib/date-range";
@@ -60,7 +60,12 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
   if (rawTab === "integration") redirect("/settings?tab=integrations");
   // Old queue links (?manualOrCorrected=true) still open the queue.
   const tab: EvvTab = rawTab === "queue" || rawTab === "log" ? rawTab : rawTab === "compliance" ? "compliance" : Object.keys(sp).some((k) => QUEUE_KEYS.includes(k)) ? "queue" : "compliance";
+  // Every read below runs in one scoped transaction for this agency (Dec 16, 2026): the page makes
+  // a dozen sequential reads, and each one used to open its own BEGIN / SET LOCAL / COMMIT.
+  return withTenantRead(user.organizationId, () => evvBody(user, sp, tab));
+}
 
+async function evvBody(user: Awaited<ReturnType<typeof requireAbility>>, sp: SP, tab: EvvTab) {
   const db = await getDb();
   const ctx = makeCtx(db, user.organizationId, user.id);
   const rules = await getPayRules();
@@ -77,14 +82,13 @@ export default async function EvvPage({ searchParams }: { searchParams: Promise<
     { label: "Last 90 days", short: "90d", param: `from=${isoAdd(today, -89)}&to=${today}` },
   ];
 
-  const [people, staff] = await Promise.all([listPeople(), listStaff()]);
+  // Names and the queue in one go; every view counts the same exceptions for "Review Queue (N)".
+  const [people, staff, all] = await Promise.all([listPeople(), listStaff(), reviewQueue(ctx, { from, to, limit: "200" })]);
   const names = {
     person: Object.fromEntries(people.map((p) => [p.id, fullName(p)])),
     staff: Object.fromEntries(staff.map((s) => [s.id, `${s.firstName} ${s.lastName}`])),
   };
 
-  // Every view counts the same exceptions for the "Review Queue (N)" tab.
-  const all = await reviewQueue(ctx, { from, to, limit: "200" });
   const visible = all.items.filter((v) => v.status !== "voided");
   const allSubs = await latestSubmissions(ctx, visible.map((v) => v.id));
   const allRows = toRows(visible, names, allSubs);

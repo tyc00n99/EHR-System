@@ -997,9 +997,9 @@ nav[data-instant="true"] .psb-glide { transition-duration: 0ms !important; }
 
 .psb-press { transition: transform 100ms cubic-bezier(0.23, 1, 0.32, 1), background-color 120ms ease, color 120ms ease; }
 .psb-press:active { transform: scale(0.97); }
-/* Tactile press on nav rows, rail icons and billing stage cards. */
-.psb-tap { transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, color 150ms ease; }
-.psb-tap:active { transform: scale(0.975); }
+/* Tactile press on nav rows, rail icons and billing stage cards (crisp: these are pressed 100+ times a day). */
+.psb-tap { transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), background-color 120ms ease, color 120ms ease; }
+.psb-tap:active { transform: scale(0.98); }
 
 /* Billing stage cards: the stretched link carries the press; hover lifts only on fine pointers. */
 .bill-stage { transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms ease; }
@@ -1017,6 +1017,27 @@ nav[data-instant="true"] .psb-glide { transition-duration: 0ms !important; }
   .psb-fly, .psb-fly[data-open="true"] { transform: none; transition: opacity 120ms ease, visibility 0s linear 120ms; }
   .psb-fly[data-open="true"] { transition: opacity 120ms ease, visibility 0s; }
   .psb-press:active, .psb-tap:active { transform: none; }
+}
+
+/* Tab switching (Dec 16, 2026, src/components/nav-pending.tsx). A switch that lands within 150ms
+   shows nothing at all. A slower one keeps the outgoing page in place, dims it a little and runs a
+   2px hairline along the top of the workspace; nothing ever wipes the pane to white. */
+.nav-pane { opacity: 1; transition: opacity 140ms ease; }
+.nav-pane[data-pending="slow"] { opacity: 0.72; }
+.nav-progress { position: absolute; inset: 0 0 auto 0; z-index: 40; height: 2px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 140ms ease; }
+.nav-progress[data-on="true"] { opacity: 1; }
+.nav-progress > span { display: block; height: 100%; width: 100%; background: var(--accent-clay, #B85A3F); transform-origin: 0 50%; transform: scaleX(0); }
+/* Runs most of the way quickly, then creeps, so it never claims to be done before the page is. */
+.nav-progress[data-on="true"] > span { animation: nav-progress-run 8s cubic-bezier(0.08, 0.82, 0.17, 1) both; }
+@keyframes nav-progress-run { from { transform: scaleX(0.04); } to { transform: scaleX(0.94); } }
+
+/* A loading.tsx skeleton only appears on a genuinely slow cold load: invisible for 220ms, then in
+   over 160ms. A fast load never shows a single frame of it. */
+.route-skeleton { animation: route-skeleton-in 160ms cubic-bezier(0.23, 1, 0.32, 1) 220ms both; }
+@keyframes route-skeleton-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress[data-on="true"] > span { animation: none; transform: scaleX(1); opacity: 0.55; }
 }
 
 /* Rail tooltips (Base UI). First open grows from 97% at the trigger side; data-instant (moving

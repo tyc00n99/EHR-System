@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Compass, LogOut, Menu, PanelLeft, Settings, User } from "lucide-react";
@@ -16,6 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { GearGroup } from "@/lib/nav";
+import { HOT_ROUTES, PRESS_TTL_MS, useIdlePrefetch, useIntentPrefetch, useNavLocation, useNavPending } from "@/components/nav-pending";
 
 /**
  * The office navigation (Dec 12, 2026): a 260px spine down the left, in place of the top strip and
@@ -243,9 +243,25 @@ function onStageClick(e: React.MouseEvent, t: BillingTab, after?: () => void) {
   after?.();
 }
 
+/**
+ * Press and intent handlers for a nav row (Dec 16, 2026): the destination counts as current on the
+ * press itself (mouse and pen; a finger press may be the start of a scroll, so touch waits for the
+ * click), and hovering or focusing the row warms its page.
+ */
+function useRowIntent() {
+  const { start } = useNavPending();
+  const prefetch = useIntentPrefetch();
+  return useCallback((href: string) => ({
+    onPointerDown: (e: React.PointerEvent) => { if (e.pointerType !== "touch" && isPlainClick(e)) start(href, PRESS_TTL_MS); },
+    onFocus: () => prefetch(href),
+    onPointerEnter: () => prefetch(href),
+  }), [start, prefetch]);
+}
+
 function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, gear, openAccess, logout, onToggle, onNavigate, drawer = false }: SidebarProps & { onToggle: () => void; onNavigate?: () => void; drawer?: boolean }) {
-  const path = usePathname();
-  const tab = useSearchParams().get("tab");
+  // The pending destination while a switch is in flight, so the active pill moves on the press.
+  const { path, tab } = useNavLocation();
+  const intent = useRowIntent();
   const billTab = billingTabOf(path, tab);
   const onHome = path === "/";
   // The card opens payroll close for anyone who may see pay; otherwise the payroll-to-billing bridge.
@@ -254,6 +270,9 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
   const canPay = payHref !== null;
   const pct = Math.min(100, Math.round((pay.day / Math.max(1, pay.days)) * 100));
   const groups = stages(abilities, counts);
+  // Warm the four busiest areas once the browser is idle after the shell hydrates.
+  const hrefs = new Set(groups.flatMap((g) => g.items.map((i) => i.href)));
+  useIdlePrefetch(HOT_ROUTES.filter((h) => hrefs.has(h)));
 
   // One hover pill, one active pill and the bead glide between rows; they are placed by writing
   // their style from refs, so hovering never re-renders the spine.
@@ -376,8 +395,8 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
                     const on = billTab === "queue";
                     return (
                       <li key={it.key}>
-                        <Link href={billingHref("queue")} onClick={(e) => onStageClick(e, "queue", onNavigate)} aria-current={on ? "page" : undefined} data-row data-tone="rev"
-                          onPointerEnter={(e) => hoverTo(e.currentTarget)} className={rowClass(on)}>
+                        <Link href={billingHref("queue")} {...intent(billingHref("queue"))} onClick={(e) => onStageClick(e, "queue", onNavigate)} aria-current={on ? "page" : undefined} data-row data-tone="rev"
+                          onPointerEnter={(e) => { hoverTo(e.currentTarget); intent(billingHref("queue")).onPointerEnter(); }} className={rowClass(on)}>
                           <span className="flex shrink-0" style={{ color: on ? FULL[stage] : s.icon }}><Ic size={16} /></span>
                           <span className="min-w-0 flex-1">{head.label}</span>
                           {head.value && <span className={cx("shrink-0 text-[12.5px]", on && "psb-on")}>{head.value}</span>}
@@ -387,8 +406,8 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
                             const bon = billTab === b.tab;
                             return (
                               <li key={b.tab}>
-                                <Link href={billingHref(b.tab)} onClick={(e) => onStageClick(e, b.tab, onNavigate)} aria-current={bon ? "page" : undefined} data-row data-tone="rev"
-                                  onPointerEnter={(e) => hoverTo(e.currentTarget)} className={cx(rowClass(bon), "min-h-8 py-1 text-[13px]")}>
+                                <Link href={billingHref(b.tab)} {...intent(billingHref(b.tab))} onClick={(e) => onStageClick(e, b.tab, onNavigate)} aria-current={bon ? "page" : undefined} data-row data-tone="rev"
+                                  onPointerEnter={(e) => { hoverTo(e.currentTarget); intent(billingHref(b.tab)).onPointerEnter(); }} className={cx(rowClass(bon), "min-h-8 py-1 text-[13px]")}>
                                   <span className="min-w-0 flex-1">{b.label}</span>
                                   {b.value && <span className={cx("shrink-0 text-[12px]", bon && "psb-on")}>{b.value}</span>}
                                 </Link>
@@ -403,8 +422,8 @@ function SidebarBody({ orgName, userName, email, role, abilities, counts, pay, g
                   const iconColor = on ? (it.iconColor ?? FULL[stage]) : (it.iconColor ?? s.icon);
                   return (
                     <li key={it.key}>
-                      <Link href={it.href} onClick={onNavigate} aria-current={on ? "page" : undefined} data-row
-                        onPointerEnter={(e) => hoverTo(e.currentTarget)} className={rowClass(on)}>
+                      <Link href={it.href} {...intent(it.href)} onClick={onNavigate} aria-current={on ? "page" : undefined} data-row
+                        onPointerEnter={(e) => { hoverTo(e.currentTarget); intent(it.href).onPointerEnter(); }} className={rowClass(on)}>
                         <span className="flex shrink-0" style={{ color: iconColor }}><Ic size={16} /></span>
                         <span className="min-w-0 flex-1">{it.label}</span>
                         {it.value && <span className="shrink-0 text-[12.5px]">{it.value}</span>}
@@ -502,8 +521,8 @@ function GearMenu({ gear, onNavigate, compact = false }: { gear: GearGroup[]; on
  * the billing quick-jump flyout.
  */
 function SidebarRail({ abilities, counts, userName, email, role, gear, openAccess, logout, onExpand }: SidebarProps & { onExpand: () => void }) {
-  const path = usePathname();
-  const tab = useSearchParams().get("tab");
+  const { path, tab } = useNavLocation();
+  const intent = useRowIntent();
   const groups = stages(abilities, counts);
   const onHome = path === "/";
   return (
@@ -534,7 +553,7 @@ function SidebarRail({ abilities, counts, userName, email, role, gear, openAcces
                 return (
                   <li key={it.key}>
                     <RailTip label={it.title} detail={railDetail(it.key, counts)}>
-                    <Link href={it.href} aria-label={it.title} aria-current={on ? "page" : undefined}
+                    <Link href={it.href} {...intent(it.href)} aria-label={it.title} aria-current={on ? "page" : undefined}
                       className={cx("psb-tap relative flex size-10 items-center justify-center rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-[#B85A3F]/35",
                         on ? "bg-white shadow-xs ring-1 ring-[#181615]/8" : "psb-hoverable data-[popup-open]:bg-[#F6F6F7] data-[popup-open]:text-[#1A1816]")}
                       style={{ color: on ? (it.iconColor ?? FULL[stage]) : (it.iconColor ?? STAGE[stage].icon) }}>
@@ -656,6 +675,7 @@ const finePointer = () => typeof window !== "undefined" && window.matchMedia("(h
  * portaled to the body with fixed coordinates, so nothing in the rail can clip it.
  */
 function WaystarRailItem({ counts, path, tab }: { counts: PipelineCounts; path: string; tab: string | null }) {
+  const intent = useRowIntent();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -720,7 +740,7 @@ function WaystarRailItem({ counts, path, tab }: { counts: PipelineCounts; path: 
           {items.map((b) => {
             const bon = billTab === b.tab;
             return (
-              <Link key={b.tab} role="menuitem" href={billingHref(b.tab)} tabIndex={open ? 0 : -1} aria-current={bon ? "page" : undefined}
+              <Link key={b.tab} role="menuitem" href={billingHref(b.tab)} {...intent(billingHref(b.tab))} tabIndex={open ? 0 : -1} aria-current={bon ? "page" : undefined}
                 onClick={(e) => onStageClick(e, b.tab, hide)}
                 className={cx("psb-tap flex h-9 items-center justify-between gap-4 rounded-[8px] px-3 text-[13.5px] outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B4F]/35",
                   bon ? "bg-[#EBF4EF] font-semibold text-[#1A1816]" : "text-[#46413C] psb-hoverable")}>

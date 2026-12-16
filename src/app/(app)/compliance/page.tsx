@@ -1,4 +1,5 @@
 import "./compliance.css";
+import { withTenantRead } from "@/db";
 import { Crumbs, PageTopBar } from "@/components/page-top-bar";
 import { listAllCredentials, listAllStaffDocuments, listDocumentTypes, listLiveClientDocumentsByPerson, listPeople, listStaff, userIdsForStaff } from "@/db/queries";
 import { listAdminTasks, similarityTaskDetail, type AdminTask } from "@/db/task-queries";
@@ -38,12 +39,14 @@ const FILTERS: HubFilter[] = ["all", "late", "undocumented", "due30"];
  * audited form where the item is actually recorded.
  */
 export default async function CompliancePage({ searchParams }: { searchParams: Promise<{ view?: string; filter?: string; q?: string; tab?: string; task?: string }> }) {
-  await requireAbility("review");
+  const user = await requireAbility("review");
   const sp = await searchParams;
   const today = isoDay(0);
-  const [staffRows, creds, staffDocs, peopleRows, types, clientDocs, tasks] = await Promise.all([
-    listStaff(true), listAllCredentials(), listAllStaffDocuments(), listPeople(), listDocumentTypes(), listLiveClientDocumentsByPerson(), listAdminTasks(),
-  ]);
+  // One scoped transaction for the matrix (Dec 16, 2026); the logins come in the same round.
+  const [staffRows, creds, staffDocs, peopleRows, types, clientDocs, tasks, logins] = await withTenantRead(user.organizationId, async () => {
+    const all = await Promise.all([listStaff(true), listAllCredentials(), listAllStaffDocuments(), listPeople(), listDocumentTypes(), listLiveClientDocumentsByPerson(), listAdminTasks()] as const);
+    return [...all, await userIdsForStaff(all[0].map((s) => s.id))] as const;
+  });
 
   const staff = staffRows.map((s) => {
     const rows = creds.get(s.id) ?? [];
@@ -75,7 +78,6 @@ export default async function CompliancePage({ searchParams }: { searchParams: P
   // Each caregiver's open note audit flags, for the resolution shelf, and their login for "Ask for the PDF".
   const flagsByStaff = new Map<string, { id: string; kind: string }[]>();
   for (const t of open) if (t.staffId) flagsByStaff.set(t.staffId, [...(flagsByStaff.get(t.staffId) ?? []), { id: t.id, kind: t.kind }]);
-  const logins = await userIdsForStaff(staff.map((r) => r.id));
   const resolved = tasks.filter((t) => t.status === "resolved");
   const counts = hubCounts(staff, clients, open.length);
 

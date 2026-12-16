@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { withTenantRead } from "@/db";
 import { agreementUnitsLeft, countOpenVisits, getOrganization, listAllStaffAvailability, listActiveAssignmentPairs, openShiftOffers, listAgreementsWithUsage, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/format";
@@ -61,26 +62,29 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   const fetchFrom = workStart < monday ? workStart : monday;
   const fetchTo = addDays(fetchFrom, 14);
 
-  const [rows, people, allStaff, agreements, pairs, openShift] = await Promise.all([
+  // Every read here runs in one scoped transaction (Dec 16, 2026), and the two independent rounds
+  // are one Promise.all, so the queries pipeline instead of waiting on each other.
+  const { rows, people, allStaff, agreements, pairs, openShift, liveVisits, clientAvail, staffAvail, usage, unitsLeft, offers } = await withTenantRead(user.organizationId, async () => {
+  const [[rows, people, allStaff, agreements, pairs, openShift], [liveVisits, clientAvail, staffAvail, usage]] = await Promise.all([Promise.all([
     listShifts(fromLocalInput(`${fetchFrom}T00:00`), fromLocalInput(`${fetchTo}T00:00`), manage ? {} : { staffId: user.staffId ?? "00000000-0000-0000-0000-000000000000" }),
     listPeople(),
     listStaff(false),
     manage && one("compose") === "1" ? listAgreementsWithUsage() : Promise.resolve([]),
     listActiveAssignmentPairs(),
     one("shift") ? getShift(one("shift")) : null,
-  ]);
-  const [liveVisits, clientAvail, staffAvail, usage] = await Promise.all([
+  ]), Promise.all([
     countOpenVisits(),
     view === "weekly" ? listAllAvailability() : Promise.resolve([]),
     view === "weekly" ? listAllStaffAvailability() : Promise.resolve([]),
     manage && view === "weekly" && group === "client" ? listAgreementsWithUsage() : Promise.resolve([]),
-  ]);
-  const clockIn = new Map(liveVisits.map((v) => [v.visit.id, v.visit.clockInAt]));
-
+  ])]);
   const [unitsLeft, offers] = await Promise.all([
     agreementUnitsLeft(rows.map((r) => r.shift.serviceAgreementId)),
     manage ? openShiftOffers(rows.filter((r) => r.shift.status === "scheduled").map((r) => r.shift.id)) : Promise.resolve(new Map<string, number>()),
   ]);
+  return { rows, people, allStaff, agreements, pairs, openShift, liveVisits, clientAvail, staffAvail, usage, unitsLeft, offers };
+  });
+  const clockIn = new Map(liveVisits.map((v) => [v.visit.id, v.visit.clockInAt]));
   const activeStaff = new Set(allStaff.filter((s) => s.active).map((s) => s.id));
   const pairKey = new Set(pairs.map((p) => `${p.staffId}|${p.personId}`));
 

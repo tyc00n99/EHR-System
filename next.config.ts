@@ -14,7 +14,12 @@ const nextConfig: NextConfig = {
   // Server actions refuse a request body over 1 MB by default, which silently failed every upload
   // form (client documents, personnel file, photos) past that. 4 MB is just under Vercel's hard cap
   // on a single request; Messages goes further by uploading in parts (messages/upload/route.ts).
-  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  //
+  // staleTimes (Dec 16, 2026): the client router keeps a visited page for 30s and a prefetched one
+  // (sidebar hover, idle warm-up) for 180s, so switching back to a tab is instant. Every server
+  // action that writes calls revalidatePath / revalidateTag (audited() drops the shell tag on every
+  // write), and either one empties this whole client cache, so an edit always shows on the next view.
+  experimental: { serverActions: { bodySizeLimit: "4mb" }, staleTimes: { dynamic: 30, static: 180 } },
   // Bottom-left so the dev indicator never sits on the corner hub (Sept 20, 2026).
   devIndicators: { position: "bottom-left" },
   // PDF routes load font files from disk at render time (src/lib/pdf-fonts.ts), so the fonts must be
