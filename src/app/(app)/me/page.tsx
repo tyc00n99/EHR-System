@@ -15,6 +15,7 @@ import { fmtDate, fmtMoney, fromLocalInput } from "@/lib/format";
 import { shortService } from "@/lib/short-service";
 import { PasswordForm } from "./password-form";
 import { SignatureStyleCard } from "./signature-style-card";
+import { UploadCard } from "./upload-card";
 import { signatureStyleOf } from "@/lib/signature-styles";
 
 export const metadata = { title: "My Hub" };
@@ -244,7 +245,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<R
       {header}
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
         <div className="grid min-w-0 grid-cols-1 gap-4">{payCard}{payShiftsCard}{shiftsCard}</div>
-        <div className="grid min-w-0 grid-cols-1 gap-4">{complianceCard}{profileCard}</div>
+        <div className="grid min-w-0 grid-cols-1 gap-4">{complianceCard}<UploadCard open={sp.upload === "1"} options={items.filter((i) => i.status !== "ok").map((i) => ({ type: i.type, label: i.label }))} />{profileCard}</div>
       </div>
       <div className="mt-4 lg:mt-6"><SignatureStyleCard name={`${s.firstName} ${s.lastName}`} initial={signatureStyleOf(s.signatureStyle)} /></div>
       <p className="mt-6 text-center text-[12px] text-[#8C857D]">Estimated gross pay before taxes and deductions. Final pay is confirmed on your payroll stub.</p>

@@ -8,10 +8,8 @@ import { audited } from "@/db/audited";
 import { requireAbility } from "@/lib/auth";
 import { hashPassword } from "@/lib/password";
 import { decryptField, encryptField, formatSsn } from "@/lib/crypto";
-import { availabilityScheduleSchema, credentialSchema, fieldErrors, formToObject, loginSchema, staffSchema, type ActionState } from "@/lib/validation";
-import { textLayerFrom } from "@/lib/document-text";
-import { categoryForCredential } from "@/lib/staff-documents";
-import { storeStaffFile } from "./document-actions";
+import { availabilityScheduleSchema, fieldErrors, formToObject, loginSchema, staffSchema, type ActionState } from "@/lib/validation";
+import { recordCredential } from "@/lib/credential-record";
 import { chicagoDate } from "@/lib/pay-period";
 
 function normalize(fd: FormData) {
@@ -105,37 +103,14 @@ export async function markOriented(id: string, staffId: string, date?: string): 
 
 export async function addCredential(staffId: string, _prev: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireAbility("view_team");
-  const parsed = credentialSchema.safeParse({ ...formToObject(fd), staffId });
-  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
-  // The certificate itself, when one was attached. Checked before the row is written so a bad
-  // file does not leave a credential behind with nothing to back it.
-  const file = fd.get("file");
-  const attached = file instanceof File && file.size > 0 ? file : null;
-  // Every personnel-file item except the date of hire has to be backed by a document, so a row
-  // cannot be written without one. The licensor reads the paper, not the row.
-  // "Meets position requirements" may be shown by a written source instead (a diploma on file,
-  // years of experience per the application); everything else needs the paper.
-  // Position requirements can rest on a written source; the two first-contact items are dates (Sept 28, 2026). Everything else needs its paper.
-  if (!attached && parsed.data.type !== "position_requirements" && !parsed.data.type.startsWith("first_")) return { errors: { file: "Attach the document that shows this" } };
-  if (!attached && parsed.data.type === "position_requirements" && !parsed.data.note?.trim()) return { errors: { note: "Say how they meet the requirements, or attach the document" } };
-  const db = await getDb();
-  const { hours, ...rest } = parsed.data;
-  const row = await audited(db, { userId: user.id }).insert(schema.staffCredentials, { ...rest, hours: hours != null ? hours.toFixed(1) : null });
-  if (attached) {
-    // The form may have read the file already (the fields were filled from it); reuse that text
-    // rather than reading the same page twice.
-    const read = textLayerFrom(String(fd.get("extractedText") ?? ""), String(fd.get("extractionSummary") ?? ""));
-    const stored = await storeStaffFile(user.id, staffId, attached, {
-      category: categoryForCredential(rest.type), title: rest.title, credentialId: row.id, read,
-    });
-    if (stored.error) {
-      await audited(db, { userId: user.id }).delete(schema.staffCredentials, row.id);
-      return { errors: { file: stored.error } };
-    }
-  }
+  // The rules (a document behind every item, a source for position requirements, dates for first
+  // contact) live in `recordCredential`, shared with the Compliance inspector.
+  const res = await recordCredential(user.id, staffId, fd);
+  if (!res.ok) return { errors: res.errors };
   revalidatePath(`/staff/${staffId}`);
   revalidatePath("/staff");
   revalidatePath("/me");
+  revalidatePath("/compliance");
   return { ok: true };
 }
 
