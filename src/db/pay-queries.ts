@@ -4,7 +4,7 @@ import { cache } from "react";
 import { and, asc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { getDb, schema } from "./index";
 import { DEFAULT_PAY_RULES, type PayRule } from "@/lib/pay-period";
-import type { OvertimeRules, PayNote } from "@/lib/pay";
+import type { OvertimeRules, PayNote, RateRow } from "@/lib/pay";
 
 /** The agency's pay schedule, oldest rule first. Read once per request. */
 export const getPayRules = cache(async (): Promise<PayRule[]> => {
@@ -33,6 +33,21 @@ export const getOvertimeRules = cache(async (): Promise<OvertimeRules> => {
 export async function listPayRates(staffId: string) {
   const db = await getDb();
   return db.select().from(schema.staffPayRates).where(eq(schema.staffPayRates.staffId, staffId)).orderBy(asc(schema.staffPayRates.effectiveFrom), asc(schema.staffPayRates.createdAt));
+}
+
+/**
+ * Pay rates for many caregivers at once, oldest first, keyed by staff id, falling back to the staff
+ * row's rate when no history exists. What the schedule prices overtime and cover savings with.
+ */
+export async function payRatesFor(people: { id: string; payRate: string | number | null; hireDate?: string | null }[]): Promise<Map<string, RateRow[]>> {
+  const out = new Map<string, RateRow[]>();
+  if (!people.length) return out;
+  const db = await getDb();
+  const rows = await db.select().from(schema.staffPayRates).where(inArray(schema.staffPayRates.staffId, people.map((p) => p.id)))
+    .orderBy(asc(schema.staffPayRates.effectiveFrom), asc(schema.staffPayRates.createdAt));
+  for (const r of rows) (out.get(r.staffId) ?? out.set(r.staffId, []).get(r.staffId)!).push({ rate: Number(r.rate), effectiveFrom: r.effectiveFrom });
+  for (const p of people) if (!out.has(p.id) && p.payRate != null && Number(p.payRate) > 0) out.set(p.id, [{ rate: Number(p.payRate), effectiveFrom: "1900-01-01" }]);
+  return out;
 }
 
 /** Every note this person clocked in to between two instants, void ones excluded. */

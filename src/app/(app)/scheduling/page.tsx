@@ -14,7 +14,10 @@ import { ShiftComposer } from "./shift-composer";
 import { travelPoints } from "@/lib/travel-points";
 import { driveBetween } from "@/lib/travel";
 import { listAllAvailability } from "@/db/profile-queries";
-import { initials, LOW_UNITS, type SchedRow, type SchedShift, type Suggestion } from "./schedule-types";
+import { initials, LOW_UNITS, type OtHeader, type SchedRow, type SchedShift, type Suggestion } from "./schedule-types";
+import { getOvertimeRules, payRatesFor } from "@/db/pay-queries";
+import { rateOn, workweekStart } from "@/lib/pay";
+import { attributeOvertime, summarizeOvertime } from "@/lib/schedule-overtime";
 
 export const metadata = { title: "Schedule" };
 
@@ -107,8 +110,31 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
       driveIn: null,
       authLeft: (() => { const n = unitsLeft.get(r.shift.serviceAgreementId); return n == null ? null : Math.max(0, n); })(),
       liveSinceMin: (() => { const at = live && r.visitId ? clockIn.get(r.visitId) : null; return at ? minutesOfDay(at) : live ? startMin : null; })(),
+      overtimeHours: 0,
+      preventableOtCost: null,
     };
   });
+
+  // Overtime (Dec 16, 2026): each caregiver's workweek added up in start order against the
+  // agency's weekly line; the shift that crosses it carries the overtime. Dollars only for people
+  // who may see pay rates. Cancelled shifts never count.
+  const otRules = await getOvertimeRules();
+  const money = user.abilities.includes("view_pay");
+  const rateBook = manage ? await payRatesFor(allStaff) : new Map();
+  const dateOf = new Map(shifts.map((sh) => [sh.id, sh.date]));
+  const exemptIds = new Set(allStaff.filter((st) => st.overtimeExempt).map((st) => st.id));
+  const otShares = attributeOvertime(
+    shifts.filter((sh) => sh.status !== "cancelled").map((sh) => ({ id: sh.id, staffId: sh.staffId, week: workweekStart(sh.date, weekStartDay), startMs: Date.parse(sh.startIso), hours: (sh.endMin - sh.startMin) / 60 })),
+    otRules,
+    (staffId, shiftId) => rateOn(rateBook.get(staffId) ?? [], dateOf.get(shiftId) ?? date),
+    (staffId) => exemptIds.has(staffId),
+  );
+  for (const sh of shifts) {
+    const o = otShares.get(sh.id);
+    if (!o) continue;
+    sh.overtimeHours = o.overtimeHours;
+    sh.preventableOtCost = money && o.preventableOtCost > 0 ? o.preventableOtCost : null;
+  }
 
   // Drive-time gaps (Dec 12, 2026; week view Dec 14): between a caregiver's consecutive visits to
   // different clients on one day, the estimated drive. The Day timeline draws only the tight ones
@@ -148,6 +174,10 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   // Hours: what is on the books, cancelled left out; today and the workweek holding the date.
   const workDays = new Set(Array.from({ length: 7 }, (_, i) => addDays(workStart, i)));
   const booked = shifts.filter((s) => s.status !== "cancelled");
+  // The header counts only shifts a swap could still save: scheduled, in the workweek on screen.
+  const otInWeek = shifts.filter((sh) => sh.overtimeHours > 0 && sh.status === "scheduled" && workDays.has(sh.date));
+  const otSum = summarizeOvertime(otInWeek.map((sh) => ({ overtimeHours: sh.overtimeHours, preventableOtCost: sh.preventableOtCost ?? 0 })));
+  const otHeader: OtHeader | null = manage ? { otShiftCount: otSum.otShiftCount, recoverableOtDollars: money ? otSum.recoverableOtDollars : null, otHours: otSum.otHours, weeklyLine: otRules.weeklyHours } : null;
   const sum = (key: "staffId" | "personId", id: string, pred: (s: SchedShift) => boolean) => booked.filter((s) => s[key] === id && pred(s)).reduce((n, s) => n + hoursOf(s), 0);
   const key = group === "staff" ? "staffId" : "personId";
   const rowIds = [...new Set(visible.filter((s) => s.date === date).map((s) => s[key]))];
@@ -222,7 +252,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     },
     svcLinks: { "": href({ svc: "" }), ihs: href({ svc: "ihs" }), hm: href({ svc: "hm" }), respite: href({ svc: "respite" }), other: href({ svc: "other" }) },
     compose: href({ compose: "1" }),
-    openCount, liveCount, attentionCount,
+    openCount, liveCount, attentionCount, ot: otHeader, week: workStart,
   };
   const sheetShift = openShift ? shifts.find((x) => x.id === openShift.shift.id) : undefined;
 
@@ -260,6 +290,8 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
           startHour={startHour}
           endHour={endHour}
           rows={dayRows}
+          weeklyLine={otRules.weeklyHours}
+          week={workStart}
           composeBase={href({ compose: "1" })}
           weekDays={weekDays.map((d) => ({ date: d, weekday: fmt(d, { weekday: "short" }), day: Number(d.slice(8)), dow: dow(d), today: d === today, dayHref: href({ view: "daily", date: d }) }))}
           shifts={visible}

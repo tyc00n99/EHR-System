@@ -467,3 +467,60 @@
   .pillLive::before { animation: none; }
   .tip, .confirm { animation: none; }
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * Overtime and straight-time cover (Dec 16, 2026). Compositor-only motion: transform and opacity.
+ * ---------------------------------------------------------------------------------------------- */
+.root { --ot-ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ot-ease-arrive: cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* "$62 OT" on the one card that crosses the weekly line. Healthy cards carry nothing. */
+.otPill { background: #fef3e2; color: #9a5b13; border: 1px solid #f1dcb9; font-size: 12px; line-height: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pillOt { background: #fef3e2; color: #9a5b13; font-size: 12px; }
+.wcardOt { align-self: flex-start; margin: 4px 0 0; }
+.card[data-ot="true"] .cardTitle { padding-right: 58px; }
+.wcard { user-select: text; -webkit-user-select: text; }
+
+/* Hour capacity: a 3px track whose fill scales from the left, never a width change. */
+.capTrack { position: relative; height: 3px; width: 100%; overflow: hidden; border-radius: 999px; background: rgba(24, 22, 21, 0.07); }
+.capFill { position: absolute; inset: 0; border-radius: 999px; background: #231f1d; transform-origin: left center; transition: transform 280ms var(--ot-ease-out), background-color 200ms var(--ot-ease-out); }
+.capFill[data-over="true"] { background: #9a5b13; }
+
+/* The header's overtime status beside the dates. */
+.otStatus { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; background: #fef3e2; color: #9a5b13; border: 1px solid #f1dcb9; }
+.otStatus[data-tone="ok"] { background: #ecf6f0; color: #2f6b4f; border-color: #b8dec8; }
+.otStatus[data-tone="quiet"] { background: transparent; color: var(--s-muted); border-color: transparent; font-weight: 500; }
+
+/* Straight-time cover popover: 190ms in on the arrive curve, out faster at 120ms; 0ms from a key. */
+.coverPop.coverPop { transition: opacity 120ms var(--ot-ease-out), transform 120ms var(--ot-ease-out); transform: scale(0.96); }
+.coverPop.coverPop[data-open="true"] { transition: opacity 190ms var(--ot-ease-arrive), transform 190ms var(--ot-ease-arrive); transform: scale(1); }
+.coverPop.coverPop[data-instant="true"] { transition-duration: 0ms; }
+
+.coverRow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 10px; background: #fff; border: 1px solid rgba(24, 22, 21, 0.07); text-align: left; transition: border-color 140ms var(--ot-ease-out), background-color 140ms var(--ot-ease-out); }
+.coverRow[aria-checked="true"] { border-color: #231f1d; box-shadow: 0 0 0 1px #231f1d; }
+@media (hover: hover) and (pointer: fine) { .coverRow:hover { border-color: rgba(24, 22, 21, 0.2); } }
+.coverRow:focus-visible { outline: 2px solid #b85a3f; outline-offset: 2px; }
+.bestMatch { font-size: 12px; font-weight: 600; color: #8f3f29; letter-spacing: 0.01em; }
+.save { font-size: 13px; font-weight: 600; color: #2f6b4f; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost { font-size: 13px; font-weight: 600; color: #9a5b13; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compliantBox { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; background: #ecf6f0; border: 1px solid #b8dec8; color: #2f6b4f; flex-shrink: 0; }
+.compliant { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #2f6b4f; }
+.reviewTag { font-size: 12px; font-weight: 600; color: #9a5b13; }
+.swapCta { display: inline-flex; width: 100%; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 10px; background: #231f1d; color: #fff; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; transition: transform 120ms var(--ot-ease-out), background-color 140ms var(--ot-ease-out); }
+@media (hover: hover) and (pointer: fine) { .swapCta:hover { background: #352f2c; } }
+.swapCta:active { transform: scale(0.97); }
+.swapCta:disabled { opacity: 0.55; }
+.unavailToggle { font-size: 12.5px; font-weight: 600; color: var(--s-muted); }
+.unavailList { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0ms, opacity 120ms var(--ot-ease-out); }
+.unavailList[data-open="true"] { grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 0ms, opacity 190ms var(--ot-ease-arrive); }
+.kbd { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border-radius: 5px; border: 1px solid rgba(24, 22, 21, 0.14); font-size: 11.5px; font-weight: 600; color: var(--s-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .capFill { transition: none !important; }
+  .coverPop.coverPop, .coverPop.coverPop[data-open="true"], .swapCta { transition: opacity 120ms linear !important; transform: none; }
+  .swapCta:active { transform: none; }
+}
+@media (prefers-contrast: more) {
+  .otPill, .pillOt, .otStatus { border: 1px solid #9a5b13; }
+  .compliantBox { border-color: #2f6b4f; }
+  .coverRow { border-color: rgba(24, 22, 21, 0.4); }
+}

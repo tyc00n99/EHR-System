@@ -116,9 +116,9 @@ export function VoraStatusText({ text, className = "" }: { text: string; classNa
 }
 
 /** A surface that grows from its trigger: 220ms in from 95%, 150ms out, frosted behind. */
-export function VoraPopover({ open, origin = "0% 10%", className = "", children }: { open: boolean; origin?: string; className?: string; children: ReactNode }) {
+export function VoraPopover({ open, origin = "0% 10%", className = "", instant = false, children }: { open: boolean; origin?: string; className?: string; /** Skip the transition (a keyboard close). */ instant?: boolean; children: ReactNode }) {
   return (
-    <div className={`vora-popover-surface ${className}`.trim()} data-open={open ? "true" : "false"} style={{ ["--vora-origin" as string]: origin }} aria-hidden={!open}>
+    <div className={`vora-popover-surface ${className}`.trim()} data-open={open ? "true" : "false"} data-instant={instant ? "true" : undefined} style={{ ["--vora-origin" as string]: origin }} aria-hidden={!open}>
       {children}
     </div>
   );
