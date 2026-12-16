@@ -1,187 +1,302 @@
 "use client";
 
+import "./onboarding-strip.css";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
-import { Check, Copy, Loader2, Maximize2, Plus, QrCode, X } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { Check, Copy, Loader2, Maximize2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cx, Input } from "@/components/kit";
 import { DateInput } from "@/components/date-input";
+import { RoundedQr } from "@/components/rounded-qr";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { LINK_DAYS, ONBOARDING_LANGUAGES, STEPS, fmtDuration, onboardingLanguage, type OnboardingLang } from "@/lib/onboarding";
+import { fmtDuration, onboardingLanguage } from "@/lib/onboarding";
+import { rowProgress } from "@/lib/onboarding-strip";
 import type { PipelineRow } from "@/lib/onboarding-server";
 import {
-  approveOnboardingPacket, createOnboardingInvite, declineOnboardingPacket, kioskInvite, packetSummary, revokeOnboardingLink, type PacketSummary,
+  approveOnboardingPacket, declineOnboardingPacket, kioskInvite, packetSummary, resendOnboardingInvite, revokeOnboardingLink, sendOnboardingInvite,
+  type InviteSent, type PacketSummary,
 } from "./onboarding-actions";
+import { StripActions, StripSummary, type StripPanel } from "./onboarding-strip-view";
 
 /**
- * Active Mobile Self-Onboarding Links (Dec 14, 2026): the strip above the Team table. One row per
- * caregiver on their way in, a four-segment bar for ID, credentials, statement and pay, and Approve
- * & Activate once a packet is sent. Beside it, the walk-in QR card for the office desk.
+ * Mobile self-onboarding on the Team page (Dec 16, 2026, Tycoon's "Scan to join" spec): one 44px
+ * strip in place of the two tall cards. Send invite and Review open inline under it; Scan to join
+ * opens the walk-in pass, whose QR is the real matrix drawn as rounded dots.
  */
 
-const STEP_LABEL = { id: "ID", credentials: "Credentials", ack: "Statement", pay: "W-4 and deposit" } as const;
 const fmtDay = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }).format(new Date(iso));
+const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
 
-export function OnboardingStrip({ rows, medianHours, kioskUrl, kioskQr, canManage, today }: {
+export function OnboardingStrip({ rows, medianHours, kioskUrl, orgName, canManage, today }: {
   rows: PipelineRow[];
   medianHours: number | null;
   kioskUrl: string | null;
-  kioskQr: string | null;
+  orgName: string;
   canManage: boolean;
   today: string;
 }) {
   const router = useRouter();
-  const [inviting, setInviting] = useState(false);
+  const [panel, setPanel] = useState<StripPanel>(null);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [kiosk, setKiosk] = useState(false);
   const [approving, setApproving] = useState<PipelineRow | null>(null);
   const [busy, start] = useTransition();
-  const submitted = rows.filter((r) => r.status === "submitted").length;
+  const anchor = useRef<HTMLDivElement>(null);
+  const focusScan = () => anchor.current?.querySelector<HTMLElement>("[data-scan-to-join]")?.focus();
 
-  function copyKiosk() {
+  // Esc and a click outside close the pass. Esc hands focus back to Scan to join.
+  useEffect(() => {
+    if (!qrOpen) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setQrOpen(false);
+      focusScan();
+    };
+    const down = (e: PointerEvent) => { if (anchor.current && !anchor.current.contains(e.target as Node)) setQrOpen(false); };
+    document.addEventListener("keydown", key, true);
+    document.addEventListener("pointerdown", down);
+    return () => { document.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", down); };
+  }, [qrOpen]);
+
+  function toggle(p: Exclude<StripPanel, null>) {
+    setQrOpen(false);
+    setPanel((cur) => (cur === p ? null : p));
+  }
+
+  function createKiosk() {
     start(async () => {
-      const r = kioskUrl ? { url: kioskUrl } : await kioskInvite();
+      const r = await kioskInvite();
       if ("error" in r) { toast.error(r.error); return; }
-      await navigator.clipboard.writeText(r.url).catch(() => undefined);
-      toast.success("Walk-in link copied. Anyone who opens it starts their own packet.");
-      if (!kioskUrl) router.refresh();
+      router.refresh();
     });
   }
 
   return (
-    <section className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]" aria-label="Mobile self-onboarding">
-      <div className="rounded-[16px] bg-white p-5 shadow-card">
-        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-          <div className="min-w-0">
-            <h2 role="heading" aria-level={2} className="text-[15px] font-semibold text-[#1A1816]">Active Mobile Self-Onboarding Links</h2>
-            <p className="mt-0.5 text-[13px] text-[#68625A]">
-              <span className="tabular-nums">{rows.length}</span> in progress{submitted > 0 && <>, <span className="tabular-nums font-medium text-[#1A1816]">{submitted}</span> ready to approve</>}
-              {medianHours !== null && <>. Median completion <span className="tabular-nums font-medium text-[#1A1816]">{fmtDuration(medianHours)}</span></>}
-            </p>
+    <section className="onbx onbx-strip mb-4 rounded-[11px] border border-[#ECEBE9] bg-[#FAFAF9] px-4 py-2" aria-label="Mobile self-onboarding">
+      <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-2.5">
+        <StripSummary rows={rows} />
+        {canManage && (
+          <div ref={anchor} className="relative">
+            <StripActions count={rows.length} panel={panel} qrOpen={qrOpen}
+              onInvite={() => toggle("invite")}
+              onReview={() => toggle("review")}
+              onScan={() => { setPanel(null); setQrOpen((o) => !o); }} />
+            <PassPopover open={qrOpen} url={kioskUrl} busy={busy} onCreate={createKiosk}
+              onClose={() => { setQrOpen(false); focusScan(); }}
+              onKiosk={() => { setQrOpen(false); setKiosk(true); }} />
           </div>
-          {canManage && (
-            <div className="ml-auto flex flex-wrap gap-2">
-              <button type="button" onClick={copyKiosk} disabled={busy} className="ux-btn tap-press">
-                {busy ? <Loader2 className="size-4 animate-spin" /> : <Copy className="size-4" />}Copy generic invite URL
-              </button>
-              <button type="button" onClick={() => setInviting(true)} className="ux-btn ux-btn-primary tap-press"><Plus className="size-4" />New mobile invite</button>
-            </div>
-          )}
-        </div>
-
-        {rows.length === 0 ? (
-          <p className="mt-5 rounded-[12px] bg-[#F6F6F7] px-4 py-3.5 text-[13.5px] text-[#68625A]">No one is onboarding right now. Send a mobile invite, or put the walk-in QR code on the office desk.</p>
-        ) : (
-          <ul className="mt-4 space-y-1">
-            {rows.map((r) => (
-              <li key={r.packetId ?? r.linkId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-[12px] px-3 py-2.5 hover:bg-[#F6F6F7] sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate text-[14px] font-medium text-[#1A1816]">{r.name}</span>
-                  {r.language && <span className="shrink-0 rounded-[5px] bg-[#F6F6F7] px-1.5 py-px text-[10.5px] font-semibold tracking-[0.05em] text-[#68625A]" title={onboardingLanguage(r.language).nativeLabel}>{onboardingLanguage(r.language).badge}</span>}
-                  {r.kind === "kiosk" && <span className="shrink-0 text-[12px] text-[#8C857D]">Walk-in</span>}
-                </div>
-                <div className="order-3 col-span-2 flex min-w-0 items-center gap-3 sm:order-none sm:col-span-1">
-                  <div className="flex w-full max-w-[220px] gap-1" aria-label={`${STEPS.filter((s) => r.done[s]).length} of 4 steps done`}>
-                    {STEPS.map((s) => <span key={s} title={STEP_LABEL[s]} className={cx("onb-seg h-1.5 flex-1 rounded-full", r.done[s] ? "bg-[#2F6B4F]" : "bg-[#ECEAE6]")} />)}
-                  </div>
-                  <span className="shrink-0 text-[12.5px] tabular-nums text-[#68625A]">
-                    {r.status === "waiting" ? "Not opened" : r.status === "submitted" ? "Ready" : `${STEPS.filter((s) => r.done[s]).length} of 4`}
-                  </span>
-                </div>
-                <div className="flex items-center justify-end gap-2">
-                  {r.status === "submitted" && canManage ? (
-                    <button type="button" onClick={() => setApproving(r)} className="tap-press inline-flex h-8 items-center gap-1.5 rounded-full bg-[#231F1D] px-3.5 text-[13px] font-semibold text-white">
-                      <Check className="size-3.5" strokeWidth={2.5} />Approve & Activate
-                    </button>
-                  ) : (
-                    <span className="text-[12.5px] tabular-nums text-[#8C857D]">Ends {fmtDay(r.expiresAt)}</span>
-                  )}
-                  {canManage && r.kind === "personal" && r.status !== "submitted" && (
-                    <button type="button" aria-label={`Turn off ${r.name}'s link`} title="Turn off this link"
-                      onClick={() => start(async () => { const x = await revokeOnboardingLink(r.linkId); if ("error" in x) toast.error(x.error); else { toast.success("Link turned off."); router.refresh(); } })}
-                      className="tap-press grid size-7 place-items-center rounded-full text-[#8C857D] hover:bg-white hover:text-[#1A1816]"><X className="size-3.5" /></button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
         )}
       </div>
 
-      <WalkInCard url={kioskUrl} qr={kioskQr} canManage={canManage} busy={busy} onCreate={copyKiosk} />
+      {canManage && (
+        <div id="onbx-invite" className="onbx-expand" data-open={panel === "invite"} inert={panel !== "invite"}>
+          <div><InviteForm open={panel === "invite"} onDone={() => router.refresh()} /></div>
+        </div>
+      )}
+      {rows.length > 0 && (
+        <div id="onbx-review" className="onbx-expand" data-open={panel === "review"} inert={panel !== "review"}>
+          <div>
+            <ul className="mt-2.5 divide-y divide-[#ECEBE9] border-t border-[#ECEBE9] pt-1">
+              {rows.map((r) => <ReviewRow key={r.packetId ?? r.linkId} row={r} canManage={canManage} onApprove={() => setApproving(r)} onChanged={() => router.refresh()} />)}
+            </ul>
+            {medianHours !== null && (
+              <p className="onbx-muted pb-1 pt-1.5 text-[12px] text-[#8C857D]">Median time to finish a packet: <span className="tabular-nums">{fmtDuration(medianHours)}</span></p>
+            )}
+          </div>
+        </div>
+      )}
 
-      {inviting && <InviteDialog onClose={() => { setInviting(false); router.refresh(); }} />}
+      {kioskUrl && <KioskWindow open={kiosk} onOpenChange={setKiosk} url={kioskUrl} orgName={orgName} />}
       {approving?.packetId && <ApproveDialog packetId={approving.packetId} today={today} onClose={(done) => { setApproving(null); if (done) router.refresh(); }} />}
     </section>
   );
 }
 
-function WalkInCard({ url, qr, canManage, busy, onCreate }: { url: string | null; qr: string | null; canManage: boolean; busy: boolean; onCreate: () => void }) {
+function PassPopover({ open, url, busy, onCreate, onClose, onKiosk }: {
+  open: boolean; url: string | null; busy: boolean; onCreate: () => void; onClose: () => void; onKiosk: () => void;
+}) {
   return (
-    <div className="flex flex-col rounded-[16px] bg-white p-5 shadow-card">
-      <h2 role="heading" aria-level={2} className="text-[15px] font-semibold text-[#1A1816]">Walk-In Office QR</h2>
-      <p className="mt-0.5 text-[13px] text-[#68625A]">New hires scan it at the desk and start on their own phone.</p>
-      <div className="mt-4 grid flex-1 place-items-center rounded-[12px] bg-[#F6F6F7] p-4">
-        {qr ? <div className="size-[140px] [&>svg]:size-full" aria-label="Walk-in onboarding QR code" role="img" dangerouslySetInnerHTML={{ __html: qr }} />
-          : <span className="grid size-[140px] place-items-center text-[#C9C4BC]"><QrCode className="size-14" strokeWidth={1.4} /></span>}
+    <div id="onbx-pass" role="dialog" aria-label="Walk-in onboarding pass" aria-hidden={!open} inert={!open} data-open={open}
+      className="onbx-pop onbx-strip absolute right-0 top-[calc(100%+8px)] z-40 w-[312px] max-w-[calc(100vw-2.5rem)] rounded-[16px] border border-[#ECEBE9] bg-white p-4 shadow-[0_2px_6px_rgba(24,22,21,0.06),0_18px_40px_rgba(24,22,21,0.14)]">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="text-[0.875rem] font-semibold text-[#1A1816]">Walk-in onboarding pass</div>
+          <div className="onbx-muted text-[0.75rem] text-[#68625A]">New hires scan with camera to start on their phone</div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close (Esc)" title="Close (Esc)"
+          className="onbx-press -mr-1 -mt-1 grid size-7 shrink-0 place-items-center rounded-full text-[#8C857D] hover:text-[#1A1816]"><X className="size-4" /></button>
       </div>
       {url ? (
-        <Link href="/staff/kiosk" target="_blank" className="ux-btn tap-press mt-3 justify-center"><Maximize2 className="size-4" />Open Desk Kiosk View</Link>
-      ) : canManage ? (
-        <button type="button" onClick={onCreate} disabled={busy} className="ux-btn tap-press mt-3 justify-center">Create the walk-in QR</button>
-      ) : null}
+        <>
+          <div className="mt-3.5 flex flex-col items-center rounded-[14px] border border-[#F2F1F0] bg-[#FAFAF9] px-5 py-4">
+            <div className="rounded-[12px] bg-white p-3 shadow-[0_1px_3px_rgba(24,22,21,0.06),0_0_0_1px_rgba(24,22,21,0.04)]">
+              <RoundedQr value={url} label="Walk-in onboarding QR code" className="block size-[168px]" />
+            </div>
+            <div className="onbx-copy onbx-muted mt-2.5 max-w-full break-all text-center text-[12px] tabular-nums text-[#68625A]">{shortUrl(url)}</div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <CopyButton url={url} />
+            <button type="button" onClick={onKiosk} className="onbx-press flex h-9 items-center justify-center gap-1.5 rounded-[9px] bg-[#231F1D] text-[0.8125rem] font-medium text-white">
+              <Maximize2 className="size-3.5" />Desk Kiosk
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="mt-3.5 rounded-[14px] bg-[#FAFAF9] px-4 py-5 text-center">
+          <p className="onbx-muted text-[0.8125rem] text-[#68625A]">The walk-in pass is one QR code anyone can scan to start their own packet. It stays the same for a year.</p>
+          <button type="button" onClick={onCreate} disabled={busy} className="onbx-press mt-3 inline-flex h-9 items-center gap-1.5 rounded-[9px] bg-[#231F1D] px-3.5 text-[0.8125rem] font-medium text-white">
+            {busy && <Loader2 className="size-3.5 animate-spin" />}Create the walk-in pass
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
-function InviteDialog({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [lang, setLang] = useState<OnboardingLang>("en");
-  const [days, setDays] = useState<number>(7);
-  const [made, setMade] = useState<{ url: string; expiresAt: string } | null>(null);
-  const [busy, start] = useTransition();
-  const langIdx = ONBOARDING_LANGUAGES.findIndex((l) => l.code === lang);
-  const dayIdx = LINK_DAYS.indexOf(days as (typeof LINK_DAYS)[number]);
+function CopyButton({ url }: { url: string }) {
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(0), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="w-[min(94vw,460px)] sm:max-w-none">
-        <DialogTitle>New mobile invite</DialogTitle>
-        <DialogDescription>A private link the caregiver opens on their phone. It opens in the language you pick; they can change it on the first screen.</DialogDescription>
-        {made ? (
-          <div className="mt-2 space-y-3">
-            <div className="rounded-[12px] bg-[#EBF4EF] px-4 py-3">
-              <p className="text-[13px] font-medium text-[#2F6B4F]">Link ready. It works until {fmtDay(made.expiresAt)}.</p>
-              <p className="mt-1 break-all text-[12.5px] text-[#1A1816]">{made.url}</p>
-            </div>
-            <p className="text-[12.5px] text-[#68625A]">Text it to the caregiver yourself. EVVora shows it only this once.</p>
-            <div className="flex justify-end gap-2">
-              <button type="button" className="ux-btn tap-press" onClick={onClose}>Done</button>
-              <button type="button" className="ux-btn ux-btn-primary tap-press" onClick={() => { void navigator.clipboard.writeText(made.url).then(() => toast.success("Link copied.")); }}><Copy className="size-4" />Copy link</button>
-            </div>
+    <button type="button" aria-live="polite"
+      onClick={() => {
+        void navigator.clipboard.writeText(url).then(
+          () => { setCopied((n) => n + 1); toast.success("Walk-in link copied. Anyone who opens it starts their own packet."); },
+          () => toast.error("Could not copy. Select the link and copy it."),
+        );
+      }}
+      className="onbx-btn flex h-9 items-center justify-center gap-1.5 rounded-[9px] border border-[#ECEBE9] bg-white text-[0.8125rem] font-medium text-[#1A1816]">
+      {copied ? (
+        <span key={copied} className="onbx-swap inline-flex items-center gap-1.5 text-[#24573F]"><Check className="size-3.5" strokeWidth={2.4} />Copied</span>
+      ) : (
+        <span className="inline-flex items-center gap-1.5"><Copy className="size-3.5" />Copy link</span>
+      )}
+    </button>
+  );
+}
+
+function KioskWindow({ open, onOpenChange, url, orgName }: { open: boolean; onOpenChange: (o: boolean) => void; url: string; orgName: string }) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Backdrop className="onbx onbx-backdrop fixed inset-0 z-50" />
+        <DialogPrimitive.Popup className="onbx onbx-modal fixed inset-0 z-50 m-auto flex h-fit w-[min(100%-2rem,440px)] flex-col items-center rounded-[20px] border border-[#ECEBE9] bg-white p-7 text-center shadow-[0_24px_60px_rgba(24,22,21,0.22)] outline-none">
+          <div className="flex w-full items-center justify-between gap-3">
+            <span className="truncate text-[0.8125rem] font-medium text-[#68625A]">{orgName}</span>
+            <DialogPrimitive.Close className="onbx-btn shrink-0 rounded-[7px] border border-[#ECEBE9] px-2.5 py-1 text-[12px] font-medium text-[#68625A]">Esc</DialogPrimitive.Close>
           </div>
-        ) : (
-          <div className="mt-2 space-y-4">
-            <label className="block text-[13px] font-medium text-[#68625A]">Caregiver name (for your list)<Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Fadumo Hassan" /></label>
-            <label className="block text-[13px] font-medium text-[#68625A]">Mobile phone (optional)<Input className="mt-1" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></label>
-            <div>
-              <p className="mb-1.5 text-[13px] font-medium text-[#68625A]">Language</p>
-              <Segmented options={ONBOARDING_LANGUAGES.map((l) => ({ key: l.code, label: l.nativeLabel }))} index={langIdx} onPick={(k) => setLang(k as OnboardingLang)} />
-            </div>
-            <div>
-              <p className="mb-1.5 text-[13px] font-medium text-[#68625A]">Link stays open</p>
-              <Segmented options={LINK_DAYS.map((d) => ({ key: String(d), label: `${d} days` }))} index={dayIdx} onPick={(k) => setDays(Number(k))} />
-            </div>
-            <div className="flex justify-end gap-2 pt-1">
-              <button type="button" className="ux-btn tap-press" onClick={onClose}>Cancel</button>
-              <button type="button" disabled={busy} className="ux-btn ux-btn-primary tap-press"
-                onClick={() => start(async () => { const r = await createOnboardingInvite({ inviteeName: name, inviteePhone: phone, language: lang, days }); if ("error" in r) toast.error(r.error); else setMade(r); })}>
-                {busy && <Loader2 className="size-4 animate-spin" />}Create link
-              </button>
-            </div>
+          <DialogPrimitive.Title render={<div />} className="mt-5 font-display text-[1.5rem] leading-tight text-[#1A1816]" style={{ color: "#1A1816" }}>Scan to begin onboarding</DialogPrimitive.Title>
+          <DialogPrimitive.Description className="onbx-muted mt-1 text-[0.8125rem] text-[#68625A]">Point your phone camera here to start on your own device. English, Soomaali, Hmoob, Español.</DialogPrimitive.Description>
+          <div className="mt-5 rounded-[18px] border border-[#ECEBE9] bg-white p-5 shadow-[0_2px_10px_rgba(24,22,21,0.05)]">
+            <RoundedQr value={url} label="Walk-in onboarding QR code" className="block size-[min(64vw,260px)]" />
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          <div className="onbx-copy mt-4 max-w-full break-all rounded-full bg-[#F6F5F3] px-3 py-1 text-[12px] tabular-nums text-[#68625A]">{shortUrl(url)}</div>
+          <Link href="/staff/kiosk" target="_blank" className="mt-4 text-[0.8125rem] font-medium text-[#8F3F29] hover:underline">Open full screen for the front desk</Link>
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
+function InviteForm({ open, onDone }: { open: boolean; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [contact, setContact] = useState("");
+  const [sent, setSent] = useState<InviteSent | null>(null);
+  const [busy, start] = useTransition();
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open) nameRef.current?.focus({ preventScroll: true }); }, [open]);
+  return (
+    <div className="mt-2.5 border-t border-[#ECEBE9] pt-2.5">
+      <form className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const r = await sendOnboardingInvite({ name, contact });
+            if ("error" in r) { toast.error(r.error); return; }
+            setSent(r);
+            if (r.delivered) toast.success(r.delivered === "sms" ? `Invite texted to ${name}.` : `Invite emailed to ${name}.`);
+            setName(""); setContact("");
+            onDone();
+          });
+        }}>
+        <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} required autoComplete="off" aria-label="Full name" placeholder="Full name (e.g. Fatima Nur)"
+          className="onbx-field h-9 min-w-[180px] flex-1 rounded-[8px] border border-[#ECEBE9] bg-white px-2.5 text-base text-[#1A1816] outline-none placeholder:text-[#8C857D] focus:border-[#B85A3F] sm:text-[0.8125rem]" />
+        <input value={contact} onChange={(e) => setContact(e.target.value)} required autoComplete="off" aria-label="Phone or email" placeholder="Phone or email"
+          className="onbx-field h-9 min-w-[180px] flex-1 rounded-[8px] border border-[#ECEBE9] bg-white px-2.5 text-base text-[#1A1816] outline-none placeholder:text-[#8C857D] focus:border-[#B85A3F] sm:text-[0.8125rem]" />
+        <button type="submit" disabled={busy} className="onbx-press inline-flex h-9 items-center gap-1.5 rounded-[8px] bg-[#231F1D] px-3.5 text-[0.8125rem] font-medium text-white">
+          {busy && <Loader2 className="size-3.5 animate-spin" />}Send SMS / email link
+        </button>
+      </form>
+      {sent && !sent.delivered && <LinkOnce sent={sent} />}
+    </div>
+  );
+}
+
+/** Shown when the link could not be texted or emailed: the URL is never stored, so this is the one copy. */
+function LinkOnce({ sent }: { sent: InviteSent }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-[9px] bg-white px-3 py-2 text-[12.5px]">
+      <span className="text-[#9A5B13]">{sent.reason ?? "Not sent."} Copy the link and send it yourself; EVVora shows it only this once.</span>
+      <span className="onbx-copy min-w-0 flex-1 break-all tabular-nums text-[#1A1816]">{sent.url}</span>
+      <button type="button" onClick={() => { void navigator.clipboard.writeText(sent.url).then(() => toast.success("Link copied.")); }}
+        className="onbx-btn inline-flex h-7 items-center gap-1 rounded-[7px] border border-[#ECEBE9] bg-white px-2.5 font-medium text-[#1A1816]"><Copy className="size-3.5" />Copy</button>
+    </div>
+  );
+}
+
+function ReviewRow({ row: r, canManage, onApprove, onChanged }: { row: PipelineRow; canManage: boolean; onApprove: () => void; onChanged: () => void }) {
+  const [busy, start] = useTransition();
+  const { pct, step } = rowProgress(r);
+  const lang = r.language ? onboardingLanguage(r.language) : null;
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2 text-[0.8125rem]">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-[#1A1816]">{r.name}</span>
+          {lang && <span className="rounded-[5px] bg-[#F1EFEC] px-1.5 py-px text-[12px] font-semibold tracking-[0.04em] text-[#68625A]" title={lang.nativeLabel}>{lang.badge}</span>}
+          <span className="onbx-muted text-[12px] text-[#8C857D]">{r.kind === "kiosk" ? "Walk-in" : "Sent"} {fmtDay(r.createdAt)}</span>
+        </div>
+        <div className="onbx-muted text-[12px] text-[#68625A]">{step}</div>
+      </div>
+      <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2" aria-label={`${pct}% done`}>
+          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[#ECEBE9]">
+            <div className="onbx-bar h-full rounded-full bg-[#24573F]" style={{ transform: `scaleX(${Math.max(0.05, pct / 100)})` }} />
+          </div>
+          <span className="w-9 text-right text-[12px] font-medium tabular-nums text-[#1A1816]">{pct}%</span>
+        </div>
+        {canManage && r.status === "submitted" && r.packetId ? (
+          <button type="button" onClick={onApprove} className="onbx-press inline-flex h-7 items-center gap-1.5 rounded-full bg-[#231F1D] px-3 text-[12.5px] font-semibold text-white">
+            <Check className="size-3.5" strokeWidth={2.5} />Approve & Activate
+          </button>
+        ) : canManage && r.kind === "personal" ? (
+          <>
+            <button type="button" disabled={busy} className="onbx-press inline-flex items-center gap-1 font-medium text-[#8F3F29] hover:underline"
+              onClick={() => start(async () => {
+                const x = await resendOnboardingInvite(r.linkId);
+                if ("error" in x) { toast.error(x.error); return; }
+                if (x.delivered) toast.success(`New link texted to ${r.name}. The old one no longer works.`);
+                else toast.message(`New link for ${r.name}. The old one no longer works.`, {
+                  description: x.reason, duration: 15000,
+                  action: { label: "Copy link", onClick: () => { void navigator.clipboard.writeText(x.url); } },
+                });
+                onChanged();
+              })}>
+              {busy && <Loader2 className="size-3 animate-spin" />}Resend →
+            </button>
+            <button type="button" aria-label={`Turn off ${r.name}'s link`} title="Turn off this link" disabled={busy}
+              onClick={() => start(async () => { const x = await revokeOnboardingLink(r.linkId); if ("error" in x) toast.error(x.error); else { toast.success("Link turned off."); onChanged(); } })}
+              className="onbx-press grid size-7 place-items-center rounded-full text-[#8C857D] hover:bg-white hover:text-[#1A1816]"><X className="size-3.5" /></button>
+          </>
+        ) : null}
+      </div>
+    </li>
   );
 }
 

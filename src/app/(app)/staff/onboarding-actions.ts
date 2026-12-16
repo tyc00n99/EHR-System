@@ -9,6 +9,9 @@ import { audited } from "@/db/audited";
 import { requireAbility, requireUser } from "@/lib/auth";
 import { KIOSK_DAYS, LINK_DAYS, isOnboardingLang, progressCount } from "@/lib/onboarding";
 import { kioskToken, mintToken, onboardingUrl } from "@/lib/onboarding-server";
+import { parseContact } from "@/lib/onboarding-strip";
+import { sendSms } from "@/lib/sms";
+import { emailConfigured, sendEmail } from "@/lib/email";
 
 /**
  * Office side of caregiver self-onboarding (Dec 14, 2026): make a personal link, show the walk-in
@@ -43,6 +46,83 @@ export async function createOnboardingInvite(input: { inviteeName?: string; invi
   });
   revalidatePath("/staff");
   return { url: onboardingUrl(await origin(), token), expiresAt: expiresAt.toISOString() };
+}
+
+export type InviteSent = { url: string; expiresAt: string; delivered: "sms" | "email" | null; reason?: string };
+
+const fmtEnds = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long", day: "numeric" }).format(d);
+
+/** The invite text. Names the agency only: never the caregiver, a client or anything about care. */
+function inviteText(org: string, url: string, ends: Date) {
+  return `${org} invited you to join their care team. Start on your phone: ${url} The link works until ${fmtEnds(ends)}.`;
+}
+
+async function deliver(contact: { kind: "sms" | "email"; to: string }, org: string, url: string, ends: Date): Promise<{ delivered: "sms" | "email" | null; reason?: string }> {
+  if (contact.kind === "sms") {
+    const r = await sendSms(contact.to, inviteText(org, url, ends));
+    return r.sent ? { delivered: "sms" } : { delivered: null, reason: r.reason };
+  }
+  if (!emailConfigured()) return { delivered: null, reason: "Email is not set up for this agency." };
+  const r = await sendEmail({
+    to: contact.to,
+    subject: `Join the ${org} care team`,
+    text: `${inviteText(org, url, ends)}\n\nOpen it on your phone. It takes about 15 minutes and works in English, Soomaali, Hmoob and Español.`,
+  });
+  return r.ok ? { delivered: "email" } : { delivered: null, reason: r.error ?? "The email could not be sent." };
+}
+
+const sendSchema = z.object({ name: z.string().trim().min(2, "Enter the caregiver's full name").max(80), contact: z.string() });
+
+/**
+ * The strip's one-line invite (Dec 16, 2026): a name and a phone or email. Makes a 7-day personal
+ * link, texts or emails it, and hands the URL back once so the office can copy it if sending is off.
+ */
+export async function sendOnboardingInvite(input: { name: string; contact: string }): Promise<InviteSent | { error: string }> {
+  const user = await requireAbility("manage_staff");
+  const parsed = sendSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the invite." };
+  const contact = parseContact(parsed.data.contact);
+  if ("error" in contact) return contact;
+  const { token, hash } = mintToken();
+  const expiresAt = new Date(Date.now() + 7 * 86_400_000);
+  const db = await getDb();
+  await audited(db, { userId: user.id }).insert(schema.staffOnboardingLinks, {
+    kind: "personal", tokenHash: hash, language: null, inviteeName: parsed.data.name,
+    inviteePhone: contact.kind === "phone" ? contact.value : null, expiresAt, createdBy: user.id,
+  });
+  const url = onboardingUrl(await origin(), token);
+  const sent = await deliver({ kind: contact.kind === "phone" ? "sms" : "email", to: contact.value }, user.organizationName, url, expiresAt);
+  revalidatePath("/staff");
+  return { url, expiresAt: expiresAt.toISOString(), ...sent };
+}
+
+/**
+ * Resend a personal link. The token is stored only as a hash, so a resend mints a new one on the same
+ * link (and its packet, which shares the link's token): answers already given stay, the old URL stops
+ * working, and the link stays open at least 7 more days. Texted when the invite has a phone.
+ */
+export async function resendOnboardingInvite(linkId: string): Promise<InviteSent | { error: string }> {
+  const user = await requireAbility("manage_staff");
+  if (!z.string().uuid().safeParse(linkId).success) return { error: "That link was not found." };
+  const db = await getDb();
+  const L = schema.staffOnboardingLinks, P = schema.staffOnboardingPackets;
+  const [link] = await db.select().from(L).where(eq(L.id, linkId)).limit(1);
+  if (!link || link.kind !== "personal" || link.revokedAt) return { error: "That link was not found." };
+  const packets = await db.select().from(P).where(eq(P.linkId, linkId));
+  if (packets.some((p) => p.status !== "started")) return { error: "This packet was already sent to the office." };
+  const { token, hash } = mintToken();
+  const expiresAt = new Date(Math.max(link.expiresAt.getTime(), Date.now() + 7 * 86_400_000));
+  await db.transaction(async (tx) => {
+    const w = audited(tx, { userId: user.id });
+    await w.update(L, linkId, { tokenHash: hash, expiresAt });
+    for (const p of packets) if (p.tokenHash === link.tokenHash) await w.update(P, p.id, { tokenHash: hash });
+  });
+  const url = onboardingUrl(await origin(), token);
+  const sent = link.inviteePhone
+    ? await deliver({ kind: "sms", to: link.inviteePhone }, user.organizationName, url, expiresAt)
+    : { delivered: null, reason: "No phone number on this invite." };
+  revalidatePath("/staff");
+  return { url, expiresAt: expiresAt.toISOString(), ...sent };
 }
 
 /** The agency's walk-in link: made on first use, open for a year, the same URL every time. */

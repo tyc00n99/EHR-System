@@ -22,7 +22,7 @@ export default async function StaffPage() {
         <Crumbs items={[{ label: "Care Delivery" }, { label: "Team" }]} />
       </PageTopBar>
       {pipeline && (
-        <OnboardingStrip rows={pipeline.rows} medianHours={medianCompletionHours(pipeline.finished)} kioskUrl={kiosk?.url ?? null} kioskQr={kiosk?.qr ?? null}
+        <OnboardingStrip rows={pipeline.rows} medianHours={medianCompletionHours(pipeline.finished)} kioskUrl={kiosk?.url ?? null} orgName={user.organizationName}
           canManage={canManage} today={today} />
       )}
       <TeamTable rows={rows} canAdd={canManage} today={today} />
