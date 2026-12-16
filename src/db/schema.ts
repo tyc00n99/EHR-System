@@ -3161,3 +3161,61 @@ export const incidentFollowUps = pgTable(
   },
   (t) => [index("incident_follow_ups_incident_idx").on(t.incidentId)],
 );
+
+/**
+ * Share summary (Dec 16, 2026): a read-only care summary sent to a county case manager or a legal
+ * guardian. The link's token is shown once and only its SHA-256 is kept; the 4-digit PIN is kept
+ * twice, as a scrypt hash for checking and AES-GCM ciphertext so the coordinator can read it back
+ * (every reveal is logged). Sections are chosen per link; the document is drawn from live records.
+ */
+export interface ShareScopes { units: boolean; goals: boolean; notes: boolean; signOff: boolean }
+export const clientShareLinks = pgTable(
+  "client_share_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    personId: uuid("person_id").notNull().references(() => people.id, { onDelete: "cascade" }),
+    createdByUserId: uuid("created_by_user_id").notNull().references(() => users.id),
+    tokenHash: text("token_hash").notNull(),
+    pinHash: text("pin_hash").notNull(),
+    pinEncrypted: text("pin_encrypted"),
+    /** case_manager | legal_guardian */
+    recipientRole: text("recipient_role").notNull(),
+    recipientName: text("recipient_name").notNull(),
+    /** Where the link and PIN went: email and/or phone, as typed. */
+    recipientEmail: text("recipient_email"),
+    recipientPhone: text("recipient_phone"),
+    /** en | so */
+    language: varchar("language", { length: 10 }).notNull().default("en"),
+    scopes: jsonb("scopes").$type<ShareScopes>().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull().default(sql`now() + interval '7 days'`),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    failedPinAttempts: integer("failed_pin_attempts").notNull().default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    pinRotatedAt: timestamp("pin_rotated_at", { withTimezone: true }),
+    signedAt: timestamp("signed_at", { withTimezone: true }),
+    signedByName: text("signed_by_name"),
+    /** SHA-256 of the exact document the recipient approved, and that document, so the signature can be checked later. */
+    signedDigest: text("signed_digest"),
+    signedPayload: jsonb("signed_payload").$type<Record<string, unknown>>(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("client_share_links_token_idx").on(t.tokenHash), index("client_share_links_person_idx").on(t.personId)],
+);
+
+/** What happened on a share link: opened, PIN right or wrong, PDF downloaded, signed. Insert-only. */
+export const clientShareViews = pgTable(
+  "client_share_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: tenantId(),
+    shareLinkId: uuid("share_link_id").notNull().references(() => clientShareLinks.id, { onDelete: "cascade" }),
+    /** opened | pin_verified | pin_failed | pdf_downloaded | signed */
+    eventType: text("event_type").notNull(),
+    viewerLabel: text("viewer_label"),
+    /** SHA-256 prefix of the viewer's address; the address itself is never stored. */
+    ipHash: text("ip_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("client_share_views_link_idx").on(t.shareLinkId)],
+);

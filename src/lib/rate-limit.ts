@@ -51,6 +51,8 @@ export const RATE_RULES = {
   onboardIp: { name: "onboard-ip", limit: 120, windowMs: 10 * 60_000 },
   /** ID reads on the public onboarding page, per packet. */
   onboardRead: { name: "onboard-read", limit: 6, windowMs: 60 * 60_000 },
+  /** The public share-summary page, per network address (opens, PIN tries, sign-off). */
+  shareIp: { name: "share-ip", limit: 60, windowMs: 10 * 60_000 },
 } satisfies Record<string, RateRule>;
 
 export type RateResult = { ok: true; remaining: number } | { ok: false; retryAfterSec: number };

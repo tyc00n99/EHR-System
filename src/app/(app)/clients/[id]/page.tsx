@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { FileText, LayoutGrid, ListChecks, NotebookPen, Pill, UserRound } from "lucide-react";
+import { FileText, LayoutGrid, ListChecks, NotebookPen, Pill, Send, UserRound } from "lucide-react";
+import { ShareComposer } from "./share-composer";
+import { getDb } from "@/db";
+import { latestShareForPerson, loadShareData } from "@/db/client-share";
+import { linkView, type ShareRecipient } from "@/lib/client-share";
 import { Mail, Phone, SquarePen } from "@keyline-icons/react";
 import { MessageSquare, Plus } from "lucide-react";
 import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, Notice } from "@/components/kit";
@@ -92,7 +96,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const seesNotes = can(user, "edit_visits");
   // Care team and authorizations left Profile for Overview (Dec 9, 2026); old `?tab=profile&section=…` links follow them.
   const movedSection = rawTab === "profile" && (sp.section === "authorizations" || sp.section === "careteam");
-  const tab = (rawTab === "notes" && !seesNotes) || movedSection ? "overview" : rawTab;
+  const tab = (rawTab === "notes" && !seesNotes) || (rawTab === "share" && !manage) || movedSection ? "overview" : rawTab;
   // `?tab=authorizations` is the full agreement list (archived ones included); it sits under Overview.
   const navTab = tab === "authorizations" ? "overview" : tab;
   const aiReady = aiConfigured();
@@ -140,6 +144,12 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     tab === "files" ? getOrganization() : Promise.resolve(null),
     tab === "profile" ? listProfileHistory(id, 500) : Promise.resolve([]),
   ]);
+  // Share summary (Dec 16, 2026): the live record behind the document, and the newest link's state.
+  const share = tab === "share" && manage ? await (async () => {
+    const db = await getDb();
+    const [data, latest] = await Promise.all([loadShareData(db, id), latestShareForPerson(db, id)]);
+    return data ? { data, latest } : null;
+  })() : null;
   const liveDocuments = documents.map((d) => d.doc).filter((d) => !d.archivedAt);
   const checklist = buildDocumentChecklist(liveDocuments, docTypes);
   const requiredTypeIds = new Set(checklist.map((i) => i.type.id));
@@ -158,6 +168,13 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   // Archived diagnoses leave the list and the count; they fold beneath it with Restore (Sept 29, 2026).
   const liveDx = profile.diagnoses.filter((d) => !d.archivedAt);
   const archivedDx = profile.diagnoses.filter((d) => d.archivedAt);
+  // Who a summary can go to: the county case manager and anyone on file as a legal representative.
+  const shareRecipients: ShareRecipient[] = [
+    ...(person.caseManagerName ? [{ role: "case_manager" as const, name: person.caseManagerName, email: person.caseManagerEmail, phone: person.caseManagerPhone, detail: person.county ? (/county$/i.test(person.county) ? person.county : `${person.county} County`) : null }] : []),
+    ...profile.contacts.filter((c) => c.isLegalRepresentative).map((c) => ({ role: "legal_guardian" as const, name: c.name, email: c.email, phone: c.phone, detail: c.relationship })),
+    ...(person.guardianName && !profile.contacts.some((c) => c.isLegalRepresentative && c.name === person.guardianName)
+      ? [{ role: "legal_guardian" as const, name: person.guardianName, email: person.guardianEmail, phone: person.guardianPhone, detail: null }] : []),
+  ];
   // The Profile tab's badge counts intake sections still empty, the same six its callout lists.
   const profileOutstanding = [
     profile.contacts.length > 0, liveDx.length > 0, Boolean(person.caseManagerName),
@@ -172,6 +189,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     { key: "files", label: "Documents", icon: <FileText className="size-[18px]" />, count: counts.docs },
     { key: "medical", label: "Medication", icon: <Pill className="size-[18px]" />, count: person.medicationSupport ? counts.meds || undefined : undefined },
     { key: "profile", label: "Profile", icon: <UserRound className="size-[18px]" />, count: profileOutstanding || undefined },
+    ...(manage ? [{ key: "share", label: "Share summary", icon: <Send className="size-[18px]" /> }] : []),
   ];
 
   const candidates = staffList
@@ -311,6 +329,13 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           admins={admins.map((a) => ({ medicationId: a.medicationId, date: a.scheduledDate, time: a.scheduledTime, status: a.status, note: a.note, by: a.by, byName: a.byName, at: a.updatedAt.toISOString() }))} />}</>
       )}
 
+      {tab === "share" && share && (
+        <ShareComposer personId={id} clientName={fullName(person)} data={share.data} nowIso={new Date().toISOString()}
+          recipients={shareRecipients}
+          initialLink={share.latest ? linkView(share.latest.link) : null}
+          lastOpened={share.latest?.lastOpened?.toISOString() ?? null} />
+      )}
+
       {tab === "profile" && (
         <ClientProfile
           personId={id}
@@ -341,7 +366,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       </div>
 
       {/* Programming and Profile draw their own rail; Sessions, Documents and Medication give the width to their table and sheet. */}
-      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && tab !== "medical" && tab !== "profile" && (
+      {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && tab !== "medical" && tab !== "profile" && tab !== "share" && (
         // The Overview rail is three cards (Dec 12, 2026, mockup 02): care team, the visit signing code, and where
         // visits happen with the county case manager. It replaced the Quick actions / Details list.
         <aside aria-label="Care team, signing code and location" className="w-full shrink-0 space-y-3 pb-16 lg:sticky lg:top-[140px] lg:w-[300px] lg:self-start">
