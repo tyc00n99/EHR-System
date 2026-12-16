@@ -1,0 +1,2 @@
+ALTER TABLE "client_contacts" ADD COLUMN "preferred_language" varchar(10) DEFAULT 'en' NOT NULL;--> statement-breakpoint
+ALTER TABLE "people" ADD COLUMN "preferred_language" varchar(10) DEFAULT 'en' NOT NULL;

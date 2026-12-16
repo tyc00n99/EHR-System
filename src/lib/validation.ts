@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DICTATION_LANGUAGE_CODES } from "@/lib/languages";
 
 /** FormData → plain object. Empty strings become undefined so optional fields validate. */
 export function formToObject(fd: FormData): Record<string, unknown> {
@@ -53,6 +54,7 @@ export const personSchema = z.object({
   preferredName: optionalText,
   dob: isoDate,
   sexAtBirth: z.enum(["female", "male", "nonbinary", "other", "undisclosed"]).optional(),
+  preferredLanguage: z.enum(DICTATION_LANGUAGE_CODES).default("en"),
   pmi: z.string().regex(/^\d{8}$/, "PMI number is 8 digits"),
   waiverProgram: z.enum(WAIVERS),
   county: z.string().min(1, "Required"),
@@ -352,6 +354,7 @@ export const contactSchema = z.object({
   notes: z.string().max(500).optional(),
   isPrimary: z.boolean().default(false),
   isLegalRepresentative: z.boolean().default(false),
+  preferredLanguage: z.enum(DICTATION_LANGUAGE_CODES).default("en"),
 });
 
 export const fundingSchema = z.object({

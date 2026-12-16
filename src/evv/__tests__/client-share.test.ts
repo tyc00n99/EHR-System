@@ -17,7 +17,7 @@ import * as schema from "@/db/schema";
 import { runWithTenant } from "@/db/tenant";
 import { assertZeroPhiEmail, ZeroPhiViolation } from "@/lib/zero-phi-email";
 import {
-  canonicalJson, linkEmail, normalizeScopes, pinSms, sharePayload, shareState, triesLeft, type ShareData, type ShareRecipient,
+  canonicalJson, linkEmail, shareLanguages, normalizeScopes, pinSms, sharePayload, shareState, triesLeft, type ShareData, type ShareRecipient,
 } from "@/lib/client-share";
 
 let w: World;
@@ -208,4 +208,12 @@ test("no section numbers or licence numbers in the composer or the public page",
     assert.ok(!/245D|§|subd\./.test(text), `${f} prints a statute reference`);
     assert.ok(!text.includes("·"), `${f} uses a middot`);
   }
+});
+
+test("Somali is offered only when the client's or the recipient's record says Somali", () => {
+  assert.deepEqual(shareLanguages("en", null), ["en"]);
+  assert.deepEqual(shareLanguages("es", "hmn"), ["en"]);
+  assert.deepEqual(shareLanguages(undefined, undefined), ["en"]);
+  assert.deepEqual(shareLanguages("so", null), ["en", "so"]);
+  assert.deepEqual(shareLanguages("en", "so"), ["en", "so"]);
 });

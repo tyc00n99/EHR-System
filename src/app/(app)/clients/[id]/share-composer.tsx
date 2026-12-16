@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ShareDocument } from "@/components/share/share-document";
 import {
-  agoText, sharePayload, shareDate, type LinkView, type ShareData, type ShareLang, type ShareRecipient, type ShareScopes,
+  agoText, shareLanguages, sharePayload, shareDate, type LinkView, type ShareData, type ShareLang, type ShareRecipient, type ShareScopes,
 } from "@/lib/client-share";
 import {
   restoreShareAction, revealSharePin, revokeShareAction, rotateSharePinAction, saveShareSettings, sendShareLink,
@@ -25,18 +25,20 @@ const ROLE: Record<ShareRecipient["role"], string> = { case_manager: "Case manag
  * document exactly as the recipient will read it on the right. Every change shows at once; a live,
  * unsigned link is kept in step on the server. The PIN is shown only after Reveal.
  */
-export function ShareComposer({ personId, clientName, data, recipients, initialLink, lastOpened, nowIso }: {
+export function ShareComposer({ personId, clientName, data, recipients, clientLanguage, initialLink, lastOpened, nowIso }: {
   personId: string;
   clientName: string;
   data: ShareData;
   recipients: ShareRecipient[];
+  /** The client's preferred language from their record; with the recipient's, decides whether Somali is offered. */
+  clientLanguage: string;
   initialLink: LinkView | null;
   lastOpened: string | null;
   nowIso: string;
 }) {
   const startIdx = Math.max(0, initialLink ? recipients.findIndex((r) => r.name === initialLink.recipientName && r.role === initialLink.recipientRole) : 0);
   const [recipIdx, setRecipIdx] = useState(startIdx);
-  const [lang, setLang] = useState<ShareLang>(initialLink?.language ?? "en");
+  const [chosenLang, setLang] = useState<ShareLang>(initialLink?.language ?? (recipients[startIdx]?.language === "so" ? "so" : "en"));
   const [scopes, setScopes] = useState<ShareScopes>(initialLink?.scopes ?? { units: true, goals: true, notes: true, signOff: true });
   const [link, setLink] = useState<LinkView | null>(initialLink);
   const [pin, setPin] = useState<string | null>(null);
@@ -45,6 +47,9 @@ export function ShareComposer({ personId, clientName, data, recipients, initialL
   const [pending, start] = useTransition();
 
   const recipient = recipients[recipIdx] ?? null;
+  // Somali is offered only when the record says the client or this recipient reads it (Dec 16, 2026).
+  const langs = shareLanguages(clientLanguage, recipient?.language);
+  const lang: ShareLang = langs.includes(chosenLang) ? chosenLang : "en";
   const live = link && link.state !== "revoked" && link.state !== "expired" ? link : null;
   const editable = live && !live.signedAt ? live : null;
   const payload = useMemo(() => sharePayload(data, scopes, lang, { role: recipient?.role ?? "case_manager", name: recipient?.name ?? "Recipient" }), [data, scopes, lang, recipient]);
@@ -150,7 +155,11 @@ export function ShareComposer({ personId, clientName, data, recipients, initialL
                 <p className="shr-recip-none">No case manager or legal guardian on file. Add one under Profile, then share.</p>
               ) : recipients.map((r, i) => (
                 <button key={`${r.role}-${r.name}-${i}`} type="button" role="radio" aria-checked={i === recipIdx} className="shr-recip"
-                  onClick={() => { setRecipIdx(i); sync({ recipient: r }); }}>
+                  onClick={() => {
+                    const allowed = shareLanguages(clientLanguage, r.language);
+                    const nextLang: ShareLang = r.language === "so" ? "so" : allowed.includes(lang) ? lang : "en";
+                    setRecipIdx(i); setLang(nextLang); sync({ recipient: r, lang: nextLang });
+                  }}>
                   <div className="shr-recip-role">{ROLE[r.role]}</div>
                   <div className="shr-recip-name">{r.name}</div>
                   {r.detail ? <div className="shr-recip-role">{r.detail}</div> : null}
@@ -159,7 +168,7 @@ export function ShareComposer({ personId, clientName, data, recipients, initialL
             </div>
           </div>
 
-          <div>
+          {langs.length > 1 ? <div>
             <p className="shr-label" id="shr-lang-l">Language</p>
             <div className="shr-seg" role="radiogroup" aria-labelledby="shr-lang-l" data-value={lang}
               onKeyDown={(e) => {
@@ -174,7 +183,7 @@ export function ShareComposer({ personId, clientName, data, recipients, initialL
                   onClick={() => { setLang(l); sync({ lang: l }); }}>{l === "en" ? "English" : "Soomaali"}</button>
               ))}
             </div>
-          </div>
+          </div> : null}
 
           <div>
             <p className="shr-label">Sections to include</p>

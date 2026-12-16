@@ -13,7 +13,7 @@ import { requireAbility } from "@/lib/auth";
 import { emailConfigured, sendEmail } from "@/lib/email";
 import { logPhiAccess } from "@/lib/phi-log";
 import { sendSms, smsConfigured, toE164 } from "@/lib/sms";
-import { anyScope, linkEmail, linkView, type LinkView, normalizeScopes, pinSms, shareDate, type ShareLang, type ShareRecipient, type ShareScopes } from "@/lib/client-share";
+import { anyScope, linkEmail, shareLanguages, linkView, type LinkView, normalizeScopes, pinSms, shareDate, type ShareLang, type ShareRecipient, type ShareScopes } from "@/lib/client-share";
 import { shareUrl } from "@/lib/client-share-server";
 
 /**
@@ -58,6 +58,22 @@ async function linkFor(personId: string, linkId: string): Promise<ShareLinkRow |
   return l && l.personId === personId ? l : null;
 }
 
+/** Somali only when the record says the client or this recipient reads it. Read from the records, never from the browser. */
+async function languageAllowed(personId: string, recipient: { role: string; name: string }, language: ShareLang): Promise<boolean> {
+  if (language === "en") return true;
+  const db = await getDb();
+  const [p] = await db.select({ lang: schema.people.preferredLanguage }).from(schema.people).where(eq(schema.people.id, personId)).limit(1);
+  let recipientLang: string | null = null;
+  if (recipient.role === "legal_guardian") {
+    const [c] = await db.select({ lang: schema.clientContacts.preferredLanguage }).from(schema.clientContacts)
+      .where(and(eq(schema.clientContacts.personId, personId), eq(schema.clientContacts.name, recipient.name), eq(schema.clientContacts.isLegalRepresentative, true))).limit(1);
+    recipientLang = c?.lang ?? null;
+  }
+  return shareLanguages(p?.lang, recipientLang).includes(language);
+}
+
+const NO_SOMALI = "Somali is offered only when the client's or the recipient's record lists Somali as their language.";
+
 async function agencyName(): Promise<string> {
   const { getOrganization } = await import("@/db/queries");
   return (await getOrganization())?.name ?? "Your agency";
@@ -75,6 +91,7 @@ export async function sendShareLink(personId: string, raw: ShareInput): Promise<
   const scopes = normalizeScopes(parsed.data.scopes);
   if (!anyScope(scopes)) return { ok: false, error: "Turn on at least one section to share." };
   const recipient: ShareRecipient = { role: parsed.data.recipient.role, name: parsed.data.recipient.name, email: parsed.data.recipient.email ?? null, phone: parsed.data.recipient.phone ?? null, detail: null };
+  if (!(await languageAllowed(personId, recipient, parsed.data.language))) return { ok: false, error: NO_SOMALI };
 
   const db = await getDb();
   const actor = { userId: user.id, organizationId: user.organizationId };
@@ -107,6 +124,7 @@ export async function saveShareSettings(personId: string, linkId: string, raw: S
   if (!parsed.success) return { ok: false, error: "Choose who the summary is for." };
   const scopes = normalizeScopes(parsed.data.scopes);
   if (!anyScope(scopes)) return { ok: false, error: "Turn on at least one section to share." };
+  if (!(await languageAllowed(personId, parsed.data.recipient, parsed.data.language))) return { ok: false, error: NO_SOMALI };
   try {
     const r = parsed.data.recipient;
     const updated = await updateShareLink(await getDb(), { userId: user.id, organizationId: user.organizationId }, link.id, {

@@ -171,7 +171,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   // Who a summary can go to: the county case manager and anyone on file as a legal representative.
   const shareRecipients: ShareRecipient[] = [
     ...(person.caseManagerName ? [{ role: "case_manager" as const, name: person.caseManagerName, email: person.caseManagerEmail, phone: person.caseManagerPhone, detail: person.county ? (/county$/i.test(person.county) ? person.county : `${person.county} County`) : null }] : []),
-    ...profile.contacts.filter((c) => c.isLegalRepresentative).map((c) => ({ role: "legal_guardian" as const, name: c.name, email: c.email, phone: c.phone, detail: c.relationship })),
+    ...profile.contacts.filter((c) => c.isLegalRepresentative).map((c) => ({ role: "legal_guardian" as const, name: c.name, email: c.email, phone: c.phone, detail: c.relationship, language: c.preferredLanguage })),
     ...(person.guardianName && !profile.contacts.some((c) => c.isLegalRepresentative && c.name === person.guardianName)
       ? [{ role: "legal_guardian" as const, name: person.guardianName, email: person.guardianEmail, phone: person.guardianPhone, detail: null }] : []),
   ];
@@ -332,6 +332,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       {tab === "share" && share && (
         <ShareComposer personId={id} clientName={fullName(person)} data={share.data} nowIso={new Date().toISOString()}
           recipients={shareRecipients}
+          clientLanguage={person.preferredLanguage}
           initialLink={share.latest ? linkView(share.latest.link) : null}
           lastOpened={share.latest?.lastOpened?.toISOString() ?? null} />
       )}
@@ -342,7 +343,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           manage={manage}
           editHref={`/clients/${id}/edit`}
           initialSection={typeof sp.section === "string" ? sp.section : undefined}
-          contacts={profile.contacts.map((c) => ({ id: c.id, name: c.name, relationship: c.relationship, phone: c.phone, email: c.email, notes: c.notes, isPrimary: c.isPrimary, isLegalRepresentative: c.isLegalRepresentative }))}
+          contacts={profile.contacts.map((c) => ({ id: c.id, name: c.name, relationship: c.relationship, phone: c.phone, email: c.email, notes: c.notes, isPrimary: c.isPrimary, isLegalRepresentative: c.isLegalRepresentative, preferredLanguage: c.preferredLanguage }))}
           diagnoses={[...liveDx].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || (b.diagnosedOn ?? "").localeCompare(a.diagnosedOn ?? "")).map((d) => ({ id: d.id, icdCode: d.icdCode, description: d.description, diagnosedOn: d.diagnosedOn, isPrimary: d.isPrimary }))}
           archivedDiagnoses={archivedDx.map((d) => ({ id: d.id, icdCode: d.icdCode, description: d.description, archivedAt: d.archivedAt! }))}
           locations={profile.locations.map((l) => ({ id: l.id, type: l.type, label: l.label, address1: l.address1, address2: l.address2, city: l.city, state: l.state, zip: l.zip, posCode: l.posCode, isDefault: l.isDefault }))}
