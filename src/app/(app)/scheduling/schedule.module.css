@@ -108,10 +108,10 @@
   padding: 6px 10px 6px 11px;
   z-index: 2;
   border-radius: 9px;
-  border: 1px solid var(--s-line);
+  border: 1px solid var(--cat-line);
   border-left: 3px solid var(--cat-bar);
-  background: #fff;
-  color: var(--s-muted);
+  background: var(--cat-bg);
+  color: var(--cat-ink);
   box-shadow: 0 1px 2px rgba(26, 24, 22, 0.05);
   text-align: left;
   cursor: pointer;
@@ -132,14 +132,14 @@
 .card[data-dragging="true"] { cursor: grabbing; z-index: 30; box-shadow: 0 10px 24px rgba(26, 24, 22, 0.16); }
 .card[data-cancelled="true"] { opacity: 0.55; }
 .card[data-cancelled="true"] .cardTitle { text-decoration: line-through; }
-.cardTitle { display: block; max-width: 100%; font-size: 13.5px; font-weight: 600; line-height: 1.25; color: var(--s-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cardMeta { display: block; max-width: 100%; font-size: 12.5px; line-height: 1.3; color: var(--s-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.cardTitle { display: block; max-width: 100%; font-size: 13.5px; font-weight: 600; line-height: 1.25; color: var(--cat-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cardMeta { display: block; max-width: 100%; font-size: 12.5px; line-height: 1.3; color: var(--cat-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
-.ihs { --cat-bar: #2f6b4f; }
-.hm { --cat-bar: #8a6a3b; }
-.respite { --cat-bar: #c2781a; }
-.other { --cat-bar: #4f6584; }
-.open { --cat-bar: #a62b2b; border-style: dashed; border-left-style: solid; background: #fdf7f6; }
+.ihs { --cat-bg: #f4f1ff; --cat-line: #ded6fb; --cat-bar: #7b68d6; --cat-title: #33286e; --cat-ink: #5a4f96; }
+.hm { --cat-bg: #eef7f1; --cat-line: #cfe6d7; --cat-bar: #3f8a5c; --cat-title: #1f4a32; --cat-ink: #46705a; }
+.respite { --cat-bg: #fdf5e9; --cat-line: #f1dcb9; --cat-bar: #c98a2e; --cat-title: #5f3c10; --cat-ink: #85602b; }
+.other { --cat-bg: #f1f4f8; --cat-line: #d8dfe8; --cat-bar: #5f7189; --cat-title: #24344a; --cat-ink: #55657b; }
+.open { --cat-bg: #fff4f1; --cat-line: #eea596; --cat-bar: #d9594a; --cat-title: #9a2f23; --cat-ink: #a4483b; border-style: dashed; border-left-style: solid; }
 
 /* The live EVV dot: a quiet green pulse, still under reduced motion. */
 .live {
