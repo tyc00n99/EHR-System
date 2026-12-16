@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ExternalLink, FileDown, Lock, X } from "lucide-react";
+import { ExternalLink, FileDown, FileWarning, Lock, X } from "lucide-react";
 import { Notice } from "@/components/kit";
 import { getVisitRecord } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
@@ -14,6 +14,10 @@ import { Addenda } from "./addenda";
 import { PhoneRecords } from "./phone-records";
 import { getDb } from "@/db";
 import { baselinesFor, fingerprints } from "@/lib/audit-protection";
+import { loadIncidentForVisit } from "@/db/incidents";
+import { canLogNotices, openCount, pillText } from "@/lib/incidents";
+import { nowMs } from "@/lib/format";
+import { StatutoryMargin, type MarginIncident } from "./statutory-margin";
 
 const time = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: "America/Chicago" });
 const day = new Intl.DateTimeFormat("en-US", { month: "2-digit", day: "2-digit", year: "numeric", timeZone: "America/Chicago" });
@@ -72,20 +76,39 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
   // Audit Protection: hashed fingerprints of the caregiver's recent notes, never their text.
   const baselines = locked ? [] : fingerprints(await baselinesFor(await getDb(), v));
 
+  // Statutory requirements margin: shown to the office only, and only once the note reports an incident.
+  const inc = office ? await loadIncidentForVisit(await getDb(), v.id) : null;
+  const margin: MarginIncident | null = inc && {
+    id: inc.report.id,
+    code: inc.report.incidentCode,
+    category: inc.report.category,
+    occurredAt: inc.report.occurredAt.toISOString(),
+    notices: inc.notices.map((n) => ({ id: n.id, title: n.title, channelHint: n.channelHint, dueAt: n.dueAt?.toISOString() ?? null, loggedAt: n.loggedAt?.toISOString() ?? null, loggedBy: n.loggedByName, method: n.method, referenceCode: n.referenceCode })),
+    followUps: inc.followUps.map((f) => ({ id: f.id, body: f.body, at: f.at.toISOString(), by: f.by })),
+  };
+  const openNotices = margin ? openCount(margin.notices) : 0;
+
   return (
     <div className="flex min-h-full flex-col bg-white">
-      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-line-soft bg-white/95 px-5 py-3 backdrop-blur">
-        <div className="min-w-0 flex-1">
+      <div className="sm-header sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft bg-white/95 px-5 py-3 backdrop-blur">
+        <div className="min-w-[12rem] flex-1">
           <div className="text-[12.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Service record</div>
           <div className="truncate text-[17px] font-semibold text-text-strong">{fullName(person)}, {serviceShort(v.serviceCode, v.modifiers)}</div>
         </div>
         <span className="hidden text-[13px] text-muted-foreground sm:inline">{v.status === "void" ? "Voided" : v.returnedAt ? "Returned" : v.staffSignedAt ? "Staff signed" : v.shiftNote ? "Draft" : "No note yet"}{v.manualEntry ? ", manual entry" : ""}</span>
+        {margin && (
+          <span role="status" className={`sm-num order-last inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium sm:order-none ${openNotices ? "bg-primary-soft text-clay-text" : "bg-ok-soft text-ok"}`}>
+            <span aria-hidden className={`size-1.5 rounded-full ${openNotices ? "bg-[var(--accent-clay)]" : "bg-ok"}`} />{pillText(openNotices)}
+          </span>
+        )}
         <a href={`/visits/${v.id}/note.pdf`} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-text hover:bg-hover"><FileDown className="size-3.5" /> PDF</a>
+        {margin && <a href={`/visits/${v.id}/incident.pdf`} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-text hover:bg-hover"><FileWarning className="size-3.5" /> Download incident PDF</a>}
         {inSheet && <Link href={`/visits/${v.id}`} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-text hover:bg-hover"><ExternalLink className="size-3.5" /> Full page</Link>}
         {inSheet && <CloseSheetButton><X className="size-4" /></CloseSheetButton>}
       </div>
 
-      <div className="grid gap-6 px-5 py-5">
+      <div className={margin ? "grid flex-1 lg:grid-cols-[minmax(0,1fr)_330px]" : "contents"}>
+      <div className="grid min-w-0 content-start gap-6 px-5 py-5">
         {/* Locked MMIS and EVV summary: everything a claim is built from, read-only here. */}
         <section className="overflow-hidden rounded-xl bg-[#F6F6F7]">
           <div className="flex items-center gap-2 px-4 pt-3 text-[12.5px] font-semibold uppercase tracking-[0.1em] text-text-strong"><Lock className="size-3.5" /> MMIS and EVV summary</div>
@@ -144,6 +167,7 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
           })}
           meds={meds}
           incident0={{ kind: incident.kind, ...incident.report }}
+          incidentCode={margin?.code}
           footer={{
             entry: fmtDateTime(v.noteSavedAt ?? v.staffSignedAt ?? new Date()),
             staff: `${s.firstName} ${s.lastName}`,
@@ -173,6 +197,16 @@ export async function VisitRecord({ id, inSheet }: { id: string; inSheet?: boole
             {edits.length > 0 && <div>{edits.length} edit{edits.length === 1 ? "" : "s"} on file, {postSignEdits} after signing.</div>}
           </section>
         )}
+      </div>
+      {margin && (
+        <StatutoryMargin
+          key={margin.notices.map((n) => n.loggedAt ?? "-").join("|") + margin.followUps.length}
+          incident={margin}
+          now={nowMs()}
+          reporter={user.staffName ?? user.email}
+          canLog={canLogNotices(user.abilities)}
+        />
+      )}
       </div>
     </div>
   );
