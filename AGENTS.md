@@ -934,6 +934,13 @@ Built to Tycoon's Client MAR kit. `clients/[id]/medical.tsx` only; the header an
 - Every scheduled time prints `h:mm AM/PM` (grid and order schedule). The footer reads "<scope> · N given · N refused · N held · N missed" (middots asked for here) plus an amber "N unrecorded (Dec 14–17)" counting active, scheduled, uncharted doses in scope through today, so the n/N column always reconciles.
 - Inspector: an uncharted dose starts on Given; Refused/Held/Missed need a note (client-side; the button stays disabled and says why) and switch the placeholder. Discontinue is grey until a fine-pointer hover. After Record dose (new entries only) the selection moves to the next uncharted dose this week: same row's later days, then the next rows, then wrap. The toast's Undo calls `undoMedAdmin` (record-actions.ts), which deletes the row or restores the previous status and note, audited and honouring the signed-note lock.
 
+## Client Profile tab "10 of 10" (December 17, 2026)
+Built to Tycoon's Client Profile kit. `client-profile.tsx` + `profile.css`; the shared header and tabs in `page.tsx` were left alone.
+- Seven bordered white cards: Contacts, Diagnoses, Care locations, Weekly availability on the left; Demographics, Funding, Profile change history on the right. The separate Case manager block is gone: the county case manager is a row in Contacts with a "Case manager" badge, edited by `saveCaseManager` (the same `people.caseManager*` columns Overview reads). Demographics has no Photo row (the header avatar's camera does that) and is edited inline by `saveDemographics` (`personSchema` fields, PMI clash check), which refreshes the header.
+- Rows: hover-revealed Edit + a ⋯ menu (Edit, Remove in crimson; Archive on diagnoses). Remove posts `deleteProfileRow` and offers Undo in the toast, which re-saves the row. PMI, Member ID, phones and emails copy on click ("Copied"). Phones print (XXX) XXX-XXXX (`fmtPhone`).
+- One inline editor at a time (`Editors` context): a #FAF8F5 inset form, Esc cancels, switching away from a dirty editor asks to discard. `AvailabilityEditor` took `inline` and `onDirty`; the staff page still uses the sheet form.
+- Every save and remove is audited, so it lands in Profile change history (slide-over with a live count). Hover rules live under `(hover: hover) and (pointer: fine)`; reduced motion drops the editor fade and press scale.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

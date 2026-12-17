@@ -370,9 +370,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
               profile.availability.filter((a) => a.weekday === d).sort((x, y) => x.startTime.localeCompare(y.startTime)).map((a) => ({ start: a.startTime, end: a.endTime })),
             ),
           }}
-          demographics={{ legalName: `${person.firstName} ${person.lastName}`, dob: person.dob, age: ageOn(person.dob, todayIso), sex: person.sexAtBirth ? SEX[person.sexAtBirth] : null, phone: person.phone, pmi: person.pmi, admitted: person.serviceStartDate }}
-          caseManager={{ name: person.caseManagerName, county: person.county, phone: person.caseManagerPhone, email: person.caseManagerEmail }}
-          photo={manage ? <ClientPhoto personId={id} name={fullName(person)} initials={`${person.firstName[0]}${person.lastName[0]}`} src={photoSrc} manage size={36} /> : null}
+          demographics={{ firstName: person.firstName, lastName: person.lastName, dob: person.dob, age: ageOn(person.dob, todayIso), sex: person.sexAtBirth ? SEX[person.sexAtBirth] : null, sexKey: person.sexAtBirth, phone: person.phone, pmi: person.pmi, admitted: person.serviceStartDate }}
+          caseManager={{ name: person.caseManagerName, county: person.county, phone: person.caseManagerPhone, email: person.caseManagerEmail, waiver: person.waiverProgram }}
           history={history.map((h) => ({ id: h.id, at: fmtHistoryAt(h.at), sortAt: h.at.getTime(), actor: h.actor, event: h.event }))}
         />
       )}
