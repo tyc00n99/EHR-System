@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { FileText, LayoutGrid, ListChecks, NotebookPen, Pill, Send, UserRound } from "lucide-react";
+import { Send } from "lucide-react";
+import { initialsOf, personTone } from "@/lib/person-palette";
+import { ClientHeaderMenu } from "./header-menu";
 import { ShareComposer } from "./share-composer";
 import { getDb } from "@/db";
 import { latestShareForPerson, loadShareData } from "@/db/client-share";
 import { linkView, type ShareRecipient } from "@/lib/client-share";
-import { Mail, Phone, SquarePen } from "@keyline-icons/react";
+import { Mail, Phone } from "@keyline-icons/react";
 import { MessageSquare, Plus } from "lucide-react";
 import { Badge, Card, Crumb, CrumbSep, Empty, LinkButton, Table, TabHeader, Td, Th, Thead, Tr, Notice } from "@/components/kit";
 import { StatusPill, StickyDetailHeader } from "@/components/directory/directory-ui";
@@ -182,14 +184,15 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   ].filter((ok) => !ok).length;
 
   const callName = person.preferredName || person.firstName;
+  // Text-only tabs (Dec 17, 2026, Overview 10-of-10 kit). Share summary left the strip for the header's Share button;
+  // `?tab=share` still opens it.
   const tabs = [
-    { key: "overview", label: "Overview", icon: <LayoutGrid className="size-[18px]" /> },
-    { key: "lifeplan", label: "Programming", icon: <ListChecks className="size-[18px]" />, count: counts.goals },
-    ...(seesNotes ? [{ key: "notes", label: "Sessions", icon: <NotebookPen className="size-[18px]" />, count: noteCount }] : []),
-    { key: "files", label: "Documents", icon: <FileText className="size-[18px]" />, count: counts.docs },
-    { key: "medical", label: "Medication", icon: <Pill className="size-[18px]" />, count: person.medicationSupport ? counts.meds || undefined : undefined },
-    { key: "profile", label: "Profile", icon: <UserRound className="size-[18px]" />, count: profileOutstanding || undefined },
-    ...(manage ? [{ key: "share", label: "Share summary", icon: <Send className="size-[18px]" /> }] : []),
+    { key: "overview", label: "Overview" },
+    { key: "lifeplan", label: "Programming", count: counts.goals },
+    ...(seesNotes ? [{ key: "notes", label: "Sessions", count: noteCount }] : []),
+    { key: "files", label: "Documents", count: counts.docs },
+    { key: "medical", label: "Medication", count: person.medicationSupport ? counts.meds || undefined : undefined },
+    { key: "profile", label: "Profile", count: profileOutstanding || undefined },
   ];
 
   const candidates = staffList
@@ -220,7 +223,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       ))}
       <StickyDetailHeader
         crumbs={<><Crumb href="/clients">Clients</Crumb><CrumbSep /><Crumb>{fullName(person)}</Crumb></>}
-        avatar={<ClientPhoto personId={id} name={fullName(person)} initials={`${person.firstName[0]}${person.lastName[0]}`} src={photoSrc} manage={manage} size={40} />}
+        avatar={<ClientPhoto personId={id} name={fullName(person)} initials={`${person.firstName[0]}${person.lastName[0]}`} src={photoSrc} manage={manage} size={44} tone={personTone(id, fullName(person))} quietBadge />}
         name={fullName(person)}
         titleClassName="font-display !text-[25px] !leading-[1.15]"
         badges={<>
@@ -229,27 +232,34 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           {missingCode && navTab !== "overview" && <StatusPill tone="danger" dot>No signing code</StatusPill>}
           {missingAuth && navTab !== "overview" && <StatusPill tone="danger" dot>No active auth</StatusPill>}
         </>}
-        facts={<>
-          <span>
-            PMI <span className="font-[family-name:var(--font-plex-mono)] font-medium text-[#1A1816] [font-variant-numeric:tabular-nums]">{person.pmi}</span>
-            {[person.waiverProgram && `, ${person.waiverProgram} Waiver`, person.county && `, ${person.county} County`, person.city && `, ${person.city} ${person.state ?? ""}`.trimEnd(), person.serviceStartDate && `, client since ${fmtDate(person.serviceStartDate)}`].filter(Boolean).join("")}
+        facts={
+          // One line, middle dots between facts (Dec 17, 2026, Overview 10-of-10 kit; the app's
+          // "no middots" rule is lifted on this header by Tycoon's request).
+          <span className="tabular-nums">
+            {[
+              <span key="pmi">PMI <span className="font-[family-name:var(--font-plex-mono)] font-medium text-[#1A1816] [font-variant-numeric:tabular-nums]">{person.pmi}</span></span>,
+              person.waiverProgram ? `${person.waiverProgram} Waiver` : null,
+              [person.county ? `${person.county} County` : null, person.city ? `${person.city} ${person.state ?? ""}`.trimEnd() : null].filter(Boolean).join(", ") || null,
+              person.serviceStartDate ? `Client since ${fmtDate(person.serviceStartDate)}` : null,
+            ].filter(Boolean).map((f, i) => <span key={i}>{i > 0 && <span aria-hidden className="mx-1.5 text-[#B9B3AC]">·</span>}{f}</span>)}
           </span>
-        </>}
+        }
         actions={<>
-          <PinButton type="client" id={id} />
+          <PinButton type="client" id={id} compact outline />
+          {manage && (
+            <Link href={`/clients/${id}?tab=share`} aria-current={tab === "share" ? "page" : undefined} className={HEADER_SECONDARY}>
+              <Send className="size-3.5" aria-hidden="true" />
+              <span>Share</span>
+            </Link>
+          )}
           {packetPresets && <AuditPacketDialog personId={id} presets={packetPresets} />}
           {user.abilities.includes("schedule") && person.status !== "discharged" && (
-            <Link href={`/scheduling/new?personId=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13px] font-medium text-[#1A1816] ring-1 ring-[#181615]/12 transition-[background-color,transform] duration-150 hover:bg-[#F6F6F7] active:scale-[0.97]">
+            <Link href={`/scheduling/new?personId=${id}`} className="client-press inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[#231F1D] px-3 text-[13px] font-medium text-white [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#352F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <Plus className="size-3.5" aria-hidden="true" />
               <span>Schedule visit</span>
             </Link>
           )}
-          {manage && (
-            <Link href={`/clients/${id}/edit`} className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[#231F1D] px-3 text-[13px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#352F2C] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-              <SquarePen className="size-3.5" aria-hidden="true" />
-              <span>Edit client</span>
-            </Link>
-          )}
+          <ClientHeaderMenu personId={id} manage={manage} />
         </>}
         tabs={tabs}
         currentTab={navTab}
@@ -384,7 +394,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
                   const dm = dmIds.get(t.staffId);
                   return (
                     <li key={t.assignmentId} className="group flex items-center gap-2.5 py-1">
-                      <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-[#F2F1EE] text-[10.5px] font-semibold text-[#46413C]">{t.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>
+                      {(() => { const tone = personTone(t.staffId, t.name); return <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full border text-[12px] font-semibold tracking-tight" style={{ background: tone.bg, color: tone.ink, borderColor: tone.border }}>{initialsOf(t.name)}</span>; })()}
                       <Link href={`/staff/${t.staffId}`} className="min-w-0 flex-1 truncate text-[13.5px] text-text-strong hover:underline">{t.name}</Link>
                       {dm && <Link href={`/messages?dm=${dm}`} aria-label={`Message ${t.name}`} className="hidden text-muted-foreground hover:text-text-strong group-hover:block group-focus-within:block"><MessageSquare className="size-3.5" /></Link>}
                       {t.orientedOn
@@ -398,11 +408,10 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           </RailCard>
 
           <RailCard>
-            <ClientCodePanel layout="card" personId={id} manage={manage} hasCode={Boolean(person.signatureCodeHash)} setAt={person.signatureCodeSetAt ? fmtDate(person.signatureCodeSetAt) : null} rotatesOn={rotation.on ? fmtDate(rotation.on) : null} notRotating={rotation.on ? null : rotation.reason} sentAt={person.signatureCodeSentAt ? fmtDate(person.signatureCodeSentAt) : null} sentTo={person.signatureCodeSentTo} phone={person.phone} consent={person.smsConsent} />
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#F0EEEA] pt-2.5 text-[13px]">
-              <span className="text-muted-foreground">Face ID</span>
-              <ClientPasskeys personId={id} firstName={person.preferredName || person.firstName} manage={manage} passkeys={passkeys.map((p) => ({ id: p.id, deviceLabel: p.deviceLabel, createdAt: fmtDate(p.createdAt), lastUsedAt: p.lastUsedAt ? fmtDate(p.lastUsedAt) : null }))} />
-            </div>
+            {/* "Client verification" (Dec 17, 2026, Overview 10-of-10 kit): the two ways a client co-signs, as two inset rows. */}
+            <ClientCodePanel layout="verification" personId={id} manage={manage} hasCode={Boolean(person.signatureCodeHash)} setAt={person.signatureCodeSetAt ? fmtDate(person.signatureCodeSetAt) : null} rotatesOn={rotation.on ? fmtDate(rotation.on) : null} notRotating={rotation.on ? null : rotation.reason} sentAt={person.signatureCodeSentAt ? fmtDate(person.signatureCodeSentAt) : null} sentTo={person.signatureCodeSentTo} phone={person.phone} consent={person.smsConsent}>
+              <ClientPasskeys variant="inset" personId={id} firstName={person.preferredName || person.firstName} manage={manage} passkeys={passkeys.map((p) => ({ id: p.id, deviceLabel: p.deviceLabel, createdAt: fmtDate(p.createdAt), lastUsedAt: p.lastUsedAt ? fmtDate(p.lastUsedAt) : null }))} />
+            </ClientCodePanel>
           </RailCard>
 
           <RailCard>
@@ -431,6 +440,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 function RailCard({ children }: { children: React.ReactNode }) {
   return <section className="rounded-2xl bg-card p-4 shadow-card">{children}</section>;
 }
+
+const HEADER_SECONDARY = "client-press inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-white px-3 text-[13px] font-medium text-text-strong ring-1 ring-[#181615]/12 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-panel aria-[current=page]:bg-panel";
 
 const RAIL_BUTTON = "inline-flex h-7 items-center rounded-[7px] bg-white px-2.5 text-[12.5px] font-semibold text-[#1A1816] no-underline ring-1 ring-[#181615]/12 transition-[background-color,transform] duration-150 hover:bg-[#F6F6F7] hover:no-underline active:scale-[0.97]";
 
