@@ -941,6 +941,15 @@ Built to Tycoon's Client Profile kit. `client-profile.tsx` + `profile.css`; the 
 - One inline editor at a time (`Editors` context): a #FAF8F5 inset form, Esc cancels, switching away from a dirty editor asks to discard. `AvailabilityEditor` took `inline` and `onDirty`; the staff page still uses the sheet form.
 - Every save and remove is audited, so it lands in Profile change history (slide-over with a live count). Hover rules live under `(hover: hover) and (pointer: fine)`; reduced motion drops the editor fade and press scale.
 
+## Client Documents tab polish (December 17, 2026)
+Tycoon's 10/10 prompt for Client, Documents. `clients/[id]/documents-tab.tsx` + `documents-tab.css` (`dt-*` classes).
+- Same structure as before (All, Required, Due soon, Archived; one framed table; inspector beside it). Dates and counts are Geist tabular figures; Plex Mono is only the preview well's "PDF · 2 pages · 418 KB" line. Headers are 11.5px uppercase. Cadence reads the same in table and inspector ("Yearly").
+- Missing is a red triangle SVG plus red "Missing"; On file a sage dot; Archived plain grey text. No Unicode status glyphs.
+- **The inspector never reaches the Messages button**: its max-height is written to the element on scroll and resize (window bottom minus 104px), and the warm-stone preview well shrinks first (min 124px) so the Archive / Download / Replace footer always shows. With the inspector open below 1400px the Cadence column collapses to zero width (not display:none, which broke the fixed table's colspans).
+- Keyboard: rows are focusable; Enter/Space opens, ↑ ↓ move between rows (and step the inspector when it is open), Esc closes (an open dialog closes first). Opening from closed plays 160ms; stepping never remounts the inspector, so it swaps instantly; closing plays 130ms on a cancellable timer.
+- `ArchiveDocument` took an optional `className`.
+- The client header was left as PR 174 made it (one dark Schedule visit, Edit client in the ⋯ menu), not the prompt's outline Edit client.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
