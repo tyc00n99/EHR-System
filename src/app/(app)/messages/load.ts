@@ -35,26 +35,26 @@ export async function loadInbox(me: Me, now: number): Promise<Inbox> {
 
 /** One open conversation, or null when `me` may not open it. */
 export async function loadView(me: Me, target: ChatTarget): Promise<OpenView> {
-  const pins = await listPinKeys(me.userId);
+  const pinsP = listPinKeys(me.userId);
   if (target.kind === "dm") {
-    const contacts = await listMessageContacts(me);
+    const [contacts, messages, pins, shift] = await Promise.all([listMessageContacts(me), listDmMessages(me.userId, target.id), pinsP, onShiftWith(target.id)]);
     let contact: MessageContact | undefined = contacts.find((c) => c.userId === target.id);
-    const messages = await listDmMessages(me.userId, target.id);
     if (!contact) {
       // A former colleague, or someone a caregiver may no longer start a chat with: readable only if you already talk.
       if (messages.length === 0) return null;
       contact = messages.find((m) => m.sender.userId === target.id)?.sender ?? { userId: target.id, name: "Former login", initials: "–", role: "dsp", title: null };
     }
-    return { kind: "dm", target, contact, canReply: contacts.some((c) => c.userId === target.id), messages, meta: await personMeta(target.id, contact), pinned: pins.includes(`dm:${target.id}`) };
+    return { kind: "dm", target, contact, canReply: contacts.some((c) => c.userId === target.id), messages, meta: shift ?? roleLine(contact), pinned: pins.includes(`dm:${target.id}`) };
   }
   const threadId = target.kind === "channel" ? await ensureChannelHome(me, target.id) : target.id;
   if (!threadId) return null;
   const t = await threadFor(me, threadId);
   if (!t) return null;
-  const [msgs, audience, parent, reads] = await Promise.all([
-    listThreadMessages(t.id, me.userId), channelAudience(t.channel.id), t.parentMessageId ? messageById(t.parentMessageId, me.userId) : null, threadReads(t.id, me.userId),
-  ]);
   const home = t.title === "";
+  const [msgs, audience, parent, reads, pins, meta] = await Promise.all([
+    listThreadMessages(t.id, me.userId), channelAudience(t.channel.id), t.parentMessageId ? messageById(t.parentMessageId, me.userId) : null, threadReads(t.id, me.userId), pinsP,
+    home ? channelMeta(t.channel.personId) : Promise.resolve(`In ${teamTitle(t.channel)}`),
+  ]);
   return {
     kind: "thread",
     target: home ? { kind: "channel", id: t.channel.id } : { kind: "thread", id: t.id },
@@ -62,29 +62,32 @@ export async function loadView(me: Me, target: ChatTarget): Promise<OpenView> {
     messages: parent ? [parent, ...msgs] : msgs,
     audience: audience.filter((p) => p.userId !== me.userId),
     reads,
-    meta: home ? await channelMeta(t.channel.personId, audience.length) : `In ${teamTitle(t.channel)}`,
+    meta: meta ?? `${audience.length} ${audience.length === 1 ? "member" : "members"}`,
     pinned: pins.includes(`channel:${t.channel.id}`),
   };
 }
 
-/** "On shift w/ Hal Lindqvist", or the person's role. */
-async function personMeta(userId: string, c: MessageContact): Promise<string> {
+/** "On shift w/ Hal Lindqvist" while the person is clocked in, else null. */
+async function onShiftWith(userId: string): Promise<string | null> {
   const db = await getDb();
   const [row] = await db.select({ first: schema.people.firstName, last: schema.people.lastName })
     .from(schema.users)
     .innerJoin(schema.visits, and(eq(schema.visits.staffId, schema.users.staffId), eq(schema.visits.status, "in_progress"), isNull(schema.visits.clockOutAt)))
     .innerJoin(schema.people, eq(schema.visits.personId, schema.people.id))
     .where(eq(schema.users.id, userId)).limit(1);
-  if (row) return `On shift w/ ${row.first} ${row.last}`.trim();
-  return c.title ?? (c.role === "admin" ? "Administrator" : c.role === "supervisor" ? "Supervisor" : "Direct support");
+  return row ? `On shift w/ ${row.first} ${row.last}`.trim() : null;
 }
 
+const roleLine = (c: MessageContact) => c.title ?? (c.role === "admin" ? "Administrator" : c.role === "supervisor" ? "Supervisor" : "Direct support");
+
 /** "3 active members | CADI Waiver" for a care team; "12 members" for an agency channel. */
-async function channelMeta(personId: string | null, readers: number): Promise<string> {
-  if (!personId) return `${readers} ${readers === 1 ? "member" : "members"}`;
+async function channelMeta(personId: string | null): Promise<string | null> {
+  if (!personId) return null;
   const db = await getDb();
-  const [p] = await db.select({ waiver: schema.people.waiverProgram }).from(schema.people).where(eq(schema.people.id, personId));
-  const assigned = await db.select({ id: schema.assignments.id }).from(schema.assignments).where(and(eq(schema.assignments.personId, personId), eq(schema.assignments.active, true)));
+  const [[p], assigned] = await Promise.all([
+    db.select({ waiver: schema.people.waiverProgram }).from(schema.people).where(eq(schema.people.id, personId)),
+    db.select({ id: schema.assignments.id }).from(schema.assignments).where(and(eq(schema.assignments.personId, personId), eq(schema.assignments.active, true))),
+  ]);
   const n = assigned.length;
   return `${n} active ${n === 1 ? "member" : "members"}${p?.waiver ? ` | ${p.waiver} Waiver` : ""}`;
 }

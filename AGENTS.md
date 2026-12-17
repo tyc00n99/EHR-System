@@ -649,6 +649,7 @@ Built to Tycoon's three mockups (directory, client overview, referral intake).
 
 ## Schedule: Point & Ask, drive time, shift offers (December 12, 2026)
 PR 97 rebuilt `/scheduling` (Day | Week, Point & Ask, DSP cover, live EVV lock; the office cannot clock a caregiver out of a live visit). The follow-up added:
+- Shift cards name the IHS kind (Dec 17, 2026, Tycoon): `serviceTypeLabel` gives IHS w/, IHS w/o or IHS family, because one client can hold both IHS authorizations. Other services keep their plain names.
 - Weekly hour bars are espresso `#231F1D`, amber `#B45309` at 38h or more. Card colours are untouched.
 - A card shows an amber "Nu left" pill and Point & Ask an amber renewal notice when its authorization has fewer than 4 units left (`LOW_UNITS`, `agreementUnitsLeft`).
 - Drive time is local and free: `people.lat/lng` and `staff.lat/lng` (migration `0055`) are filled lazily by `travelPoints` in `src/lib/travel-points.ts` (client = median of verified EVV clock-in GPS, else ZIP centroid; caregiver = home ZIP centroid) from the bundled `src/lib/mn-zip-centroids.ts`. `src/lib/travel.ts` is Haversine x 1.3, 30 mph up to 8 road miles, 40 beyond, at least 5 min (tested). Nothing about a client leaves the server. Day view draws "~Nm drive" between adjacent visits whose gap is shorter than the drive; DSP cover shows "~N min away" or an amber "Finishes 10 AM / Next at Noon, ~N min away" and ranks comfortable travel first. Travel only ever warns, never blocks.
@@ -891,6 +892,10 @@ Built to Tycoon's "onboarding QR and portal" mockup. Supersedes the multilingual
 - **ID files are encrypted at rest**: `putFile(..., { encrypt: true })` seals bytes with AES-256-GCM ("EVVENC1" prefix, `sealBytes`/`openBytes` in `crypto.ts`) and `getFile` opens them transparently. They are served only by `/staff/onboarding/[packetId]/id/[kind]` (`manage_staff`, the caller's agency, `readApplicantId`), `private, no-store`, logged as a PHI view. `npm run db:rekey` does not re-encrypt stored files yet.
 - The application collects no SSN number and no gender: the office enters them in Approve & Activate when the packet lacks them (staff columns are required). The applicant's UMPI / NPI pre-fills the rendering ID; the office must still give one (the staff table requires it).
 - The public page uses native date and select inputs (the mockup's), an exception to the app-wide no-native-select rule.
+## Messages switch in place; translation on Gemini 3.8 (December 17, 2026)
+- **Switching conversations never renders the page.** `messenger.tsx` changes `?dm=/?thread=/?channel=` with `history.pushState` and reads the conversation from `messages/pane-cache.ts` (module memory only, 40 entries, never localStorage), filled by `GET /messages/pane?kind=&id=[&part=details]` (`private, no-store`; a route, not a server action, because actions run one at a time). Rows warm on hover and focus, and the first eight warm once the page is idle. Mark-read actions no longer `revalidatePath`; unread counts clear locally. Back and Forward work from the URL.
+- **Translation was failing because Google retired Gemini 2.5 on Vertex (Oct 20, 2026); every call answered 404.** `vertexGenerate` in `src/lib/transcribe.ts` is the one Vertex call for dictation and Messages translation: `gemini-3.8-flash`, then `gemini-3.5-flash`, in the configured region then `global`, moving on only on a 404. Gemini 3 takes `thinkingConfig.thinkingLevel`, not `thinkingBudget`; thought parts are filtered from the answer.
+- The composer's translate preview has a direction toggle: `EN → SO` (as before) or `SO → EN`, where the person writes in their language and the English is what is sent (`body`), with the original kept as `translatedBody`.
 
 # This is NOT the Next.js you know
 

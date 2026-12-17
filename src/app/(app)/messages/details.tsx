@@ -9,12 +9,12 @@
  */
 import { Loader2, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { cx } from "@/components/kit";
 import type { ConversationDetails } from "@/db/message-queries";
 import type { Attachment } from "./bubbles";
 import { Face } from "./chat-bits";
-import { sheetDetails } from "./sheet-actions";
+import { cachedDetails, latestDetails, loadDetails, paneVersion, subscribePanes } from "./pane-cache";
 import type { ChatTarget } from "./target";
 
 const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
@@ -36,15 +36,13 @@ export function DetailsSheet({ target, version, onClose, onView, onMessage }: {
   onView: (a: Attachment) => void;
   onMessage?: (userId: string) => void;
 }) {
-  const [data, setData] = useState<{ key: string; d: ConversationDetails | null } | null>(null);
+  // From the browser's memory when it is there (the last copy shows while a newer one loads).
+  const v = useSyncExternalStore(subscribePanes, paneVersion, () => 0);
   const key = `${target.kind}:${target.id}:${version}`;
-  useEffect(() => {
-    let live = true;
-    void sheetDetails(target).then((d) => { if (live) setData({ key, d }); });
-    return () => { live = false; };
-  }, [key, target]);
-  const d = data?.d ?? null;
-  const loading = !data || (data.key !== key && !data.d);
+  useEffect(() => { void loadDetails(target, version); }, [key, target, version]);
+  const exact = cachedDetails(key, v);
+  const d: ConversationDetails | null = exact !== undefined ? exact : latestDetails(target, v) ?? null;
+  const loading = exact === undefined && latestDetails(target, v) === undefined;
 
   const btn = "inline-flex h-8 items-center rounded-full bg-[var(--imsg-stone)] px-3.5 text-[13px] font-medium text-[var(--imsg-ink)] hover:bg-[var(--imsg-in)]";
   return (

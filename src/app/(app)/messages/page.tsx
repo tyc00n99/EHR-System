@@ -42,7 +42,6 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       inbox={inbox}
       open={open}
       side={side}
-      tab={sp.tab === "unread" ? "unread" : "all"}
       contacts={contacts}
       channels={channels}
       canCreateChannels={canCreateChannels(me)}

@@ -88,10 +88,12 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
   // Translate draft: off until asked. The preview is only valid for the exact draft and language it was made from.
   const [bilingual, setBilingual] = useState(false);
   const [lang, setLang] = useState<TranslateLang>(TRANSLATE_LANGS.some((l) => l.code === defaultLang) ? (defaultLang as TranslateLang) : "hmn");
-  const [preview, setPreview] = useState<{ draft: string; lang: string; text: string; terms: string[] } | null>(null);
+  // "out": I write English, they read their language. "in": I write my language, it is sent in English.
+  const [direction, setDirection] = useState<Direction>("out");
+  const [preview, setPreview] = useState<{ draft: string; lang: string; direction: Direction; text: string; terms: string[] } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [translating, startTranslating] = useTransition();
-  const fresh = !!preview && preview.draft === draft.trim() && preview.lang === lang;
+  const fresh = !!preview && preview.draft === draft.trim() && preview.lang === lang && preview.direction === direction;
   const box = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const filesRef = useRef(files);
@@ -183,14 +185,14 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
     return form;
   }
 
-  function translateDraft(to: TranslateLang = lang) {
+  function translateDraft(to: TranslateLang = lang, dir: Direction = direction) {
     const text = draft.trim();
-    if (!text) { setPreviewError("Write the message in English first."); return; }
+    if (!text) { setPreviewError(dir === "in" ? `Write the message in ${dictationLanguage(to).englishName} first.` : "Write the message in English first."); return; }
     setPreviewError(null);
     startTranslating(async () => {
-      const r = await previewDraftTranslation(text, to);
+      const r = await previewDraftTranslation(text, to, dir);
       if ("error" in r) { setPreview(null); setPreviewError(r.error); return; }
-      setPreview({ draft: text, lang: to, text: r.text, terms: r.terms });
+      setPreview({ draft: text, lang: to, direction: dir, text: r.text, terms: r.terms });
     });
   }
 
@@ -199,8 +201,10 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
     if (failed) { toast.error("Remove the file that failed to upload, or attach it again."); return; }
     if (bilingual && draft.trim() && !fresh) { toast.error("The draft changed. Translate it again before sending."); return; }
     const form = base();
-    form.set("body", draft);
-    if (bilingual && fresh && preview) { form.set("translatedBody", preview.text); form.set("translationLang", preview.lang); }
+    // English is always the stored body; the other language rides beside it.
+    const into = bilingual && fresh && preview?.direction === "in";
+    form.set("body", into ? preview!.text : draft);
+    if (bilingual && fresh && preview) { form.set("translatedBody", into ? draft.trim() : preview.text); form.set("translationLang", preview.lang); }
     form.set("mentions", JSON.stringify(Object.entries(picked).filter(([name]) => draft.includes(`@${name}`)).map(([, id]) => id)));
     form.set("uploads", JSON.stringify(files.map((p) => ({ id: p.id, name: p.file.name, type: p.file.type, size: p.file.size }))));
     const keep = { draft, files, picked };
@@ -270,8 +274,9 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
         </div>
       )}
       {bilingual && (
-        <DraftPreview lang={lang} preview={fresh ? preview : null} stale={!!preview && !fresh} error={previewError} busy={translating}
+        <DraftPreview lang={lang} direction={direction} preview={fresh ? preview : null} stale={!!preview && !fresh} error={previewError} busy={translating}
           onLang={(l) => { setLang(l); if (draft.trim()) translateDraft(l); }}
+          onDirection={(d) => { setDirection(d); setPreview(null); setPreviewError(null); if (draft.trim()) translateDraft(lang, d); }}
           onTranslate={() => translateDraft()} onClose={() => { setBilingual(false); setPreview(null); setPreviewError(null); }} />
       )}
       <div className="flex items-end gap-2">
@@ -366,6 +371,7 @@ const TRANSLATE_LANGS = [
   { code: "es", short: "ES" },
 ] as const;
 type TranslateLang = (typeof TRANSLATE_LANGS)[number]["code"];
+type Direction = "out" | "in";
 
 /** Bold every locked care term inside the translated text. */
 function withTerms(text: string, terms: string[]) {
@@ -380,8 +386,10 @@ function withTerms(text: string, terms: string[]) {
  * is sent. Names, times, service codes and EVV words are locked: the server puts them back word for
  * word and refuses a translation that dropped or changed one.
  */
-function DraftPreview({ lang, preview, stale, error, busy, onLang, onTranslate, onClose }: {
+function DraftPreview({ lang, direction, preview, stale, error, busy, onLang, onDirection, onTranslate, onClose }: {
   lang: TranslateLang;
+  direction: Direction;
+  onDirection: (d: Direction) => void;
   preview: { text: string; terms: string[] } | null;
   stale: boolean;
   error: string | null;
@@ -391,12 +399,23 @@ function DraftPreview({ lang, preview, stale, error, busy, onLang, onTranslate, 
   onClose: () => void;
 }) {
   const idx = TRANSLATE_LANGS.findIndex((l) => l.code === lang);
+  const short = TRANSLATE_LANGS[idx]?.short ?? "";
   return (
     <div style={{ ["--pop-origin" as string]: "bottom right" }}
       className="pop-in mb-2 rounded-[18px] bg-ok-soft px-4 py-3 ring-1 ring-[color-mix(in_srgb,var(--ok)_18%,transparent)]">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] font-semibold uppercase tracking-[0.05em] text-ok">Verified draft preview</span>
-        <div role="radiogroup" aria-label="Send in" className="relative ml-auto flex rounded-full bg-white/70 p-[3px]">
+        <div role="radiogroup" aria-label="Translate which way" className="relative ml-auto flex rounded-full bg-white/70 p-[3px]">
+          <span aria-hidden className="seg-glide" style={{ width: "calc((100% - 6px) / 2)", transform: `translateX(calc(${direction === "in" ? 1 : 0} * 100% + 3px))` }} />
+          {(["out", "in"] as const).map((d) => (
+            <button key={d} type="button" role="radio" aria-checked={direction === d} onClick={() => direction !== d && onDirection(d)}
+              title={d === "out" ? `Write in English, send in ${dictationLanguage(lang).englishName} too` : `Write in ${dictationLanguage(lang).englishName}, send in English too`}
+              className={cx("tap-press relative z-[1] w-[78px] rounded-full py-1 text-[11.5px] font-semibold tracking-[0.02em]", direction === d ? "text-[var(--imsg-ink)]" : "text-[var(--imsg-muted)]")}>
+              {d === "out" ? `EN → ${short}` : `${short} → EN`}
+            </button>
+          ))}
+        </div>
+        <div role="radiogroup" aria-label="Other language" className="relative flex rounded-full bg-white/70 p-[3px]">
           <span aria-hidden className="seg-glide" style={{ width: "calc((100% - 6px) / 3)", transform: `translateX(calc(${idx} * 100% + 3px))` }} />
           {TRANSLATE_LANGS.map((l) => (
             <button key={l.code} type="button" role="radio" aria-checked={l.code === lang} title={dictationLanguage(l.code).englishName}
@@ -408,13 +427,13 @@ function DraftPreview({ lang, preview, stale, error, busy, onLang, onTranslate, 
       </div>
       <div className="mt-2 min-h-[44px] text-[14.5px] leading-[1.45] text-[var(--imsg-ink)]">
         {busy ? (
-          <span className="flex items-center gap-2 text-[13px] text-[var(--imsg-muted)]"><Loader2 className="size-3.5 animate-spin" /> Translating into {dictationLanguage(lang).nativeLabel}</span>
+          <span className="flex items-center gap-2 text-[13px] text-[var(--imsg-muted)]"><Loader2 className="size-3.5 animate-spin" /> Translating into {direction === "in" ? "English" : dictationLanguage(lang).nativeLabel}</span>
         ) : error ? (
           <span className="text-[13px] text-danger">{error}</span>
         ) : preview ? (
           <p className="whitespace-pre-wrap break-words">{withTerms(preview.text, preview.terms)}</p>
         ) : (
-          <span className="text-[13px] text-[var(--imsg-muted)]">{stale ? "The draft changed since this was translated." : "Write in English, then translate."}</span>
+          <span className="text-[13px] text-[var(--imsg-muted)]">{stale ? "The draft changed since this was translated." : direction === "in" ? `Write in ${dictationLanguage(lang).englishName}, then translate into English.` : "Write in English, then translate."}</span>
         )}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">

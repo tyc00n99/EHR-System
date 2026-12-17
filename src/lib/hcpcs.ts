@@ -113,9 +113,10 @@ export function abbreviationForCode(code: string, modifiers: string[]): string {
 /**
  * The schedule's plain service names (Dec 12, 2026): what a coordinator calls the service out loud,
  * never the claim line. The code and modifiers stay on the shift for billing and compliance.
+ * IHS says which kind (w/ or w/o training, family) because one client can hold both (Dec 17, 2026).
  */
 const TYPE_LABELS: Record<string, string> = {
-  "ihs-with-training": "IHS", "ihs-without-training": "IHS", "ihs-family-training": "IHS",
+  "ihs-with-training": "IHS w/", "ihs-without-training": "IHS w/o", "ihs-family-training": "IHS family",
   "respite-in-home": "Respite", "respite-out-of-home": "Respite", "crisis-respite": "Crisis respite",
   homemaker: "Homemaker", "adult-companion": "Companion", "night-supervision": "Night supervision",
   "emergency-assistance": "Emergency assistance", icls: "ICLS", "positive-support": "Positive support",
