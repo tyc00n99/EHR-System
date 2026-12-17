@@ -152,7 +152,7 @@ export function ClientsTable({ title, rows: initialRows, canAdd, canSchedule = f
       },
       {
         id: "actions",
-        header: "Actions",
+        header: () => <span className="sr-only">Actions</span>,
         enableSorting: false,
         meta: { align: "right", width: 176, hideBelow: "sm" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {

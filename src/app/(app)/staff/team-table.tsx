@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowRight, Plus, Upload } from "@keyline-icons/react";
 import { toast } from "sonner";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import type { PersonnelStatus } from "@/lib/personnel-file";
 import { complianceSignal, teamFilterPass, teamNeedsAttention, type TeamFilter, type TeamRow } from "@/lib/team-directory";
 import {
   type DirectoryColumnMeta,
@@ -34,13 +33,10 @@ export type { TeamRow } from "@/lib/team-directory";
  * waiting, a quiet amber pill with Resend), their caseload, and the split compliance signal.
  */
 
-const DUE_SOON_PILL = "bg-[#fff7e6] text-[#9A5B13]";
-
 export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: boolean; today: string }) {
   const [filter, setFilter] = useState<TeamFilter>("active");
   const [search, setSearch] = useState("");
-  const [quickId, setQuickId] = useState<string | null>(null);
-  const quick = quickId ? rows.find((r) => r.id === quickId) ?? null : null;
+  const router = useRouter();
 
   const data = useMemo(() => rows.filter((r) => teamFilterPass(r, filter)), [rows, filter]);
 
@@ -59,7 +55,7 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
         meta: { width: "40%" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
-          const sub = [r.title ?? "Caregiver", r.email].filter(Boolean).join(", ");
+          const sub = r.title ?? "Caregiver";
           return (
             <div className="flex min-w-0 items-center gap-3">
               <PersonAvatar name={r.name} toneKey={r.id} size={34} />
@@ -105,7 +101,7 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
       },
       {
         id: "actions",
-        header: "Actions",
+        header: () => <span className="sr-only">Actions</span>,
         enableSorting: false,
         meta: { align: "right", width: 176, hideBelow: "sm" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
@@ -128,7 +124,7 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
     <DirectoryToolbar
       title="Team"
       filters={<InlineFilters options={filterOptions} value={filter} onChange={setFilter} label="Filter team" />}
-      search={<DirectorySearch value={search} onChange={setSearch} placeholder="Search team, email..." />}
+      search={<DirectorySearch value={search} onChange={setSearch} placeholder="Search team…" />}
       actions={
         canAdd && (
           <>
@@ -158,7 +154,7 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
           )
         }
         initialSorting={[{ id: "name", desc: false }]}
-        onRowClick={(r) => setQuickId(r.id)}
+        onRowClick={(r) => router.push(`/staff/${r.id}`)}
         emptyTitle={rows.length === 0 ? "No team members added yet" : search ? "Nobody matches that search" : "No team members here"}
         emptyHint={
           rows.length === 0
@@ -175,8 +171,6 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
           )
         }
       />
-
-      <QuickView row={quick} canAdd={canAdd} onClose={() => setQuickId(null)} />
     </div>
   );
 }
@@ -200,13 +194,14 @@ function InviteNote({ r, canAdd }: { r: TeamRow; canAdd: boolean }) {
         <button
           type="button"
           disabled={pending}
-          onClick={() =>
+          onClick={(e) => {
+            e.stopPropagation();
             start(async () => {
               const res = await sendLoginReset(r.id);
               if (res.ok) toast.success(res.message);
               else toast.error(res.message);
-            })
-          }
+            });
+          }}
           className="whitespace-nowrap text-[12px] font-semibold text-[#B85A3F] hover:underline disabled:opacity-60"
         >
           {pending ? "Sending…" : "Resend →"}
@@ -219,7 +214,12 @@ function InviteNote({ r, canAdd }: { r: TeamRow; canAdd: boolean }) {
 function ComplianceCell({ r, today }: { r: TeamRow; today: string }) {
   const s = complianceSignal(r, today);
   return (
-    <Link href={`/staff/${r.id}?tab=compliance`} className="block min-w-0 space-y-[5px]">
+    <Link
+      href={`/staff/${r.id}?tab=compliance`}
+      onClick={(e) => e.stopPropagation()}
+      aria-label={`${r.name}: compliance, ${r.compliantCount} of ${r.totalRequired} on file`}
+      className="block min-w-0 space-y-[5px] rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
       <div className="flex items-center gap-[7px]">
         <span className="text-[13px] font-semibold text-[#1A1816] [font-variant-numeric:tabular-nums]">
           {r.compliantCount}/{r.totalRequired}
@@ -233,123 +233,5 @@ function ComplianceCell({ r, today }: { r: TeamRow; today: string }) {
         </div>
       )}
     </Link>
-  );
-}
-
-function LoginCell({ r, canAdd }: { r: TeamRow; canAdd: boolean }) {
-  if (!r.login) {
-    const pill = <StatusPill tone="warn">No login yet</StatusPill>;
-    return canAdd ? <Link href={`/staff/${r.id}?tab=login`} title="Set up a login">{pill}</Link> : pill;
-  }
-  if (!r.login.active) return <span className="text-[12.5px] text-[#8C857D]">Login turned off</span>;
-  return (
-    <StatusPill tone="ok" dot>
-      {r.login.lastLogin ? `Signed in ${r.login.lastLogin}` : "Invite pending, never signed in"}
-    </StatusPill>
-  );
-}
-
-const ISSUE_WORD: Partial<Record<PersonnelStatus, string>> = {
-  overdue: "Overdue",
-  missing: "Missing",
-  undocumented: "No document",
-  pending: "Pending",
-  due_soon: "Due soon",
-};
-
-function QuickView({ row, canAdd, onClose }: { row: TeamRow | null; canAdd: boolean; onClose: () => void }) {
-  const unoriented = row?.assignedClients.filter((c) => !c.oriented) ?? [];
-  return (
-    <Sheet open={Boolean(row)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full gap-0 bg-white data-[side=right]:sm:max-w-[340px]">
-        {row && (
-          <>
-            <SheetHeader className="flex-row items-center gap-3 border-b border-[#F2F1F0] p-5 pr-12">
-              <PersonAvatar name={row.name} toneKey={row.id} size={40} />
-              <div className="min-w-0">
-                <SheetTitle className="truncate text-[16px] font-semibold text-[#1A1816]">{row.name}</SheetTitle>
-                <SheetDescription className="truncate text-[13px] text-[#68625A]">
-                  {row.title ?? "Caregiver"}
-                  {!row.active && ", inactive"}
-                </SheetDescription>
-              </div>
-            </SheetHeader>
-
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
-              <section>
-                <div className="mb-2 flex items-baseline justify-between">
-                  <h3 className="text-[13px] font-semibold text-[#1A1816]">Compliance</h3>
-                  <span className="text-[12.5px] tabular-nums text-[#68625A]">
-                    {row.compliantCount}/{row.totalRequired} on file
-                  </span>
-                </div>
-                {row.issues.length === 0 ? (
-                  <p className="text-[13px] text-[#68625A]">Everything required is on file and current.</p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {row.issues.map((i) => (
-                      <li key={i.label} className="flex items-start justify-between gap-3 rounded-[10px] bg-[#F6F6F7] px-3 py-2">
-                        <div className="min-w-0">
-                          <div className="text-[13px] font-medium text-[#1A1816]">{i.label}</div>
-                          {i.due && <div className="text-[12px] text-[#68625A]">Due {i.due}</div>}
-                        </div>
-                        <span
-                          className={`ux-pill shrink-0 ${i.status === "due_soon" ? DUE_SOON_PILL : "bg-[#FBF1F1] text-[#A62B2B]"}`}
-                        >
-                          {ISSUE_WORD[i.status] ?? "Open"}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section>
-                <h3 className="mb-2 text-[13px] font-semibold text-[#1A1816]">Orientation</h3>
-                {row.assignedClients.length === 0 ? (
-                  <p className="text-[13px] text-[#8C857D]">Unassigned. No clients on this caseload.</p>
-                ) : unoriented.length === 0 ? (
-                  <p className="text-[13px] text-[#68625A]">
-                    Oriented to all {row.assignedClients.length} assigned client{row.assignedClients.length === 1 ? "" : "s"}.
-                  </p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {unoriented.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between gap-3 rounded-[10px] bg-[#F6F6F7] px-3 py-2">
-                        <Link href={`/clients/${c.id}`} className="truncate text-[13px] font-medium text-[#1A1816] hover:text-[#8F3F29] hover:underline">
-                          {c.name}
-                        </Link>
-                        <span className={`ux-pill shrink-0 ${DUE_SOON_PILL}`}>Not oriented</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section>
-                <h3 className="mb-2 text-[13px] font-semibold text-[#1A1816]">Access &amp; login</h3>
-                <LoginCell r={row} canAdd={canAdd} />
-              </section>
-            </div>
-
-            <div className="flex gap-2 border-t border-[#F2F1F0] p-4">
-              <Link
-                href={`/staff/${row.id}?tab=compliance`}
-                className="inline-flex h-9 flex-1 items-center justify-center rounded-[8px] border border-[#ECEBE9] bg-white text-[13px] font-medium text-[#1A1816] hover:bg-[#F6F6F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                Compliance
-              </Link>
-              <Link
-                href={`/staff/${row.id}`}
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-[8px] bg-[#231F1D] text-[13px] font-medium text-white hover:bg-[#352F2C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                Open record
-                <ArrowRight className="size-3" aria-hidden="true" />
-              </Link>
-            </div>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
   );
 }
