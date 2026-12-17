@@ -20,7 +20,7 @@ export interface SchedShift {
   personName: string;
   staffId: string;
   staffName: string;
-  /** "IHS", "Homemaker", "Respite"… never the claim line. */
+  /** "IHS w/", "IHS w/o", "Homemaker", "Respite"… never the claim line. */
   service: string;
   category: ServiceCategory;
   /** Code and modifiers, kept for billing and the Quick Edit drawer. */
