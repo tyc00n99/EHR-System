@@ -1,0 +1,96 @@
+/* The English onboarding application (Dec 17, 2026), from the "onboarding QR and portal" mockup.
+   Composite-only motion: transform and opacity. No transition: all, no ease-in, no scale(0). */
+.evapp {
+  --ev-ink: #1A1816; --ev-muted: #68625A; --ev-hint: #8C857D; --ev-line: #ECEBE9; --ev-line-soft: #F2F1F0; --ev-whisper: #FAFAF9;
+  --ev-primary: #231F1D; --ev-primary-hover: #352F2C; --ev-clay-text: #8F3F29;
+  --ev-ok: #2F6B4F; --ev-ok-hover: #275C43; --ev-ok-soft: #EBF4EF; --ev-ok-line: #CFE4D8;
+  --ev-ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ev-ease-arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: light; color: var(--ev-ink); background: #FFFFFF; font-size: 0.875rem; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+.evapp .ev-serif { font-family: var(--font-display), Georgia, "Times New Roman", serif; letter-spacing: -0.025em; font-weight: 500; color: var(--ev-ink); text-wrap: balance; }
+.evapp .ev-wordmark { font-family: var(--font-display), Georgia, "Times New Roman", serif; letter-spacing: -0.025em; font-weight: 600; color: var(--ev-ink); }
+.evapp .ev-h1 { font-size: 1.625rem; line-height: 1.14; margin: 0; }
+.evapp .ev-h1-done { font-size: 1.75rem; line-height: 1.12; margin: 0; }
+.evapp .ev-sig-type { font-family: var(--font-display), Georgia, "Times New Roman", serif; font-style: italic; letter-spacing: -0.015em; }
+.evapp .ev-num { font-variant-numeric: tabular-nums; }
+.evapp .ev-p { text-wrap: pretty; line-height: 1.5; }
+
+.evapp .ev-btn { cursor: pointer; transition: transform 140ms var(--ev-ease-out), background-color 150ms var(--ev-ease-out), border-color 150ms var(--ev-ease-out), color 150ms var(--ev-ease-out), opacity 150ms var(--ev-ease-out); }
+.evapp .ev-btn:active:not(:disabled) { transform: scale(0.97); }
+.evapp .ev-btn:disabled { cursor: default; opacity: 0.6; }
+.evapp .ev-btn:focus-visible, .evapp .ev-check:focus-visible, .evapp .ev-switch:focus-visible { outline: 2px solid var(--ev-ink); outline-offset: 2px; }
+
+.evapp .ev-input { color-scheme: light; background-color: #FFFFFF; color: var(--ev-ink); border: 1px solid var(--ev-line); border-radius: 12px; font-size: 16px; outline: none;
+  transition: border-color 150ms var(--ev-ease-out), box-shadow 150ms var(--ev-ease-out); }
+.evapp .ev-input:focus { border-color: var(--ev-ink); box-shadow: 0 0 0 3px rgba(26, 24, 22, 0.06); outline: none; }
+.evapp .ev-input:focus-visible { outline: none; }
+.evapp .ev-input::placeholder { color: var(--ev-hint); }
+.evapp select.ev-input { appearance: none; -webkit-appearance: none; padding-right: 1.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 16 16' fill='none' stroke='%2368625A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.6rem center; }
+.evapp input[type="date"].ev-input { appearance: none; -webkit-appearance: none; min-width: 0; }
+.evapp input[type="date"].ev-input::-webkit-date-and-time-value { text-align: left; }
+
+@media (hover: hover) and (pointer: fine) {
+  .evapp .ev-btn-primary:hover:not(:disabled) { background-color: var(--ev-primary-hover); }
+  .evapp .ev-btn-ok:hover:not(:disabled) { background-color: var(--ev-ok-hover); }
+  .evapp .ev-btn-ghost:hover { background-color: rgba(26, 24, 22, 0.045); }
+  .evapp .ev-btn-outline:hover { background-color: var(--ev-whisper); border-color: #DCD9D4; }
+  .evapp .ev-btn-link:hover { background-color: #FDF2EE; }
+}
+
+.evapp .ev-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: #F4F3F1; border: 1px solid rgba(26, 24, 22, 0.05); }
+.evapp .ev-seg-btn { height: 26px; padding: 0 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 500; color: var(--ev-muted); white-space: nowrap; cursor: pointer;
+  transition: background-color 150ms var(--ev-ease-out), color 150ms var(--ev-ease-out), box-shadow 150ms var(--ev-ease-out); }
+.evapp .ev-seg-btn[aria-checked="true"] { background: #FFFFFF; color: var(--ev-ink); font-weight: 600; box-shadow: 0 1px 2px rgba(26, 24, 22, 0.08), 0 0 0 1px rgba(26, 24, 22, 0.06); }
+
+.evapp .ev-chrome { background: rgba(255, 255, 255, 0.88); -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
+.evapp .ev-progress { transform-origin: left; transition: transform 200ms var(--ev-ease-out); }
+
+@keyframes evStepIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.evapp .ev-step-enter { animation: evStepIn 160ms var(--ev-ease-arrive) both; }
+
+.evapp .ev-accordion { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 200ms var(--ev-ease-out), opacity 160ms var(--ev-ease-out); }
+.evapp .ev-accordion[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.evapp .ev-accordion > div { overflow: hidden; min-height: 0; }
+
+.evapp .ev-switch { width: 44px; height: 26px; border-radius: 999px; background: #DEDCD7; position: relative; flex-shrink: 0; cursor: pointer; transition: background-color 180ms var(--ev-ease-out); }
+.evapp .ev-switch[aria-checked="true"] { background: var(--ev-ok); }
+.evapp .ev-switch-thumb { width: 20px; height: 20px; border-radius: 999px; background: #FFFFFF; position: absolute; top: 3px; left: 3px; box-shadow: 0 1px 3px rgba(26, 24, 22, 0.22); transition: transform 180ms var(--ev-ease-out); }
+.evapp .ev-switch[aria-checked="true"] .ev-switch-thumb { transform: translateX(18px); }
+
+.evapp .ev-sig-pad { touch-action: none; background: #FFFFFF; cursor: crosshair; }
+.evapp .ev-upload-bar { transform-origin: left; transition: transform 120ms linear; }
+
+/* Submit celebration. */
+@keyframes evCelebrateBadge { 0% { opacity: 0; transform: scale(0.84); } 65% { opacity: 1; transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes evCelebrateRing { 0% { opacity: 0.42; transform: scale(0.88); } 100% { opacity: 0; transform: scale(1.65); } }
+@keyframes evCelebrateCheck { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes evConfettiBurst {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg) scale(0.6); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--tx, 0px), var(--ty, -40px), 0) rotate(var(--rot, 90deg)) scale(0.75); }
+}
+@keyframes evStaggerRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.evapp .ev-celebrate-badge { animation: evCelebrateBadge 420ms cubic-bezier(0.22, 1.28, 0.36, 1) both; }
+.evapp .ev-celebrate-ring { animation: evCelebrateRing 720ms var(--ev-ease-out) both; }
+.evapp .ev-celebrate-check { stroke-dasharray: 24; stroke-dashoffset: 24; animation: evCelebrateCheck 340ms var(--ev-ease-out) 140ms both; }
+.evapp .ev-confetti-dot { position: absolute; left: 50%; top: 50%; pointer-events: none; animation: evConfettiBurst 900ms var(--ev-ease-arrive) var(--delay, 80ms) both; }
+.evapp .ev-stagger-1 { animation: evStaggerRise 280ms var(--ev-ease-arrive) 180ms both; }
+.evapp .ev-stagger-2 { animation: evStaggerRise 280ms var(--ev-ease-arrive) 260ms both; }
+.evapp .ev-stagger-3 { animation: evStaggerRise 280ms var(--ev-ease-arrive) 340ms both; }
+.evapp .ev-stagger-4 { animation: evStaggerRise 280ms var(--ev-ease-arrive) 420ms both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .evapp *, .evapp *::before, .evapp *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .evapp .ev-confetti-dot, .evapp .ev-celebrate-ring { display: none !important; }
+  .evapp .ev-celebrate-check { stroke-dashoffset: 0 !important; }
+  .evapp .ev-btn:active:not(:disabled) { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .evapp .ev-chrome { background: #FFFFFF; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .evapp { --ev-line: #BFB9B0; --ev-muted: #423D37; --ev-hint: #57514A; }
+  .evapp .ev-input { border-color: #1A1816; }
+}

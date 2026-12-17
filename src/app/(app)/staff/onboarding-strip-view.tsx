@@ -50,7 +50,7 @@ export function StripActions({ count, panel, qrOpen, onInvite, onScan, onReview 
         className="onbx-btn inline-flex h-7 items-center gap-1 rounded-[7px] border border-[#ECEBE9] bg-white px-2.5 text-[0.8125rem] font-medium text-[#1A1816]">
         <Plus className="size-3.5" strokeWidth={2} />Send invite
       </button>
-      <button type="button" onClick={onScan} aria-expanded={qrOpen} aria-controls="onbx-pass" aria-haspopup="dialog" data-scan-to-join=""
+      <button type="button" onClick={onScan} aria-expanded={qrOpen} aria-haspopup="dialog" data-scan-to-join=""
         className="onbx-scan inline-flex h-7 items-center gap-1.5 rounded-[7px] border px-2.5 text-[0.8125rem] font-semibold">
         <QrGlyph className="size-3.5" />Scan to join
       </button>

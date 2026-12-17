@@ -78,3 +78,40 @@ export function rekeyField(stored: string): string | null {
 export function formatSsn(digits: string): string {
   return `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`;
 }
+
+/**
+ * Whole-file encryption for uploads that must never sit in plain bytes (onboarding ID cards).
+ * Layout: "EVVENC1" magic, 12-byte IV, 16-byte tag, ciphertext. `getFile` recognises the magic and
+ * decrypts transparently, so a reader never needs to know which files were sealed.
+ */
+const FILE_MAGIC = Buffer.from("EVVENC1", "ascii");
+
+export function isSealedBytes(bytes: Uint8Array): boolean {
+  return bytes.byteLength > FILE_MAGIC.length + 28 && Buffer.from(bytes.subarray(0, FILE_MAGIC.length)).equals(FILE_MAGIC);
+}
+
+export function sealBytes(plain: Uint8Array): Uint8Array {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key(), iv);
+  const enc = Buffer.concat([cipher.update(plain), cipher.final()]);
+  return new Uint8Array(Buffer.concat([FILE_MAGIC, iv, cipher.getAuthTag(), enc]));
+}
+
+function openWith(k: Buffer, sealed: Uint8Array): Uint8Array {
+  const buf = Buffer.from(sealed);
+  const o = FILE_MAGIC.length;
+  const iv = buf.subarray(o, o + 12), tag = buf.subarray(o + 12, o + 28), enc = buf.subarray(o + 28);
+  const decipher = createDecipheriv("aes-256-gcm", k, iv);
+  decipher.setAuthTag(tag);
+  return new Uint8Array(Buffer.concat([decipher.update(enc), decipher.final()]));
+}
+
+export function openBytes(sealed: Uint8Array): Uint8Array {
+  try {
+    return openWith(key(), sealed);
+  } catch (e) {
+    const prev = previousKey();
+    if (!prev) throw e;
+    return openWith(prev, sealed);
+  }
+}
