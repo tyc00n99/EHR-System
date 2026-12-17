@@ -1194,3 +1194,13 @@ p { text-wrap: pretty; }
   .home-swap[data-swapping] { filter: none; }
   .home-ghost:active, .home-obsidian:active, .home-micro:active, .vora-send:active, .cp3-press:active { transform: none; }
 }
+
+/* Client record header and Overview controls (Dec 17, 2026, Overview 10-of-10 kit): a tactile press,
+   no shadow animation, and nothing moves under reduced motion. Hover tints are scoped with
+   (hover: hover) and (pointer: fine) on the elements themselves. */
+.client-press { transition-property: background-color, color, transform; transition-duration: 150ms; transition-timing-function: var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)); }
+.client-press:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) {
+  .client-press { transition-property: background-color, color; }
+  .client-press:active { transform: none; }
+}

@@ -882,12 +882,20 @@ Tycoon's "3 winners" step 2. A note that reports an incident opens an incident r
 - UI: `visits/record/statutory-margin.tsx` + `.css`, a 330px rail beside the record on `lg` (below it, under the record), office only, only when an incident exists. Header pill "N required notices open" / "All required notices logged", and "Download incident PDF". The note's incident box gets the clay left edge (`.sm-callout`) and the code. The margin is keyed on its notices' logged state so a refresh resets its optimistic state.
 - `/visits/[id]/incident.pdf` (`edit_visits` + `canViewPerson`, PHI `export` logged with ids and counts only) prints the Incident & Required Notices Packet in Charter / Public Sans / Inconsolata.
 - **No "245D", "§" or "subd." in this UI or the packet.** `incident-notices.test.ts` scans the files and fails if one appears.
-<!-- BEGIN:nextjs-agent-rules -->
-
 ## Messages switch in place; translation on Gemini 3.8 (December 17, 2026)
 - **Switching conversations never renders the page.** `messenger.tsx` changes `?dm=/?thread=/?channel=` with `history.pushState` and reads the conversation from `messages/pane-cache.ts` (module memory only, 40 entries, never localStorage), filled by `GET /messages/pane?kind=&id=[&part=details]` (`private, no-store`; a route, not a server action, because actions run one at a time). Rows warm on hover and focus, and the first eight warm once the page is idle. Mark-read actions no longer `revalidatePath`; unread counts clear locally. Back and Forward work from the URL.
 - **Translation was failing because Google retired Gemini 2.5 on Vertex (Oct 20, 2026); every call answered 404.** `vertexGenerate` in `src/lib/transcribe.ts` is the one Vertex call for dictation and Messages translation: `gemini-3.8-flash`, then `gemini-3.5-flash`, in the configured region then `global`, moving on only on a 404. Gemini 3 takes `thinkingConfig.thinkingLevel`, not `thinkingBudget`; thought parts are filtered from the answer.
 - The composer's translate preview has a direction toggle: `EN → SO` (as before) or `SO → EN`, where the person writes in their language and the English is what is sent (`body`), with the original kept as `translatedBody`.
+
+## Client record header and Overview polish (December 17, 2026)
+Built to Tycoon's "Client Overview 10-of-10" kit. Only `/clients/[id]` changed; the sidebar is untouched.
+- Header: the avatar takes the person tint from `src/lib/person-palette.ts` keyed on the client id (the same tint the Clients list draws; `ClientPhoto tone`, with the camera badge shown on hover only via `quietBadge`). Facts are one line with middle dots: PMI · waiver · county, city · Client since. **Middots are allowed on this header and the Overview at Tycoon's request; the app-wide "no middots" rule still holds elsewhere.** Actions: Pin (icon only, `PinButton outline`), Share (→ `?tab=share`), DHS Audit Packet, the one dark "+ Schedule visit", and a "⋯" menu (`header-menu.tsx`: Edit client, Share summary, All agreements; grows from the top right).
+- Record tabs are text only (label + count), and Share summary is no longer a tab; `?tab=share` still opens it.
+- Overview: times read "10:00 AM – 1:30 PM" (no-break space before AM/PM), separators are one literal " · " inside the muted span so no flex gap or chip margin strands a space, note previews end in a real "…" (`clip`). Units left is Geist tabular for every row, the number bold (crimson at 0) and the hours muted.
+- Right rail: care team avatars use the staff tint (the same as /team), and the signing-code card is "Client verification" (`ClientCodePanel layout="verification"` with `ClientPasskeys variant="inset"` as its second row): New code in the card header, Signing code (mask, Show/Hide, Set date) and Face ID (status, bordered "Set up Face ID") as two inset rows.
+- `.client-press` (globals.css) is the press state for these controls: scale(0.97), no shadow animation, none under reduced motion. Hover tints use `[@media(hover:hover)_and_(pointer:fine)]:hover:`.
+
+<!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
 
