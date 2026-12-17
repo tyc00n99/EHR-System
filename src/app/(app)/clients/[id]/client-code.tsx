@@ -16,14 +16,16 @@ import { revealClientCode, setClientCode } from "../actions";
  * read it out — but every look is written to the audit log, so "who saw this code" is answerable.
  */
 export function ClientCodePanel({
-  personId, hasCode, setAt, rotatesOn, notRotating, sentAt, sentTo, phone, consent, manage, layout,
+  personId, hasCode, setAt, rotatesOn, notRotating, sentAt, sentTo, phone, consent, manage, layout, children,
 }: {
   personId: string; hasCode: boolean; setAt: string | null; rotatesOn: string | null;
   /** Why the weekly job will not replace this code (texting off, no phone, no consent), when it will not. */
   notRotating?: string | null;
   sentAt: string | null; sentTo: string | null; phone: string | null; consent: boolean; manage: boolean;
   /** "line": the margin-labelled row. "row": one compact row for the Overview's Details list (Dec 9, 2026). */
-  layout?: "line" | "row" | "card";
+  layout?: "line" | "row" | "card" | "verification";
+  /** "verification": the Face ID row drawn under the signing code. */
+  children?: React.ReactNode;
 }) {
   const [code, setCode] = useState<string>();
   const [fresh, setFresh] = useState(false);
@@ -60,6 +62,49 @@ export function ClientCodePanel({
   const generateBtn = manage && (
     <button type="button" onClick={generate} disabled={pending} className="hover:underline disabled:opacity-60">{pending ? "Generating…" : hasCode ? "Generate a new code" : "Generate a code"}</button>
   );
+  if (layout === "verification") {
+    // "Client verification" (Dec 17, 2026, Overview 10-of-10 kit): New code in the card header, then two
+    // balanced inset rows, the signing code and Face ID.
+    const canText = Boolean(phone) && consent && !delivery.text.startsWith("Texting is not");
+    const last = sentAt ? `Texted ${sentAt}` : setAt ? `Set ${setAt}` : null;
+    return (
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[14px] font-semibold text-text-strong">Client verification</div>
+          {manage && (
+            <button type="button" onClick={generate} disabled={pending} className={VERIFY_BUTTON}>
+              {pending ? "Sending…" : !hasCode ? "Create code" : canText ? "Text new code" : "New code"}
+            </button>
+          )}
+        </div>
+        <div className="mt-3 space-y-2">
+          <div className={VERIFY_ROW}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[12.5px] font-medium text-text-strong">Signing code</div>
+                {!hasCode ? (
+                  <div className="mt-1 text-[13px] text-danger">Not set. Notes cannot be co-signed yet.</div>
+                ) : (
+                  <div className="mt-1 flex items-center gap-2.5 text-[13px]">
+                    <span aria-label={code ? `Code ${code.split("").join(" ")}` : "Code hidden"} className={cx("tabular-nums", code ? "font-[family-name:var(--font-plex-mono)] font-medium tracking-[0.2em] text-text-strong" : "text-[15px] leading-none tracking-[0.3em] text-text-strong")}>{code ?? "••••"}</span>
+                    {manage && (
+                      <button type="button" onClick={reveal} disabled={pending} aria-pressed={Boolean(code)} className="client-press rounded-[6px] px-1 text-[12.5px] font-medium text-muted-foreground disabled:opacity-60 [@media(hover:hover)_and_(pointer:fine)]:hover:text-text-strong">
+                        {code ? "Hide" : "Show"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              {hasCode && last && <span className="shrink-0 whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground" title={notRotating ? `${notRotating}. ${delivery.text}` : delivery.text}>{last}</span>}
+            </div>
+            {fresh && <div className="mt-1 text-[12.5px] text-ok">New code. Give it to the person now.</div>}
+          </div>
+          {children && <div className={VERIFY_ROW}>{children}</div>}
+        </div>
+      </div>
+    );
+  }
+
   if (layout === "card") {
     // The Overview rail's "Visit signing code" card (Dec 12, 2026, mockup 02): masked code, one action, and when it last went out.
     const canText = Boolean(phone) && consent && !delivery.text.startsWith("Texting is not");
@@ -182,3 +227,6 @@ export function ClientCodePanel({
     </div>
   );
 }
+
+const VERIFY_ROW = "rounded-[12px] bg-[#F9F8F6] px-3 py-2.5 ring-1 ring-[#181615]/[0.06]";
+const VERIFY_BUTTON = "client-press inline-flex h-7 items-center rounded-[7px] bg-white px-2.5 text-[12.5px] font-semibold text-[#1A1816] ring-1 ring-[#181615]/12 disabled:opacity-60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#F6F6F7]";

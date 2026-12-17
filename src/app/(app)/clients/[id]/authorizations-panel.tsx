@@ -83,16 +83,17 @@ export function AuthorizationsPanel({ personId, manage, defaultCounty, aiReady, 
             <span className="ident text-[12px] text-muted-foreground">{a.serviceCode}{a.modifiers.length ? " " + a.modifiers.join(" ") : ""}</span>
             <PaceChip left={pace.unitsLeft} authorized={a.authorizedUnits} hot={pace.tone === "hot"} />
           </span>
-          <span className="block text-[12.5px] text-muted-foreground">{/^sa\b/i.test(a.agreementNumber) ? "" : "SA "}<span className="ident">{/^sa\b/i.test(a.agreementNumber) ? a.agreementNumber : `#${a.agreementNumber}`}</span>{a.authorizingCounty ? `, ${a.authorizingCounty} County` : ""}{ends.length > 1 ? `, thru ${fmtDateNum(a.endDate)}` : ""}</span>
+          <span className="block text-[12.5px] text-muted-foreground">{/^sa\b/i.test(a.agreementNumber) ? "" : "SA "}<span className="ident">{/^sa\b/i.test(a.agreementNumber) ? a.agreementNumber : `#${a.agreementNumber}`}</span>{a.authorizingCounty ? ` · ${a.authorizingCounty} County` : ""}{ends.length > 1 ? ` · thru ${fmtDateNum(a.endDate)}` : ""}</span>
         </span>
         <span className="col-span-2 row-start-2 md:col-span-1 md:row-start-auto">
           <span className="relative block h-1.5 rounded-full bg-panel" aria-label={`${Math.round(pace.used * 100)}% of units used, ${Math.round(pace.elapsed * 100)}% of the time passed`}>
             <span className={cx("absolute inset-y-0 left-0 rounded-full", fill)} style={{ width: `${Math.min(100, pace.used * 100)}%` }} />
             {pace.elapsed > 0 && pace.elapsed < 1 && <span className="absolute -top-1 h-3.5 w-0.5 rounded-sm bg-text-strong" style={{ left: `${pace.elapsed * 100}%` }} />}
           </span>
-          <span className="ident mt-1.5 flex justify-between text-[12.5px] text-muted-foreground"><span>{a.unitsUsed.toLocaleString()} of {a.authorizedUnits.toLocaleString()} used</span><span>{Math.round(pace.used * 100)}%</span></span>
+          <span className="mt-1.5 flex justify-between text-[12.5px] tabular-nums text-muted-foreground"><span>{a.unitsUsed.toLocaleString()} of {a.authorizedUnits.toLocaleString()} used</span><span>{Math.round(pace.used * 100)}%</span></span>
         </span>
-        <span className="ident col-start-2 row-start-1 text-right text-[14px] font-medium text-text-strong md:col-start-auto md:row-start-auto md:text-left">{pace.unitsLeft.toLocaleString()} units <span className="font-normal text-muted">({fmtUnitHours(pace.unitsLeft)})</span></span>
+        {/* One face for every row (Dec 17, 2026): Geist with tabular figures, so "0 units (0 h)" sits over "206 units (~52 h)". */}
+        <span className="col-start-2 row-start-1 whitespace-nowrap text-right text-[14px] tabular-nums md:col-start-auto md:row-start-auto md:text-left"><span className={cx("font-semibold", pace.unitsLeft <= 0 ? "text-danger" : "text-text-strong")}>{pace.unitsLeft.toLocaleString()} units</span> <span className="font-normal text-muted-foreground">({fmtUnitHours(pace.unitsLeft)})</span></span>
       </>
     );
   };

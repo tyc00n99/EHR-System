@@ -15,8 +15,12 @@ import type { ActionState } from "@/lib/validation";
  * records will show — a photo is optional and nobody should be nagged for one.
  */
 export function ClientPhoto({
-  personId, initials, name, src, manage, size = 44,
-}: { personId: string; initials: string; name: string; src: string | null; manage: boolean; size?: number }) {
+  personId, initials, name, src, manage, size = 44, tone, quietBadge = false,
+}: { personId: string; initials: string; name: string; src: string | null; manage: boolean; size?: number;
+  /** The person's signature tint (src/lib/person-palette.ts), the same one the Clients and Team lists draw. */
+  tone?: { bg: string; ink: string; border: string };
+  /** Show the camera badge only on hover or keyboard focus (fine pointers); touch screens always see it. */
+  quietBadge?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [menu, setMenu] = useState(false);
@@ -39,10 +43,10 @@ export function ClientPhoto({
   const busy = pending || dropping;
 
   return (
-    <div className="relative shrink-0">
+    <div className="group/photo relative shrink-0">
       <span
-        className={cx("flex items-center justify-center overflow-hidden rounded-full bg-panel font-semibold text-text-strong", busy && "opacity-60")}
-        style={{ width: size, height: size, fontSize: Math.round(size / 3.1) }}
+        className={cx("flex items-center justify-center overflow-hidden rounded-full font-semibold tracking-tight", !tone && "bg-panel text-text-strong", tone && !src && "border", busy && "opacity-60")}
+        style={{ width: size, height: size, fontSize: Math.max(12, Math.round(size / 3.1)), ...(tone && !src ? { background: tone.bg, color: tone.ink, borderColor: tone.border } : {}) }}
       >
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element -- served from an auth-gated route, not optimisable
@@ -70,7 +74,7 @@ export function ClientPhoto({
             disabled={busy}
             onClick={() => (src ? setMenu((v) => !v) : input.current?.click())}
             aria-label={src ? `Change or remove the photo of ${name}` : `Add a photo of ${name}`}
-            className="absolute -bottom-1 -right-1 flex size-[22px] items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60"
+            className={cx("absolute -bottom-1 -right-1 flex size-[22px] items-center justify-center rounded-full border-2 border-card bg-primary text-primary-foreground transition-[background-color,opacity] hover:bg-primary-hover disabled:opacity-60", quietBadge && "[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/photo:opacity-100 focus-visible:opacity-100")}
           >
             <Icon.camera size={12} />
           </button>

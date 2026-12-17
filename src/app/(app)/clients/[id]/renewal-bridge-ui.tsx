@@ -158,8 +158,8 @@ export function BridgeNotesFold({ personId, notes, pendingRenewal, canBill }: { 
     <details className="group mt-1 rounded-[10px] border border-line-soft">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-[13px] text-text">
         <Icon.chevronRight size={13} className="transition-transform group-open:rotate-90" />
-        <span className="font-medium text-text-strong">{notes.length} note{notes.length === 1 ? "" : "s"} outside this authorization</span>
-        <span className="tabular-nums text-muted-foreground">, {units.toLocaleString("en-US")} units</span>
+        {/* One span so the flex gap cannot put a space before the separator (Dec 17, 2026). */}
+        <span><span className="font-medium text-text-strong">{notes.length} note{notes.length === 1 ? "" : "s"} outside this authorization</span><span className="tabular-nums text-muted-foreground"> · {units.toLocaleString("en-US")} units</span></span>
         {!pendingRenewal && open.length > 0 && <span className="ml-auto rounded-full bg-warn-soft px-2 py-0.5 text-[12px] font-medium text-warn">Needs a decision</span>}
       </summary>
       <div className="border-t border-line-soft px-3 py-2">

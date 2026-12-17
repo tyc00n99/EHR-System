@@ -13,7 +13,7 @@ import type { PinRef, PinType } from "@/lib/pinned";
  * Pin / unpin a record. Quiet tonal button with a tooltip; on a record page it also claims the P
  * shortcut. Renders nothing outside the office shell.
  */
-export function PinButton({ type, id, compact = false, className }: { type: PinType; id: string; compact?: boolean; className?: string }) {
+export function PinButton({ type, id, compact = false, outline = false, className }: { type: PinType; id: string; compact?: boolean; /** White bordered icon button (the client header, Dec 17, 2026). */ outline?: boolean; className?: string }) {
   const p = usePinnedWorkspace();
   const ref = useMemo<PinRef>(() => ({ type, id }), [type, id]);
   const register = p?.registerPage;
@@ -29,7 +29,7 @@ export function PinButton({ type, id, compact = false, className }: { type: PinT
           className={cx(
             "pin-press inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] text-[13px] font-medium transition-[background-color,color,transform] duration-150",
             compact ? "w-8" : "px-3",
-            on ? "bg-primary-soft text-clay-text hover:bg-primary-soft" : "bg-panel text-text hover:bg-well",
+            on ? "bg-primary-soft text-clay-text hover:bg-primary-soft" : outline ? "bg-white text-text-strong ring-1 ring-[#181615]/12 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-panel" : "bg-panel text-text hover:bg-well",
             className,
           )} />
       }>
