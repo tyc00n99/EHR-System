@@ -927,6 +927,12 @@ Built to Tycoon's Notes Table Kit (`01-notes-default-after.png`, `02-notes-selec
 - Selection never shifts layout: a fixed frosted dock floats over the card's bottom edge (Export PDF / Export CSV / Return / ✕), positioned from the card with a ResizeObserver; Esc clears it unless the reader or a menu is open.
 
 <!-- BEGIN:nextjs-agent-rules -->
+## Medication MAR "10 of 10" (December 17, 2026)
+Built to Tycoon's Client MAR kit. `clients/[id]/medical.tsx` only; the header and tabs are untouched.
+- The week sits in a white bordered card (10px radius) with the summary as its footer band. `+ Add med` is a secondary bordered button; `Record dose` in the inspector is the only dark button.
+- Slot states: selected = sage `#E3F1EB` with a 2px `#196148` ring; past unrecorded = amber dashed ring on `#FFFBF2`; today = neutral dashed ring in the rose today column; future = em dash; recorded = round G/R/H/M badges. The legend has an Unrecorded ring and takes its own line below 1700px wide.
+- Every scheduled time prints `h:mm AM/PM` (grid and order schedule). The footer reads "<scope> · N given · N refused · N held · N missed" (middots asked for here) plus an amber "N unrecorded (Dec 14–17)" counting active, scheduled, uncharted doses in scope through today, so the n/N column always reconciles.
+- Inspector: an uncharted dose starts on Given; Refused/Held/Missed need a note (client-side; the button stays disabled and says why) and switch the placeholder. Discontinue is grey until a fine-pointer hover. After Record dose (new entries only) the selection moves to the next uncharted dose this week: same row's later days, then the next rows, then wrap. The toast's Undo calls `undoMedAdmin` (record-actions.ts), which deletes the row or restores the previous status and note, audited and honouring the signed-note lock.
 
 # This is NOT the Next.js you know
 

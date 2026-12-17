@@ -2,6 +2,7 @@
 
 import { noteHash } from "@/lib/client-sign/note-hash";
 import { getAnthropicClient, providerModelId } from "@/lib/ai/client";
+import { z } from "zod";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
@@ -259,6 +260,34 @@ export async function recordMedAdmin(_prev: ActionState, fd: FormData): Promise<
   revalidatePath(`/clients/${d.personId}`);
   if (d.visitId) revalidatePath(`/visits/${d.visitId}`);
   return { message: "Recorded." };
+}
+
+/**
+ * Undo for the MAR's "Record dose" toast (Dec 17, 2026): puts a dose back exactly as it was a moment
+ * ago, or removes the row when the slot was unrecorded. Same lock as recording, and audited.
+ */
+export async function undoMedAdmin(input: { medicationId: string; personId: string; scheduledDate: string; scheduledTime: string; previous: { status: "given" | "refused" | "held" | "missed"; note: string | null } | null }): Promise<{ ok: boolean; message?: string }> {
+  const user = await requireUser();
+  const key = medAdminSchema.pick({ medicationId: true, personId: true, scheduledDate: true, scheduledTime: true }).safeParse(input);
+  if (!key.success) return { ok: false, message: "That dose could not be found." };
+  const d = key.data;
+  const db = await getDb();
+  const [existing] = await db.select().from(medicationAdministrations).where(and(eq(medicationAdministrations.medicationId, d.medicationId), eq(medicationAdministrations.personId, d.personId), eq(medicationAdministrations.scheduledDate, d.scheduledDate), eq(medicationAdministrations.scheduledTime, d.scheduledTime))).limit(1);
+  if (!existing) return { ok: true };
+  if (existing.visitId) {
+    const lockedRows = await db.select({ lockedAt: visits.lockedAt, staffSignedAt: visits.staffSignedAt, returnedAt: visits.returnedAt }).from(visits).where(eq(visits.id, existing.visitId));
+    const hit = lockedRows.map(signedLockMessage).find(Boolean);
+    if (hit) return { ok: false, message: hit };
+  }
+  const w = audited(db, { userId: user.id });
+  const prev = input.previous;
+  if (!prev) await w.delete(medicationAdministrations, existing.id);
+  else {
+    const status = z.enum(["given", "refused", "held", "missed"]).parse(prev.status);
+    await w.update(medicationAdministrations, existing.id, { status, note: prev.note ? String(prev.note).slice(0, 500) : null, givenAt: status === "given" ? existing.givenAt ?? new Date() : null, recordedBy: user.id, staffId: user.staffId });
+  }
+  revalidatePath(`/clients/${d.personId}`);
+  return { ok: true };
 }
 
 /**
