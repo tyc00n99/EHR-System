@@ -1,4 +1,4 @@
-import { STEPS, type OnboardingStep } from "./onboarding";
+import { APPLICATION_STEPS as STEPS, type ApplicationStep } from "./onboarding-application";
 
 /**
  * The Team page's compact onboarding strip (Dec 16, 2026): what one in-progress row says, how the
@@ -8,14 +8,14 @@ import { STEPS, type OnboardingStep } from "./onboarding";
 export interface StripRow {
   name: string;
   status: "waiting" | "started" | "submitted";
-  done: Record<OnboardingStep, boolean>;
+  done: Record<ApplicationStep, boolean>;
 }
 
-const STEP_WORD: Record<OnboardingStep, string> = {
-  id: "Photo ID",
-  credentials: "NETStudy and credentials",
-  ack: "Signing the statement",
-  pay: "W-4 and direct deposit",
+const STEP_WORD: Record<ApplicationStep, string> = {
+  about: "About you",
+  availability: "Availability",
+  documents: "IDs and background study",
+  sign: "Review and sign",
 };
 
 /** Percent through the four steps, and the words for where the caregiver is now. */

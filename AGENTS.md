@@ -882,6 +882,16 @@ Tycoon's "3 winners" step 2. A note that reports an incident opens an incident r
 - **No "245D", "§" or "subd." in this UI or the packet.** `incident-notices.test.ts` scans the files and fails if one appears.
 <!-- BEGIN:nextjs-agent-rules -->
 
+
+## Onboarding QR and caregiver application (December 17, 2026)
+Built to Tycoon's "onboarding QR and portal" mockup. Supersedes the multilingual four-step packet from PR 157 for new applicants.
+- **Scan to join** on /staff opens a centred card over a frosted page (`ScanModal` in `staff/onboarding-strip.tsx`): agency, serif title, a 212px QR, Open link and Full-screen kiosk. **No onboarding URL is ever printed in the card or the kiosk, and there is no Copy link.** The kiosk (`KioskOverlay`, and `/staff/kiosk` through the shared `KioskBody`) is full-bleed white with a 272px QR. Styles: `.onbx-scrim/.onbx-card/.onbx-kiosk` in `onboarding-strip.css`.
+- **The application is English only** (`/onboard/[token]`, `onboard/application.tsx` + `application.css`, scoped under `.evapp`): About you (with date of birth), Availability (start date, target hours, a seven-day grid with presets, overnight windows ending "(+1d)", licence and vehicle, **MN UMPI / NPI, the only optional field**), Documents & consent (any two of driver's licence, passport, SSN card; NETStudy 2.0 authorization; other names and out-of-state addresses in the last 5 years, each required in detail only on Yes), Review & sign (draw or type), then a confirmation. Answers autosave ~900ms after typing; a kiosk's first save mints the applicant's own token and the page swaps its URL. Client/guardian share languages were not touched.
+- Rules are pure in `src/lib/onboarding-application.ts` (validators shared by browser and server, hour math, presets). Server: `onboard/actions.ts` (`saveApplication`, `removeIdDocument`, `submitApplication`), `onboard/[token]/id/route.ts` (upload, sniffed by magic bytes, 3.8MB cap). Packet columns from migration `0080` (`formVersion` 2 marks the new application; `applicationDone` maps old packets onto the four steps).
+- **ID files are encrypted at rest**: `putFile(..., { encrypt: true })` seals bytes with AES-256-GCM ("EVVENC1" prefix, `sealBytes`/`openBytes` in `crypto.ts`) and `getFile` opens them transparently. They are served only by `/staff/onboarding/[packetId]/id/[kind]` (`manage_staff`, the caller's agency, `readApplicantId`), `private, no-store`, logged as a PHI view. `npm run db:rekey` does not re-encrypt stored files yet.
+- The application collects no SSN number and no gender: the office enters them in Approve & Activate when the packet lacks them (staff columns are required). The applicant's UMPI / NPI pre-fills the rendering ID; the office must still give one (the staff table requires it).
+- The public page uses native date and select inputs (the mockup's), an exception to the app-wide no-native-select rule.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.

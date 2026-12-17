@@ -24,6 +24,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import type { DayAvailability, IdDocuments, PriorResidence } from "@/lib/onboarding-application";
 
 /**
  * The tenant column on every agency-owned table. Its default is `evvora_current_org()` (migration
@@ -2686,6 +2687,35 @@ export const staffOnboardingPackets = pgTable(
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     approvedBy: uuid("approved_by").references(() => users.id),
     staffId: uuid("staff_id").references(() => staff.id),
+    /**
+     * The English application (Dec 17, 2026): About you, availability, two IDs and the background
+     * study disclosures, then a signature. `formVersion` 2 marks a packet made by this flow; the
+     * columns above it from the first flow stay for packets already sent.
+     */
+    formVersion: integer("form_version").notNull().default(1),
+    aboutDoneAt: timestamp("about_done_at", { withTimezone: true }),
+    availabilityDoneAt: timestamp("availability_done_at", { withTimezone: true }),
+    documentsDoneAt: timestamp("documents_done_at", { withTimezone: true }),
+    earliestStartDate: date("earliest_start_date"),
+    targetHours: text("target_hours"),
+    /** [{ day, enabled, startHour, endHour }], Mon first; an end at or before the start runs overnight. */
+    weeklyAvailability: jsonb("weekly_availability").$type<DayAvailability[] | null>(),
+    hasValidLicenseAndVehicle: boolean("has_valid_license_and_vehicle"),
+    /** The one optional answer. */
+    umpiOrNpi: text("umpi_or_npi"),
+    /** { driverLicense?, passport?, ssn? }: metadata only, the bytes are encrypted in stored_files. */
+    idDocuments: jsonb("id_documents").$type<IdDocuments>().notNull().default({}),
+    knownByOtherName: boolean("known_by_other_name"),
+    otherNames: jsonb("other_names").$type<string[]>().notNull().default([]),
+    livedOutOfState5Yrs: boolean("lived_out_of_state_5yrs"),
+    priorStateResidences: jsonb("prior_state_residences").$type<PriorResidence[]>().notNull().default([]),
+    bgStudyConsent: boolean("bg_study_consent").notNull().default(false),
+    bgStudyConsentAt: timestamp("bg_study_consent_at", { withTimezone: true }),
+    /** draw | type */
+    signatureType: text("signature_type"),
+    /** A drawn signature's PNG data URL, or the typed name; encrypted at rest. */
+    signatureData: text("signature_data"),
+    signedAt: timestamp("signed_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("staff_onboarding_packets_token_idx").on(t.tokenHash), index("staff_onboarding_packets_link_idx").on(t.linkId), index("staff_onboarding_packets_status_idx").on(t.organizationId, t.status)],

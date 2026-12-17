@@ -1,17 +1,17 @@
 "use client";
 
 import "./onboarding-strip.css";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { Check, Copy, Loader2, Maximize2, X } from "lucide-react";
+import { Check, Copy, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
-import { cx, Input } from "@/components/kit";
+import { cx, Input, Select } from "@/components/kit";
+import { endsNextDay, fullHour } from "@/lib/onboarding-application";
 import { DateInput } from "@/components/date-input";
 import { RoundedQr } from "@/components/rounded-qr";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { fmtDuration, onboardingLanguage } from "@/lib/onboarding";
+import { fmtDuration } from "@/lib/onboarding";
 import { rowProgress } from "@/lib/onboarding-strip";
 import type { PipelineRow } from "@/lib/onboarding-server";
 import {
@@ -27,7 +27,6 @@ import { StripActions, StripSummary, type StripPanel } from "./onboarding-strip-
  */
 
 const fmtDay = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }).format(new Date(iso));
-const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
 
 export function OnboardingStrip({ rows, medianHours, kioskUrl, orgName, canManage, today }: {
   rows: PipelineRow[];
@@ -43,23 +42,6 @@ export function OnboardingStrip({ rows, medianHours, kioskUrl, orgName, canManag
   const [kiosk, setKiosk] = useState(false);
   const [approving, setApproving] = useState<PipelineRow | null>(null);
   const [busy, start] = useTransition();
-  const anchor = useRef<HTMLDivElement>(null);
-  const focusScan = () => anchor.current?.querySelector<HTMLElement>("[data-scan-to-join]")?.focus();
-
-  // Esc and a click outside close the pass. Esc hands focus back to Scan to join.
-  useEffect(() => {
-    if (!qrOpen) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setQrOpen(false);
-      focusScan();
-    };
-    const down = (e: PointerEvent) => { if (anchor.current && !anchor.current.contains(e.target as Node)) setQrOpen(false); };
-    document.addEventListener("keydown", key, true);
-    document.addEventListener("pointerdown", down);
-    return () => { document.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", down); };
-  }, [qrOpen]);
 
   function toggle(p: Exclude<StripPanel, null>) {
     setQrOpen(false);
@@ -79,15 +61,10 @@ export function OnboardingStrip({ rows, medianHours, kioskUrl, orgName, canManag
       <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-2.5">
         <StripSummary rows={rows} />
         {canManage && (
-          <div ref={anchor} className="relative">
-            <StripActions count={rows.length} panel={panel} qrOpen={qrOpen}
-              onInvite={() => toggle("invite")}
-              onReview={() => toggle("review")}
-              onScan={() => { setPanel(null); setQrOpen((o) => !o); }} />
-            <PassPopover open={qrOpen} url={kioskUrl} busy={busy} onCreate={createKiosk}
-              onClose={() => { setQrOpen(false); focusScan(); }}
-              onKiosk={() => { setQrOpen(false); setKiosk(true); }} />
-          </div>
+          <StripActions count={rows.length} panel={panel} qrOpen={qrOpen}
+            onInvite={() => toggle("invite")}
+            onReview={() => toggle("review")}
+            onScan={() => { setPanel(null); setQrOpen(true); }} />
         )}
       </div>
 
@@ -109,98 +86,98 @@ export function OnboardingStrip({ rows, medianHours, kioskUrl, orgName, canManag
         </div>
       )}
 
-      {kioskUrl && <KioskWindow open={kiosk} onOpenChange={setKiosk} url={kioskUrl} orgName={orgName} />}
+      {canManage && <ScanModal open={qrOpen} onOpenChange={setQrOpen} url={kioskUrl} orgName={orgName} busy={busy} onCreate={createKiosk}
+        onKiosk={() => { setQrOpen(false); setKiosk(true); }} />}
+      {kioskUrl && <KioskOverlay open={kiosk} onOpenChange={setKiosk} url={kioskUrl} orgName={orgName} />}
       {approving?.packetId && <ApproveDialog packetId={approving.packetId} today={today} onClose={(done) => { setApproving(null); if (done) router.refresh(); }} />}
     </section>
   );
 }
 
-function PassPopover({ open, url, busy, onCreate, onClose, onKiosk }: {
-  open: boolean; url: string | null; busy: boolean; onCreate: () => void; onClose: () => void; onKiosk: () => void;
+const ICON = { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+const CloseIcon = () => <svg {...ICON} strokeWidth={1.8}><path d="M4 4l8 8M12 4l-8 8" /></svg>;
+const OpenIcon = () => <svg {...ICON} width={14} height={14} strokeWidth={1.8}><path d="M5 11 11 5M6 5h5v5" /></svg>;
+const ExpandIcon = () => <svg {...ICON} width={14} height={14} strokeWidth={1.8}><path d="M10 2.5h3.5V6M6 13.5H2.5V10M13.5 2.5 9.25 6.75M2.5 13.5l4.25-4.25" /></svg>;
+
+/**
+ * Scan to join (Dec 17, 2026, Tycoon's "onboarding QR and portal" mockup): a centred card over a
+ * frosted page. The QR is the only way the link is shown; no URL text and no copy control, so a
+ * stranger at the counter cannot read it off the screen.
+ */
+function ScanModal({ open, onOpenChange, url, orgName, busy, onCreate, onKiosk }: {
+  open: boolean; onOpenChange: (o: boolean) => void; url: string | null; orgName: string; busy: boolean; onCreate: () => void; onKiosk: () => void;
 }) {
-  return (
-    <div id="onbx-pass" role="dialog" aria-label="Walk-in onboarding pass" aria-hidden={!open} inert={!open} data-open={open}
-      className="onbx-pop onbx-strip absolute right-0 top-[calc(100%+8px)] z-40 w-[312px] max-w-[calc(100vw-2.5rem)] rounded-[16px] border border-[#ECEBE9] bg-white p-4 shadow-[0_2px_6px_rgba(24,22,21,0.06),0_18px_40px_rgba(24,22,21,0.14)]">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="text-[0.875rem] font-semibold text-[#1A1816]">Walk-in onboarding pass</div>
-          <div className="onbx-muted text-[0.75rem] text-[#68625A]">New hires scan with camera to start on their phone</div>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Close (Esc)" title="Close (Esc)"
-          className="onbx-press -mr-1 -mt-1 grid size-7 shrink-0 place-items-center rounded-full text-[#8C857D] hover:text-[#1A1816]"><X className="size-4" /></button>
-      </div>
-      {url ? (
-        <>
-          <div className="mt-3.5 flex flex-col items-center rounded-[14px] border border-[#F2F1F0] bg-[#FAFAF9] px-5 py-4">
-            <div className="rounded-[12px] bg-white p-3 shadow-[0_1px_3px_rgba(24,22,21,0.06),0_0_0_1px_rgba(24,22,21,0.04)]">
-              <RoundedQr value={url} label="Walk-in onboarding QR code" className="block size-[168px]" />
-            </div>
-            <div className="onbx-copy onbx-muted mt-2.5 max-w-full break-all text-center text-[12px] tabular-nums text-[#68625A]">{shortUrl(url)}</div>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <CopyButton url={url} />
-            <button type="button" onClick={onKiosk} className="onbx-press flex h-9 items-center justify-center gap-1.5 rounded-[9px] bg-[#231F1D] text-[0.8125rem] font-medium text-white">
-              <Maximize2 className="size-3.5" />Desk Kiosk
-            </button>
-          </div>
-        </>
-      ) : (
-        <div className="mt-3.5 rounded-[14px] bg-[#FAFAF9] px-4 py-5 text-center">
-          <p className="onbx-muted text-[0.8125rem] text-[#68625A]">The walk-in pass is one QR code anyone can scan to start their own packet. It stays the same for a year.</p>
-          <button type="button" onClick={onCreate} disabled={busy} className="onbx-press mt-3 inline-flex h-9 items-center gap-1.5 rounded-[9px] bg-[#231F1D] px-3.5 text-[0.8125rem] font-medium text-white">
-            {busy && <Loader2 className="size-3.5 animate-spin" />}Create the walk-in pass
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CopyButton({ url }: { url: string }) {
-  const [copied, setCopied] = useState(0);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(0), 1600);
-    return () => clearTimeout(t);
-  }, [copied]);
-  return (
-    <button type="button" aria-live="polite"
-      onClick={() => {
-        void navigator.clipboard.writeText(url).then(
-          () => { setCopied((n) => n + 1); toast.success("Walk-in link copied. Anyone who opens it starts their own packet."); },
-          () => toast.error("Could not copy. Select the link and copy it."),
-        );
-      }}
-      className="onbx-btn flex h-9 items-center justify-center gap-1.5 rounded-[9px] border border-[#ECEBE9] bg-white text-[0.8125rem] font-medium text-[#1A1816]">
-      {copied ? (
-        <span key={copied} className="onbx-swap inline-flex items-center gap-1.5 text-[#24573F]"><Check className="size-3.5" strokeWidth={2.4} />Copied</span>
-      ) : (
-        <span className="inline-flex items-center gap-1.5"><Copy className="size-3.5" />Copy link</span>
-      )}
-    </button>
-  );
-}
-
-function KioskWindow({ open, onOpenChange, url, orgName }: { open: boolean; onOpenChange: (o: boolean) => void; url: string; orgName: string }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="onbx onbx-backdrop fixed inset-0 z-50" />
-        <DialogPrimitive.Popup className="onbx onbx-modal fixed inset-0 z-50 m-auto flex h-fit w-[min(100%-2rem,440px)] flex-col items-center rounded-[20px] border border-[#ECEBE9] bg-white p-7 text-center shadow-[0_24px_60px_rgba(24,22,21,0.22)] outline-none">
-          <div className="flex w-full items-center justify-between gap-3">
-            <span className="truncate text-[0.8125rem] font-medium text-[#68625A]">{orgName}</span>
-            <DialogPrimitive.Close className="onbx-btn shrink-0 rounded-[7px] border border-[#ECEBE9] px-2.5 py-1 text-[12px] font-medium text-[#68625A]">Esc</DialogPrimitive.Close>
+        <DialogPrimitive.Backdrop className="onbx onbx-scrim fixed inset-0 z-50" />
+        <DialogPrimitive.Popup aria-describedby="onbx-scan-sub"
+          className="onbx onbx-card fixed inset-0 z-50 m-auto h-fit w-[calc(100%-2rem)] max-w-[388px] rounded-[24px] bg-white px-7 pb-6 pt-5 outline-none">
+          <div className="flex items-center justify-between gap-3">
+            <span className="truncate text-[0.8125rem] font-medium text-[#8C857D]">{orgName}</span>
+            <DialogPrimitive.Close aria-label="Close" className="onbx-press onbx-ghost -mr-2 grid size-9 shrink-0 place-items-center rounded-full text-[#68625A]"><CloseIcon /></DialogPrimitive.Close>
           </div>
-          <DialogPrimitive.Title render={<div />} className="mt-5 font-display text-[1.5rem] leading-tight text-[#1A1816]" style={{ color: "#1A1816" }}>Scan to begin onboarding</DialogPrimitive.Title>
-          <DialogPrimitive.Description className="onbx-muted mt-1 text-[0.8125rem] text-[#68625A]">Point your phone camera here to start on your own device. English, Soomaali, Hmoob, Español.</DialogPrimitive.Description>
-          <div className="mt-5 rounded-[18px] border border-[#ECEBE9] bg-white p-5 shadow-[0_2px_10px_rgba(24,22,21,0.05)]">
-            <RoundedQr value={url} label="Walk-in onboarding QR code" className="block size-[min(64vw,260px)]" />
-          </div>
-          <div className="onbx-copy mt-4 max-w-full break-all rounded-full bg-[#F6F5F3] px-3 py-1 text-[12px] tabular-nums text-[#68625A]">{shortUrl(url)}</div>
-          <Link href="/staff/kiosk" target="_blank" className="mt-4 text-[0.8125rem] font-medium text-[#8F3F29] hover:underline">Open full screen for the front desk</Link>
+          <DialogPrimitive.Title render={<div />} className="onbx-serif mt-2 text-center text-[1.5rem] leading-[1.15] text-[#1A1816]">Scan to begin onboarding</DialogPrimitive.Title>
+          <DialogPrimitive.Description id="onbx-scan-sub" className="onbx-muted mx-auto mt-2 max-w-[270px] text-center text-[0.875rem] leading-snug text-[#68625A]">
+            Point your phone camera here to start on your own device.
+          </DialogPrimitive.Description>
+          {url ? (
+            <>
+              <div className="my-6 flex justify-center">
+                <RoundedQr value={url} label="Onboarding QR code" className="block size-[212px]" />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <a href={url} target="_blank" rel="noopener noreferrer"
+                  className="onbx-btn inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#ECEBE9] bg-white text-[0.8125rem] font-medium text-[#1A1816]"><OpenIcon />Open link</a>
+                <button type="button" onClick={onKiosk}
+                  className="onbx-press onbx-dark inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#231F1D] text-[0.8125rem] font-medium text-white"><ExpandIcon />Full-screen kiosk</button>
+              </div>
+            </>
+          ) : (
+            <div className="mt-6 rounded-2xl bg-[#FAFAF9] px-4 py-5 text-center">
+              <p className="onbx-muted text-[0.8125rem] text-[#68625A]">The walk-in code is one QR anyone can scan to start their own application. It stays the same for a year.</p>
+              <button type="button" onClick={onCreate} disabled={busy} className="onbx-press onbx-dark mt-3 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#231F1D] px-4 text-[0.8125rem] font-medium text-white">
+                {busy && <Loader2 className="size-3.5 animate-spin" />}Create the walk-in code
+              </button>
+            </div>
+          )}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  );
+}
+
+/** The front-desk view: full-bleed white, one large code, nothing else a stranger could read. */
+function KioskOverlay({ open, onOpenChange, url, orgName }: { open: boolean; onOpenChange: (o: boolean) => void; url: string; orgName: string }) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Popup className="onbx onbx-kiosk fixed inset-0 z-[60] flex flex-col bg-white outline-none">
+          <KioskBody url={url} orgName={orgName}
+            close={<DialogPrimitive.Close className="onbx-btn inline-flex h-9 items-center gap-1.5 rounded-full border border-[#ECEBE9] bg-white px-3.5 text-[0.8125rem] font-medium text-[#1A1816]"><CloseIcon />Exit kiosk</DialogPrimitive.Close>}
+            title={(t) => <DialogPrimitive.Title render={<div />} className="onbx-serif mt-3 text-[2.25rem] leading-[1.08] text-[#1A1816] sm:text-[2.625rem]">{t}</DialogPrimitive.Title>} />
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+
+export function KioskBody({ url, orgName, close, title }: { url: string; orgName: string; close: ReactNode; title?: (t: string) => ReactNode }) {
+  const heading = "Scan to begin onboarding";
+  return (
+    <>
+      <div className="flex justify-end gap-2 p-4 sm:p-6">
+        <a href={url} target="_blank" rel="noopener noreferrer"
+          className="onbx-btn inline-flex h-9 items-center gap-1.5 rounded-full border border-[#ECEBE9] bg-white px-3.5 text-[0.8125rem] font-medium text-[#1A1816]"><OpenIcon />Open link</a>
+        {close}
+      </div>
+      <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
+        <p className="text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[#8C857D]">{orgName}</p>
+        {title ? title(heading) : <h1 className="onbx-serif mt-3 text-[2.25rem] leading-[1.08] text-[#1A1816] sm:text-[2.625rem]">{heading}</h1>}
+        <p className="onbx-muted mt-3 max-w-[380px] text-[1rem] text-[#68625A]">Open your phone camera and point it at the code below.</p>
+        <div className="my-10"><RoundedQr value={url} label="Onboarding QR code" className="block size-[272px]" /></div>
+      </div>
+    </>
   );
 }
 
@@ -253,13 +230,11 @@ function LinkOnce({ sent }: { sent: InviteSent }) {
 function ReviewRow({ row: r, canManage, onApprove, onChanged }: { row: PipelineRow; canManage: boolean; onApprove: () => void; onChanged: () => void }) {
   const [busy, start] = useTransition();
   const { pct, step } = rowProgress(r);
-  const lang = r.language ? onboardingLanguage(r.language) : null;
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2 text-[0.8125rem]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium text-[#1A1816]">{r.name}</span>
-          {lang && <span className="rounded-[5px] bg-[#F1EFEC] px-1.5 py-px text-[12px] font-semibold tracking-[0.04em] text-[#68625A]" title={lang.nativeLabel}>{lang.badge}</span>}
           <span className="onbx-muted text-[12px] text-[#8C857D]">{r.kind === "kiosk" ? "Walk-in" : "Sent"} {fmtDay(r.createdAt)}</span>
         </div>
         <div className="onbx-muted text-[12px] text-[#68625A]">{step}</div>
@@ -313,13 +288,26 @@ function Segmented({ options, index, onPick }: { options: { key: string; label: 
   );
 }
 
+const GENDERS = [
+  { value: "female", label: "Female" }, { value: "male", label: "Male" }, { value: "nonbinary", label: "Nonbinary" },
+  { value: "other", label: "Other" }, { value: "undisclosed", label: "Prefer not to say" },
+] as const;
+const DAY_SHORT: Record<string, string> = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
+const fmtStamp = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return <><dt className="text-[#68625A]">{label}</dt><dd className="min-w-0 break-words">{children}</dd></>;
+}
+
 function ApproveDialog({ packetId, today, onClose }: { packetId: string; today: string; onClose: (done: boolean) => void }) {
   const [summary, setSummary] = useState<PacketSummary | null | undefined>(undefined);
   const [title, setTitle] = useState("Direct support professional");
   const [hireDate, setHireDate] = useState(today);
   const [payRate, setPayRate] = useState("");
-  const [idKind, setIdKind] = useState<"npi" | "umpi">("umpi");
-  const [idNumber, setIdNumber] = useState("");
+  const [idKind, setIdKind] = useState<"npi" | "umpi" | null>(null);
+  const [idNumber, setIdNumber] = useState<string | null>(null);
+  const [gender, setGender] = useState("");
+  const [ssn, setSsn] = useState("");
   const [busy, start] = useTransition();
   useEffect(() => {
     let live = true;
@@ -327,49 +315,102 @@ function ApproveDialog({ packetId, today, onClose }: { packetId: string; today: 
     return () => { live = false; };
   }, [packetId]);
   const s = summary;
+  // The applicant's own UMPI / NPI fills the field until the office types over it.
+  const kind = idKind ?? s?.umpiOrNpiKind ?? "umpi";
+  const number = idNumber ?? s?.umpiOrNpi ?? "";
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(false); }}>
-      <DialogContent className="w-[min(94vw,560px)] sm:max-w-none">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] w-[min(94vw,600px)] overflow-y-auto sm:max-w-none">
         <DialogTitle>Approve & Activate</DialogTitle>
-        <DialogDescription>Creates the team member from their packet and files every document in their personnel record.</DialogDescription>
+        <DialogDescription>Creates the team member from their application and files both IDs in their personnel record.</DialogDescription>
         {s === undefined ? (
-          <p className="flex items-center gap-2 py-6 text-[13.5px] text-[#68625A]"><Loader2 className="size-4 animate-spin" />Opening the packet</p>
+          <p className="flex items-center gap-2 py-6 text-[13.5px] text-[#68625A]"><Loader2 className="size-4 animate-spin" />Opening the application</p>
         ) : s === null ? (
-          <p className="py-6 text-[13.5px] text-[#A62B2B]">That packet was not found.</p>
+          <p className="py-6 text-[13.5px] text-[#A62B2B]">That application was not found.</p>
         ) : (
           <div className="mt-1 space-y-4">
-            <dl className="grid grid-cols-[120px_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-[12px] bg-[#F6F6F7] px-4 py-3 text-[13.5px]">
-              <dt className="text-[#68625A]">Name</dt><dd className="font-medium">{s.name}</dd>
-              <dt className="text-[#68625A]">Born</dt><dd className="tabular-nums">{s.dob}</dd>
-              <dt className="text-[#68625A]">Address</dt><dd>{s.address}</dd>
-              <dt className="text-[#68625A]">Phone</dt><dd className="tabular-nums">{s.phone}</dd>
-              <dt className="text-[#68625A]">Language</dt><dd>{onboardingLanguage(s.language).nativeLabel}</dd>
-              <dt className="text-[#68625A]">SSN</dt><dd className="tabular-nums">ends in {s.ssnLast4}</dd>
-              <dt className="text-[#68625A]">Deposit</dt><dd className="tabular-nums">{s.bankType} ending {s.bankLast4}</dd>
-              <dt className="text-[#68625A]">NETStudy 2.0</dt><dd className="tabular-nums">submitted {s.netstudySubmittedOn}</dd>
-              <dt className="text-[#68625A]">Statement</dt><dd>signed by {s.ackSignedName}</dd>
-              <dt className="text-[#68625A]">Files</dt><dd>{s.files.join(", ")}</dd>
+            <dl className="grid grid-cols-[130px_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-[12px] bg-[#F6F6F7] px-4 py-3 text-[13.5px]">
+              <Row label="Name"><span className="font-medium">{s.name}</span></Row>
+              <Row label="Born"><span className="tabular-nums">{s.dob}</span></Row>
+              <Row label="Address">{s.address}</Row>
+              <Row label="Phone"><span className="tabular-nums">{s.phone}</span>{s.email ? `, ${s.email}` : ""}</Row>
+              {s.formVersion >= 2 ? (
+                <>
+                  <Row label="Can start"><span className="tabular-nums">{s.earliestStartDate ?? "Not given"}</span>{s.targetHours ? `, ${s.targetHours}` : ""}</Row>
+                  <Row label="Weekly hours">
+                    {s.weeklyAvailability?.some((d) => d.enabled) ? (
+                      <ul className="space-y-0.5 tabular-nums">
+                        {s.weeklyAvailability.filter((d) => d.enabled).map((d) => (
+                          <li key={d.day}>{DAY_SHORT[d.day] ?? d.day} {fullHour(d.startHour)} to {fullHour(d.endHour)}{endsNextDay(d.startHour, d.endHour) ? " (next day)" : ""}</li>
+                        ))}
+                        {s.availabilityLine && <li className="text-[#68625A]">{s.availabilityLine.totalHours} hrs/wk open</li>}
+                      </ul>
+                    ) : "None given"}
+                  </Row>
+                  <Row label="Driver">{s.hasValidLicenseAndVehicle ? "Valid MN license and insured vehicle" : "No vehicle listed"}</Row>
+                  <Row label="UMPI / NPI"><span className="tabular-nums">{s.umpiOrNpi ? `${s.umpiOrNpi} (${s.umpiOrNpiKind === "npi" ? "NPI" : "UMPI"})` : "Not given"}</span></Row>
+                  <Row label="IDs">
+                    {s.ids.length ? (
+                      <span className="flex flex-wrap gap-x-3 gap-y-1">
+                        {s.ids.map((d) => <a key={d.kind} href={d.href} target="_blank" rel="noopener noreferrer" className="font-medium text-[#8F3F29] hover:underline">{d.label}</a>)}
+                      </span>
+                    ) : "None uploaded"}
+                  </Row>
+                  <Row label="Other names">{s.knownByOtherName ? s.otherNames.filter(Boolean).join(", ") || "Yes, none listed" : "None"}</Row>
+                  <Row label="Lived elsewhere">
+                    {s.livedOutOfState5Yrs && s.priorStateResidences.length ? (
+                      <ul className="space-y-0.5">{s.priorStateResidences.map((r, i) => <li key={i}>{r.address}, {r.stateCode} <span className="tabular-nums">{r.fromYear} to {r.toYear}</span></li>)}</ul>
+                    ) : "Minnesota only, last 5 years"}
+                  </Row>
+                  <Row label="Background study">{s.bgStudyConsentAt ? `Authorized ${fmtStamp(s.bgStudyConsentAt)}` : "Not authorized"}</Row>
+                  <Row label="Signed">{s.signedAt ? `${s.signatureType === "draw" ? "Drawn" : "Typed"} signature, ${fmtStamp(s.signedAt)}` : "Not signed"}</Row>
+                </>
+              ) : (
+                <>
+                  <Row label="SSN"><span className="tabular-nums">ends in {s.ssnLast4}</span></Row>
+                  <Row label="NETStudy 2.0"><span className="tabular-nums">submitted {s.netstudySubmittedOn}</span></Row>
+                  <Row label="Statement">signed by {s.ackSignedName}</Row>
+                  <Row label="Files">{s.files.join(", ")}</Row>
+                </>
+              )}
             </dl>
             <div className="grid grid-cols-2 gap-3">
               <label className="col-span-2 block text-[13px] font-medium text-[#68625A]">Job title<Input className="mt-1" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
               <div className="text-[13px] font-medium text-[#68625A]">Hire date<DateInput className="mt-1" value={hireDate} onChange={(e) => setHireDate(e.target.value)} aria-label="Hire date" /></div>
               <label className="block text-[13px] font-medium text-[#68625A]">Pay rate (per hour)<Input className="mt-1 tabular-nums" value={payRate} onChange={(e) => setPayRate(e.target.value)} inputMode="decimal" placeholder="18.50" /></label>
+              {s.needsGender && (
+                <label className="block text-[13px] font-medium text-[#68625A]">Gender (as on their ID)
+                  <Select className="mt-1" value={gender} onChange={(e) => setGender(e.target.value)}>
+                    <option value="">Choose</option>
+                    {GENDERS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
+                  </Select>
+                </label>
+              )}
+              {s.needsSsn && (
+                <label className="block text-[13px] font-medium text-[#68625A]">Social Security number
+                  <Input className="mt-1 tabular-nums" value={ssn} onChange={(e) => setSsn(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="From their SSN card" />
+                </label>
+              )}
               <div className="col-span-2">
                 <p className="mb-1.5 text-[13px] font-medium text-[#68625A]">Rendering provider ID</p>
                 <div className="grid grid-cols-[140px_minmax(0,1fr)] gap-2">
-                  <Segmented options={[{ key: "umpi", label: "UMPI" }, { key: "npi", label: "NPI" }]} index={idKind === "umpi" ? 0 : 1} onPick={(k) => setIdKind(k as "npi" | "umpi")} />
-                  <Input value={idNumber} onChange={(e) => setIdNumber(e.target.value)} placeholder={idKind === "npi" ? "10 digits" : "10 characters"} className="tabular-nums" />
+                  <Segmented options={[{ key: "umpi", label: "UMPI" }, { key: "npi", label: "NPI" }]} index={kind === "umpi" ? 0 : 1} onPick={(k) => setIdKind(k as "npi" | "umpi")} />
+                  <Input value={number} onChange={(e) => setIdNumber(e.target.value)} placeholder={kind === "npi" ? "10 digits" : "10 characters"} className="tabular-nums" />
                 </div>
               </div>
             </div>
             <div className="flex items-center justify-between gap-2 pt-1">
               <button type="button" disabled={busy} className="tap-press text-[13px] font-medium text-[#A62B2B]"
-                onClick={() => start(async () => { const r = await declineOnboardingPacket(packetId); if ("error" in r) toast.error(r.error); else { toast.success("Packet declined."); onClose(true); } })}>Decline packet</button>
+                onClick={() => start(async () => { const r = await declineOnboardingPacket(packetId); if ("error" in r) toast.error(r.error); else { toast.success("Application declined."); onClose(true); } })}>Decline application</button>
               <div className="flex gap-2">
                 <button type="button" className="ux-btn tap-press" onClick={() => onClose(false)}>Cancel</button>
                 <button type="button" disabled={busy} className="ux-btn ux-btn-primary tap-press"
                   onClick={() => start(async () => {
-                    const r = await approveOnboardingPacket({ packetId, title, hireDate, payRate, idKind, idNumber });
+                    const r = await approveOnboardingPacket({
+                      packetId, title, hireDate, payRate, idKind: kind, idNumber: number,
+                      gender: s.needsGender && gender ? (gender as (typeof GENDERS)[number]["value"]) : undefined,
+                      ssn: s.needsSsn ? ssn : undefined,
+                    });
                     if ("error" in r) { toast.error(r.error); return; }
                     toast.success(`${s.name} is on the team.`);
                     onClose(true);
