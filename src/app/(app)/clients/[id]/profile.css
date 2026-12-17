@@ -1,0 +1,52 @@
+/* Client Profile tab (Dec 17, 2026, Tycoon's Profile 10-of-10 kit). Hover reveals only on devices
+   that really hover; presses scale; nothing animates a shadow and nothing uses `transition: all`. */
+
+.pf-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+
+.pf-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: #1A1816;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 140ms ease, transform 130ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pf-btn:active, .pf-press:active { transform: scale(0.97); }
+.pf-btn-icon { width: 30px; padding: 0; justify-content: center; }
+.pf-btn-sm { height: 28px; padding: 0 10px; }
+.pf-btn-dark { border-color: #231F1D; background: #231F1D; color: #fff; }
+.pf-press { transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 130ms cubic-bezier(0.23, 1, 0.32, 1); }
+
+@media (hover: hover) and (pointer: fine) {
+  .pf-btn:hover { background: #F6F6F4; }
+  .pf-btn-dark:hover { background: #352F2C; }
+  /* The quiet row Edit: hidden until the row is hovered or holds focus. */
+  .pf-reveal { opacity: 0; }
+  .pf-row:hover .pf-reveal, .pf-row:focus-within .pf-reveal { opacity: 1; }
+  .pf-copy:hover .pf-copy-icon, .pf-copy:focus-visible .pf-copy-icon { opacity: 1; }
+  .pf-copy:hover .pf-copy-text { text-decoration: underline; text-decoration-color: #C9C3BB; text-underline-offset: 3px; }
+}
+/* Touch screens get the ⋯ menu instead of the hover Edit. */
+@media not ((hover: hover) and (pointer: fine)) {
+  .pf-reveal { display: none; }
+}
+
+.pf-copy-icon { opacity: 0; transition: opacity 120ms ease; }
+
+/* The inline editor eases in; under reduced motion it simply appears. */
+.pf-inset { animation: pf-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes pf-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-inset { animation: none; }
+  .pf-btn, .pf-press, .pf-copy-icon { transition-property: background-color, color, opacity; }
+  .pf-btn:active, .pf-press:active { transform: none; }
+}

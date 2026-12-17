@@ -9,7 +9,7 @@ import { requireAbility } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 import {
   availabilityScheduleSchema, availabilitySchema, contactSchema, diagnosisSchema, fieldErrors, formToObject, fundingSchema,
-  locationSchema, type ActionState,
+  locationSchema, personSchema, type ActionState,
 } from "@/lib/validation";
 
 /**
@@ -150,4 +150,56 @@ export async function setDiagnosisArchived(personId: string, id: string, archive
   await audited(db, { userId: user.id }).update(schema.clientDiagnoses, id, archived ? { archivedAt: new Date(), archivedBy: user.id, isPrimary: false } : { archivedAt: null, archivedBy: null });
   revalidatePath(`/clients/${personId}`);
   return { ok: true, message: archived ? "Diagnosis archived." : "Diagnosis restored." };
+}
+
+/**
+ * Demographics, edited in place on the Profile tab (Dec 17, 2026, Profile 10-of-10 kit). Only the
+ * fields that card shows; everything else on the person stays with the full client form. The PMI is
+ * checked against the agency's other clients first so a typo reads as a sentence, not a crash.
+ */
+const demographicsSchema = personSchema.pick({ firstName: true, lastName: true, dob: true, sexAtBirth: true, phone: true, pmi: true, serviceStartDate: true });
+
+export async function saveDemographics(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const personId = String(fd.get("personId") ?? "");
+  if (!personId) return { error: "That form is missing which client it belongs to." };
+  const user = await authorize(personId);
+  const raw = formToObject(fd);
+  const parsed = demographicsSchema.safeParse(raw);
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+
+  const db = await getDb();
+  const { and, ne } = await import("drizzle-orm");
+  const [clash] = await db.select({ id: schema.people.id }).from(schema.people)
+    .where(and(eq(schema.people.pmi, parsed.data.pmi), ne(schema.people.id, personId))).limit(1);
+  if (clash) return { errors: { pmi: "Another client already has this PMI." } };
+
+  const v = parsed.data;
+  await audited(db, { userId: user.id }).update(schema.people, personId, {
+    firstName: v.firstName, lastName: v.lastName, dob: v.dob, sexAtBirth: v.sexAtBirth ?? null,
+    phone: v.phone ?? null, pmi: v.pmi, serviceStartDate: v.serviceStartDate ?? null,
+  });
+  revalidatePath("/clients");
+  revalidatePath(`/clients/${personId}`);
+  return { ok: true, message: "Demographics saved." };
+}
+
+/**
+ * The county case manager, edited from the Contacts card. The person row stays the one source, so
+ * Overview's Location & case manager card and the share summary read the same name.
+ */
+const caseManagerSchema = personSchema.pick({ caseManagerName: true, caseManagerPhone: true, caseManagerEmail: true });
+
+export async function saveCaseManager(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const personId = String(fd.get("personId") ?? "");
+  if (!personId) return { error: "That form is missing which client it belongs to." };
+  const user = await authorize(personId);
+  const parsed = caseManagerSchema.safeParse(formToObject(fd));
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+  const db = await getDb();
+  const v = parsed.data;
+  await audited(db, { userId: user.id }).update(schema.people, personId, {
+    caseManagerName: v.caseManagerName, caseManagerPhone: v.caseManagerPhone ?? null, caseManagerEmail: v.caseManagerEmail ?? null,
+  });
+  revalidatePath(`/clients/${personId}`);
+  return { ok: true, message: "Case manager saved." };
 }
