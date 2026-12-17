@@ -47,8 +47,8 @@ export const RATE_RULES = {
   evvUser: { name: "evv-user", limit: 30, windowMs: 60_000 },
   /** The caregiver app's API, per signed-in user (sync, today, offers). */
   mobileUser: { name: "mobile-user", limit: 60, windowMs: 60_000 },
-  /** The public caregiver onboarding pages, per network address (each save is one hit). */
-  onboardIp: { name: "onboard-ip", limit: 120, windowMs: 10 * 60_000 },
+  /** The public caregiver onboarding pages, per network address (each save, autosave included, is one hit). */
+  onboardIp: { name: "onboard-ip", limit: 300, windowMs: 10 * 60_000 },
   /** ID reads on the public onboarding page, per packet. */
   onboardRead: { name: "onboard-read", limit: 6, windowMs: 60 * 60_000 },
   /** The public share-summary page, per network address (opens, PIN tries, sign-off). */
