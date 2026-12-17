@@ -3,7 +3,7 @@ import { withTenantRead } from "@/db";
 import { agreementUnitsLeft, countOpenVisits, getOrganization, listAllStaffAvailability, listActiveAssignmentPairs, openShiftOffers, listAgreementsWithUsage, listPeople, listShifts, listStaff, getShift } from "@/db/queries";
 import { requireUser } from "@/lib/auth";
 import { fromLocalInput } from "@/lib/format";
-import { serviceCategory, serviceTypeLabel } from "@/lib/hcpcs";
+import { codeForServiceType, labelForServiceType, SCHEDULE_SERVICE_TYPES, serviceCategory, serviceTone, serviceTypeId, serviceTypeLabel } from "@/lib/hcpcs";
 import { codeWithModifiers, serviceShort } from "@/lib/note-fields";
 import { chicagoDate } from "@/lib/pay-period";
 import { ScheduleBoard } from "./schedule-board";
@@ -14,7 +14,7 @@ import { ShiftComposer } from "./shift-composer";
 import { travelPoints } from "@/lib/travel-points";
 import { driveBetween } from "@/lib/travel";
 import { listAllAvailability } from "@/db/profile-queries";
-import { initials, LOW_UNITS, type OtHeader, type SchedRow, type SchedShift, type Suggestion } from "./schedule-types";
+import { cardState, initials, LOW_UNITS, type OtHeader, type SchedRow, type SchedShift, type Suggestion } from "./schedule-types";
 import { getOvertimeRules, payRatesFor } from "@/db/pay-queries";
 import { rateOn, workweekStart } from "@/lib/pay";
 import { attributeOvertime, summarizeOvertime } from "@/lib/schedule-overtime";
@@ -49,8 +49,10 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   const view: "daily" | "weekly" = (one("view") || saved) === "weekly" ? "weekly" : "daily";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(one("date")) ? one("date") : today;
   const group: "staff" | "client" = one("group") === "client" ? "client" : "staff";
-  const filter: "all" | "open" | "live" | "attention" = (["open", "live", "attention"] as const).find((f) => f === one("filter")) ?? "all";
-  const svc = (["ihs", "hm", "respite", "other"] as const).find((c) => c === one("svc")) ?? "";
+  // Two status pills (Dec 17, 2026): Missed and Live. "open" still resolves for old links.
+  const filter: "all" | "missed" | "live" | "open" = (["missed", "live", "open"] as const).find((f) => f === one("filter")) ?? "all";
+  // Services is a multi-select of service types (hcpcs.ts keys), comma-separated in the URL.
+  const services = one("services").split(",").filter((x) => /^[a-z-]+$/.test(x));
   const qRaw = one("q").trim();
   const q = qRaw.toLowerCase();
 
@@ -101,6 +103,8 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
       personId: r.shift.personId, personName: `${r.personFirst} ${r.personLast}`,
       staffId: r.shift.staffId, staffName: `${r.staffFirst} ${r.staffLast}`,
       service: serviceTypeLabel(r.serviceCode, r.modifiers), category: serviceCategory(r.serviceCode, r.modifiers),
+      typeId: serviceTypeId(r.serviceCode, r.modifiers), tone: serviceTone(serviceTypeId(r.serviceCode, r.modifiers)),
+      state: cardState({ status: r.shift.status, visitId: r.visitId, endIso: r.shift.endAt.toISOString() }, now.getTime()),
       code: codeWithModifiers(r.serviceCode, r.modifiers), agreementId: r.shift.serviceAgreementId,
       status: r.shift.status, visitId: r.visitId, live,
       open: r.shift.status === "scheduled" && (!activeStaff.has(r.shift.staffId) || !pairKey.has(`${r.shift.staffId}|${r.shift.personId}`)),
@@ -160,16 +164,20 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   // The range on screen, counted before the search so the pills say what the filters would show.
   const inRange = (s: SchedShift) => (view === "daily" ? s.date === date : weekDays.includes(s.date));
   const ranged = shifts.filter(inRange);
-  const openCount = ranged.filter((s) => s.open).length;
-  const liveCount = ranged.filter((s) => s.live).length;
-  // Needs attention: an open shift, a missed visit, or an authorization nearly used up.
-  const attention = (s: SchedShift) => s.open || s.status === "missed" || s.unitsLeft != null;
-  const attentionCount = ranged.filter(attention).length;
+  const byService = (s: SchedShift) => !services.length || services.includes(s.typeId);
+  const missedCount = ranged.filter((s) => s.state === "missed" && byService(s)).length;
+  const liveCount = ranged.filter((s) => s.state === "live" && byService(s)).length;
   const matches = (s: SchedShift) => !q || `${s.personName} ${s.staffName} ${s.service}`.toLowerCase().includes(q);
+  // Open shifts (no DSP who can work them) stay on the board as dashed cards rather than hidden.
   const visible = ranged
-    .filter((s) => (filter === "open" ? s.open : filter === "live" ? s.live : filter === "attention" ? attention(s) : !s.open))
-    .filter((s) => !svc || s.category === svc)
+    .filter((s) => (filter === "open" ? s.open : filter === "live" ? s.state === "live" : filter === "missed" ? s.state === "missed" : true))
+    .filter(byService)
     .filter(matches);
+  // The Services list: the five core services, then any other service a shift in range uses.
+  const typeCounts = new Map<string, number>();
+  for (const s of ranged) typeCounts.set(s.typeId, (typeCounts.get(s.typeId) ?? 0) + 1);
+  const serviceOptions = [...new Set<string>([...SCHEDULE_SERVICE_TYPES, ...typeCounts.keys(), ...services])]
+    .map((id) => ({ value: id, label: labelForServiceType(id), code: codeForServiceType(id), count: typeCounts.get(id) ?? 0 }));
 
   // Hours: what is on the books, cancelled left out; today and the workweek holding the date.
   const workDays = new Set(Array.from({ length: 7 }, (_, i) => addDays(workStart, i)));
@@ -193,7 +201,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   // booked from its cells. Once a filter or a search narrows things, only the rows with a match stay.
   function weekRowIds() {
     const withShifts = new Set(visible.map((s) => s[key]));
-    const narrowed = filter !== "all" || svc !== "";
+    const narrowed = filter !== "all" || services.length > 0;
     const pool = group === "staff" ? allStaff.filter((s) => s.active).map((s) => s.id) : people.filter((p) => p.status === "active").map((p) => p.id);
     return [...new Set([...withShifts, ...(narrowed ? [] : pool.filter((id) => !q || (nameOf.get(id) ?? "").toLowerCase().includes(q)))])];
   }
@@ -232,7 +240,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   const clients: Suggestion[] = activePeople.map((p) => ({ personId: p.id, name: `${p.firstName} ${p.lastName}` }));
 
   const href = (patch: Record<string, string>) => {
-    const p = new URLSearchParams({ view, date, group, filter, svc, q: qRaw, ...patch });
+    const p = new URLSearchParams({ view, date, group, filter, services: services.join(","), q: qRaw, ...patch });
     if (p.get("filter") === "all") p.delete("filter");
     if (p.get("group") === "staff") p.delete("group");
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
@@ -240,7 +248,7 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
   };
   const step = view === "daily" ? 1 : 7;
   const state: HeaderState = {
-    view, group, filter, svc, q: qRaw,
+    view, group, filter, services, serviceOptions, q: qRaw,
     title: view === "daily" ? fmt(date, { weekday: "long", month: "short", day: "numeric", year: "numeric" }) : weekDays.length ? `${fmt(weekDays[0]!, { month: "short", day: "numeric" })} – ${fmt(weekDays[weekDays.length - 1]!, { month: "short", day: "numeric", year: "numeric" })}` : fmt(monday, { month: "long", year: "numeric" }),
     prev: href({ date: addDays(date, -step) }),
     next: href({ date: addDays(date, step) }),
@@ -248,11 +256,10 @@ export default async function SchedulingPage({ searchParams }: PageProps<"/sched
     links: {
       daily: href({ view: "daily" }), weekly: href({ view: "weekly" }),
       staff: href({ group: "staff" }), client: href({ group: "client" }),
-      all: href({ filter: "all" }), open: href({ filter: "open" }), live: href({ filter: "live" }), attention: href({ filter: "attention" }),
+      all: href({ filter: "all" }), missed: href({ filter: "missed" }), live: href({ filter: "live" }),
     },
-    svcLinks: { "": href({ svc: "" }), ihs: href({ svc: "ihs" }), hm: href({ svc: "hm" }), respite: href({ svc: "respite" }), other: href({ svc: "other" }) },
     compose: href({ compose: "1" }),
-    openCount, liveCount, attentionCount, ot: otHeader, week: workStart,
+    missedCount, liveCount, ot: otHeader, week: workStart,
   };
   const sheetShift = openShift ? shifts.find((x) => x.id === openShift.shift.id) : undefined;
 

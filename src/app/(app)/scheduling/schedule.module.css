@@ -524,3 +524,96 @@
   .compliantBox { border-color: #2f6b4f; }
   .coverRow { border-color: rgba(24, 22, 21, 0.4); }
 }
+
+/* ---------------------------------------------------------------- Dec 17, 2026: four card states */
+
+/* Service tints from the mockup's spec: one hue per service, the same in Day and Week. */
+.tLavender { --cat-bg: #f3f0fa; --cat-line: #ddd6f3; --cat-bar: #6e56cf; --cat-title: #2f2659; --cat-ink: #4d3a8a; }
+.tSky { --cat-bg: #eff5fa; --cat-line: #cfe0ee; --cat-bar: #3a78a8; --cat-title: #1b3c59; --cat-ink: #26537a; }
+.tSand { --cat-bg: #fcf6ec; --cat-line: #efe1c4; --cat-bar: #c2781a; --cat-title: #5f3c10; --cat-ink: #8a5311; }
+.tSage { --cat-bg: #ebf4ef; --cat-line: #cfe4d8; --cat-bar: #2f6b4f; --cat-title: #1c4432; --cat-ink: #255840; }
+.tStone { --cat-bg: #f5f4f2; --cat-line: #e2dfda; --cat-bar: #8c857d; --cat-title: #2e2a26; --cat-ink: #4e4841; }
+
+/* Completed: the tint, a little quieter. */
+.card[data-state="completed"] { opacity: 0.86; }
+.card[data-state="completed"]:hover, .card[data-state="completed"][data-selected="true"] { opacity: 1; }
+/* Live: a sage hairline and a soft lift. */
+.card[data-state="live"] { border-color: #8bb7a1; border-left-color: var(--cat-bar); box-shadow: 0 2px 8px -2px rgba(47, 107, 79, 0.14); }
+/* Missed: red on red, dashed, with a solid 3px bar. */
+.card[data-state="missed"] {
+  --cat-bg: #fbf1f1; --cat-line: #d89494; --cat-bar: #a62b2b; --cat-title: #7a2222; --cat-ink: #a62b2b;
+  border-style: dashed;
+  border-left-style: solid;
+}
+.card[data-state="missed"] .wtime, .card[data-state="missed"] .stTime { text-decoration: line-through; color: #8f3535; }
+
+/* Room for the 16px corner badge so the time never runs under it. */
+.card[data-badge="true"] .wcardTop, .card[data-badge="true"] .stTop { padding-right: 20px; }
+
+.badge { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 999px; color: #fff; flex-shrink: 0; }
+.badgeInline { position: static; }
+.badgeDone { background: #2f6b4f; }
+.badgeMissed { background: #a62b2b; }
+.badgeLive { background: transparent; }
+.liveCore { position: relative; width: 8px; height: 8px; border-radius: 999px; background: #2f6b4f; }
+.liveRing { position: absolute; width: 10px; height: 10px; border-radius: 999px; background: #2f6b4f; animation: liveRing 1.8s cubic-bezier(0.23, 1, 0.32, 1) infinite; }
+@keyframes liveRing {
+  0% { transform: scale(0.9); opacity: 0.7; }
+  70%, 100% { transform: scale(2.1); opacity: 0; }
+}
+.liveLabel { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: #2f6b4f; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* The service line wraps to two lines instead of cutting "IHS w/ Family Training" short. */
+.clamp2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: clip;
+}
+.card[data-state="missed"] .svcLine { font-weight: 500; color: #a62b2b; }
+
+/* Extra flags (offered, units left, open, OT) sit in a row of their own, never in the corner. */
+.flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.flags .pill { margin-left: 0; }
+
+/* Toolbar: Missed (N) and Live (N) toggles. */
+.togglePill {
+  display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--s-line); color: var(--s-ink); font-size: 14px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.togglePill:hover { background: #f7f5f2; }
+.toggleDot { width: 7px; height: 7px; border-radius: 999px; }
+.togglePill[data-tone="missed"] .toggleDot { background: #a62b2b; }
+.togglePill[data-tone="live"] .toggleDot { background: #2f6b4f; }
+.togglePill[data-tone="missed"][aria-pressed="true"] { background: #fbf1f1; border-color: #eccfcf; color: #a62b2b; font-weight: 600; }
+.togglePill[data-tone="live"][aria-pressed="true"] { background: #ebf4ef; border-color: #cfe4d8; color: #2f6b4f; font-weight: 600; }
+.menuBtn[data-active] { background: #ebf4ef; border-color: #cfe4d8; color: #2f6b4f; font-weight: 600; }
+
+/* Day-view card internals: one top line (time + badge), the name, then the service. */
+.stTop { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.stTime { font-size: 12px; font-weight: 600; color: var(--cat-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+/* The scrimless inspector: white, a hairline on its left, no backdrop. */
+.inspector {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 45;
+  width: 392px; max-width: 100vw;
+  display: flex; flex-direction: column;
+  background: #fff; color: #1a1816; color-scheme: light;
+  border-left: 1px solid #ecebe9;
+  box-shadow: -12px 0 36px -14px rgba(26, 24, 22, 0.12);
+  transform: translateX(0);
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@starting-style { .inspector { transform: translateX(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .liveRing, .live::after, .pillLive::before { animation: none; display: none; }
+  .inspector { transition: none; }
+  .card, .press, .togglePill { transition: none; }
+}
+@media (prefers-contrast: more) {
+  .card[data-state="missed"] { border-width: 2px; border-left-width: 4px; }
+  .togglePill { border-color: #1a1816; }
+}

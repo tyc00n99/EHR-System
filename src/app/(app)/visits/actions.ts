@@ -184,6 +184,18 @@ export async function createManualNote(_prev: ActionState, fd: FormData): Promis
   if (Object.keys(errors).length) return { errors, message: "Check the highlighted fields." };
 
   const db = await getDb();
+  // From the schedule's inspector (Dec 17, 2026): the missed shift this note answers. It must be the
+  // same client and caregiver, still waiting for a visit, and it moves to completed with the note.
+  const shiftId = /^[0-9a-f-]{36}$/.test(g("shiftId")) ? g("shiftId") : "";
+  let shiftRow: typeof schema.shifts.$inferSelect | null = null;
+  if (shiftId) {
+    const [sh] = await db.select().from(schema.shifts).where(eq(schema.shifts.id, shiftId)).limit(1);
+    if (!sh || sh.personId !== personId || sh.staffId !== staffId) return { message: "That shift is not this client and caregiver." };
+    if (sh.status === "cancelled" || sh.status === "in_progress" || sh.status === "completed") return { message: "That shift already has a visit or was cancelled." };
+    const [linked] = await db.select({ id: visits.id }).from(visits).where(eq(visits.shiftId, shiftId)).limit(1);
+    if (linked) return { message: "That shift already has a note." };
+    shiftRow = sh;
+  }
   let id: string;
   try {
     const { agreement, snapshot } = await resolveSnapshot(personId, staffId, agreementId);
@@ -219,7 +231,9 @@ export async function createManualNote(_prev: ActionState, fd: FormData): Promis
         incidentNote: incidents || null,
         noteSavedAt: new Date(), noteSavedBy: user.id,
         status: "completed", createdBy: user.id, updatedBy: user.id,
+        ...(shiftRow ? { shiftId: shiftRow.id } : {}),
       });
+      if (shiftRow) await w.update(schema.shifts, shiftRow.id, { status: "completed" });
       // Outcomes: yes/no answers to each question, and a log entry for every outcome answered or ticked as worked on.
       const worked = new Set(fd.getAll("goal_worked[]").map(String));
       const ctxGoals = await tx.select({ id: schema.goalQuestions.id, goalId: schema.goalQuestions.goalId }).from(schema.goalQuestions).innerJoin(schema.goals, eq(schema.goalQuestions.goalId, schema.goals.id)).where(and(eq(schema.goals.personId, personId), eq(schema.goals.status, "active"), eq(schema.goalQuestions.active, true)));
@@ -258,6 +272,9 @@ export async function createManualNote(_prev: ActionState, fd: FormData): Promis
   }
   revalidatePath("/visits");
   revalidatePath(`/clients/${personId}`);
+  if (shiftRow) revalidatePath("/scheduling");
+  // The schedule's inspector stays where it is and refreshes the card.
+  if (g("stay") === "1") return { ok: true, message: "Manual EVV logged. The note waits for both signatures." };
   redirect(`/visits?note=${id}`);
 }
 

@@ -774,7 +774,10 @@ export async function rescheduleShift(shiftId: string, startIso: string, endIso:
   const s = await loadShift(shiftId);
   if (!s) return { message: "That shift is gone." };
   if (await liveVisit(s)) return { message: "A caregiver is clocked in on this visit. Live EVV times can't be moved." };
-  if (s.status !== "scheduled") return { message: "Only a scheduled shift can be moved." };
+  // A missed shift can be moved to a new time (Dec 17, 2026, the inspector's Reschedule); it becomes scheduled again.
+  const wasMissed = s.status === "missed";
+  if (s.status !== "scheduled" && !wasMissed) return { message: "Only a scheduled or missed shift can be moved." };
+  if (wasMissed) scope = "one";
   const startAt = new Date(startIso), endAt = new Date(endIso);
   if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime()) || endAt <= startAt) return { message: "The end has to come after the start." };
   if (endAt.getTime() - startAt.getTime() > 24 * 3_600_000) return { message: "A shift can't run past 24 hours." };
@@ -796,7 +799,7 @@ export async function rescheduleShift(shiftId: string, startIso: string, endIso:
   const db = await getDb();
   await db.transaction(async (tx) => {
     const w = audited(tx, { userId: user.id });
-    for (const m of plan) await w.update(shifts, m.row.id, { startAt: m.startAt, endAt: m.endAt });
+    for (const m of plan) await w.update(shifts, m.row.id, { startAt: m.startAt, endAt: m.endAt, ...(wasMissed && m.row.id === s.id ? { status: "scheduled" as const } : {}) });
   });
   revalidatePath("/scheduling");
   const n = plan.length;
@@ -882,4 +885,53 @@ export async function claimBroadcastOffer(offerId: string): Promise<{ ok?: boole
     revalidatePath("/scheduling");
     revalidatePath(`/offers/${offerId}`);
   }
+}
+
+
+/* ------------------------------------------------------------------------------------------------
+ * The schedule's inspector (Dec 17, 2026, the four-state mockup): the facts behind one card, read
+ * when it opens. Scheduled against actual times, the EVV status, and whether this login may log a
+ * manual EVV note for it (an administrator or supervisor who is not the caregiver on it).
+ * ---------------------------------------------------------------------------------------------- */
+
+export interface InspectorFacts {
+  scheduled: string;
+  actual: string | null;
+  visitId: string | null;
+  evv: "accepted" | "pending" | "exported" | "rejected" | null;
+  manual: boolean;
+  gps: boolean;
+  canLogManual: boolean;
+  /** Why the manual note is not offered, when it is not. */
+  manualBlocked: string | null;
+  locations: { id: string; label: string; address: string; posCode: string | null; isDefault: boolean }[];
+}
+
+export async function shiftInspector(shiftId: string): Promise<InspectorFacts | null> {
+  const user = await requireAbility("schedule");
+  const s = await loadShift(shiftId);
+  if (!s) return null;
+  const db = await getDb();
+  const { visits, clientLocations } = schema;
+  const lo = new Date(s.startAt.getTime() - 2 * 3_600_000), hi = new Date(s.startAt.getTime() + 2 * 3_600_000);
+  const [v] = await db.select({ id: visits.id, in: visits.clockInAt, out: visits.clockOutAt, evv: visits.evvStatus, manual: visits.manualEntry, lat: visits.clockInLat })
+    .from(visits)
+    .where(and(ne(visits.status, "void"), or(eq(visits.shiftId, s.id), and(eq(visits.personId, s.personId), eq(visits.staffId, s.staffId), gte(visits.clockInAt, lo), lte(visits.clockInAt, hi)))))
+    .limit(1);
+  const author = user.role === "admin" || user.role === "supervisor";
+  const own = Boolean(user.staffId) && user.staffId === s.staffId;
+  const manualBlocked = !author ? "Only an administrator or a supervisor can enter a note manually." : own ? "You cannot log a manual note for a visit you worked." : null;
+  const locs = !v && !manualBlocked ? await db.select().from(clientLocations).where(eq(clientLocations.personId, s.personId)) : [];
+  const address = (l: typeof clientLocations.$inferSelect) => [l.address1, l.address2, [l.city, l.state, l.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return {
+    scheduled: chicagoRange(s.startAt, s.endAt),
+    actual: v ? (v.out ? chicagoRange(v.in, v.out) : `${chicagoClock(v.in)}, still clocked in`) : null,
+    visitId: v?.id ?? null,
+    evv: v ? v.evv : null,
+    manual: Boolean(v?.manual),
+    gps: v?.lat != null,
+    canLogManual: !v && !manualBlocked,
+    manualBlocked: v ? null : manualBlocked,
+    locations: locs.filter((l) => address(l)).sort((a, b) => Number(b.isDefault) - Number(a.isDefault)).map((l) => ({ id: l.id, label: l.label || l.type, address: address(l), posCode: l.posCode, isDefault: l.isDefault })),
+  };
 }

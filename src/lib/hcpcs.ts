@@ -113,10 +113,11 @@ export function abbreviationForCode(code: string, modifiers: string[]): string {
 /**
  * The schedule's plain service names (Dec 12, 2026): what a coordinator calls the service out loud,
  * never the claim line. The code and modifiers stay on the shift for billing and compliance.
- * IHS says which kind (w/ or w/o training, family) because one client can hold both (Dec 17, 2026).
+ * IHS says which kind because one client can hold both (Dec 17, 2026), in the full names Tycoon
+ * set for the schedule and the Notes filters: IHS w/o training, IHS w/ training, IHS w/ Family Training.
  */
 const TYPE_LABELS: Record<string, string> = {
-  "ihs-with-training": "IHS w/", "ihs-without-training": "IHS w/o", "ihs-family-training": "IHS family",
+  "ihs-with-training": "IHS w/ training", "ihs-without-training": "IHS w/o training", "ihs-family-training": "IHS w/ Family Training",
   "respite-in-home": "Respite", "respite-out-of-home": "Respite", "crisis-respite": "Crisis respite",
   homemaker: "Homemaker", "adult-companion": "Companion", "night-supervision": "Night supervision",
   "emergency-assistance": "Emergency assistance", icls: "ICLS", "positive-support": "Positive support",
@@ -150,4 +151,37 @@ export function serviceTypeId(code: string, modifiers: string[]): string {
 export function serviceCategory(code: string, modifiers: string[]): ServiceCategory {
   const m = catalogueEntry(code, modifiers);
   return (m && TYPE_CATEGORY[m.serviceTypeId]) || "other";
+}
+
+/**
+ * The services the schedule's Services filter always lists, in this order (Dec 17, 2026). Each
+ * carries the service type it filters on and the catalogue's own default claim line for its code
+ * badge, so no code is typed here. Other service types join the list when a shift uses one.
+ */
+export const SCHEDULE_SERVICE_TYPES = ["ihs-without-training", "ihs-with-training", "ihs-family-training", "homemaker", "night-supervision"] as const;
+
+/** The plain label for a service type ("IHS w/o training", "Homemaker"). */
+export function labelForServiceType(typeId: string): string {
+  return TYPE_LABELS[typeId] ?? SERVICE_CODES.find((s) => s.serviceTypeId === typeId)?.label ?? typeId;
+}
+
+/** The first catalogue claim line for a service type: "S5135 UC", "H2014 UC U3", "S5130". */
+export function codeForServiceType(typeId: string): string {
+  const m = SERVICE_CODES.find((s) => s.serviceTypeId === typeId);
+  return m ? serviceCodeKey(m) : "";
+}
+
+/**
+ * The card tint for a service type: lavender IHS w/o training, sky IHS w/ training, sand IHS w/
+ * Family Training, sage homemaker and companion, stone night supervision, amber respite and ICLS,
+ * slate for the rest. A missed shift overrides any of these with the danger surface.
+ */
+export type ServiceTone = "lavender" | "sky" | "sand" | "sage" | "stone" | "amber" | "slate";
+const TYPE_TONE: Record<string, ServiceTone> = {
+  "ihs-without-training": "lavender", "ihs-with-training": "sky", "ihs-family-training": "sand",
+  homemaker: "sage", "adult-companion": "sage", "night-supervision": "stone",
+  "respite-in-home": "amber", "respite-out-of-home": "amber", "crisis-respite": "amber", icls: "amber",
+};
+export function serviceTone(typeId: string): ServiceTone {
+  return TYPE_TONE[typeId] ?? "slate";
 }
