@@ -8,6 +8,7 @@ import { fullName, nowMs } from "@/lib/format";
 import { chicagoDate, currentPayPeriod, shiftPayPeriod } from "@/lib/pay-period";
 import { clampVisitRange, resolveVisitRange } from "@/lib/visit-range";
 import { buildVisitTable } from "@/lib/visit-table";
+import { periodsOf } from "@/lib/session-table";
 
 export const metadata = { title: "Notes" };
 
@@ -50,8 +51,8 @@ export default async function VisitsPage({ searchParams }: PageProps<"/visits">)
       {openVisit && <VisitSheet id={openVisit} />}
       <NotesTable
         title={person ? `Notes for ${fullName(person)}` : "Notes"}
-        subtitle="Session documentation, EVV verification status, and printable Medicaid records"
         rows={vt.rows}
+        periodOf={periodsOf(vt.rows, vt.rules)}
         filters={{ rangeParam: vt.range.param, rangeLabel: vt.range.label, from: vt.range.from, to: vt.range.to, clients: vt.filters.client, caregivers: vt.filters.staff, services: vt.filters.service, attention: sp.attention === "1" || sp.state === "attention", unsigned: sp.unsigned === "1" || sp.state === "unsigned", state: ["returned", "manual", "open"].includes(String(sp.state ?? "")) ? String(sp.state) : "", q: vt.q }}
         counts={vt.scopeCounts}
         options={vt.options}

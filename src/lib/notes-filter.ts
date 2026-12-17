@@ -48,8 +48,11 @@ export function readNotesFilters(sp: Params): NotesUrlFilters {
 
 /** Writes the filters back onto a query string (range params are left as they are). */
 export function writeNotesFilters(p: URLSearchParams, f: Partial<NotesUrlFilters>) {
-  for (const k of ["client", "staff", "service", "state"]) p.delete(k);
+  for (const k of ["client", "staff", "service"]) p.delete(k);
   const set = (k: string, v: string) => { if (v) p.set(k, v); else p.delete(k); };
+  // A legacy state=attention|unsigned becomes the flags; a returned/manual/open state stays unless replaced.
+  if (f.state !== undefined) set("state", f.state);
+  else if (["attention", "unsigned"].includes(p.get("state") ?? "")) { p.set(p.get("state")!, "1"); p.delete("state"); }
   if (f.clients) set("clientIds", f.clients.join(","));
   if (f.caregivers) set("caregiverIds", f.caregivers.join(","));
   if (f.services) set("services", f.services.map(serviceToParam).join(","));

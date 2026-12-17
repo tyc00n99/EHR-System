@@ -23,7 +23,7 @@ import { canViewPerson, getPerson, listAgreementsForPerson, listAssignmentsForPe
 import { CheckCircle } from "@/components/check-circle";
 import { LifePlan } from "./life-plan";
 import { buildSessionTable } from "@/lib/session-table";
-import { SessionsTab } from "./sessions-tab";
+import { ClientNotesTab } from "./sessions-tab";
 import { StatusControl } from "./status-control";
 import { MedicationSupportToggle } from "./med-toggle";
 import { Medical } from "./medical";
@@ -94,7 +94,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   // Opening a chart is a PHI read; the tab is recorded, never anything on it.
   await logPhiAccess(user.id, "view", "people", id, { tab: rawTab.replace(/[^a-z_]/g, "").slice(0, 24) || "overview" });
   const manage = can(user, "manage_people");
-  // Caregivers do not get the Sessions tab: a past note is exactly what could be pasted into a new one (user, Oct 8, 2026).
+  // Caregivers do not get the Notes tab: a past note is exactly what could be pasted into a new one (user, Oct 8, 2026).
   const seesNotes = can(user, "edit_visits");
   // Care team and authorizations left Profile for Overview (Dec 9, 2026); old `?tab=profile&section=…` links follow them.
   const movedSection = rawTab === "profile" && (sp.section === "authorizations" || sp.section === "careteam");
@@ -189,7 +189,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const tabs = [
     { key: "overview", label: "Overview" },
     { key: "lifeplan", label: "Programming", count: counts.goals },
-    ...(seesNotes ? [{ key: "notes", label: "Sessions", count: noteCount }] : []),
+    ...(seesNotes ? [{ key: "notes", label: "Notes", count: noteCount }] : []),
     { key: "files", label: "Documents", count: counts.docs },
     { key: "medical", label: "Medication", count: person.medicationSupport ? counts.meds || undefined : undefined },
     { key: "profile", label: "Profile", count: profileOutstanding || undefined },
@@ -303,7 +303,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       )}
 
       {tab === "notes" && seesNotes && (
-        <SessionsTab
+        <ClientNotesTab
           personId={id}
           clientFirst={person.preferredName || person.firstName}
           rows={vt?.rows ?? []}
@@ -312,8 +312,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           filters={vt?.filters ?? { client: [], staff: [], service: [], state: "", rangeParam: "", rangeLabel: "", from: "", to: "" }}
           options={{ staff: vt?.options.staff ?? [], services: vt?.options.services ?? [] }}
           presets={vt?.presets ?? []}
-          preset={vt?.preset ?? null}
-          unsignedAny={vt?.unsignedAny ?? 0}
+          counts={vt?.scopeCounts ?? { all: 0, unsigned: 0, returned: 0 }}
+          today={todayIso}
           canCsv={can(user, "review")}
           canReturn={can(user, "edit_visits")}
           error={vtError}
@@ -376,7 +376,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
       </div>
 
-      {/* Programming and Profile draw their own rail; Sessions, Documents and Medication give the width to their table and sheet. */}
+      {/* Programming and Profile draw their own rail; Notes, Documents and Medication give the width to their table and sheet. */}
       {tab !== "lifeplan" && tab !== "notes" && tab !== "files" && tab !== "medical" && tab !== "profile" && tab !== "share" && (
         // The Overview rail is three cards (Dec 12, 2026, mockup 02): care team, the visit signing code, and where
         // visits happen with the county case manager. It replaced the Quick actions / Details list.

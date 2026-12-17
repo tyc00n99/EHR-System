@@ -916,6 +916,13 @@ Built to Tycoon's `prompt-schedule-and-notes.md` and the 4-state mockup.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Notes table on the kit (December 17, 2026)
+Built to Tycoon's Notes Table Kit (`01-notes-default-after.png`, `02-notes-selected-dock.png`). `/visits` and the client's **Notes** tab (renamed from Sessions; `?tab=notes`) both render `VisitsTable` in `visits/visits-table.tsx` + `visits-table.css` (`vt-` classes); `/visits` passes `showClient`.
+- One title row: heading (`.vt-heading`, not `h2` styles), the segmented pill All | Returned | Unsigned with real counts (`scopeCounts`), then the date range (`DateRangePill variant="outline"`), "Filter notes…" (`/` focuses it; it narrows loaded rows, note text included) and Export PDF. There is no NOTE column.
+- Filters and sorts live in the header cells: Client, Caregiver and Service filter on the server (URL, `notes-filter.ts`), Status and EVV filter loaded rows; Date sorts newest/oldest, Hours cycles desc/asc/off. Pay-period group rows read "n notes · x.xh · y units · N returned · N unsigned" (`periodsOf` in `session-table.ts`).
+- STATUS (Returned pill, green-dot Signed, amber Unsigned) and EVV (Synced ✓ / Pending / Sent / Rejected, plus Manual or No clock-out GPS under it) are separate columns. Returned rows carry a 3px amber inset bar; ticked rows are sage. Avatars use `personTone`. Middots are allowed here (Tycoon's kit).
+- Selection never shifts layout: a fixed frosted dock floats over the card's bottom edge (Export PDF / Export CSV / Return / ✕), positioned from the card with a ResizeObserver; Esc clears it unless the reader or a menu is open.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
