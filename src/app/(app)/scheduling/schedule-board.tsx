@@ -7,6 +7,7 @@ import { rescheduleShift, restoreShift, shiftLiveStatus, type LiveInfo } from ".
 import { PointAsk, type Anchor } from "./point-ask";
 import { DayTimeline, WeekGrid, type Pick, type WeekDay } from "./schedule-grid";
 import { ShiftTip, useShiftTip } from "./shift-tip";
+import { ShiftInspector } from "./shift-inspector";
 import type { SchedRow, SchedShift, Suggestion } from "./schedule-types";
 
 /**
@@ -16,7 +17,7 @@ import type { SchedRow, SchedShift, Suggestion } from "./schedule-types";
 export function ScheduleBoard(props: {
   view: "daily" | "weekly";
   group: "staff" | "client";
-  filter: "all" | "open" | "live" | "attention";
+  filter: "all" | "missed" | "live" | "open";
   date: string;
   today: string;
   nowMin: number;
@@ -38,6 +39,8 @@ export function ScheduleBoard(props: {
   const router = useRouter();
   const [picked, setPicked] = useState<{ shift: SchedShift; anchor: Anchor; locked: LiveInfo | null; move?: { startMin: number } } | null>(null);
   // Moves in flight, keyed by shift and by the start the server still reports, so a fresh render drops them.
+  // The card the inspector is open on (Dec 17, 2026): a click opens it; Point & Ask is one step further.
+  const [inspect, setInspect] = useState<{ id: string; el: HTMLElement } | null>(null);
   const [moved, setMoved] = useState<Record<string, { from: string; startMin: number }>>({});
   const [, start] = useTransition();
   const [now, setNow] = useState(props.nowMin);
@@ -60,7 +63,16 @@ export function ScheduleBoard(props: {
   const anchorOf = (el: HTMLElement): Anchor => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
   const onPick = ({ shift, el }: Pick) => {
     if (!props.canManage) { router.push(`/scheduling?shift=${shift.id}`, { scroll: false }); return; }
-    setPicked({ shift, anchor: anchorOf(el), locked: null });
+    setPicked(null);
+    setInspect({ id: shift.id, el });
+  };
+  const inspected = inspect ? shifts.find((x) => x.id === inspect.id) ?? null : null;
+  const openMore = () => {
+    if (!inspect || !inspected) return;
+    const el = inspect.el;
+    setInspect(null);
+    if (inspected.state === "live") { onLiveDrag({ shift: inspected, el }); return; }
+    setPicked({ shift: inspected, anchor: anchorOf(el), locked: null });
   };
   const onLiveDrag = ({ shift, el }: Pick) => {
     const anchor = anchorOf(el);
@@ -116,7 +128,7 @@ export function ScheduleBoard(props: {
           endHour={props.endHour}
           isToday={props.date === props.today}
           nowMin={now}
-          selectedId={picked?.shift.id ?? null}
+          selectedId={picked?.shift.id ?? inspect?.id ?? null}
           canManage={props.canManage}
           onPick={onPick}
           onMove={onMove}
@@ -131,7 +143,7 @@ export function ScheduleBoard(props: {
           shifts={shifts}
           group={props.group}
           nowMin={now}
-          selectedId={picked?.shift.id ?? null}
+          selectedId={picked?.shift.id ?? inspect?.id ?? null}
           canManage={props.canManage}
           composeHref={(row, day) => { const u = new URLSearchParams(props.composeBase.split("?")[1] ?? ""); u.set("row", row); u.set("date", day); return `/scheduling?${u}`; }}
           onPick={onPick}
@@ -140,6 +152,15 @@ export function ScheduleBoard(props: {
         />
       )}
       <ShiftTip tip={tip} nowMin={now} />
+      {inspected && (
+        <ShiftInspector
+          key={inspected.id}
+          shift={inspected}
+          canManage={props.canManage}
+          onClose={() => setInspect(null)}
+          onMore={inspected.state === "upcoming" || inspected.state === "live" ? openMore : null}
+        />
+      )}
       {picked && (
         <PointAsk
           key={picked.shift.id + (picked.locked ? ":lock" : "") + (picked.move ? `:move${picked.move.startMin}` : "")}

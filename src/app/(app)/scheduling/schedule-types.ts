@@ -3,9 +3,26 @@
  * (Dec 12, 2026 redesign). Client-safe: no database, no server-only imports.
  */
 
-import type { ServiceCategory } from "@/lib/hcpcs";
+import type { ServiceCategory, ServiceTone } from "@/lib/hcpcs";
 
 export type ShiftStatus = "scheduled" | "in_progress" | "completed" | "cancelled" | "missed";
+
+/**
+ * What a card shows (Dec 17, 2026, the 4-state mockup): Completed (a past visit with EVV), Missed
+ * (past with no clock-in, or marked missed), Live (clocked in now) and Upcoming (still to come).
+ * Only the first three carry a corner badge; an upcoming shift carries none. Cancelled stays struck.
+ */
+export type CardState = "completed" | "missed" | "live" | "upcoming" | "cancelled";
+
+/** Derives the card state from the stored status, the linked visit and the clock. */
+export function cardState(s: { status: ShiftStatus; visitId: string | null; endIso: string }, nowMs: number): CardState {
+  if (s.status === "cancelled") return "cancelled";
+  if (s.status === "in_progress") return "live";
+  if (s.status === "completed") return "completed";
+  if (s.status === "missed") return s.visitId ? "completed" : "missed";
+  if (Date.parse(s.endIso) <= nowMs) return s.visitId ? "completed" : "missed";
+  return "upcoming";
+}
 
 export interface SchedShift {
   id: string;
@@ -20,9 +37,14 @@ export interface SchedShift {
   personName: string;
   staffId: string;
   staffName: string;
-  /** "IHS w/", "IHS w/o", "Homemaker", "Respite"… never the claim line. */
+  /** "IHS w/o training", "IHS w/ training", "Homemaker"… never the claim line. */
   service: string;
   category: ServiceCategory;
+  /** Service type key from hcpcs.ts: what the Services filter and the card tint follow. */
+  typeId: string;
+  tone: ServiceTone;
+  /** Completed, Missed, Live, Upcoming or Cancelled, as the card draws it. */
+  state: CardState;
   /** Code and modifiers, kept for billing and the Quick Edit drawer. */
   code: string;
   agreementId: string;

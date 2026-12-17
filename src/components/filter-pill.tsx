@@ -90,9 +90,11 @@ export { fmtDateRange };
  * month's edges, and today carries a small sky-blue dot. `hideOutside` leaves the neighbouring
  * months' days blank, so two months side by side never show a date twice.
  */
-export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside, prevClassName }: {
+export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside, prevClassName, maxDate }: {
   ym: string; from: string; to: string; today: string; onPick: (iso: string) => void; onPrev?: () => void; onNext?: () => void;
   hideOutside?: boolean;
+  /** Days after this (yyyy-mm-dd) cannot be picked, and the next-month arrow stops at its month. */
+  maxDate?: string;
   /** Classes on the previous-month button, e.g. to show it only where the left month is hidden. */
   prevClassName?: string;
 }) {
@@ -108,7 +110,10 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside
       <div className="mb-2 grid h-[26px] grid-cols-[26px_1fr_26px] items-center text-[14px] font-semibold text-[#1A1816]">
         {onPrev ? <button type="button" onClick={onPrev} aria-label="Previous month" className={cx(nav, prevClassName)}><ChevronLeft size={14} /></button> : <span />}
         <span className="text-center">{longMonth.format(new Date(utc(first)))}</span>
-        {onNext ? <button type="button" onClick={onNext} aria-label="Next month" className={nav}><ChevronRight size={14} /></button> : <span />}
+        {onNext ? (() => {
+          const stop = Boolean(maxDate && ym >= monthKey(maxDate));
+          return <button type="button" onClick={stop ? undefined : onNext} disabled={stop} aria-disabled={stop || undefined} aria-label="Next month" className={cx(nav, stop && "cursor-not-allowed opacity-30 hover:bg-[#f5f4f0]")}><ChevronRight size={14} /></button>;
+        })() : <span />}
       </div>
       <div className="grid grid-cols-7">
         {DOW.map((d, i) => <div key={i} className="flex h-6 items-center justify-center text-[10px] font-semibold tracking-wider text-[#8C857D]">{d}</div>)}
@@ -120,6 +125,7 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside
           const mid = ranged && !out && d > from && d < to;
           const rowStart = col === 0 || d === first, rowEnd = col === 6 || d === last;
           const isToday = d === today;
+          const future = Boolean(maxDate && d > maxDate);
           return (
             <div key={d} className="relative flex h-[34px] items-center justify-center">
               {mid && <span aria-hidden className={cx("absolute inset-x-0 inset-y-[2px] bg-[#f1f0ec]", rowStart && "left-[2px] rounded-l-full", rowEnd && "right-[2px] rounded-r-full")} />}
@@ -127,12 +133,14 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside
               {ranged && !out && isEnd && !rowStart && <span aria-hidden className="absolute inset-y-[2px] left-0 right-1/2 bg-[#f1f0ec]" />}
               <button
                 type="button"
-                onClick={() => onPick(d)}
-                aria-label={shortDay.format(new Date(utc(d)))}
+                onClick={future ? undefined : () => onPick(d)}
+                disabled={future}
+                aria-disabled={future || undefined}
+                aria-label={`${shortDay.format(new Date(utc(d)))}${future ? ", not available" : ""}`}
                 aria-pressed={!out && end}
                 className={cx(
                   "relative z-[1] flex size-[30px] items-center justify-center rounded-full text-[13px] tabular-nums transition-colors",
-                  !out && end ? "bg-[#1A1816] font-semibold text-white shadow-[0_2px_6px_rgba(15,23,42,0.22)]" : out ? "text-[#c4c4c4] hover:bg-[#f5f4f0]" : "text-[#1A1816] hover:bg-[#EEEEEF]",
+                  future ? "cursor-not-allowed text-[#1A1816] opacity-30" : !out && end ? "bg-[#1A1816] font-semibold text-white shadow-[0_2px_6px_rgba(15,23,42,0.22)]" : out ? "text-[#c4c4c4] hover:bg-[#f5f4f0]" : "text-[#1A1816] hover:bg-[#EEEEEF]",
                 )}
               >
                 {Number(d.slice(8))}
@@ -154,8 +162,10 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside
  * carry whatever query fragment the page understands, so the pill knows nothing about pay periods.
  * No backdrop, no native date input, no OS calendar.
  */
-export function DateRangePill({ label, presets, current, onApply, align = "start" }: {
+export function DateRangePill({ label, presets, current, onApply, align = "start", maxDate }: {
   label: string;
+  /** No day after this can be picked (Notes: today). */
+  maxDate?: string;
   presets: DatePreset[];
   current: { param: string; from: string; to: string };
   onApply: (param: string) => void;
@@ -170,7 +180,8 @@ export function DateRangePill({ label, presets, current, onApply, align = "start
   const [pending, setPending] = useState(false);
   const [picked, setPicked] = useState(false);
   const today = chicagoToday();
-  const anchor = (iso: string) => shiftMonth(monthKey(ISO.test(iso) ? iso : today), -1);
+  // The right-hand month holds the range's end, never a month past the last pickable day.
+  const anchor = (iso: string) => { const end = ISO.test(iso) ? iso : today; return shiftMonth(monthKey(maxDate && end > maxDate ? maxDate : end), -1); };
   const [left, setLeft] = useState(anchor(current.to));
   const reset = () => { setFrom(current.from); setTo(current.to); setPending(false); setPicked(false); setLeft(anchor(current.to)); };
   const pick = (d: string) => {
@@ -194,7 +205,7 @@ export function DateRangePill({ label, presets, current, onApply, align = "start
         <span className="truncate tabular-nums">{text}</span>
         <ChevronDown size={14} aria-hidden className="shrink-0 opacity-60" />
       </PopoverTrigger>
-      <PopoverContent align={align} sideOffset={8} className="w-[584px] max-w-[calc(100vw-24px)] gap-0 rounded-[20px] border-0 bg-white p-5 shadow-[0_28px_64px_-12px_rgba(15,23,42,0.16),0_6px_18px_-4px_rgba(15,23,42,0.06),0_0_0_1px_rgba(15,23,42,0.03)] ring-0">
+      <PopoverContent align={align} sideOffset={8} className="[color-scheme:light] text-[#1A1816] w-[584px] max-w-[calc(100vw-24px)] gap-0 rounded-[20px] border-0 bg-white p-5 shadow-[0_28px_64px_-12px_rgba(15,23,42,0.16),0_6px_18px_-4px_rgba(15,23,42,0.06),0_0_0_1px_rgba(15,23,42,0.03)] ring-0">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           {presets.length > 0 ? (
             <div role="group" aria-label="Presets" className="flex max-w-full gap-0.5 overflow-x-auto rounded-[10px] bg-[#f5f4f0] p-[3px]">
@@ -207,8 +218,8 @@ export function DateRangePill({ label, presets, current, onApply, align = "start
           <div className="text-[13px] font-semibold tabular-nums text-[#1A1816]">{summary}{days > 0 && <span className="ml-2 font-medium text-[#8C857D]">{days}d</span>}</div>
         </div>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-          <div className="hidden sm:block"><Month ym={left} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} hideOutside /></div>
-          <Month ym={shiftMonth(left, 1)} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} prevClassName="sm:invisible" onNext={() => setLeft(shiftMonth(left, 1))} hideOutside />
+          <div className="hidden sm:block"><Month ym={left} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} hideOutside maxDate={maxDate} /></div>
+          <Month ym={shiftMonth(left, 1)} from={from} to={pending ? from : to} today={today} onPick={pick} onPrev={() => setLeft(shiftMonth(left, -1))} prevClassName="sm:invisible" onNext={() => { if (!maxDate || shiftMonth(left, 1) < monthKey(maxDate)) setLeft(shiftMonth(left, 1)); }} hideOutside maxDate={maxDate} />
         </div>
         <div className="mt-4 flex items-center justify-between">
           <button type="button" onClick={() => { setFrom(""); setTo(""); setPending(false); setPicked(true); }} className="rounded-[8px] px-2 py-1 text-[13px] font-medium text-[#68625A] hover:text-[#1A1816]">Clear</button>

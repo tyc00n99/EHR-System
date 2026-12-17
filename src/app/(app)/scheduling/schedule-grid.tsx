@@ -61,8 +61,54 @@ export function CapacityBar({ hours, line, label }: { hours: number; line: numbe
   );
 }
 
-const CAT: Record<string, string> = { ihs: s.ihs, hm: s.hm, respite: s.respite, other: s.other };
-const catClass = (sh: SchedShift) => (sh.open ? s.open : CAT[sh.category] ?? s.other);
+const TONE: Record<string, string> = { lavender: s.tLavender, sky: s.tSky, sand: s.tSand, sage: s.tSage, stone: s.tStone, amber: s.respite, slate: s.other };
+const catClass = (sh: SchedShift) => (sh.open && sh.state === "upcoming" ? s.open : TONE[sh.tone] ?? s.other);
+
+/** "Missed, IHS w/o training": the state leads on a missed card, so it reads without the colour. */
+const serviceLine = (sh: SchedShift) => (sh.state === "missed" ? `Missed, ${sh.service}` : sh.service);
+const stateAria = (sh: SchedShift) => (sh.state === "completed" ? ", completed" : sh.state === "missed" ? ", missed" : sh.state === "live" ? ", live now" : sh.state === "cancelled" ? ", cancelled" : "");
+
+/**
+ * The 16px corner badge: a sage circle with a drawn check for Completed, a red circle with a drawn
+ * cross for Missed, a pulsing sage dot for Live. Upcoming and cancelled carry none. SVG only.
+ */
+export function StateBadge({ state, inline = false }: { state: SchedShift["state"]; inline?: boolean }) {
+  if (state === "completed") {
+    return (
+      <span className={cx(s.badge, inline && s.badgeInline, s.badgeDone)} role="img" aria-label="Completed">
+        <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>
+      </span>
+    );
+  }
+  if (state === "missed") {
+    return (
+      <span className={cx(s.badge, inline && s.badgeInline, s.badgeMissed)} role="img" aria-label="Missed">
+        <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
+      </span>
+    );
+  }
+  if (state === "live") {
+    return (
+      <span className={cx(s.badge, inline && s.badgeInline, s.badgeLive)} role="img" aria-label="Live">
+        <span className={s.liveRing} aria-hidden /><span className={s.liveCore} aria-hidden />
+      </span>
+    );
+  }
+  return null;
+}
+
+/** Flags that are not the state: open, offered, units running out, overtime. Never in the corner. */
+function Flags({ sh }: { sh: SchedShift }) {
+  const ot = otLabel(sh);
+  const items = [
+    sh.open && sh.state === "upcoming" ? <span key="open" className={cx(s.pill, s.pillOpen)}>Open</span> : null,
+    sh.offered != null ? <span key="off" className={cx(s.pill, s.pillOffer)}>{sh.offered} offer{sh.offered === 1 ? "" : "s"}</span> : null,
+    sh.unitsLeft != null && sh.state !== "completed" ? <span key="u" className={cx(s.pill, s.pillUnits)}>{sh.unitsLeft}u left</span> : null,
+    ot ? <span key="ot" className={cx(s.pill, s.pillOt)}>{ot}</span> : null,
+    sh.status === "cancelled" ? <span key="c" className={cx(s.pill, s.pillCancelled)}>Cancelled</span> : null,
+  ].filter(Boolean);
+  return items.length ? <span className={s.flags}>{items}</span> : null;
+}
 
 /** Greedy lanes for overlapping shifts in one row. */
 function lanes(list: SchedShift[]) {
@@ -80,7 +126,7 @@ function lanes(list: SchedShift[]) {
 /** Apple-style resistance: the further past the edge, the less it gives. */
 const rubber = (x: number, d = 110) => Math.sign(x) * (1 - 1 / ((Math.abs(x) * 0.55) / d + 1)) * d;
 
-const ROW_LANE = 58;
+const ROW_LANE = 68;
 
 export function DayTimeline({
   rows, shifts, group, filter, startHour, endHour, isToday, nowMin, selectedId, canManage, onPick, onMove, onLiveDrag, tip, weeklyLine,
@@ -89,7 +135,7 @@ export function DayTimeline({
   rows: SchedRow[];
   shifts: SchedShift[];
   group: "staff" | "client";
-  filter: "all" | "open" | "live" | "attention";
+  filter: "all" | "missed" | "live" | "open";
   startHour: number;
   endHour: number;
   isToday: boolean;
@@ -134,7 +180,7 @@ export function DayTimeline({
 
         {lanesRows.length === 0 && (
           <p className="px-6 py-16 text-center text-[14px] text-[#68625a]">
-            {filter === "live" ? "Nobody is clocked in right now." : filter === "open" ? "Every shift has a DSP." : "Nothing scheduled for this day."}
+            {filter === "live" ? "Nobody is clocked in right now." : filter === "missed" ? "No missed visits on this day." : filter === "open" ? "Every shift has a DSP." : "Nothing scheduled for this day."}
           </p>
         )}
 
@@ -268,27 +314,26 @@ function DayCard({ shift, title, left, width, top, span, minStart, maxEnd, selec
       data-selected={selected}
       data-dragging={dragging}
       data-cancelled={shift.status === "cancelled"}
-      data-pill={shift.offered != null || shift.unitsLeft != null || otLabel(shift) != null}
+      data-state={shift.state}
+      data-badge={shift.state !== "upcoming" && shift.state !== "cancelled"}
       onPointerDown={onDown}
       onPointerMove={onMoveEv}
       onPointerUp={(e) => { suppress.current = Boolean(drag.current?.moved); onUp(e); }}
       onPointerCancel={() => { drag.current = null; setDx(0); setPreview(null); }}
       onClick={() => { if (suppress.current) { suppress.current = false; return; } onClick(); }}
-      onMouseEnter={(e) => { if (shift.status === "completed" && shift.visitId) prefetchNoteBytes(shift.visitId); if (!dragging) tip.enter(shift, e.currentTarget, title); }}
+      onMouseEnter={(e) => { if (shift.visitId) prefetchNoteBytes(shift.visitId); if (!dragging) tip.enter(shift, e.currentTarget, title); }}
       onMouseLeave={tip.leave}
       onFocus={(e) => tip.enter(shift, e.currentTarget, title)}
       onBlur={tip.leave}
-      aria-label={`${title}, ${fmtRange(shift.startMin, shift.endMin)}, ${shift.service}${shift.live ? ", live EVV" : ""}${shift.open ? ", needs a DSP" : ""}${shift.unitsLeft != null ? `, ${shift.unitsLeft} units left` : ""}${shift.offered != null ? `, offered to ${shift.offered}` : ""}${otAria(shift)}`}
+      aria-label={`${title}, ${fmtRange(shift.startMin, shift.endMin)}, ${shift.service}${stateAria(shift)}${shift.open ? ", needs a DSP" : ""}${shift.unitsLeft != null ? `, ${shift.unitsLeft} units left` : ""}${shift.offered != null ? `, offered to ${shift.offered}` : ""}${otAria(shift)}`}
       className={cx(s.card, catClass(shift))}
       style={{ left: `${left}%`, width: `calc(${Math.max(width, 2)}% - 4px)`, top, height: ROW_LANE - 8, transform: dx ? `translateX(${dx}px)` : undefined, transition: dragging ? "none" : undefined }}
     >
       {preview != null && <span className={s.dragPill}>{fmtRange(preview, preview + len)}</span>}
+      <StateBadge state={shift.state} />
+      <span className={s.stTop}><span className={s.stTime}>{fmtRange(shift.startMin, shift.endMin)}</span></span>
       <span className={s.cardTitle}>{title}</span>
-      <span className={s.cardMeta}>{fmtRange(shift.startMin, shift.endMin)}, {shift.service}</span>
-      {shift.offered != null ? <span className={cx(s.cornerPill, s.offerPill)}>Offered ({shift.offered})</span>
-        : otLabel(shift) ? <span className={cx(s.cornerPill, s.otPill)}>{otLabel(shift)}</span>
-        : shift.unitsLeft != null ? <span className={cx(s.cornerPill, s.unitsPill)}>{shift.unitsLeft}u left</span>
-        : shift.live ? <span className={s.live} aria-hidden /> : null}
+      <span className={cx(s.cardMeta, s.svcLine)}>{serviceLine(shift)}</span>
     </button>
   );
 }
@@ -304,21 +349,6 @@ function CarIcon() {
 /* ------------------------------------------------------------------ Week */
 
 export interface WeekDay { date: string; weekday: string; day: number; dow: number; today: boolean; dayHref: string }
-
-/** The status pill on a week card: one short word or count, never wrapped. */
-function StatusPill({ sh, nowMin }: { sh: SchedShift; nowMin: number }) {
-  if (sh.live) {
-    const el = sh.liveSinceMin != null ? fmtElapsed((nowMin - sh.liveSinceMin + 1440) % 1440) : "Live";
-    return <span className={cx(s.pill, s.pillLive)}>{el}</span>;
-  }
-  if (sh.status === "completed") return <span className={cx(s.pill, s.pillDone)}>Done</span>;
-  if (sh.status === "missed") return <span className={cx(s.pill, s.pillMissed)}>Missed</span>;
-  if (sh.status === "cancelled") return <span className={cx(s.pill, s.pillCancelled)}>Cancelled</span>;
-  if (sh.open) return <span className={cx(s.pill, s.pillOpen)}>Open</span>;
-  if (sh.offered != null) return <span className={cx(s.pill, s.pillOffer)}>{sh.offered} offer{sh.offered === 1 ? "" : "s"}</span>;
-  if (sh.unitsLeft != null) return <span className={cx(s.pill, s.pillUnits)}>{sh.unitsLeft}u left</span>;
-  return null;
-}
 
 export function WeekGrid({ days, rows, shifts, group, nowMin, selectedId, canManage, composeHref, onPick, tip, weeklyLine }: {
   weeklyLine: number;
@@ -413,26 +443,30 @@ export function WeekGrid({ days, rows, shifts, group, nowMin, selectedId, canMan
 }
 
 function WeekCard({ shift: sh, title, nowMin, selected, onPick, tip }: { shift: SchedShift; title: string; nowMin: number; selected: boolean; onPick: (p: Pick) => void; tip: TipHandlers }) {
+  const liveFor = sh.state === "live" && sh.liveSinceMin != null ? fmtElapsed((nowMin - sh.liveSinceMin + 1440) % 1440) : null;
   return (
     <button
       type="button"
       data-selected={selected}
       data-cancelled={sh.status === "cancelled"}
+      data-state={sh.state}
+      data-badge={sh.state !== "upcoming" && sh.state !== "cancelled"}
       onClick={(e) => { tip.leave(); onPick({ shift: sh, el: e.currentTarget }); }}
-      onMouseEnter={(e) => { if (sh.status === "completed" && sh.visitId) prefetchNoteBytes(sh.visitId); tip.enter(sh, e.currentTarget, title); }}
+      onMouseEnter={(e) => { if (sh.visitId) prefetchNoteBytes(sh.visitId); tip.enter(sh, e.currentTarget, title); }}
       onMouseLeave={tip.leave}
       onFocus={(e) => tip.enter(sh, e.currentTarget, title)}
       onBlur={tip.leave}
-      aria-label={`${title}, ${fmtSpan(sh.startMin, sh.endMin)}, ${sh.service}${sh.live ? ", live EVV" : ""}${sh.open ? ", needs a DSP" : ""}${sh.status === "missed" ? ", missed" : ""}${sh.unitsLeft != null ? `, ${sh.unitsLeft} units left` : ""}${sh.offered != null ? `, offered to ${sh.offered}` : ""}${otAria(sh)}`}
+      aria-label={`${title}, ${fmtSpan(sh.startMin, sh.endMin)}, ${sh.service}${stateAria(sh)}${sh.open ? ", needs a DSP" : ""}${sh.unitsLeft != null ? `, ${sh.unitsLeft} units left` : ""}${sh.offered != null ? `, offered to ${sh.offered}` : ""}${otAria(sh)}`}
       className={cx(s.card, s.wcard, catClass(sh))}
     >
+      <StateBadge state={sh.state} />
       <span className={s.wcardTop}>
         <span className={s.wtime}>{fmtSpan(sh.startMin, sh.endMin)}</span>
-        <StatusPill sh={sh} nowMin={nowMin} />
+        {sh.state === "live" && <span className={s.liveLabel}>Live{liveFor ? `, ${liveFor}` : ""}</span>}
       </span>
       <span className={s.cardTitle}>{title}</span>
-      <span className={s.cardMeta}>{sh.service}</span>
-      {otLabel(sh) && <span className={cx(s.pill, s.pillOt, s.wcardOt)}>{otLabel(sh)}</span>}
+      <span className={cx(s.cardMeta, s.clamp2, s.svcLine)} title={serviceLine(sh)}>{serviceLine(sh)}</span>
+      <Flags sh={sh} />
     </button>
   );
 }
