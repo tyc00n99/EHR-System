@@ -6,12 +6,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: "#ffffff" };
+export const viewport: Viewport = { themeColor: "#ffffff", viewportFit: "cover" };
 
 export default function OnboardLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="min-h-dvh bg-white text-[#1A1816] antialiased">
-      <div className="mx-auto w-full max-w-[480px] px-5 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))]">{children}</div>
-    </main>
-  );
+  return <div className="min-h-dvh bg-white text-[#1A1816] antialiased">{children}</div>;
 }

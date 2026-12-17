@@ -43,7 +43,7 @@ test("rounded QR: real matrix, three squircle eyes, rounded dots, nothing in the
   assert.equal((svg.match(/<rect/g) ?? []).length, 1 + 3 + centres.length + dark); // background, pupils, alignment centres, the dots
 });
 
-const row = (over: Partial<StripRow>): StripRow => ({ name: "Fatima Nur", status: "started", done: { id: true, credentials: false, ack: false, pay: false }, ...over });
+const row = (over: Partial<StripRow>): StripRow => ({ name: "Fatima Nur", status: "started", done: { about: true, availability: false, documents: false, sign: false }, ...over });
 
 test("strip: zero in progress", () => {
   const html = renderToStaticMarkup(createElement(StripSummary, { rows: [] }));
@@ -59,7 +59,7 @@ test("strip: zero in progress", () => {
 });
 
 test("strip: N in progress with Review N, one Scan to join, no Copy link", () => {
-  const rows = [row({}), row({ name: "Abdi Warsame", status: "waiting", done: { id: false, credentials: false, ack: false, pay: false } })];
+  const rows = [row({}), row({ name: "Abdi Warsame", status: "waiting", done: { about: false, availability: false, documents: false, sign: false } })];
   const html = renderToStaticMarkup(createElement(StripSummary, { rows }));
   assert.match(html, /2 in progress/);
   assert.match(html, /Fatima Nur \(25%\), Abdi Warsame \(0%\)/);
@@ -74,7 +74,7 @@ test("strip: N in progress with Review N, one Scan to join, no Copy link", () =>
 });
 
 test("row progress and contact parsing", () => {
-  assert.deepEqual(rowProgress(row({})), { pct: 25, step: "On NETStudy and credentials" });
+  assert.deepEqual(rowProgress(row({})), { pct: 25, step: "On Availability" });
   assert.deepEqual(rowProgress(row({ status: "submitted" })), { pct: 100, step: "Ready to approve" });
   assert.equal(rowProgress(row({ status: "waiting" })).pct, 0);
   assert.equal(stripSummary([1, 2, 3, 4].map((n) => row({ name: `P${n}` }))).preview, "P1 (25%), P2 (25%), P3 (25%), 1 more");

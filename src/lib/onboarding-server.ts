@@ -4,6 +4,9 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { runAsSystem } from "@/db/tenant";
 import { linkState, type LinkState } from "@/lib/onboarding";
+import {
+  APPLICATION_STEPS, defaultWeek, emptyDraft, emptyResidence, idKindsPresent, type ApplicationDraft, type ApplicationStep, type IdKind,
+} from "@/lib/onboarding-application";
 
 /**
  * Caregiver self-onboarding, server side (Dec 14, 2026). Tokens are 32 random bytes in the URL and
@@ -63,9 +66,8 @@ export interface PipelineRow {
   linkId: string;
   kind: "personal" | "kiosk";
   name: string;
-  language: string | null;
   status: "waiting" | "started" | "submitted";
-  done: { id: boolean; credentials: boolean; ack: boolean; pay: boolean };
+  done: Record<ApplicationStep, boolean>;
   expiresAt: string;
   openedAt: string | null;
   submittedAt: string | null;
@@ -94,22 +96,22 @@ export async function onboardingPipeline(now = new Date()): Promise<OnboardingPi
   for (const l of links) {
     const active = linkState(l, now) === "active";
     const mine = packets.filter((p) => p.linkId === l.id && (p.status === "started" || p.status === "submitted"));
-    // A kiosk scan that never got past the language screen is not worth a row.
+    // A kiosk scan that never got a name typed in is not worth a row.
     for (const p of mine) {
       if (p.status === "started" && !active) continue;
-      if (l.kind === "kiosk" && p.status === "started" && !p.firstName && !p.idDoneAt) continue;
+      if (l.kind === "kiosk" && p.status === "started" && !p.firstName && !p.aboutDoneAt && !p.idDoneAt) continue;
       rows.push({
         packetId: p.id, linkId: l.id, kind: l.kind === "kiosk" ? "kiosk" : "personal",
         name: [p.firstName, p.lastName].filter(Boolean).join(" ") || l.inviteeName || "New caregiver",
-        language: p.language ?? l.language, status: p.status === "submitted" ? "submitted" : "started",
-        done: { id: !!p.idDoneAt, credentials: !!p.credentialsDoneAt, ack: !!p.ackSignedAt, pay: !!p.payDoneAt },
+        status: p.status === "submitted" ? "submitted" : "started",
+        done: applicationDone(p),
         expiresAt: l.expiresAt.toISOString(), openedAt: iso(p.openedAt), submittedAt: iso(p.submittedAt), createdAt: p.createdAt.toISOString(),
       });
     }
     if (l.kind === "personal" && mine.length === 0 && active && !packets.some((p) => p.linkId === l.id)) {
       rows.push({
-        packetId: null, linkId: l.id, kind: "personal", name: l.inviteeName || "Invite sent", language: l.language, status: "waiting",
-        done: { id: false, credentials: false, ack: false, pay: false },
+        packetId: null, linkId: l.id, kind: "personal", name: l.inviteeName || "Invite sent", status: "waiting",
+        done: { about: false, availability: false, documents: false, sign: false },
         expiresAt: l.expiresAt.toISOString(), openedAt: null, submittedAt: null, createdAt: l.createdAt.toISOString(),
       });
     }
@@ -124,16 +126,44 @@ export async function onboardingPipeline(now = new Date()): Promise<OnboardingPi
   };
 }
 
-/** What the phone page may show back: the caregiver's own answers, never a full SSN or account. */
-export function packetView(p: typeof schema.staffOnboardingPackets.$inferSelect) {
+type Packet = typeof schema.staffOnboardingPackets.$inferSelect;
+
+/**
+ * The four steps, done or not. A packet from the first flow (form version 1) maps its old steps
+ * onto the new ones so packets already in the pipeline still read right.
+ */
+export function applicationDone(p: Packet): Record<ApplicationStep, boolean> {
+  if (p.formVersion < 2) {
+    return { about: !!p.idDoneAt, availability: !!p.credentialsDoneAt, documents: !!p.ackSignedAt, sign: !!p.payDoneAt };
+  }
+  return { about: !!p.aboutDoneAt, availability: !!p.availabilityDoneAt, documents: !!p.documentsDoneAt, sign: !!p.signedAt };
+}
+
+export const applicationComplete = (p: Packet) => APPLICATION_STEPS.every((s) => applicationDone(p)[s]);
+
+/** The applicant's answers as the form holds them. */
+export function draftFromPacket(p: Packet): ApplicationDraft {
+  const blank = emptyDraft();
+  const week = p.weeklyAvailability && p.weeklyAvailability.length === 7 ? p.weeklyAvailability : defaultWeek();
   return {
-    language: p.language, firstName: p.firstName ?? "", lastName: p.lastName ?? "", dob: p.dob ?? "", gender: p.gender ?? "",
-    address1: p.address1 ?? "", city: p.city ?? "", state: p.state ?? "MN", zip: p.zip ?? "", phone: p.phone ?? "", email: p.email ?? "",
-    hasId: !!p.idFilePath, files: p.files.map((f) => ({ path: f.path, label: f.label, kind: f.kind })), netstudySubmittedOn: p.netstudySubmittedOn ?? "",
-    ackTranslation: p.ackTranslation, ackSignedName: p.ackSignedName,
-    ssnLast4: p.ssnLast4, w4: p.w4, bankRoutingLast4: p.bankRouting?.slice(-4) ?? null, bankAccountLast4: p.bankAccountLast4, bankAccountType: p.bankAccountType,
-    done: { id: !!p.idDoneAt, credentials: !!p.credentialsDoneAt, ack: !!p.ackSignedAt, pay: !!p.payDoneAt },
-    submitted: p.status !== "started",
+    firstName: p.firstName ?? "", lastName: p.lastName ?? "", dob: p.dob ?? "", phone: p.phone ?? "", email: p.email ?? "",
+    address1: p.address1 ?? "", city: p.city ?? "", zip: p.zip ?? "",
+    earliestStartDate: p.earliestStartDate ?? "", targetHours: p.targetHours ?? "", weeklyAvailability: week,
+    hasValidLicenseAndVehicle: !!p.hasValidLicenseAndVehicle, umpiOrNpi: p.umpiOrNpi ?? "",
+    knownByOtherName: p.knownByOtherName ?? null, otherNames: p.otherNames.length ? p.otherNames : blank.otherNames,
+    livedOutOfState5Yrs: p.livedOutOfState5Yrs ?? null, priorStateResidences: p.priorStateResidences.length ? p.priorStateResidences : [emptyResidence()],
+    bgStudyConsent: p.bgStudyConsent,
   };
+}
+
+/**
+ * What the phone page may show back: the applicant's own answers and the names of the files they
+ * uploaded. Never a file's bytes or path, and never the signature image.
+ */
+export function packetView(p: Packet) {
+  const ids = idKindsPresent(p.idDocuments);
+  const idFiles: Partial<Record<IdKind, { fileName: string }>> = {};
+  for (const k of ids) idFiles[k] = { fileName: p.idDocuments[k]!.fileName };
+  return { draft: draftFromPacket(p), idFiles, done: applicationDone(p), submitted: p.status !== "started" };
 }
 export type PacketView = ReturnType<typeof packetView>;
