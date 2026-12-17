@@ -73,3 +73,26 @@ export function rangeParamFor(kind: RangeKind, r: VisitRange): string {
   if (kind === "month") return `month=${monthOf(r.from)}`;
   return `from=${r.from}&to=${r.to}`;
 }
+
+/**
+ * Notes never look into the future (Dec 17, 2026): a range ending after today ends today, and a
+ * range that starts after today falls back to the current pay period, cut at today. A pay period,
+ * week or month keeps its own parameter (the arrows still step by that unit); a custom range is
+ * rewritten, so a hand-edited `to=2027-01-01` reads back as today.
+ */
+export function clampVisitRange(r: VisitRange, rules: PayRule[] = DEFAULT_PAY_RULES, today = chicagoDate(new Date())): VisitRange {
+  if (r.from > today) return clampVisitRange(resolveVisitRange({}, rules, today), rules, today);
+  if (r.to <= today) return r;
+  const to = today;
+  const custom = r.kind === "custom";
+  return {
+    ...r, to, end: dayEnd(to),
+    label: r.kind === "month" ? r.label : spanLabel(r.from, to),
+    ...(custom ? { param: `from=${r.from}&to=${to}`, current: `from=${r.from}&to=${to}`, slug: `${r.from}_${to}` } : {}),
+    isCurrent: true,
+    next: undefined,
+  };
+}
+
+/** True when `iso` (yyyy-mm-dd) is after today in Chicago. */
+export const isFutureDay = (iso: string, today = chicagoDate(new Date())) => iso > today;

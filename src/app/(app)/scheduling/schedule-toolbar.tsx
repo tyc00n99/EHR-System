@@ -8,33 +8,35 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { cx } from "@/components/kit";
-import { FilterMenu } from "@/components/filter-menu";
+import { MultiSelectPopover } from "@/components/multi-select-popover";
 import s from "./schedule.module.css";
 
 /**
- * The schedule's header (Dec 14, 2026, Tycoon's "10 of 10" references, on top of the Dec 12 Point
- * & Ask header). Row one: the title, an amber "N attention items" shortcut, Settings and Schedule
- * visit. Row two: Clients | Team, the date group (arrows, Today, the range), Day | Week, then the
- * Service and Status menus and the filter box. Everything is the URL; ← → and T move the dates at
- * once (no transition on keyboard navigation), "/" focuses the filter.
+ * The schedule's header (Dec 17, 2026, Tycoon's four-state mockup, on top of the Dec 14 "10 of 10"
+ * header). Row one: the title, Settings and Schedule visit. Row two: Clients | Team, the date group
+ * (arrows, Today, the range), Day | Week, the overtime line, then Missed (N) and Live (N) toggle
+ * pills, the Services multi-select and the filter box. Everything is the URL; ← → and T move the
+ * dates at once (no transition on keyboard navigation), "/" focuses the filter.
  */
+
+export interface ServiceOption { value: string; label: string; code: string; count: number }
 
 export interface HeaderState {
   view: "daily" | "weekly";
   group: "staff" | "client";
-  filter: "all" | "open" | "live" | "attention";
-  svc: "" | "ihs" | "hm" | "respite" | "other";
+  filter: "all" | "missed" | "live" | "open";
+  /** Service type ids chosen in the Services list (empty = all). */
+  services: string[];
+  serviceOptions: ServiceOption[];
   q: string;
   title: string;
   prev: string;
   next: string;
   today: string;
-  links: Record<"daily" | "weekly" | "staff" | "client" | "all" | "open" | "live" | "attention", string>;
-  svcLinks: Record<"" | "ihs" | "hm" | "respite" | "other", string>;
+  links: Record<"daily" | "weekly" | "staff" | "client" | "all" | "missed" | "live", string>;
   compose: string;
-  openCount: number;
+  missedCount: number;
   liveCount: number;
-  attentionCount: number;
   /** The workweek's overtime, for people who manage the schedule. */
   ot: OtHeader | null;
   /** yyyy-mm-dd the workweek on screen starts. */
@@ -49,7 +51,7 @@ export function ScheduleHeader({ state, canManage }: { state: HeaderState; canMa
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-      if (document.querySelector("[role=dialog], [role=menu]")) return;
+      if (document.querySelector("[role=dialog], [role=menu], [role=listbox]")) return;
       const to = e.key === "ArrowLeft" ? state.prev : e.key === "ArrowRight" ? state.next : e.key === "t" || e.key === "T" ? state.today : null;
       if (!to) return;
       e.preventDefault();
@@ -59,30 +61,30 @@ export function ScheduleHeader({ state, canManage }: { state: HeaderState; canMa
     return () => document.removeEventListener("keydown", onKey);
   }, [router, state.prev, state.next, state.today]);
 
-  const statusOptions = [
-    { value: "all", label: "All visits" },
-    { value: "attention", label: "Needs attention", hint: String(state.attentionCount) },
-    { value: "open", label: "Open shifts", hint: String(state.openCount) },
-    { value: "live", label: "Live now", hint: String(state.liveCount) },
-  ];
-  const svcOptions = [
-    { value: "", label: "All services" },
-    { value: "ihs", label: "IHS" },
-    { value: "hm", label: "Homemaker" },
-    { value: "respite", label: "Respite and ICLS" },
-    { value: "other", label: "Other services" },
-  ];
+  // The Services list applies each tick at once and stays open; the URL is the state.
+  const [picked, setPicked] = useState<{ from: string; to: string[] } | null>(null);
+  const key = state.services.join(",");
+  const chosen = picked && picked.from === key ? picked.to : state.services;
+  const setServices = (next: string[]) => {
+    setPicked({ from: key, to: next });
+    const u = new URL(window.location.href);
+    if (next.length) u.searchParams.set("services", next.join(",")); else u.searchParams.delete("services");
+    u.searchParams.delete("svc");
+    router.replace(`${u.pathname}${u.search}`, { scroll: false });
+  };
+  const svcLabel = chosen.length === 0
+    ? "Services: All"
+    : chosen.length === 1
+      ? state.serviceOptions.find((o) => o.value === chosen[0])?.label ?? "1 service"
+      : `Services: ${chosen.length} selected`;
+
+  const missedOn = state.filter === "missed";
+  const liveOn = state.filter === "live";
 
   return (
     <div className="shrink-0 px-1 pb-4 pt-1">
       <div className="flex flex-wrap items-center gap-2.5 pb-5">
         <h1 className={cx(s.title, "mr-auto")}>Schedule</h1>
-        {state.attentionCount > 0 && (
-          <Link href={state.filter === "attention" ? state.links.all : state.links.attention} scroll={false} aria-pressed={state.filter === "attention"} className={cx(s.press, s.attention)}>
-            <span className={s.attentionDot} aria-hidden />
-            {state.attentionCount} attention item{state.attentionCount === 1 ? "" : "s"}
-          </Link>
-        )}
         {canManage && <Link href="/scheduling/settings" className={cx(s.press, s.btnLine)}>Settings</Link>}
         {canManage && (
           <Link href={state.compose} scroll={false} className={cx(s.press, s.btnGreen)}><Icon.plus size={16} />Schedule visit</Link>
@@ -99,9 +101,41 @@ export function ScheduleHeader({ state, canManage }: { state: HeaderState; canMa
         </div>
         <Seg label="View" items={[{ key: "daily", label: "Day", href: state.links.daily }, { key: "weekly", label: "Week", href: state.links.weekly }]} active={state.view} />
         {state.ot && <OtStatus ot={state.ot} week={state.week} />}
-        <div className="ml-auto flex flex-wrap items-center gap-2.5">
-          <FilterMenu aria-label="Service" value={state.svc} options={svcOptions} align="end" onChange={(v) => router.push(state.svcLinks[v as HeaderState["svc"]], { scroll: false })} className={cx(s.press, s.menuBtn)} />
-          <FilterMenu aria-label="Status" value={state.filter} options={statusOptions} align="end" onChange={(v) => router.push(state.links[v as HeaderState["filter"]], { scroll: false })} className={cx(s.press, s.menuBtn)} />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Link
+            href={missedOn ? state.links.all : state.links.missed}
+            scroll={false}
+            aria-pressed={missedOn}
+            className={cx(s.press, s.togglePill)}
+            data-tone="missed"
+          >
+            <span className={s.toggleDot} aria-hidden />
+            Missed ({state.missedCount})
+          </Link>
+          <Link
+            href={liveOn ? state.links.all : state.links.live}
+            scroll={false}
+            aria-pressed={liveOn}
+            className={cx(s.press, s.togglePill)}
+            data-tone="live"
+          >
+            <span className={s.toggleDot} aria-hidden />
+            Live ({state.liveCount})
+          </Link>
+          <MultiSelectPopover
+            heading="Services"
+            align="end"
+            width={320}
+            value={chosen}
+            onChange={setServices}
+            options={state.serviceOptions.map((o) => ({ value: o.value, label: o.label, meta: o.code }))}
+            trigger={
+              <button type="button" className={cx(s.press, s.menuBtn)} data-active={chosen.length > 0 || undefined}>
+                <span className="max-w-[220px] truncate">{svcLabel}</span>
+                <Icon.chevronDown size={14} />
+              </button>
+            }
+          />
           <Search value={state.q} placeholder={state.group === "client" ? "Filter clients..." : "Filter team..."} />
         </div>
       </div>
