@@ -13,12 +13,13 @@ import {
   DirectoryToolbar,
   type FilterOption,
   InlineFilters,
+  PeopleChips,
   PersonAvatar,
-  PersonChips,
   RowActions,
   rowButton,
   SoftPill,
   SortableTable,
+  UnitMeter,
 } from "@/components/directory/directory-ui";
 import { cn } from "@/lib/utils";
 import { fmtMoney } from "@/lib/format";
@@ -27,9 +28,11 @@ import { setClientCode } from "./actions";
 /**
  * The client directory (Dec 13, 2026), the sibling of Team: the same toolbar and table from
  * `directory-ui`. Each row says what a coordinator needs before opening the chart: the service and
- * how much of the authorization is burned, who is on the care team (named chips in each
- * caregiver's signature colour, the same colour they wear on Team), and the one thing holding the
- * client up. Row actions stay out of the way until the row is hovered or focused.
+ * how much of the authorization is burned, who is on the care team (the same stacked monograms
+ * Team uses for a caseload, in each caregiver's signature colour), and the one thing holding the
+ * client up. Columns run Client, PMI, Care team, Authorizations, Status (Dec 17, 2026) so the
+ * authorization meter sits in the same lane as Team's compliance meter. Row actions stay out of
+ * the way until the row is hovered or focused.
  */
 
 export type ClientStatus = "intake" | "active" | "discharged";
@@ -43,7 +46,7 @@ export interface ClientRow {
   county: string;
   service: { label: string; code: string } | null;
   auth: { left: number; authorized: number; low: boolean; endDate: string } | null;
-  dsps: { id: string; name: string; oriented: boolean }[];
+  dsps: { id: string; name: string; role: string | null; oriented: boolean }[];
   unoriented: number;
   holds: { n: number; cents: number } | null;
   live: boolean;
@@ -58,14 +61,14 @@ const NUM = "[font-variant-numeric:tabular-nums]";
 
 /** Share of the authorization left, 0 to 1. */
 const share = (a: NonNullable<ClientRow["auth"]>) => a.left / Math.max(1, a.authorized);
-/** Red under 4 units or at 15% or less; amber at 25% or less. */
-const burnTone = (a: NonNullable<ClientRow["auth"]>) => (a.left < 4 || share(a) <= 0.15 ? "danger" : share(a) <= 0.25 ? "warn" : "ok");
+/** Red under 4 units or at 15% or less; amber (low runway) at 30% or less. */
+const burnTone = (a: NonNullable<ClientRow["auth"]>) => (a.left < 4 || share(a) <= 0.15 ? "danger" : share(a) <= 0.3 ? "warn" : "ok");
 
 /** Needs attention: not discharged, and no active authorization, a low one, someone not oriented, or no signing code. */
 export const needsAttention = (r: ClientRow) =>
   r.status !== "discharged" && (!r.auth || r.auth.low || r.unoriented > 0 || r.noCode);
 
-const thru = (iso: string) => `Thru ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(`${iso}T12:00:00Z`))}`;
+const thru = (iso: string) => `thru ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(`${iso}T12:00:00Z`))}`;
 
 export function ClientsTable({ title, rows: initialRows, canAdd, canSchedule = false }: { title: string; rows: ClientRow[]; canAdd: boolean; canSchedule?: boolean }) {
   const router = useRouter();
@@ -94,7 +97,7 @@ export function ClientsTable({ title, rows: initialRows, canAdd, canSchedule = f
       {
         accessorKey: "name",
         header: "Client",
-        meta: { width: "22%" } satisfies DirectoryColumnMeta,
+        meta: { width: "26%" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
           const sub = [r.waiver, r.county && `${r.county} County`].filter(Boolean).join(", ");
@@ -112,29 +115,22 @@ export function ClientsTable({ title, rows: initialRows, canAdd, canSchedule = f
       {
         accessorKey: "pmi",
         header: "PMI",
-        meta: { width: "10%", hideBelow: "md" } satisfies DirectoryColumnMeta,
+        meta: { width: "9%", hideBelow: "md" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => <span className={cn(NUM, "text-[14px] text-[#1A1816]")}>{row.original.pmi}</span>,
-      },
-      {
-        id: "auth",
-        accessorFn: (r) => (r.auth ? share(r.auth) : -1),
-        header: "Authorizations",
-        meta: { width: "22%" } satisfies DirectoryColumnMeta,
-        cell: ({ row }) => <AuthCell r={row.original} />,
       },
       {
         id: "team",
         accessorFn: (r) => r.dsps.length,
         header: "Care team",
         enableSorting: false,
-        meta: { width: "20%", hideBelow: "lg" } satisfies DirectoryColumnMeta,
+        meta: { width: "17%", hideBelow: "md" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
           return (
-            <div>
-              <PersonChips people={r.dsps.map((d) => ({ id: d.id, name: d.name, warning: !d.oriented }))} />
+            <div className="min-w-0">
+              <PeopleChips heading="Assigned care team" people={r.dsps.map((d) => ({ id: d.id, name: d.name, detail: d.role, warning: !d.oriented }))} />
               {r.unoriented > 0 && (
-                <span className={cn(NUM, "mt-1 block text-[12px] font-medium text-[#B45309]")}>
+                <span className={cn(NUM, "mt-1 block text-[12px] font-medium text-[#9A5B13]")}>
                   {r.unoriented} orientation{r.unoriented === 1 ? "" : "s"} pending
                 </span>
               )}
@@ -143,11 +139,18 @@ export function ClientsTable({ title, rows: initialRows, canAdd, canSchedule = f
         },
       },
       {
+        id: "auth",
+        accessorFn: (r) => (r.auth ? share(r.auth) : -1),
+        header: "Authorizations",
+        meta: { width: "24%" } satisfies DirectoryColumnMeta,
+        cell: ({ row }) => <AuthCell r={row.original} />,
+      },
+      {
         id: "status",
         accessorFn: (r) => r.status,
         header: "Status",
         enableSorting: false,
-        meta: { width: "14%" } satisfies DirectoryColumnMeta,
+        meta: { width: "16%" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => <StatusCell r={row.original} />,
       },
       {
@@ -215,26 +218,24 @@ export function ClientsTable({ title, rows: initialRows, canAdd, canSchedule = f
 }
 
 function AuthCell({ r }: { r: ClientRow }) {
-  if (!r.auth) return <span className="text-[13px] font-medium text-[#B91C1C]">No active authorization</span>;
+  if (!r.auth) return <span className="text-[13px] font-medium text-[#A62B2B]">No active authorization</span>;
   const tone = burnTone(r.auth);
   const pct = Math.round(share(r.auth) * 100);
   const empty = r.auth.left === 0;
-  const color = tone === "danger" ? "#B91C1C" : tone === "warn" ? "#B45309" : "#231F1D";
+  const badge = empty ? "Exhausted" : tone === "warn" ? `Low (${pct}%)` : `${pct}% left`;
+  const left = r.auth.left.toLocaleString("en-US");
+  const authorized = r.auth.authorized.toLocaleString("en-US");
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 space-y-[5px]">
       <div className="flex min-w-0 items-center gap-[7px]">
-        {r.service && (
-          <span title={r.service.code} className="truncate rounded-[6px] border border-[#EAE6E1] bg-[#F4F1EC] px-[7px] py-[2px] text-[12px] font-medium text-[#1A1816]">
-            {r.service.label}
-          </span>
-        )}
-        <span className={cn(NUM, "shrink-0 whitespace-nowrap text-[13px] font-semibold text-[#1A1816]")}>{thru(r.auth.endDate)}</span>
+        <span title={r.service?.code} className="min-w-0 truncate text-[13px] font-semibold text-[#1A1816]">
+          {r.service?.label ?? "Authorization"}
+        </span>
+        <SoftPill tone={empty ? "danger" : tone} className="shrink-0">{badge}</SoftPill>
       </div>
-      <div className="mb-1 mt-[7px] h-1 w-full max-w-[186px] overflow-hidden rounded-full bg-[#E5E0D9]">
-        <div className="h-full rounded-full" style={empty ? { width: "100%", backgroundColor: "#FCA5A5" } : { width: `${Math.max(2, pct)}%`, backgroundColor: color }} />
-      </div>
-      <span className={cn(NUM, "block whitespace-nowrap text-[12.5px]", tone === "danger" ? "font-medium text-[#B91C1C]" : tone === "warn" ? "text-[#B45309]" : "text-[#68625A]")}>
-        {r.auth.left.toLocaleString("en-US")} / {r.auth.authorized.toLocaleString("en-US")}u left ({pct}%)
+      <UnitMeter pct={pct} tone={empty ? "empty" : tone} label={`${left} of ${authorized} units left`} />
+      <span className={cn(NUM, "block truncate text-[12px]", tone === "danger" ? "font-medium text-[#A62B2B]" : "text-[#68625A]")}>
+        {left} / {authorized}u left, {thru(r.auth.endDate)}
       </span>
     </div>
   );
@@ -242,7 +243,7 @@ function AuthCell({ r }: { r: ClientRow }) {
 
 /** The client's status beside a dot, then the one thing holding them up as a small bordered pill. */
 function StatusCell({ r }: { r: ClientRow }) {
-  const dot = r.status === "active" ? "bg-[#156B45]" : r.status === "intake" ? "bg-[#B85A3F]" : "bg-[#B3ADA5]";
+  const dot = r.status === "active" ? "bg-[#2F6B4F]" : r.status === "intake" ? "bg-[#B85A3F]" : "bg-[#B3ADA5]";
   const label = r.status === "active" ? "Active" : r.status === "intake" ? "Intake" : "Discharged";
   let note: { tone: "danger" | "warn" | "clay"; text: string } | null = null;
   if (r.status !== "discharged") {

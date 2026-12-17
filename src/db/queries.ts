@@ -152,10 +152,13 @@ export async function listActiveAssignmentsSummary() {
       staffId: assignments.staffId,
       staffFirst: staff.firstName,
       staffLast: staff.lastName,
+      staffTitle: staff.title,
       personId: assignments.personId,
       personFirst: people.firstName,
       personPreferred: people.preferredName,
       personLast: people.lastName,
+      personWaiver: people.waiverProgram,
+      personCounty: people.county,
       orientedOn: assignments.orientedOn,
     })
     .from(assignments)

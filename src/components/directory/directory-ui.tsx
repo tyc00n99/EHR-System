@@ -29,6 +29,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { personTone, initialsOf } from "@/lib/person-palette";
 import { cn } from "@/lib/utils";
 
@@ -132,125 +133,120 @@ export function PersonAvatar({
   );
 }
 
-/** "[AO] Amara": a named pill in the caregiver's signature colour. */
-export function PersonChip({ id, name, warning }: { id: string; name: string; warning?: boolean }) {
-  const t = personTone(id, name);
-  const first = name.trim().split(/\s+/)[0] ?? name;
-  return (
-    <span
-      title={warning ? `${name}, orientation pending` : name}
-      style={{ background: t.bg, color: t.ink, borderColor: t.border }}
-      className="ux-chip"
-    >
-      <span aria-hidden="true" className="ux-chip-badge">{initialsOf(name)}</span>
-      <span>{first}</span>
-      {warning && <span aria-label="orientation pending" className="ux-chip-warn" />}
-    </span>
-  );
+/** One person in a `PeopleChips` stack: a caregiver on a care team, or a client on a caseload. */
+export interface ChipPerson {
+  id: string;
+  name: string;
+  /** Role for a caregiver, "CADI, Hennepin" for a client. */
+  detail?: string | null;
+  /** Not yet oriented: marked in the popover. */
+  warning?: boolean;
 }
 
-/** Up to `max` named chips, then a neutral "+n" whose tooltip names everyone left. */
-export function PersonChips({
+/**
+ * The shared people cell for Clients (Care team) and Team (Caseload), Dec 17, 2026: up to three
+ * overlapping 24px monograms in each person's signature colour, the lead name, a muted "+N", and a
+ * hover or focus popover naming everyone with their role or county. A click opens it too and never
+ * reaches the row, so touch screens get the list without leaving the page.
+ */
+export function PeopleChips({
   people,
-  max = 2,
+  heading,
+  max = 3,
   empty = "Unassigned",
 }: {
-  people: { id: string; name: string; warning?: boolean }[];
+  people: ChipPerson[];
+  /** The popover's small caps label, e.g. "Assigned care team". */
+  heading: string;
   max?: number;
   empty?: string;
 }) {
   if (people.length === 0) return <span className="text-[13px] text-[#8C857D]">{empty}</span>;
-  const shown = people.slice(0, max);
-  const rest = people.slice(max);
-  const restWarn = rest.filter((p) => p.warning).length;
+  const lead = people[0];
   return (
-    <div className="flex flex-nowrap items-center gap-[5px]">
-      {shown.map((p) => <PersonChip key={p.id} {...p} />)}
-      {rest.length > 0 && (
-        <span
-          className="ux-chip-more"
-          title={`${rest.map((p) => (p.warning ? `${p.name} (orientation pending)` : p.name)).join(", ")}${restWarn ? `. ${restWarn} not yet oriented.` : ""}`}
-        >
-          +{rest.length}
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        delay={120}
+        closeDelay={80}
+        onClick={(e) => e.stopPropagation()}
+        aria-label={`${heading}: ${people.map((p) => p.name).join(", ")}`}
+        className="ux-people own-focus"
+      >
+        <span className="inline-flex shrink-0 items-center" aria-hidden="true">
+          {people.slice(0, max).map((p) => {
+            const t = personTone(p.id, p.name);
+            return (
+              <span key={p.id} className="ux-stack-av" style={{ background: t.bg, color: t.ink }}>
+                {initialsOf(p.name)}
+              </span>
+            );
+          })}
         </span>
+        <span className="min-w-0 truncate text-[13px] text-[#68625A]">{lead.name}</span>
+        {people.length > 1 && <span className="-ml-1 shrink-0 text-[13px] text-[#8C857D] [font-variant-numeric:tabular-nums]">+{people.length - 1}</span>}
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={6} className="ux-people-pop" onClick={(e) => e.stopPropagation()}>
+        <div className="ux-people-head">{heading}</div>
+        <ul className="flex flex-col">
+          {people.map((p) => {
+            const t = personTone(p.id, p.name);
+            return (
+              <li key={p.id} className="flex items-center gap-2 py-1">
+                <span className="ux-stack-av !ml-0 !border-0" style={{ background: t.bg, color: t.ink }} aria-hidden="true">
+                  {initialsOf(p.name)}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[12.5px] font-medium text-[#1A1816]">{p.name}</span>
+                  {(p.detail || p.warning) && (
+                    <span className="block truncate text-[12px] text-[#8C857D]">
+                      {p.detail}
+                      {p.warning && <span className="text-[#9A5B13]">{p.detail ? ", " : ""}orientation pending</span>}
+                    </span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/* ---------- 4px semantic meters ---------- */
+
+/**
+ * The one meter both directories draw (Dec 17, 2026): a 4px track where full is healthy and empty
+ * means act. Green when healthy, amber when running low, red when critical, and a diagonal red
+ * stripe across the whole track once nothing is left, so an exhausted authorization never reads
+ * as a full bar.
+ */
+export function UnitMeter({ pct, tone, label }: { pct: number; tone: "ok" | "warn" | "danger" | "empty"; label?: string }) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  return (
+    <div className="ux-meter" role="img" aria-label={label}>
+      {tone === "empty" ? (
+        <span className="ux-meter-fill ux-stripe-danger" style={{ width: "100%" }} />
+      ) : (
+        <span className={cn("ux-meter-fill", `ux-meter-${tone}`)} style={{ width: `${Math.max(3, clamped)}%` }} />
       )}
     </div>
   );
 }
 
-/** Overlapping 24px monograms in each person's colour, then "First person +n" in full. */
-export function MonogramStack({
-  people,
-  max = 3,
-  empty = "Unassigned",
-}: {
-  people: { id: string; name: string; warning?: boolean }[];
-  max?: number;
-  empty?: string;
-}) {
-  if (people.length === 0) return <span className="text-[13px] text-[#8C857D]">{empty}</span>;
-  const label = `${people[0].name}${people.length > 1 ? ` +${people.length - 1}` : ""}`;
-  return (
-    <div className="flex min-w-0 items-center gap-[9px]" title={people.map((p) => (p.warning ? `${p.name} (orientation pending)` : p.name)).join(", ")}>
-      <span className="inline-flex shrink-0 items-center">
-        {people.slice(0, max).map((p) => {
-          const t = personTone(p.id, p.name);
-          return (
-            <span key={p.id} className="ux-stack-av" style={{ background: t.bg, color: t.ink }}>
-              {initialsOf(p.name)}
-            </span>
-          );
-        })}
-      </span>
-      <span className="truncate text-[13px] text-[#68625A] [font-variant-numeric:tabular-nums]">{label}</span>
-    </div>
-  );
-}
-
-/** Kept for older callers: a stack with no label. */
-export function Facepile({ people, max = 3 }: { people: { id: string; name: string; warning?: boolean }[]; max?: number }) {
-  return <MonogramStack people={people} max={max} />;
-}
-
-/* ---------- mini progress bar ---------- */
-
-export function MiniProgressBar({
-  pct,
-  tone = "accent",
-}: {
-  pct: number;
-  tone?: "ok" | "warn" | "danger" | "accent" | "clay";
-}) {
-  const clamped = Math.max(0, Math.min(100, pct));
-  const fill =
-    tone === "ok"
-      ? "bg-[#2F6B4F]"
-      : tone === "warn"
-        ? "bg-[#9A5B13]"
-        : tone === "danger"
-          ? "bg-[#A62B2B]"
-          : tone === "clay"
-            ? "bg-clay"
-            : "bg-primary";
-  return (
-    <div className="h-[4px] w-full overflow-hidden rounded-full bg-[#F2F1F0]">
-      <div className={cn("h-full rounded-full transition-[width] duration-300", fill)} style={{ width: `${clamped}%` }} />
-    </div>
-  );
-}
-
 /**
- * The 6px split signal track: a calm green run for what is current, a 3px notch, then a striped
- * amber or red segment that never shrinks below 34px, so "12/13" never hides as a sliver.
+ * Compliance on the same 4px track: a green run for what is current, then a striped amber or red
+ * tail that never shrinks below 34px, so "12/13" never hides as a sliver.
  */
 export function SignalBar({ ok, total, tone }: { ok: number; total: number; tone: "ok" | "warn" | "danger" }) {
   const issueShare = total > 0 ? (total - ok) / total : 0;
   return (
-    <div className="ux-signal" role="img" aria-label={`${ok} of ${total} current`}>
-      {(tone === "ok" || ok > 0) && <span className="ux-signal-ok" />}
+    <div className="ux-meter" role="img" aria-label={`${ok} of ${total} current`}>
+      {(tone === "ok" || ok > 0) && <span className="ux-meter-fill ux-meter-ok flex-1 !rounded-none" />}
       {tone !== "ok" && (
         <span
-          className={cn("ux-signal-gap", tone === "danger" ? "ux-signal-danger" : "ux-signal-warn")}
+          className={cn("ux-meter-fill shrink-0 !rounded-none", tone === "danger" ? "ux-stripe-danger" : "ux-stripe-warn")}
           style={ok > 0 ? { width: `max(34px, ${Math.round(issueShare * 100)}%)` } : { flex: 1 }}
         />
       )}
