@@ -9,50 +9,73 @@
  */
 import { Loader2, PenLine, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/kit";
 import type { InboxRow, MessageContact } from "@/db/message-queries";
 import { ConversationPane } from "./conversation";
 import { NewMessageDialog } from "./dialogs";
 import { InboxList, matchesRow, unreadFirst } from "./inbox-list";
 import { ChatRefreshContext } from "./refresh";
-import { sheetContacts, sheetConversation, sheetInbox } from "./sheet-actions";
+import { cachedInbox, cachedView, loadInbox, loadPane, paneVersion, subscribePanes, warmPane } from "./pane-cache";
+import { sheetContacts } from "./sheet-actions";
 import { targetKey, type ChatTarget } from "./target";
 import type { Inbox, OpenView } from "./view";
 
 export function ContinuitySheet({ onClose, side = "right" }: { onClose: () => void; side?: "left" | "right" }) {
   const router = useRouter();
-  const [inbox, setInbox] = useState<Inbox | null>(null);
+  // Everything read comes from the shared pane cache (Dec 17, 2026): plain GETs that run side by
+  // side, remembered for the session, so reopening the sheet or a conversation is instant.
+  const panes = useSyncExternalStore(subscribePanes, paneVersion, () => -1);
+  const inbox = cachedInbox(panes);
   const [target, setTarget] = useState<ChatTarget | null>(null);
-  const [view, setView] = useState<OpenView>(null);
-  const [loadingView, setLoadingView] = useState(false);
+  const [settled, setSettled] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [contacts, setContacts] = useState<MessageContact[] | null>(null);
   const targetRef = useRef<ChatTarget | null>(null);
   useEffect(() => { targetRef.current = target; });
   const root = useRef<HTMLDivElement>(null);
+  const lastUnread = useRef<number | null>(null);
+  const activeKey = target ? targetKey(target) : null;
+  const view: OpenView = activeKey ? cachedView(activeKey, panes)?.view ?? null : null;
+  const loadingView = !!activeKey && !view && settled !== activeKey;
 
   const reload = useCallback(async () => {
     const t = targetRef.current;
-    const [ib, v] = await Promise.all([sheetInbox(), t ? sheetConversation(t) : Promise.resolve(null as OpenView)]);
-    setInbox(ib);
-    if (t && targetRef.current && targetKey(targetRef.current) === targetKey(t)) setView(v);
-    router.refresh(); // the pill's unread count
+    const [ib] = await Promise.all([loadInbox(), t ? loadPane(t) : Promise.resolve()]);
+    // Re-render the page only when the pill's count actually moved.
+    if (ib && lastUnread.current !== null && ib.unread !== lastUnread.current) router.refresh();
+    if (ib) lastUnread.current = ib.unread;
   }, [router]);
+
+  function open(t: ChatTarget) {
+    setTarget(t);
+    targetRef.current = t;
+    const key = targetKey(t);
+    void loadPane(t).then(() => setSettled(key));
+  }
 
   // First open: the list, then the first unread conversation (or the newest) on a wide screen.
   useEffect(() => {
     let live = true;
-    void sheetInbox().then((ib) => {
-      if (!live) return;
-      setInbox(ib);
+    const pick = (ib: Inbox | null) => {
+      if (!live || !ib || targetRef.current) return;
+      lastUnread.current = ib.unread;
       if (window.matchMedia("(min-width: 768px)").matches) {
         const first = unreadFirst(ib.rows).find((r) => r.lastAt) ?? null;
         if (first) open(first.target);
       }
-    });
+    };
+    pick(cachedInbox(0));
+    void loadInbox().then(pick);
     return () => { live = false; };
   }, []);
+
+  // Warm the first few conversations so the first clicks are instant.
+  useEffect(() => {
+    if (!inbox) return;
+    const t = setTimeout(() => { for (const r of unreadFirst(inbox.rows).slice(0, 6)) warmPane(r.target); }, 300);
+    return () => clearTimeout(t);
+  }, [inbox]);
 
   // While open, look for new messages every 15 seconds.
   useEffect(() => {
@@ -67,15 +90,6 @@ export function ContinuitySheet({ onClose, side = "right" }: { onClose: () => vo
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  function open(t: ChatTarget) {
-    setTarget(t);
-    targetRef.current = t;
-    setLoadingView(true);
-    void sheetConversation(t).then((v) => {
-      if (targetRef.current && targetKey(targetRef.current) === targetKey(t)) { setView(v); setLoadingView(false); }
-    });
-  }
-
   function expand() {
     const t = targetRef.current;
     onClose();
@@ -83,7 +97,6 @@ export function ContinuitySheet({ onClose, side = "right" }: { onClose: () => vo
   }
 
   const rows = inbox ? unreadFirst(inbox.rows).filter((r) => matchesRow(r, q)) : [];
-  const activeKey = target ? targetKey(target) : null;
   const roundBtn = "grid size-8 shrink-0 place-items-center rounded-full bg-[var(--imsg-stone)] text-[var(--imsg-ink)] hover:bg-[var(--imsg-in)]";
 
   return (
@@ -111,7 +124,7 @@ export function ContinuitySheet({ onClose, side = "right" }: { onClose: () => vo
           </label>
           <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
             {inbox
-              ? <InboxList compact rows={rows} now={inbox.now} activeKey={activeKey} onPick={(r: InboxRow) => open(r.target)} empty={q ? "Nothing matches." : "No conversations yet."} />
+              ? <InboxList compact rows={rows} now={inbox.now} activeKey={activeKey} onPick={(r: InboxRow) => open(r.target)} onWarm={(r: InboxRow) => warmPane(r.target)} empty={q ? "Nothing matches." : "No conversations yet."} />
               : <p className="flex items-center justify-center gap-2 py-10 text-[13px] text-[var(--imsg-muted)]"><Loader2 className="size-4 animate-spin" /> Loading</p>}
           </div>
         </aside>
@@ -121,7 +134,7 @@ export function ContinuitySheet({ onClose, side = "right" }: { onClose: () => vo
           {view && inbox ? (
             <ConversationPane key={targetKey(view.target)} variant="sheet" view={view} meId={inbox.meId} now={inbox.now}
               canSchedule={inbox.canSchedule} canSwap={inbox.canSwap} serverVoice={inbox.serverVoice} canTranslate={inbox.canTranslate}
-              onOpen={open} onBack={() => { setTarget(null); setView(null); }} onExpand={expand} onClose={onClose} />
+              onOpen={open} onBack={() => setTarget(null)} onExpand={expand} onClose={onClose} />
           ) : (
             <div className="relative grid flex-1 place-items-center p-8 text-center">
               <div className="absolute right-4 top-4 flex gap-1.5">

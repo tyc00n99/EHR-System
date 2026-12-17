@@ -55,12 +55,15 @@ export async function translateMessage({ text, to, from = "auto", names = [], en
   const locked = lockCareTerms(text, names);
   const strong = STRONG_MODEL_LANGUAGES.includes(to) || (from !== "auto" && STRONG_MODEL_LANGUAGES.includes(from));
   const model = strong ? env.MULTILINGUAL_STRONG_MODEL?.trim() || GEMINI_STRONG_MODEL : env.MULTILINGUAL_STT_MODEL?.trim() || GEMINI_MODEL;
-  const body = {
+  // Speed (Dec 17, 2026): translating a short message needs almost no reasoning, and every level
+  // of thinking added seconds. "minimal" where the model allows it, "low" for the harder languages;
+  // a model that refuses "minimal" (a 400) is asked again at "low".
+  const ask = (thinkingLevel: "minimal" | "low") => vertexGenerate(cfg, token, model, {
     contents: [{ role: "user", parts: [{ text: `${translatePrompt(to, from)}\n\nMessage:\n${locked.text}` }] }],
-    // Thinking stays low: a short message needs little, and the reply should come back fast.
-    generationConfig: { temperature: 0, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: strong ? "medium" : "low" } },
-  };
-  const res = await vertexGenerate(cfg, token, model, body, fetchImpl, "translate");
+    generationConfig: { temperature: 0, maxOutputTokens: 4096, thinkingConfig: { thinkingLevel } },
+  }, fetchImpl, "translate");
+  let res = await ask(strong ? "low" : "minimal");
+  if (res?.status === 400 && !strong) res = await ask("low");
   if (!res) return { status: 502, error: "Translation is not reachable right now. Try again." };
   if (!res.ok) {
     console.error(`[translate] service answered ${res.status}`);

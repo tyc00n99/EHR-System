@@ -8,7 +8,7 @@
  */
 import type { ConversationDetails } from "@/db/message-queries";
 import { targetKey, type ChatTarget } from "./target";
-import type { OpenView } from "./view";
+import type { Inbox, OpenView } from "./view";
 
 type Entry = { view: OpenView; at: number };
 
@@ -92,4 +92,21 @@ export function latestDetails(t: ChatTarget, version: number): ConversationDetai
   let out: ConversationDetails | null | undefined;
   for (const [k, v] of details) if (k.startsWith(prefix)) out = v;
   return out;
+}
+
+let inbox: Inbox | null = null;
+let inboxRun: Promise<Inbox | null> | null = null;
+
+/** The list the floating sheet last read, so reopening it shows something at once. */
+export const cachedInbox = (version: number): Inbox | null => (version >= 0 ? inbox : null);
+
+/** Read the inbox (again), side by side with any conversation reads. */
+export function loadInbox(): Promise<Inbox | null> {
+  if (inboxRun) return inboxRun;
+  inboxRun = fetch("/messages/pane?part=inbox", { cache: "no-store", credentials: "same-origin" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j: { inbox: Inbox } | null) => { if (j?.inbox) { inbox = j.inbox; emit(); } return inbox; })
+    .catch(() => inbox)
+    .finally(() => { inboxRun = null; });
+  return inboxRun;
 }
