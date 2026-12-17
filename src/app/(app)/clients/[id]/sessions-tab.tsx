@@ -1,113 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Search, X } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cx } from "@/components/kit";
-import type { VisitFilters, VisitRow } from "../../visits/visits-table";
-import { DateRangePill, type DatePreset, type PillOption } from "@/components/filter-pill";
+import type { DatePreset, PillOption } from "@/components/filter-pill";
 import type { VisitDetail } from "@/lib/visit-table";
 import type { SessionPeriod } from "@/lib/session-table";
+import { matchesNoteQuery, writeNotesFilters, type NotesUrlFilters } from "@/lib/notes-filter";
 import { FullScreenNoteReader } from "@/components/fullscreen-note-reader";
-import { prefetchNoteBytes } from "@/components/note-bytes";
 import { shortService } from "@/lib/short-service";
-
-export { shortService };
+import { VisitsTable, type NotesSegment, type VisitFilters, type VisitRow } from "../../visits/visits-table";
 
 /**
- * The client Sessions tab (Dec 9, 2026, user's spec): a flat audit table grouped by pay period, a
- * one-row toolbar, a selection bar that only appears when something is ticked, and a 410px
- * inspection sheet on the right that opens on a row and steps with ↑ ↓. Figures are IBM Plex Mono;
- * everything else is the app's Geist.
+ * The client record's Notes tab (Dec 17, 2026, "Notes table 10 of 10"; it was "Sessions"). The
+ * shared `VisitsTable` without the Client column, grouped by pay period. The note body is never
+ * printed in the list, but "/" still searches it.
  */
-
-const MONO = "tabular-nums";
-// Identifiers (PMI, Auth ID, HCPCS code, CARC/RARC) keep IBM Plex Mono; figures and dates read in Geist tabular.
-const IDENT = "font-[family-name:var(--font-plex-mono)] [font-variant-numeric:tabular-nums]";
-const LINE = "border-[#ECEBE9]";
-const TZ = "America/Chicago";
-
-const part = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, ...o }).format(d);
-const clock = (iso: string) => part(new Date(iso), { hour: "numeric", minute: "2-digit" }).replace(/\s?([AP])M$/i, (_, a: string) => a.toLowerCase());
-const dayLabel = (iso: string) => `${part(new Date(iso), { weekday: "short" })} ${part(new Date(iso), { month: "short", day: "numeric" })}`;
-const hours = (min: number) => `${(min / 60).toFixed(1)}h`;
-const hoursSp = (min: number) => `${(min / 60).toFixed(1)} h`;
-
-
-type Tone = "ok" | "warn" | "muted" | "accent" | "danger";
-const DOT: Record<Tone, string> = { ok: "bg-[#10b981]", warn: "bg-[#9A5B13]", muted: "bg-[#D9D6D2]", accent: "bg-primary", danger: "bg-[#A62B2B]" };
-const INK: Record<Tone, string> = { ok: "text-[#46413C]", warn: "text-[#9A5B13]", muted: "text-[#68625A]", accent: "text-[#46413C]", danger: "text-[#A62B2B]" };
-
-function Status({ tone, children, signed }: { tone: Tone; children: React.ReactNode; signed?: boolean }) {
-  return (
-    <span className={cx("inline-flex items-center gap-1.5 whitespace-nowrap text-[13.5px]", signed ? "text-[#2F6B4F]" : INK[tone])}>
-      <span aria-hidden className={cx("size-1.5 shrink-0 rounded-full", signed ? "bg-[#2F6B4F]" : DOT[tone])} />{children}
-    </span>
-  );
-}
-
-function signature(r: VisitRow): { tone: Tone; label: string; signed?: boolean } {
-  if (r.status === "void") return { tone: "muted", label: "Void" };
-  if (r.status === "in_progress") return { tone: "accent", label: "In progress" };
-  return r.signed ? { tone: "ok", label: "Signed", signed: true } : { tone: "warn", label: "Unsigned" };
-}
-const EVV: Record<VisitRow["evv"], { tone: Tone; label: string }> = {
-  accepted: { tone: "ok", label: "Accepted" }, pending: { tone: "muted", label: "Pending" }, exported: { tone: "accent", label: "Sent" }, rejected: { tone: "danger", label: "Rejected" },
-};
-
-/** A restrained toolbar menu: hairline button, a list with ticks and counts. */
-function Menu({ label, value, options, onChange, single }: { label: string; value: string[]; options: PillOption[]; onChange: (v: string[]) => void; single?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const chosen = options.filter((o) => value.includes(o.value)).map((o) => o.label);
-  const shown = chosen.length === 0 ? null : chosen.length === 1 ? chosen[0] : `${chosen.length}`;
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button type="button" aria-label={`${label}: ${chosen.join(", ") || "any"}`} className={cx("inline-flex h-8 max-w-[240px] shrink-0 items-center gap-1 rounded-md border bg-white px-2.5 text-[13.5px] text-[#46413C] transition-colors hover:bg-[#F6F6F7]", LINE, (open || shown) && "border-[#D9D6D2]")} />}>
-        <span className="text-[#68625A]">{label}{shown ? ":" : ""}</span>
-        {shown && <span className="truncate font-medium text-[#1A1816]">{shown}</span>}
-        <ChevronDown aria-hidden className="size-3.5 shrink-0 text-[#8C857D]" />
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto min-w-56 max-w-80 gap-0 p-1">
-        <div className="max-h-72 overflow-y-auto">
-          {options.map((o) => {
-            const on = value.includes(o.value);
-            return (
-              <button key={o.value} type="button" onClick={() => { if (single) { onChange(on ? [] : [o.value]); setOpen(false); } else onChange(on ? value.filter((x) => x !== o.value) : [...value, o.value]); }}
-                className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-[13.5px] text-[#46413C] hover:bg-[#F2F1F0]">
-                <Check aria-hidden className={cx("size-3.5 shrink-0", on ? "text-clay-text" : "invisible")} />
-                <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                {o.hint && <span className={cx("shrink-0 text-[12.5px] text-[#8C857D]", MONO)}>{o.hint}</span>}
-                {o.count != null && <span className={cx("shrink-0 text-[12.5px] text-[#8C857D]", MONO)}>{o.count}</span>}
-              </button>
-            );
-          })}
-          {value.length > 0 && !single && <button type="button" onClick={() => onChange([])} className="mt-1 w-full border-t border-[#F2F1F0] px-2.5 pb-1 pt-2 text-left text-[13px] text-[#68625A] hover:text-[#1A1816]">Clear</button>}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-const STATES: PillOption[] = [{ value: "unsigned", label: "Unsigned" }, { value: "returned", label: "Returned" }, { value: "manual", label: "Manual entries" }, { value: "open", label: "In progress" }];
-
-const RANGE_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-function fmtRange(from: string, to: string) {
-  const a = RANGE_FMT.format(new Date(`${from}T12:00:00Z`)), b = RANGE_FMT.format(new Date(`${to}T12:00:00Z`));
-  return from === to ? a : `${a} – ${b}`;
-}
-
-export function SessionsTab({ personId, clientFirst, rows, details, periodOf, filters, options, presets, preset, unsignedAny, canCsv, canReturn, error }: {
+export function ClientNotesTab({ personId, clientFirst, rows, details, periodOf, filters, counts, options, presets, today, canCsv, canReturn, error }: {
   personId: string;
   clientFirst: string;
   rows: VisitRow[];
   details: Record<string, VisitDetail>;
   periodOf: Record<string, SessionPeriod>;
   filters: VisitFilters;
+  counts: { all: number; unsigned: number; returned: number };
   options: { staff: PillOption[]; services: PillOption[] };
-  presets: (DatePreset & { key: string })[];
-  preset: string | null;
-  unsignedAny: number;
+  presets: DatePreset[];
+  today: string;
   canCsv: boolean;
   canReturn: boolean;
   error?: string;
@@ -115,7 +33,6 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   // `?open=<id>` reopens a note (the reader's Copy link writes it).
   const [openId, setOpenIdState] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("open")));
   const setOpenId = useCallback((id: string | null) => {
@@ -124,181 +41,66 @@ export function SessionsTab({ personId, clientFirst, rows, details, periodOf, fi
     if (id) p.set("open", id); else p.delete("open");
     window.history.replaceState(window.history.state, "", `${window.location.pathname}?${p}`);
   }, []);
-  const search = useRef<HTMLInputElement>(null);
 
-  const navigate = (patch: Partial<{ staff: string[]; service: string[]; state: string; rangeParam: string }>) => {
-    const next = { ...filters, ...patch };
-    const p = new URLSearchParams(next.rangeParam);
+  const navigate = (patch: Partial<NotesUrlFilters> & { rangeParam?: string }) => {
+    const p = new URLSearchParams(patch.rangeParam ?? filters.rangeParam);
     p.set("tab", "notes");
-    if (next.staff.length) p.set("staff", next.staff.join(","));
-    if (next.service.length) p.set("service", next.service.join(","));
-    if (next.state) p.set("state", next.state);
-    setPicked(new Set());
+    writeNotesFilters(p, {
+      caregivers: patch.caregivers ?? filters.staff,
+      services: patch.services ?? filters.service,
+      unsigned: patch.unsigned ?? filters.state === "unsigned",
+      state: patch.state ?? (["returned", "manual", "open"].includes(filters.state) ? filters.state : ""),
+    });
     startTransition(() => router.push(`/clients/${personId}?${p}`, { scroll: false }));
   };
 
-  // Newest first; the search box narrows what is already loaded (caregiver, service, code, note text).
-  const shown = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const sorted = [...rows].sort((a, b) => b.clockInIso.localeCompare(a.clockInIso));
-    if (!needle) return sorted;
-    return sorted.filter((r) => [r.staff, shortService(r.serviceLabel), r.serviceLabel, r.serviceKey, dayLabel(r.clockInIso), details[r.id]?.note ?? ""].join(" ").toLowerCase().includes(needle));
-  }, [rows, q, details]);
-
-  const groups = useMemo(() => {
-    const out: { period: SessionPeriod; rows: VisitRow[] }[] = [];
-    for (const r of shown) {
-      const p = periodOf[r.id];
-      const last = out[out.length - 1];
-      if (last && last.period.key === p.key) last.rows.push(r); else out.push({ period: p, rows: [r] });
-    }
-    return out;
-  }, [shown, periodOf]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-      if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) { e.preventDefault(); search.current?.focus(); return; }
-      if (typing) { if (e.key === "Escape" && t === search.current) search.current?.blur(); return; }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const allOn = shown.length > 0 && shown.every((r) => picked.has(r.id));
-  const sel = rows.filter((r) => picked.has(r.id));
-  const selMin = sel.reduce((n, r) => n + (r.minutes ?? 0), 0);
-  const selUnits = sel.reduce((n, r) => n + (r.status === "completed" ? r.units : 0), 0);
-  const ids = sel.map((r) => r.id).join(",");
-  const presetLabel = presets.find((p) => p.key === preset)?.label ?? filters.rangeLabel;
-  const filtered = Boolean(filters.staff.length || filters.service.length || filters.state || q.trim());
-  const colCount = 8;
+  // The reader and the times need the clock-out; older rows carry it only in the details.
+  const withOut = rows.map((r) => (r.clockOutIso !== undefined ? r : { ...r, clockOutIso: details[r.id]?.clockOutIso ?? null }));
+  const segment: NotesSegment = filters.state === "unsigned" ? "unsigned" : filters.state === "returned" ? "returned" : "all";
+  const serverFiltered = Boolean(filters.staff.length || filters.service.length || filters.state);
+  const hasRange = Boolean(filters.from && filters.to);
 
   return (
-    <div className="rounded-2xl bg-[#F6F6F7] p-3 sm:p-4">
-      {/* Toolbar: one row, wraps only on narrow screens. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <DateRangePill
-          label={presetLabel}
-          presets={presets}
-          current={{ param: filters.rangeParam, from: filters.from, to: filters.to }}
-          onApply={(param) => navigate({ rangeParam: param })}
-        />
-        <button type="button" aria-pressed={filters.state === "unsigned"} onClick={() => navigate({ state: filters.state === "unsigned" ? "" : "unsigned" })}
-          className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[13.5px] transition-colors", filters.state === "unsigned" ? "border-[#9A5B13]/40 bg-[#FCF6EC] text-[#9A5B13]" : cx(LINE, "bg-white text-[#46413C] hover:bg-[#F6F6F7]"))}>
-          <span aria-hidden className={cx("size-1.5 rounded-full", unsignedAny ? "bg-[#9A5B13]" : "bg-[#D9D6D2]")} />Unsigned <span className={MONO}>({unsignedAny})</span>
-        </button>
-        {options.staff.length > 0 && <Menu label="Caregiver" value={filters.staff} options={options.staff} onChange={(v) => navigate({ staff: v })} />}
-        {options.services.length > 0 && <Menu label="Service" value={filters.service} options={options.services.map((o) => ({ ...o, label: shortService(o.label) }))} onChange={(v) => navigate({ service: v })} />}
-        <Menu label="Status" value={filters.state ? [filters.state] : []} single options={STATES} onChange={(v) => navigate({ state: v[0] ?? "" })} />
-        <label className={cx("relative ml-auto flex h-8 w-full items-center rounded-md border bg-white sm:w-64", LINE, "focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15")}>
-          <Search aria-hidden className="ml-2.5 size-3.5 shrink-0 text-[#8C857D]" />
-          <input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter notes…" aria-label="Filter notes" className="own-focus h-full min-w-0 flex-1 bg-transparent px-2 text-[13.5px] text-[#1A1816] outline-none placeholder:text-[#8C857D]" />
-          {q ? <button type="button" onClick={() => setQ("")} aria-label="Clear filter" className="mr-1.5 rounded p-0.5 text-[#8C857D] hover:text-[#46413C]"><X className="size-3.5" /></button>
-            : <kbd className={cx("mr-2 rounded border px-1.5 text-[11.5px] leading-[18px] text-[#68625A]", LINE, MONO)}>/</kbd>}
-        </label>
-      </div>
-
-      {/* Selection bar: only while something is ticked. */}
-      {sel.length > 0 && (
-        <div className={cx("mb-3 flex h-9 items-center gap-2 rounded-md border bg-white pl-3 pr-1.5", LINE)}>
-          <span className={cx("min-w-0 flex-1 truncate text-[13px] text-[#46413C]", MONO)}><span className="font-medium text-clay-text">{sel.length} selected</span>, {hoursSp(selMin)}, {selUnits} units</span>
-          <a href={`/clients/${personId}/notes.pdf?ids=${ids}`} className={cx("inline-flex h-7 items-center rounded border px-2.5 text-[13px] text-[#46413C] hover:bg-[#F6F6F7]", LINE)}>Export PDF</a>
-          {canCsv && <a href={`/reports/visits.csv?from=${filters.from}&to=${filters.to}&ids=${ids}`} className={cx("inline-flex h-7 items-center rounded border px-2.5 text-[13px] text-[#46413C] hover:bg-[#F6F6F7]", LINE)}>Export CSV</a>}
-          <button type="button" onClick={() => setPicked(new Set())} className="inline-flex h-7 items-center rounded px-2.5 text-[13px] text-[#68625A] hover:bg-[#F2F1F0] hover:text-[#1A1816]">Clear</button>
-        </div>
-      )}
-
-      <div className="flex items-start gap-4">
-        <div className={cx("min-w-0 flex-1 overflow-x-auto rounded-lg border bg-white", LINE)}>
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className={cx("border-b text-[12px] font-medium uppercase tracking-[0.04em] text-[#68625A]", LINE)}>
-                <th className="w-9 py-2.5 pl-3 pr-0 [overflow:visible] [text-overflow:clip]"><input type="checkbox" aria-label="Select all shown" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set(shown.map((r) => r.id)))} className="size-3.5 accent-primary" /></th>
-                <th className="px-3 py-2.5 font-medium">Date &amp; time</th>
-                <th className="px-3 py-2.5 font-medium">Caregiver</th>
-                <th className="px-3 py-2.5 font-medium">Service</th>
-                <th className="px-3 py-2.5 font-medium">Note</th>
-                <th className="px-3 py-2.5 text-right font-medium">Hours</th>
-                <th className="px-3 py-2.5 font-medium">Signature</th>
-                <th className="px-3 py-2.5 pr-4 font-medium">EVV</th>
-              </tr>
-            </thead>
-            <tbody>
-              {error ? (
-                <tr><td colSpan={colCount} className="px-4 py-12 text-center"><div className="text-[14.5px] font-medium text-[#1A1816]">Sessions could not load</div><div className="mt-1 text-[13.5px] text-[#68625A]">{error}</div><button type="button" onClick={() => startTransition(() => router.refresh())} className={cx("mt-3 inline-flex h-8 items-center rounded-md border bg-white px-3 text-[13.5px] hover:bg-[#F6F6F7]", LINE)}>Try again</button></td></tr>
-              ) : pending ? (
-                Array.from({ length: 6 }, (_, i) => (
-                  <tr key={i} className="border-b border-[#F2F1F0] last:border-0">
-                    {Array.from({ length: colCount }, (_, j) => <td key={j} className="px-3 py-3.5"><div className={cx("h-3 animate-pulse rounded bg-[#F2F1F0]", j === 0 ? "w-3.5" : j % 3 ? "w-24" : "w-16")} /></td>)}
-                  </tr>
-                ))
-              ) : shown.length === 0 ? (
-                <tr><td colSpan={colCount} className="px-4 py-14 text-center">
-                  {filtered ? (<>
-                    <div className="text-[14.5px] font-medium text-[#1A1816]">No notes match these filters</div>
-                    <button type="button" onClick={() => { setQ(""); if (filters.staff.length || filters.service.length || filters.state) navigate({ staff: [], service: [], state: "" }); }} className="mt-2 text-[13.5px] font-medium text-clay-text hover:underline">Clear filters</button>
-                  </>) : (<>
-                    <div className="text-[14.5px] font-medium text-[#1A1816]">No sessions in {preset ? presetLabel.charAt(0).toLowerCase() + presetLabel.slice(1) : fmtRange(filters.from, filters.to)}</div>
-                    {preset === "this" && <button type="button" onClick={() => navigate({ rangeParam: presets.find((p) => p.key === "last")!.param })} className="mt-2 text-[13.5px] font-medium text-clay-text hover:underline">Show last pay period</button>}
-                  </>)}
-                </td></tr>
-              ) : groups.map((g) => {
-                const done = g.rows.filter((r) => r.status === "completed");
-                const min = done.reduce((n, r) => n + (r.minutes ?? 0), 0), units = done.reduce((n, r) => n + r.units, 0);
-                const unsigned = done.filter((r) => !r.signed).length;
-                return [
-                  <tr key={`p-${g.period.key}`} className="border-y border-[#ECEBE9] bg-[#F6F6F7]">
-                    <td colSpan={colCount} className="px-3 py-2">
-                      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
-                        <span className="text-[13.5px]"><span className="font-medium text-[#1A1816]">{g.period.label}</span><span className="ml-2 text-[#68625A]">{g.period.tag}</span></span>
-                        <span className={cx("text-[12.5px] text-[#68625A]", MONO)}>{g.rows.length} session{g.rows.length === 1 ? "" : "s"}, {hoursSp(min)}, {units}u, <span className={unsigned ? "text-[#9A5B13]" : undefined}>{unsigned} unsigned</span></span>
-                      </div>
-                    </td>
-                  </tr>,
-                  ...g.rows.map((r) => {
-                    const on = r.id === openId, sig = signature(r), evv = EVV[r.evv];
-                    const note = details[r.id]?.note;
-                    return (
-                      <tr key={r.id} id={`session-${r.id}`} onClick={() => setOpenId(r.id)} onMouseEnter={() => { if (r.status === "completed") prefetchNoteBytes(r.id); }} aria-selected={on}
-                        className={cx("cursor-pointer border-b border-[#F2F1F0] align-top last:border-0 transition-colors", on ? "bg-[#f1f8fb] shadow-[inset_3px_0_0_var(--accent-clay)]" : picked.has(r.id) ? "bg-[#F6F6F7]" : "hover:bg-[#F6F6F7]")}>
-                        <td className="w-9 py-3 pl-3 pr-0 [overflow:visible] [text-overflow:clip]" onClick={(e) => e.stopPropagation()}>
-                          <input type="checkbox" aria-label={`Select ${dayLabel(r.clockInIso)}`} checked={picked.has(r.id)} onChange={() => toggle(r.id)} className="mt-0.5 size-3.5 accent-primary" />
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3">
-                          <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(r.id); }} className="text-left text-[14px] font-medium text-[#1A1816] focus-visible:underline focus-visible:outline-none">{dayLabel(r.clockInIso)}</button>
-                          <div className={cx("text-[12.5px] text-[#68625A]", MONO)}>{clock(r.clockInIso)}{details[r.id]?.clockOutIso ? `–${clock(details[r.id].clockOutIso!)}` : ""}</div>
-                        </td>
-                        <td className={"whitespace-nowrap px-3 py-3 text-[14px] text-[#1A1816]"}>{r.staff}</td>
-                        <td className={"max-w-[230px] px-3 py-3"}>
-                          <div className="truncate text-[14px] text-[#1A1816]" title={r.serviceLabel}>{shortService(r.serviceLabel)}</div>
-                          <div className={cx("text-[12.5px] text-[#68625A]", IDENT)}>{r.serviceKey}</div>
-                        </td>
-                        <td className="max-w-0 w-[32%] px-3 py-3"><div className="truncate text-[13.5px] text-[#46413C]" title={note ?? undefined}>{note || <span className="text-[#8C857D]">No note yet</span>}</div></td>
-                        <td className={cx("whitespace-nowrap px-3 py-3 text-right", MONO)}>
-                          {r.minutes == null ? <span className="text-[13px] text-clay-text">open</span> : (<><div className="text-[13.5px] text-[#1A1816]">{hours(r.minutes)}</div><div className="text-[12.5px] text-[#68625A]">{r.units} units</div></>)}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3"><Status tone={sig.tone} signed={sig.signed}>{sig.label}</Status>{r.returned && <div className="mt-0.5 text-[12.5px] text-[#9A5B13]">Returned</div>}{r.manual && <div className="mt-0.5 text-[12.5px] text-[#68625A]">Manual</div>}</td>
-                        <td className="whitespace-nowrap px-3 py-3 pr-4"><Status tone={evv.tone}>{evv.label}</Status></td>
-                      </tr>
-                    );
-                  }),
-                ];
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <FullScreenNoteReader rows={shown} openId={openId} canReturn={canReturn} backLabel="Sessions"
-          reasons={Object.fromEntries(Object.entries(details).map(([k, d]) => [k, d.returnReason]))}
-          onSelect={(id) => { setOpenId(id); document.getElementById(`session-${id}`)?.scrollIntoView({ block: "nearest" }); }}
-          onClose={() => setOpenId(null)} onReturned={() => router.refresh()}
-          actions={(r) => r.status === "completed" && !r.signed ? (
-            <a href={`/clients/${personId}?tab=notes&visit=${r.id}`} title={`Opens the service record, where ${clientFirst} enters their code`} className="hidden h-9 shrink-0 items-center rounded-full bg-white px-3 text-[13.5px] font-medium text-[#1A1816] shadow-[0_0_0_1px_rgba(24,22,21,0.09)] hover:bg-[#F6F6F7] md:inline-flex">Request signature</a>
-          ) : null} />
-      </div>
-    </div>
+    <>
+      <VisitsTable
+        heading={<h2 className="vt-heading">Notes</h2>}
+        rows={withOut}
+        periodOf={periodOf}
+        segment={segment}
+        counts={counts}
+        onSegment={(s) => navigate({ unsigned: s === "unsigned", state: s === "returned" ? "returned" : "" })}
+        date={{ label: filters.rangeLabel, presets, maxDate: today, current: { param: filters.rangeParam, from: filters.from, to: filters.to }, onApply: (rangeParam) => navigate({ rangeParam }) }}
+        q={q}
+        onQ={setQ}
+        match={matchesNoteQuery}
+        searchText={(r) => details[r.id]?.note ?? ""}
+        filters={{
+          caregivers: { options: options.staff.map((o) => ({ value: o.value, label: o.label, count: o.count })), value: filters.staff, onChange: (caregivers) => navigate({ caregivers }) },
+          services: { options: options.services.map((o) => ({ value: o.value, label: shortService(o.label), meta: o.hint, count: o.count })), value: filters.service, onChange: (services) => navigate({ services }) },
+        }}
+        // A narrowed list exports exactly its notes; otherwise the whole range, with its service summary.
+        exportPdf={(ids, narrowed) => (narrowed || serverFiltered) ? (ids.length ? `/clients/${personId}/notes.pdf?ids=${ids.join(",")}` : null) : hasRange ? `/clients/${personId}/notes.pdf?from=${filters.from}&to=${filters.to}` : null}
+        selectionPdf={(ids) => `/clients/${personId}/notes.pdf?ids=${ids.join(",")}`}
+        selectionCsv={canCsv ? (ids) => `/reports/visits.csv?from=${filters.from}&to=${filters.to}&ids=${ids.join(",")}` : null}
+        canReturn={canReturn}
+        onChanged={() => router.refresh()}
+        openId={openId}
+        onOpen={setOpenId}
+        pending={pending}
+        error={error ? { message: error, retry: () => startTransition(() => router.refresh()) } : null}
+        emptyLabel={filters.rangeLabel ? filters.rangeLabel.charAt(0).toLowerCase() + filters.rangeLabel.slice(1) : "this range"}
+        serverFiltered={serverFiltered}
+        onClearAll={() => { setQ(""); if (serverFiltered) navigate({ caregivers: [], services: [], unsigned: false, state: "" }); }}
+        reader={(shown) => (
+          <FullScreenNoteReader rows={shown} openId={openId} canReturn={canReturn} backLabel="Notes"
+            reasons={Object.fromEntries(Object.entries(details).map(([k, d]) => [k, d.returnReason]))}
+            onSelect={(id) => { setOpenId(id); document.getElementById(`note-row-${id}`)?.scrollIntoView({ block: "nearest" }); }}
+            onClose={() => setOpenId(null)} onReturned={() => router.refresh()}
+            actions={(r) => r.status === "completed" && !r.signed ? (
+              <a href={`/clients/${personId}?tab=notes&visit=${r.id}`} title={`Opens the service record, where ${clientFirst} enters their code`} className="hidden h-9 shrink-0 items-center rounded-full bg-white px-3 text-[13.5px] font-medium text-[#1A1816] shadow-[0_0_0_1px_rgba(24,22,21,0.09)] hover:bg-[#F6F6F7] md:inline-flex">Request signature</a>
+            ) : null} />
+        )}
+      />
+    </>
   );
 }

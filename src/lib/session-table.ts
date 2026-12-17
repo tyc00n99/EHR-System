@@ -7,6 +7,23 @@ type Params = Record<string, string | string[] | undefined>;
 
 export interface SessionPeriod { key: string; label: string; tag: string }
 
+const SHORT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const WITH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const noon = (iso: string) => new Date(`${iso}T12:00:00Z`);
+const periodSpan = (a: string, b: string) => a.slice(0, 4) === b.slice(0, 4) ? `${SHORT.format(noon(a))} – ${WITH_YEAR.format(noon(b))}` : `${WITH_YEAR.format(noon(a))} – ${WITH_YEAR.format(noon(b))}`;
+
+/** The pay period each row falls in, for the notes table's period bars (Dec 17, 2026: /visits groups too). */
+export function periodsOf(rows: { id: string; clockInIso: string }[], rules: Awaited<ReturnType<typeof getPayRules>>) {
+  const cur = currentPayPeriod(rules), prev = shiftPayPeriod(cur, -1, rules);
+  const out: Record<string, SessionPeriod> = {};
+  for (const r of rows) {
+    const p = payPeriodContaining(new Date(r.clockInIso), rules);
+    const tag = p.startDate === cur.startDate ? "Current pay period" : p.startDate === prev.startDate ? "Previous pay period" : "Pay period";
+    out[r.id] = { key: p.startDate, label: periodSpan(p.startDate, p.endDate), tag };
+  }
+  return out;
+}
+
 /**
  * The client Sessions tab (Dec 9, 2026): the notes table's rows plus what the inspection sheet
  * reads, grouped by pay period. Defaults to the last two pay periods; the "Pay periods" menu offers
@@ -27,13 +44,7 @@ export async function buildSessionTable(sp: Params, personId: string) {
   const vt = await buildVisitTable({ sp, personId, defaultParam: presets[0].param, detail: true, limit: 5000 });
   const preset = presets.find((p) => p.param === vt.range.param)?.key ?? null;
 
-  const periodOf: Record<string, SessionPeriod> = {};
-  for (const r of vt.rows) {
-    const p = payPeriodContaining(new Date(r.clockInIso), rules);
-    const tag = p.startDate === cur.startDate ? "Current pay period" : p.startDate === prev.startDate ? "Previous pay period" : "Pay period";
-    const label = span(p.startDate, p.endDate);
-    periodOf[r.id] = { key: p.startDate, label, tag };
-  }
+  const periodOf = periodsOf(vt.rows, rules);
   return { ...vt, presets, preset, periodOf };
 }
 
@@ -59,12 +70,7 @@ export async function buildStaffNotesTable(sp: Params, staffId: string) {
   const vt = await buildVisitTable({ sp, staffId, defaultParam: presets[0].param, detail: true, limit: 5000 });
   const preset = presets.find((p) => p.param === vt.range.param)?.key ?? null;
 
-  const periodOf: Record<string, SessionPeriod> = {};
-  for (const r of vt.rows) {
-    const p = payPeriodContaining(new Date(r.clockInIso), rules);
-    const tag = p.startDate === cur.startDate ? "Current pay period" : p.startDate === prev.startDate ? "Previous pay period" : "Pay period";
-    periodOf[r.id] = { key: p.startDate, label: span(p.startDate, p.endDate), tag };
-  }
+  const periodOf = periodsOf(vt.rows, rules);
   return { ...vt, presets, preset, periodOf };
 }
 

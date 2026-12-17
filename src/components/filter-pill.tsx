@@ -162,8 +162,10 @@ export function Month({ ym, from, to, today, onPick, onPrev, onNext, hideOutside
  * carry whatever query fragment the page understands, so the pill knows nothing about pay periods.
  * No backdrop, no native date input, no OS calendar.
  */
-export function DateRangePill({ label, presets, current, onApply, align = "start", maxDate }: {
+export function DateRangePill({ label, presets, current, onApply, align = "start", maxDate, variant = "chip" }: {
   label: string;
+  /** "outline" draws the trigger as a bordered 36px button (the Notes title row). */
+  variant?: "chip" | "outline";
   /** No day after this can be picked (Notes: today). */
   maxDate?: string;
   presets: DatePreset[];
@@ -199,9 +201,11 @@ export function DateRangePill({ label, presets, current, onApply, align = "start
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) reset(); }}>
       <PopoverTrigger render={<button type="button" aria-label={`Dates: ${text}`} className={cx(
         "inline-flex h-9 shrink-0 items-center gap-2 rounded-[9px] px-3 text-[13.5px] font-medium transition-colors focus-visible:outline-none",
-        open ? "bg-[#FDF2EE] text-[#8F3F29] ring-2 ring-[#B85A3F]/15" : "bg-white text-[#1A1816] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]",
+        variant === "outline"
+          ? cx("border bg-white", open ? "border-[#1A1816] text-[#1A1816]" : "border-[rgba(25,25,22,0.14)] text-[#1A1816] hover:bg-[#fbfaf8]")
+          : open ? "bg-[#FDF2EE] text-[#8F3F29] ring-2 ring-[#B85A3F]/15" : "bg-white text-[#1A1816] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:bg-[#fbfaf8]",
       )} />}>
-        <CalendarDays size={15} aria-hidden className={cx("shrink-0", open ? "text-[#8F3F29]" : "text-[#68625A]")} />
+        <CalendarDays size={15} aria-hidden className={cx("shrink-0", open && variant !== "outline" ? "text-[#8F3F29]" : "text-[#68625A]")} />
         <span className="truncate tabular-nums">{text}</span>
         <ChevronDown size={14} aria-hidden className="shrink-0 opacity-60" />
       </PopoverTrigger>
