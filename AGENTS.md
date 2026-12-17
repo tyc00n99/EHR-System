@@ -882,6 +882,11 @@ Tycoon's "3 winners" step 2. A note that reports an incident opens an incident r
 - UI: `visits/record/statutory-margin.tsx` + `.css`, a 330px rail beside the record on `lg` (below it, under the record), office only, only when an incident exists. Header pill "N required notices open" / "All required notices logged", and "Download incident PDF". The note's incident box gets the clay left edge (`.sm-callout`) and the code. The margin is keyed on its notices' logged state so a refresh resets its optimistic state.
 - `/visits/[id]/incident.pdf` (`edit_visits` + `canViewPerson`, PHI `export` logged with ids and counts only) prints the Incident & Required Notices Packet in Charter / Public Sans / Inconsolata.
 - **No "245D", "§" or "subd." in this UI or the packet.** `incident-notices.test.ts` scans the files and fails if one appears.
+## Programming tab "10 of 10" (December 17, 2026)
+Built to Tycoon's Client Programming kit. `life-plan.tsx` + `programming.css`.
+- The view switch is the directory kit's `InlineFilters` (wrapped in `.ux-dir` for its colour variables): Active outcomes, Archived, Daily activities, with tabular counts. The only add control is the bordered "+ New outcome" beside the range menu; the rail's "+ New CSSP outcome" is gone.
+- Outcome cards: a 4px yes-rate bar (green at 70%+, amber 50 to 69, red under 50) before "N notes · NN% yes" (the middot is Tycoon's explicit ask here), the review quoted in curly quotes with "— Name, date" on its own line, hover border only under `(hover: hover) and (pointer: fine)`, press scale, no shadow transitions, reduced motion drops both.
+- Right rail is two `shadow-card` cards like Overview's. "Reviews & addendum": the 90-day review (oldest active outcome's last review or start + 90 days; past due shows a red "Nd overdue" pill counted in Chicago calendar days and a red Record that opens that outcome's review form), the progress review (`nextProgressReview` in `src/lib/programming.ts`: six months after the newest finalized review's period end, which can be overdue, else the next six-month mark from service start), and Print addendum summary. The "N-day summary" card follows the range menu: distinct notes that addressed an active outcome, the mean of the cards' yes-rates, and the soonest future target date.
 
 ## Client record header and Overview polish (December 17, 2026)
 Built to Tycoon's "Client Overview 10-of-10" kit. Only `/clients/[id]` changed; the sidebar is untouched.
@@ -914,14 +919,14 @@ Built to Tycoon's `prompt-schedule-and-notes.md` and the 4-state mockup.
 - **Notes never reach past today.** `clampVisitRange` (visit-range.ts) cuts any range at today's Chicago date on the server (a wholly future range falls back to the current pay period); `DateRangePill` and `Month` take `maxDate`, disabling future days and the next-month chevron. The list, `/reports/visits.pdf` and `/reports/visits.csv` all go through `buildVisitTable`, so exports match the screen.
 - Notes filters live in the URL (`src/lib/notes-filter.ts`): `clientIds=`, `caregiverIds=`, `services=S5135_UC` (underscores), `attention=1`, `unsigned=1`, `q=`, `from`/`to`; the old `client`/`staff`/`service`/`state` names still read. The CLIENT, CAREGIVER and SERVICE headers are the filters (portaled multi-select, sage with a count when active); the standalone dropdowns are gone. Zero rows keep the header with a "Clear all filters" button. The hover "Open note" column was dropped so Hours and Signature never clip at 1280.
 
-<!-- BEGIN:nextjs-agent-rules -->
-
 ## Notes table on the kit (December 17, 2026)
 Built to Tycoon's Notes Table Kit (`01-notes-default-after.png`, `02-notes-selected-dock.png`). `/visits` and the client's **Notes** tab (renamed from Sessions; `?tab=notes`) both render `VisitsTable` in `visits/visits-table.tsx` + `visits-table.css` (`vt-` classes); `/visits` passes `showClient`.
 - One title row: heading (`.vt-heading`, not `h2` styles), the segmented pill All | Returned | Unsigned with real counts (`scopeCounts`), then the date range (`DateRangePill variant="outline"`), "Filter notes…" (`/` focuses it; it narrows loaded rows, note text included) and Export PDF. There is no NOTE column.
 - Filters and sorts live in the header cells: Client, Caregiver and Service filter on the server (URL, `notes-filter.ts`), Status and EVV filter loaded rows; Date sorts newest/oldest, Hours cycles desc/asc/off. Pay-period group rows read "n notes · x.xh · y units · N returned · N unsigned" (`periodsOf` in `session-table.ts`).
 - STATUS (Returned pill, green-dot Signed, amber Unsigned) and EVV (Synced ✓ / Pending / Sent / Rejected, plus Manual or No clock-out GPS under it) are separate columns. Returned rows carry a 3px amber inset bar; ticked rows are sage. Avatars use `personTone`. Middots are allowed here (Tycoon's kit).
 - Selection never shifts layout: a fixed frosted dock floats over the card's bottom edge (Export PDF / Export CSV / Return / ✕), positioned from the card with a ResizeObserver; Esc clears it unless the reader or a menu is open.
+
+<!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
 

@@ -1,6 +1,9 @@
 "use client";
 
-import { CircleHelp, X } from "lucide-react";
+import { CircleHelp, Printer, X } from "lucide-react";
+import { InlineFilters } from "@/components/directory/directory-ui";
+import "./programming.css";
+import { chicagoIso, nextProgressReview, type ProgressReviewTiming } from "@/lib/programming";
 import { FilterMenu } from "@/components/filter-menu";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
@@ -70,7 +73,13 @@ const attentionOf = (g: GoalView) => { const a = g.reviews[0]?.assessment; retur
 
 type View = "active" | "met" | "activities";
 
-export function LifePlan({ personId, personName, goals, manage, days, activities, library, now }: { personId: string; personName: string; goals: GoalView[]; manage: boolean; days: number; activities: string[]; library?: ReactNode; now: number }) {
+/** Yes-rate of an outcome's live daily questions over the counted window, or null when there is nothing to rate. */
+function yesRate(g: GoalView): number | null {
+  const t = g.questions.filter((q) => q.active).reduce((a, q) => ({ yes: a.yes + q.yes, all: a.all + q.yes + q.no }), { yes: 0, all: 0 });
+  return t.all ? Math.round((t.yes / t.all) * 100) : null;
+}
+
+export function LifePlan({ personId, personName, goals, manage, days, activities, library, now, progressTiming }: { personId: string; personName: string; goals: GoalView[]; manage: boolean; days: number; activities: string[]; library?: ReactNode; now: number; progressTiming?: ProgressReviewTiming }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string | "new" | null>(null);
   const [reviewFirst, setReviewFirst] = useState(false);
@@ -99,23 +108,37 @@ export function LifePlan({ personId, personName, goals, manage, days, activities
   const reviewDue = nextReview ? new Date(reviewBase(nextReview).getTime() + REVIEW_EVERY_DAYS * DAY) : null;
 
   const open = (id: string, review = false) => { setReviewFirst(review); setSelected(id); };
-  const tabs: [View, string, number][] = [["active", "Active outcomes", active.length], ["met", "Archived outcomes", done.length], ["activities", "Daily activities", activities.length]];
+  const segs = [
+    { key: "active" as const, label: "Active outcomes", count: active.length },
+    { key: "met" as const, label: "Archived", count: done.length },
+    { key: "activities" as const, label: "Daily activities", count: activities.length },
+  ];
+
+  // The 90-day review, worked out live: overdue the day after it falls due.
+  // Counted in Chicago calendar days, so "Nd overdue" agrees with the due date printed beside it.
+  const todayIso = chicagoIso(now);
+  const reviewOverdueDays = reviewDue ? Math.max(0, Math.round((Date.parse(`${todayIso}T00:00:00Z`) - Date.parse(`${chicagoIso(reviewDue.getTime())}T00:00:00Z`)) / DAY)) : 0;
+  const progress = progressTiming ? nextProgressReview(progressTiming, todayIso) : null;
+
+  // The summary card counts the same window as the cards (the range menu).
+  const since = now - days * DAY;
+  const notesLogged = new Set(active.flatMap((g) => g.entries.filter((e) => e.visitId && e.at.getTime() >= since).map((e) => e.visitId!))).size;
+  const rates = active.map(yesRate).filter((r): r is number => r != null);
+  const avgRate = rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : null;
+  const nextTarget = active.map((g) => g.targetDate).filter((d): d is string => Boolean(d) && d! >= todayIso).sort()[0] ?? null;
+  const rangeTitle = days === 365 ? "12-month summary" : `${days}-day summary`;
 
   return (
-    <div className="pb-28">
+    <div className="prog pb-28">
       <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="flex items-center gap-5" role="tablist">
-          {tabs.map(([k, label, n]) => (
-            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cx("text-[15px] transition-colors", view === k ? "font-semibold text-text-strong" : "text-muted-foreground hover:text-text-strong")}>{label} ({n})</button>
-          ))}
-        </div>
+        <div className="ux-dir min-w-0"><InlineFilters label="Programming view" options={segs} value={view} onChange={(k) => setView(k)} /></div>
         <div className="ml-auto flex items-center gap-2">
           <FilterMenu aria-label="How far back to count the log" value={String(days)} className="h-9" onChange={(v) => router.push(`/clients/${personId}?tab=lifeplan&days=${v}`)} options={DAY_OPTIONS.map((d) => ({ value: String(d), label: d === 365 ? "Last year" : `Last ${d} days` }))} />
-          {manage && <Button variant="primary" type="button" className="h-9" onClick={() => setSelected("new")}>+ New outcome</Button>}
+          {manage && <Button variant="outline" type="button" className="prog-press h-9 font-semibold" onClick={() => setSelected("new")}>+ New outcome</Button>}
         </div>
       </div>
 
-      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           {view === "active" && (goals.length === 0 ? (
             <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">{manage ? "No outcomes yet. Add them from the support plan addendum." : "A supervisor adds outcomes from the support plan."}</p>
@@ -124,25 +147,50 @@ export function LifePlan({ personId, personName, goals, manage, days, activities
           ) : ordered.map(([k, list], i) => (
             <section key={k} className={cx(i > 0 && "mt-6")}>
               <div className="mb-2.5 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{areaLabel(k)}</div>
-              <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">{list.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>
+              <div className="grid items-start gap-3.5 md:grid-cols-2 2xl:grid-cols-3">{list.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>
             </section>
           )))}
           {view === "met" && (done.length === 0
             ? <p className="rounded-xl border border-line p-5 text-[14px] text-muted-foreground">No archived outcomes yet. Met and discontinued outcomes land here.</p>
-            : <div className="grid items-start gap-3 md:grid-cols-2 2xl:grid-cols-3">{done.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>)}
+            : <div className="grid items-start gap-3.5 md:grid-cols-2 2xl:grid-cols-3">{done.map((g) => <OutcomeCard key={g.id} g={g} days={days} now={now} onOpen={() => open(g.id)} />)}</div>)}
           {view === "activities" && library && <div className="rounded-xl border border-line">{library}</div>}
         </div>
 
-        <aside className="xl:border-l xl:border-line xl:pl-8">
-          <RailLabel>Quick actions</RailLabel>
-          <div className="grid gap-1">
-            {manage && <RailAction onClick={() => setSelected("new")}>+ New CSSP outcome</RailAction>}
-            {manage && nextReview && reviewDue && (
-              <RailAction onClick={() => open(nextReview.id, true)} after={<span className={cx("text-[14px]", reviewDue.getTime() < now + 30 * DAY ? "text-warn" : "text-muted-foreground")}>Due {shortDate(reviewDue)}</span>} title={nextReview.title}>Record 90-day review</RailAction>
-            )}
-            {manage && <Link href={`/clients/${personId}/progress-review`} className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-[15.5px] font-medium text-text-strong hover:bg-hover"><span>Progress review</span><span className="text-[14px] text-muted-foreground">Semi-annual</span></Link>}
-            <RailAction onClick={() => printAddendum(personName, active)}>Print addendum summary</RailAction>
-          </div>
+        <aside className="grid gap-3.5">
+          <section className="rounded-2xl bg-card p-4 shadow-card" aria-label="Reviews and addendum">
+            <div className="mb-3 text-[15px] font-semibold tracking-[-0.01em] text-text-strong">Reviews &amp; addendum</div>
+            <div className="grid gap-2">
+              {nextReview && reviewDue && (
+                <ReviewRow
+                  name="90-day review"
+                  overdue={reviewOverdueDays > 0}
+                  sub={reviewOverdueDays > 0
+                    ? <><span className="rounded-[6px] bg-danger-soft px-1.5 py-px font-semibold text-danger">{reviewOverdueDays}d overdue</span><span>Due {shortDate(reviewDue)}</span></>
+                    : <span>Due {shortDate(reviewDue)}</span>}
+                  title={nextReview.title}
+                  action={manage ? <button type="button" onClick={() => open(nextReview.id, true)} className={cx("prog-btn", reviewOverdueDays > 0 && "prog-btn-urgent")}>Record</button> : null}
+                />
+              )}
+              <ReviewRow
+                name="Progress review"
+                overdue={Boolean(progress?.overdue)}
+                sub={progress?.overdue
+                  ? <><span className="rounded-[6px] bg-danger-soft px-1.5 py-px font-semibold text-danger">Overdue</span><span>Due {shortDate(isoToDate(progress.due))}</span></>
+                  : <span>Semi-annual · {progress ? `Next ${shortDate(isoToDate(progress.due))}` : "Not scheduled"}</span>}
+                action={manage ? <Link href={`/clients/${personId}/progress-review`} className={cx("prog-btn", progress?.overdue && "prog-btn-urgent")}>Record</Link> : null}
+              />
+            </div>
+            <button type="button" onClick={() => printAddendum(personName, active)} className="prog-btn prog-btn-full mt-3"><Printer className="size-4" aria-hidden />Print addendum summary</button>
+          </section>
+
+          <section className="rounded-2xl bg-card p-4 shadow-card" aria-label={rangeTitle}>
+            <div className="mb-2 text-[15px] font-semibold tracking-[-0.01em] text-text-strong">{rangeTitle}</div>
+            <dl className="text-[13.5px]">
+              <SummaryRow label="Notes logged" value={notesLogged.toLocaleString()} first />
+              <SummaryRow label="Average completion" value={avgRate == null ? "No answers yet" : `${avgRate}% yes`} tone={avgRate == null ? "muted" : avgRate >= 70 ? "ok" : avgRate >= 50 ? "warn" : "danger"} />
+              <SummaryRow label="Next outcome target" value={nextTarget ? isoToDate(nextTarget).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "None set"} tone={nextTarget ? undefined : "muted"} />
+            </dl>
+          </section>
         </aside>
       </div>
 
@@ -159,15 +207,24 @@ export function LifePlan({ personId, personName, goals, manage, days, activities
   );
 }
 
-function RailLabel({ children, after }: { children: ReactNode; after?: ReactNode }) {
-  return <div className="mb-3 flex items-center justify-between text-[13px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"><span>{children}</span>{after}</div>;
+function ReviewRow({ name, sub, action, overdue, title }: { name: string; sub: ReactNode; action: ReactNode; overdue?: boolean; title?: string }) {
+  return (
+    <div title={title} className={cx("flex items-center justify-between gap-2 rounded-[10px] border px-3 py-2.5", overdue ? "border-danger/25 bg-danger-soft/40" : "border-line bg-page")}>
+      <div className="min-w-0">
+        <div className="text-[14px] font-semibold text-text-strong">{name}</div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12.5px] tabular-nums text-muted-foreground">{sub}</div>
+      </div>
+      {action}
+    </div>
+  );
 }
 
-function RailAction({ children, onClick, after, title }: { children: ReactNode; onClick: () => void; after?: ReactNode; title?: string }) {
+function SummaryRow({ label, value, tone, first }: { label: string; value: string; tone?: "ok" | "warn" | "danger" | "muted"; first?: boolean }) {
   return (
-    <button type="button" onClick={onClick} title={title} className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-[15.5px] font-medium text-text-strong hover:bg-hover">
-      <span>{children}</span>{after}
-    </button>
+    <div className={cx("flex items-center justify-between gap-3 py-2", !first && "border-t border-line-soft")}>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={cx("font-semibold tabular-nums", tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : tone === "danger" ? "text-danger" : tone === "muted" ? "font-medium text-muted-foreground" : "text-text-strong")}>{value}</dd>
+    </div>
   );
 }
 
@@ -186,26 +243,30 @@ function OutcomeCard({ g, days, now, onOpen }: { g: GoalView; days: number; now:
   // Notes in the range: those that ticked the outcome, or — for outcomes with daily questions — those that answered them.
   const visits = Math.max(recent.filter((e) => e.visitId).length, ...g.questions.map((q) => q.yes + q.no + q.na));
   const count = visits ? `${visits} note${visits === 1 ? "" : "s"}` : `${recent.length} ${recent.length === 1 ? "entry" : "entries"}`;
-  const answered = g.questions.filter((q) => q.active).reduce((t, q) => ({ yes: t.yes + q.yes, all: t.all + q.yes + q.no }), { yes: 0, all: 0 });
-  const stat = g.questions.some((q) => q.active) ? (answered.all ? `${Math.round((answered.yes / answered.all) * 100)}% yes` : "No answers yet") : "Outcome-only";
+  const live = g.questions.some((q) => q.active);
+  const rate = yesRate(g);
   const overdue = g.targetDate && g.status === "active" && isoToDate(g.targetDate).getTime() < now;
   const firstLine = g.outcome?.split(/(?<=[.!?])\s/)[0]?.trim();
   return (
-    <button type="button" onClick={onOpen} className={cx("flex flex-col rounded-xl border bg-card px-4 py-3.5 text-left transition-shadow hover:shadow-md", attention ? "border-warn/50" : "border-line")}>
+    <button type="button" onClick={onOpen} className={cx("prog-card flex flex-col rounded-[14px] border bg-card px-4 py-3.5 text-left", attention ? "border-warn/50" : "border-line")}>
       <span className="flex items-center justify-between gap-3 text-[13px]">
-        <span className={cx("flex items-center gap-2 font-medium", attention ? "text-warn" : st.tone === "ok" ? "text-ok" : st.tone === "danger" ? "text-danger" : "text-muted-foreground")}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>
-        <span className={cx(overdue ? "font-medium text-danger" : "text-muted-foreground")}>{g.targetDate ? `Target ${shortDate(isoToDate(g.targetDate))}` : "Ongoing"}</span>
+        <span className={cx("flex items-center gap-2 font-semibold", attention ? "text-warn" : st.tone === "ok" ? "text-ok" : st.tone === "danger" ? "text-danger" : "text-muted-foreground")}><span className={cx("size-1.5 rounded-full", st.dot)} />{st.label}</span>
+        <span className={cx("tabular-nums", overdue ? "font-medium text-danger" : "text-muted-foreground")}>{g.targetDate ? `Target ${shortDate(isoToDate(g.targetDate))}` : "Ongoing"}</span>
       </span>
-      <span className="mt-1.5 text-[15.5px] font-semibold leading-snug text-text-strong">{g.title}</span>
-      {firstLine && <span className="mt-0.5 line-clamp-2 text-[13.5px] leading-snug text-muted-foreground">{firstLine.replace(/\.$/, "")}.</span>}
+      <span className="mt-1.5 text-[15.5px] font-semibold leading-snug tracking-[-0.01em] text-text-strong">{g.title}</span>
+      {firstLine && <span className="mt-1 line-clamp-2 text-[13.5px] leading-snug text-muted-foreground">{firstLine.replace(/\.$/, "")}.</span>}
       {latest && (
-        <span className={cx("mt-2.5 block border-l-[3px] px-3 py-2 text-[13.5px] leading-snug", attention ? "border-warn bg-warn-soft/60 text-warn" : "border-line bg-panel text-text")}>
-          <span className="line-clamp-3">“{latest.note}” — {latest.by.split(" ")[0]}, {shortDate(latest.reviewedAt)}</span>
+        <span className={cx("mt-3 block rounded-[9px] px-3 py-2.5 text-[13px] leading-snug", attention ? "bg-warn-soft text-warn" : "bg-panel text-text")}>
+          <span className="line-clamp-3">“{latest.note.trim().replace(/^["\u201c]|["\u201d]$/g, "")}”</span>
+          <span className="mt-0.5 block font-medium text-text-strong">— {latest.by.split(" ")[0]}, {shortDate(latest.reviewedAt)}</span>
         </span>
       )}
-      <span className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-2.5 text-[13px]" style={{ marginTop: 12 }}>
-        <span className="text-muted-foreground">{count}, {stat}</span>
-        <span className="font-medium text-primary">{attention ? "Log & review →" : "Open →"}</span>
+      <span className="mt-auto flex items-center justify-between gap-3 pt-3.5 text-[13px]">
+        <span className="flex min-w-0 items-center gap-2.5">
+          {rate != null && <span aria-hidden className="h-1 w-14 shrink-0 overflow-hidden rounded-full bg-panel"><span className={cx("block h-full rounded-full", rate >= 70 ? "bg-ok" : rate >= 50 ? "bg-warn" : "bg-danger")} style={{ width: `${rate}%` }} /></span>}
+          <span className="truncate tabular-nums text-muted-foreground">{count} · {live ? (rate != null ? <strong className="font-semibold text-text-strong">{rate}% yes</strong> : "No answers yet") : "Outcome-only"}</span>
+        </span>
+        <span className="prog-open shrink-0 font-semibold text-muted-foreground">{attention ? "Log & review →" : "Open →"}</span>
       </span>
     </button>
   );

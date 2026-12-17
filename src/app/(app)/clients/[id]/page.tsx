@@ -22,6 +22,7 @@ import { getOrganization } from "@/db/queries";
 import { canViewPerson, getPerson, listAgreementsForPerson, listAssignmentsForPerson, listClientDocuments, listDocumentTypes, listGoalsWithStats, listMedAdmins, listMedications, listStaff, countNotes, chartTabCounts, userIdsForStaff } from "@/db/queries";
 import { CheckCircle } from "@/components/check-circle";
 import { LifePlan } from "./life-plan";
+import { listProgressReviews } from "@/db/progress-review-queries";
 import { buildSessionTable } from "@/lib/session-table";
 import { ClientNotesTab } from "./sessions-tab";
 import { StatusControl } from "./status-control";
@@ -146,6 +147,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     tab === "files" ? getOrganization() : Promise.resolve(null),
     tab === "profile" ? listProfileHistory(id, 500) : Promise.resolve([]),
   ]);
+  // Programming's rail places the next semi-annual progress review from the newest finalized one.
+  const lastFinalReview = tab === "lifeplan" ? (await listProgressReviews(id)).filter((r) => r.status === "final").sort((x, y) => y.periodEnd.localeCompare(x.periodEnd))[0] ?? null : null;
   // Share summary (Dec 16, 2026): the live record behind the document, and the newest link's state.
   const share = tab === "share" && manage ? await (async () => {
     const db = await getDb();
@@ -328,7 +331,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
 
 
       {tab === "lifeplan" && (
-        <LifePlan now={nowMs()} personId={id} personName={`${person.firstName} ${person.lastName}`} activities={(person.activityLibrary.length ? person.activityLibrary : DEFAULT_ACTIVITIES).map((a) => a.replace(/\{name\}/g, person.firstName))} manage={manage} days={goalDays} goals={goals.map((g) => ({ id: g.goal.id, title: g.goal.title, outcome: g.goal.outcome, supports: g.goal.supports, measurement: g.goal.measurement, description: g.goal.description, category: g.goal.category, createdAt: g.goal.createdAt, entries: g.entries, status: g.goal.status, startDate: g.goal.startDate, targetDate: g.goal.targetDate, questions: g.questions.map((q) => ({ id: q.question.id, prompt: q.question.prompt, active: q.question.active, yes: q.yes, no: q.no, na: q.na, thisMonth: q.thisMonth, lastMonth: q.lastMonth })), reviews: g.reviews.map((r) => ({ id: r.id, assessment: r.assessment, note: r.note, reviewedAt: r.reviewedAt, by: r.by })) }))} library={<ActivityLibrary personId={id} firstName={person.firstName} library={person.activityLibrary} defaults={DEFAULT_ACTIVITIES} manage={manage} />} />
+        <LifePlan now={nowMs()} progressTiming={{ lastFinalEnd: lastFinalReview?.periodEnd ?? null, serviceStart: person.serviceStartDate ?? null }} personId={id} personName={`${person.firstName} ${person.lastName}`} activities={(person.activityLibrary.length ? person.activityLibrary : DEFAULT_ACTIVITIES).map((a) => a.replace(/\{name\}/g, person.firstName))} manage={manage} days={goalDays} goals={goals.map((g) => ({ id: g.goal.id, title: g.goal.title, outcome: g.goal.outcome, supports: g.goal.supports, measurement: g.goal.measurement, description: g.goal.description, category: g.goal.category, createdAt: g.goal.createdAt, entries: g.entries, status: g.goal.status, startDate: g.goal.startDate, targetDate: g.goal.targetDate, questions: g.questions.map((q) => ({ id: q.question.id, prompt: q.question.prompt, active: q.question.active, yes: q.yes, no: q.no, na: q.na, thisMonth: q.thisMonth, lastMonth: q.lastMonth })), reviews: g.reviews.map((r) => ({ id: r.id, assessment: r.assessment, note: r.note, reviewedAt: r.reviewedAt, by: r.by })) }))} library={<ActivityLibrary personId={id} firstName={person.firstName} library={person.activityLibrary} defaults={DEFAULT_ACTIVITIES} manage={manage} />} />
       )}
 
       {tab === "medical" && (
