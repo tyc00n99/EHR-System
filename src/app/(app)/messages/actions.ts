@@ -146,7 +146,8 @@ export async function markThreadRead(otherId: string): Promise<void> {
   const writer = audited(db, { userId: user.id });
   const at = new Date();
   for (const m of unread) await writer.update(schema.messages, m.id, { readAt: at });
-  revalidatePath("/messages");
+  // No page revalidation: opening a conversation must not re-render the whole Messages screen.
+  // The screen clears its own unread dot, and the next refresh brings the counts.
 }
 
 /** Move my read marker on a channel thread to now. Bookkeeping, not PHI, so not audited. */
@@ -157,7 +158,6 @@ export async function markChatThreadRead(threadId: string): Promise<void> {
   const at = new Date();
   await db.insert(schema.chatReads).values({ threadId, userId: user.id, lastReadAt: at })
     .onConflictDoUpdate({ target: [schema.chatReads.threadId, schema.chatReads.userId], set: { lastReadAt: at } });
-  revalidatePath("/messages");
 }
 
 /** Start a thread in a channel with its first message. Anyone who can read the channel may. */
@@ -505,7 +505,13 @@ export async function translateToEnglish(messageId: string): Promise<{ text: str
   return { text: r.text };
 }
 
-export async function previewDraftTranslation(draft: string, lang: string): Promise<{ text: string; terms: string[] } | { error: string }> {
+/**
+ * Translate a draft before it is sent. "out" (the default) turns an English draft into `lang`; "in"
+ * (Dec 17, 2026) turns a draft written in `lang` into English, for someone who writes more easily
+ * in their own language. Either way the English is what the message stores as its body and the
+ * other language rides beside it.
+ */
+export async function previewDraftTranslation(draft: string, lang: string, direction: "out" | "in" = "out"): Promise<{ text: string; terms: string[] } | { error: string }> {
   const user = await requireUser();
   const text = draft.trim();
   if (!text) return { error: "Write the message first." };
@@ -513,7 +519,9 @@ export async function previewDraftTranslation(draft: string, lang: string): Prom
   if (!isDictationLanguage(lang) || lang === "en") return { error: "Choose a language to translate into." };
   const limited = await translationAllowed(user.id);
   if (limited) return { error: limited };
-  const r = await translateMessage({ text, to: lang, from: "en", names: await careNames() });
+  const r = direction === "in"
+    ? await translateMessage({ text, to: "en", from: lang, names: await careNames() })
+    : await translateMessage({ text, to: lang, from: "en", names: await careNames() });
   if (r.status !== 200) return { error: r.error };
   return { text: r.text, terms: r.terms };
 }

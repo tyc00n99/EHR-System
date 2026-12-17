@@ -24,11 +24,13 @@ export function when(iso: string | null, now: number) {
   return fmt({ month: "short", day: "numeric" }).format(d);
 }
 
-export function InboxList({ rows, now, activeKey, onPick, compact, empty }: {
+export function InboxList({ rows, now, activeKey, onPick, onWarm, compact, empty }: {
   rows: InboxRow[];
   now: number;
   activeKey: string | null;
   onPick: (r: InboxRow) => void;
+  /** Read the conversation ahead, on hover or focus, so picking it is instant. */
+  onWarm?: (r: InboxRow) => void;
   compact?: boolean;
   empty: string;
 }) {
@@ -40,7 +42,7 @@ export function InboxList({ rows, now, activeKey, onPick, compact, empty }: {
         const unread = r.unread > 0 && !active;
         return (
           <li key={r.key}>
-            <button type="button" onClick={() => onPick(r)} aria-current={active ? "true" : undefined}
+            <button type="button" onClick={() => onPick(r)} onPointerEnter={onWarm ? () => onWarm(r) : undefined} onFocus={onWarm ? () => onWarm(r) : undefined} aria-current={active ? "true" : undefined}
               className={cx("relative flex w-full items-center gap-2.5 rounded-[12px] text-left transition-colors", compact ? "py-2 pl-4 pr-2.5" : "py-2.5 pl-5 pr-3", active ? "bg-[var(--imsg-sky)]" : "hover:bg-black/[0.035]")}>
               {unread && <span aria-label="Unread" className={cx("absolute top-1/2 size-2 -translate-y-1/2 rounded-full bg-[var(--imsg-blue)]", compact ? "left-1" : "left-1.5")} />}
               <Face initials={r.initials} size={compact ? 34 : 38} />

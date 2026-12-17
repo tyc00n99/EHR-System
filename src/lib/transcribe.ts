@@ -65,13 +65,20 @@ export function multilingualProvider(env: Env = process.env): MultilingualProvid
 /** Copy for the caregiver: no vendor names on screen. */
 export const MULTILINGUAL_NOT_SET_UP = "Dictation in this language is not set up for your agency yet. Ask your admin, or switch to English.";
 
-export const GEMINI_MODEL = "gemini-2.5-flash";
 /**
- * The stronger model for languages with little speech data anywhere. Slower and costlier per
- * clip, worth it where the fast model misses most. Generally available, so it falls under the
- * agency's Google Cloud BAA (preview models do not).
+ * Google retired every Gemini 2.5 model on Vertex on Oct 20, 2026: from then on they answer 404,
+ * which is why dictation and translation stopped (found Dec 17, 2026). The current generally
+ * available model is Gemini 3.8 Flash; GA models fall under the agency's Google Cloud BAA
+ * (preview models do not). When Google retires this one, change these and the fallback list.
  */
-export const GEMINI_STRONG_MODEL = "gemini-2.5-pro";
+export const GEMINI_MODEL = "gemini-3.8-flash";
+/**
+ * For languages with little speech data anywhere (Somali, Hmong, Oromo, Karen): the same GA model,
+ * asked to think a little more before it answers.
+ */
+export const GEMINI_STRONG_MODEL = "gemini-3.8-flash";
+/** Tried in order when the chosen model answers 404 (retired, or not served in this region). */
+export const GEMINI_FALLBACK_MODELS: readonly string[] = ["gemini-3.5-flash"];
 /** Somali, Hmong, Oromo and Karen: the low-resource languages that get the stronger model. */
 export const STRONG_MODEL_LANGUAGES: readonly DictationLanguageCode[] = ["so", "hmn", "om", "ksw"];
 
@@ -87,6 +94,31 @@ export function geminiModelFor(language: DictationLanguageCode, env: Env = proce
   const override = (strong ? env.MULTILINGUAL_STRONG_MODEL : env.MULTILINGUAL_STT_MODEL)?.trim().toLowerCase();
   if (override && MODEL_ID.test(override)) return override;
   return strong ? GEMINI_STRONG_MODEL : GEMINI_MODEL;
+}
+
+/**
+ * One Gemini call on Vertex that survives a retired model: on a 404 it tries the fallback models,
+ * then the `global` endpoint, before giving up. Any other answer (good or bad) is returned as is.
+ * Logs carry only the status and the model id, never the request.
+ */
+export async function vertexGenerate(cfg: { project: string; region: string }, token: string, model: string, body: unknown, fetchImpl: typeof fetch, tag: string): Promise<Response | null> {
+  const models = [model, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== model)];
+  const regions = cfg.region === "global" ? ["global"] : [cfg.region, "global"];
+  const payload = JSON.stringify(body);
+  let last: Response | null = null;
+  for (const region of regions) {
+    for (const m of models) {
+      try {
+        last = await fetchImpl(vertexGeminiUrl(cfg.project, region, m), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: payload });
+      } catch {
+        console.error(`[${tag}] service unreachable`);
+        return null;
+      }
+      if (last.status !== 404) return last;
+      console.error(`[${tag}] ${m} in ${region} answered 404`);
+    }
+  }
+  return last;
 }
 
 /** The Vertex endpoint for a region; `global` has no regional host. */
@@ -136,25 +168,20 @@ export function verbatimPrompt(language: DictationLanguageCode, vocabulary: read
 
 async function geminiTranscribe(cfg: GcpConfig, token: string, audio: ArrayBuffer, mime: string, language: DictationLanguageCode, vocabulary: string[], env: Env, fetchImpl: typeof fetch): Promise<TranscribeResult> {
   const model = geminiModelFor(language, env);
-  const strong = model !== GEMINI_MODEL && STRONG_MODEL_LANGUAGES.includes(language);
+  const strong = STRONG_MODEL_LANGUAGES.includes(language);
   const body = {
     contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: Buffer.from(audio).toString("base64") } }, { text: verbatimPrompt(language, vocabulary) }] }],
-    // The strong model always thinks a little; keep it short and leave room for the transcript.
-    generationConfig: strong ? { temperature: 0, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 256 } } : { temperature: 0, maxOutputTokens: 4096 },
+    // Low-resource languages think a little more; both leave room for the transcript after thinking.
+    generationConfig: { temperature: 0, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: strong ? "medium" : "low" } },
   };
-  let res: Response;
-  try {
-    res = await fetchImpl(vertexGeminiUrl(cfg.project, cfg.region, model), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch {
-    console.error("[transcribe] multilingual service unreachable");
-    return { status: 502, error: "Transcription is not reachable right now. Try again." };
-  }
+  const res = await vertexGenerate(cfg, token, model, body, fetchImpl, "transcribe");
+  if (!res) return { status: 502, error: "Transcription is not reachable right now. Try again." };
   if (!res.ok) {
     console.error(`[transcribe] multilingual service answered ${res.status}`);
     return { status: 502, error: "Transcription failed. Try again." };
   }
-  const data = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
-  const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+  const data = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] } | null;
+  const text = (data?.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
   return { status: 200, text };
 }
 

@@ -77,3 +77,35 @@ test("language badges", () => {
   assert.equal(languageBadge("en"), null);
   assert.equal(languageBadge(null), null);
 });
+
+test("a retired model (404) falls back to the next model, then the global endpoint", async () => {
+  resetGcpTokenCache();
+  const urls: string[] = [];
+  const f = (async (url: string, init: { body: string }) => {
+    if (String(url).includes("oauth2")) return Response.json({ access_token: "tok", expires_in: 3600 });
+    urls.push(String(url));
+    // Only the global endpoint still serves anything.
+    if (!String(url).includes("locations/global")) return new Response("{}", { status: 404 });
+    const prompt = JSON.parse(init.body).contents[0].parts[0].text as string;
+    return Response.json({ candidates: [{ content: { parts: [{ text: prompt.split("Message:\n")[1] }] } }] });
+  }) as unknown as typeof fetch;
+  const r = await translateMessage({ text: "See you at 2:00 PM", to: "so", from: "en", env: { ...ENV, CLOUD_ML_REGION: "us-central1" }, fetchImpl: f });
+  assert.equal(r.status, 200);
+  assert.ok(urls[0].includes("us-central1") && urls[0].includes("gemini-3.8-flash"));
+  assert.ok(urls.some((u) => u.includes("us-central1") && u.includes("gemini-3.5-flash")));
+  assert.ok(urls.at(-1)!.includes("locations/global"));
+});
+
+test("a draft can be translated into English from another language", async () => {
+  resetGcpTokenCache();
+  let prompt = "";
+  const f = (async (url: string, init: { body: string }) => {
+    if (String(url).includes("oauth2")) return Response.json({ access_token: "tok", expires_in: 3600 });
+    prompt = JSON.parse(init.body).contents[0].parts[0].text as string;
+    return Response.json({ candidates: [{ content: { parts: [{ text: "I will be there at [[1]]" }] } }] });
+  }) as unknown as typeof fetch;
+  const r = await translateMessage({ text: "Waxaan imanayaa 2:00 PM.", to: "en", from: "so", env: ENV, fetchImpl: f });
+  assert.equal(r.status, 200);
+  if (r.status === 200) assert.equal(r.text, "I will be there at 2:00 PM.");
+  assert.match(prompt, /from Somali into English/);
+});

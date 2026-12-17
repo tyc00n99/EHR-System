@@ -2,7 +2,7 @@ import "server-only";
 import { gcpAccessToken, gcpConfig, GcpConfigError } from "@/lib/ai/gcp-auth";
 import { lockCareTerms, restoreCareTerms } from "@/lib/care-terms";
 import { dictationLanguage, type DictationLanguageCode } from "@/lib/languages";
-import { GEMINI_MODEL, GEMINI_STRONG_MODEL, STRONG_MODEL_LANGUAGES, vertexGeminiUrl } from "@/lib/transcribe";
+import { GEMINI_MODEL, GEMINI_STRONG_MODEL, STRONG_MODEL_LANGUAGES, vertexGenerate } from "@/lib/transcribe";
 
 /**
  * Message translation (Dec 14, 2026). Text goes only to Google Cloud's Gemini on Vertex, the same
@@ -57,21 +57,17 @@ export async function translateMessage({ text, to, from = "auto", names = [], en
   const model = strong ? env.MULTILINGUAL_STRONG_MODEL?.trim() || GEMINI_STRONG_MODEL : env.MULTILINGUAL_STT_MODEL?.trim() || GEMINI_MODEL;
   const body = {
     contents: [{ role: "user", parts: [{ text: `${translatePrompt(to, from)}\n\nMessage:\n${locked.text}` }] }],
-    generationConfig: strong ? { temperature: 0, maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 256 } } : { temperature: 0, maxOutputTokens: 2048 },
+    // Thinking stays low: a short message needs little, and the reply should come back fast.
+    generationConfig: { temperature: 0, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: strong ? "medium" : "low" } },
   };
-  let res: Response;
-  try {
-    res = await fetchImpl(vertexGeminiUrl(cfg.project, cfg.region, model), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch {
-    console.error("[translate] service unreachable");
-    return { status: 502, error: "Translation is not reachable right now. Try again." };
-  }
+  const res = await vertexGenerate(cfg, token, model, body, fetchImpl, "translate");
+  if (!res) return { status: 502, error: "Translation is not reachable right now. Try again." };
   if (!res.ok) {
     console.error(`[translate] service answered ${res.status}`);
     return { status: 502, error: "Translation failed. Try again." };
   }
-  const data = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
-  const out = (data?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+  const data = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] } | null;
+  const out = (data?.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
   if (!out) return { status: 502, error: "Translation came back empty. Try again." };
   const restored = restoreCareTerms(locked, out);
   if (!restored.ok) return { status: 422, error: restored.error };
