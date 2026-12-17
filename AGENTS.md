@@ -882,6 +882,11 @@ Tycoon's "3 winners" step 2. A note that reports an incident opens an incident r
 - UI: `visits/record/statutory-margin.tsx` + `.css`, a 330px rail beside the record on `lg` (below it, under the record), office only, only when an incident exists. Header pill "N required notices open" / "All required notices logged", and "Download incident PDF". The note's incident box gets the clay left edge (`.sm-callout`) and the code. The margin is keyed on its notices' logged state so a refresh resets its optimistic state.
 - `/visits/[id]/incident.pdf` (`edit_visits` + `canViewPerson`, PHI `export` logged with ids and counts only) prints the Incident & Required Notices Packet in Charter / Public Sans / Inconsolata.
 - **No "245D", "§" or "subd." in this UI or the packet.** `incident-notices.test.ts` scans the files and fails if one appears.
+## Programming tab "10 of 10" (December 17, 2026)
+Built to Tycoon's Client Programming kit. `life-plan.tsx` + `programming.css`.
+- The view switch is the directory kit's `InlineFilters` (wrapped in `.ux-dir` for its colour variables): Active outcomes, Archived, Daily activities, with tabular counts. The only add control is the bordered "+ New outcome" beside the range menu; the rail's "+ New CSSP outcome" is gone.
+- Outcome cards: a 4px yes-rate bar (green at 70%+, amber 50 to 69, red under 50) before "N notes · NN% yes" (the middot is Tycoon's explicit ask here), the review quoted in curly quotes with "— Name, date" on its own line, hover border only under `(hover: hover) and (pointer: fine)`, press scale, no shadow transitions, reduced motion drops both.
+- Right rail is two `shadow-card` cards like Overview's. "Reviews & addendum": the 90-day review (oldest active outcome's last review or start + 90 days; past due shows a red "Nd overdue" pill counted in Chicago calendar days and a red Record that opens that outcome's review form), the progress review (`nextProgressReview` in `src/lib/programming.ts`: six months after the newest finalized review's period end, which can be overdue, else the next six-month mark from service start), and Print addendum summary. The "N-day summary" card follows the range menu: distinct notes that addressed an active outcome, the mean of the cards' yes-rates, and the soonest future target date.
 <!-- BEGIN:nextjs-agent-rules -->
 
 
