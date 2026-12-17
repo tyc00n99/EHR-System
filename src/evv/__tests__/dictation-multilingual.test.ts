@@ -100,9 +100,10 @@ for (const language of ["so", "hmn", "om", "ksw", "es", "vi", "ru"] as const) {
     assert.ok(!seen.some((s) => s.url.includes("deepgram")));
     const call = seen.find((s) => s.url.includes("aiplatform"))!;
     const strong = ["so", "hmn", "om", "ksw"].includes(language);
-    assert.equal(call.url, vertexGeminiUrl("evvora", "us-central1", strong ? "gemini-2.5-pro" : "gemini-2.5-flash"));
-    assert.match(call.url, strong ? /us-central1-aiplatform\.googleapis\.com.*gemini-2\.5-pro:generateContent/ : /us-central1-aiplatform\.googleapis\.com.*gemini-2\.5-flash:generateContent/);
-    const body = JSON.parse(call.body) as { contents: { parts: { inlineData?: { mimeType: string; data: string }; text?: string }[] }[] };
+    assert.equal(call.url, vertexGeminiUrl("evvora", "us-central1", "gemini-3.8-flash"));
+    assert.match(call.url, /us-central1-aiplatform\.googleapis\.com.*gemini-3\.8-flash:generateContent/);
+    const body = JSON.parse(call.body) as { contents: { parts: { inlineData?: { mimeType: string; data: string }; text?: string }[] }[]; generationConfig: { thinkingConfig: { thinkingLevel: string } } };
+    assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, strong ? "medium" : "low");
     assert.equal(body.contents[0].parts[0].inlineData?.mimeType, "audio/webm");
     assert.equal(body.contents[0].parts[0].inlineData?.data, Buffer.from(clip).toString("base64"));
     assert.match(body.contents[0].parts[1].text ?? "", /Do not translate/);
@@ -152,7 +153,7 @@ test("provider defaults to vertex_gemini and the prompt keeps English care terms
   const p = verbatimPrompt("so");
   assert.match(p, /Somali/);
   for (const t of ["245D", "IHS", "MAR", "PRN"]) assert.ok(p.includes(t));
-  assert.equal(vertexGeminiUrl("p", "global"), "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/gemini-2.5-flash:generateContent");
+  assert.equal(vertexGeminiUrl("p", "global"), "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/gemini-3.8-flash:generateContent");
 });
 
 test("languages catalog has the eight languages and falls back to English", () => {
@@ -252,9 +253,9 @@ test("low-resource languages use the stronger model; others stay fast; overrides
   const r = await transcribe({ user, audio: clip, contentType: "audio/webm", language: "hmn", vocabulary: ["Kevin", "Lisinopril"], env: GCP, fetchImpl: f });
   assert.equal(r.status, 200);
   const call = seen.find((s) => s.url.includes("aiplatform"))!;
-  assert.match(call.url, /models\/gemini-2\.5-pro:generateContent/);
-  const body = JSON.parse(call.body) as { generationConfig: { thinkingConfig?: { thinkingBudget: number } } };
-  assert.equal(body.generationConfig.thinkingConfig?.thinkingBudget, 256);
+  assert.match(call.url, /models\/gemini-3\.8-flash:generateContent/);
+  const body = JSON.parse(call.body) as { generationConfig: { thinkingConfig?: { thinkingLevel: string } } };
+  assert.equal(body.generationConfig.thinkingConfig?.thinkingLevel, "medium");
 });
 
 test("client vocabulary reaches every recogniser as spelling hints, cleaned and bounded", async () => {

@@ -12,10 +12,15 @@
  * The open conversation lives in the URL (`?dm=`, `?channel=`, `?thread=`, ids only, never a
  * name), so a link or a reload lands on the same place. The page re-reads itself every 20 seconds
  * while visible.
+ *
+ * Switching is instant (Dec 17, 2026): picking a conversation changes the URL in place
+ * (`history.pushState`, no page render) and shows it from the browser's memory
+ * (`pane-cache.ts`), re-reading it in the background. The list warms each row on hover and the
+ * first few on load, so even a first open rarely waits.
  */
 import { Hash, ListTree, MessageCircle, PenLine, Search, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/kit";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ChannelInfo, InboxRow, MessageContact } from "@/db/message-queries";
@@ -24,16 +29,17 @@ import { ConversationPane } from "./conversation";
 import { DetailsSheet } from "./details";
 import { ChannelDialog, NewMessageDialog, NewThreadDialog } from "./dialogs";
 import { InboxList, matchesRow, PinnedCircles } from "./inbox-list";
+import { cachedView, loadPane, paneVersion, seedView, subscribePanes, warmPane } from "./pane-cache";
 import { targetKey, type ChatTarget } from "./target";
 import type { Inbox, OpenView } from "./view";
 
 type Dialog = { kind: "dm" } | { kind: "thread"; channelId?: string } | { kind: "channel"; channel?: ChannelInfo } | null;
 
-export function Messenger({ inbox, open, side, tab, contacts, channels, canCreateChannels }: {
+export function Messenger({ inbox, open: served, side, contacts, channels, canCreateChannels }: {
   inbox: Inbox;
   open: OpenView;
   side: OpenView;
-  tab: "all" | "unread";
+  tab?: "all" | "unread";
   contacts: MessageContact[];
   channels: ChannelInfo[];
   canCreateChannels: boolean;
@@ -47,11 +53,36 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
   const [info, setInfo] = useState(true);
   const [infoPhone, setInfoPhone] = useState(false);
   const [viewing, setViewing] = useState<Attachment | null>(null);
+  // When I opened each conversation here, so its unread dot clears before the next refresh.
+  const [readAt, setReadAt] = useState<Record<string, string>>({});
+  const panes = useSyncExternalStore(subscribePanes, paneVersion, () => 0);
 
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === "visible") router.refresh(); }, 20000);
     return () => clearInterval(t);
   }, [router]);
+
+  // What the server rendered goes into memory, so going back to it is instant too.
+  useEffect(() => { seedView(served, inbox.now); }, [served, inbox.now]);
+
+  // Warm the first conversations in the list once the screen is idle, one after another.
+  useEffect(() => {
+    const first = inbox.rows.slice(0, 8).map((r) => r.target);
+    let cancelled = false;
+    const run = async () => { for (const t of first) { if (cancelled) return; warmPane(t); await new Promise((r) => setTimeout(r, 150)); } };
+    const id = setTimeout(() => void run(), 400);
+    return () => { cancelled = true; clearTimeout(id); };
+  }, [inbox.rows]);
+
+  // The open conversation is whatever the URL names; the newest copy of it wins.
+  const urlTarget = targetFromParams(params);
+  const current: ChatTarget | null = urlTarget ?? (params.get("person") && served ? served.target : null);
+  const activeKey = current ? targetKey(current) : null;
+  const cached = activeKey ? cachedView(activeKey, panes) : undefined;
+  const servedHere = served && activeKey && (targetKey(served.target) === activeKey || (current?.kind === "thread" && served.kind === "thread" && served.thread.id === current.id)) ? served : null;
+  const open: OpenView = cached && (!servedHere || cached.at > inbox.now) ? cached.view : servedHere ?? cached?.view ?? null;
+  const loading = Boolean(current) && !open && !cached;
+  const tab: "all" | "unread" = params.get("tab") === "unread" ? "unread" : "all";
 
   const href = (next: Record<string, string | null>) => {
     const p = new URLSearchParams(params.toString());
@@ -60,15 +91,21 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
     const s = p.toString();
     return s ? `/messages?${s}` : "/messages";
   };
-  const go = (t: ChatTarget) => router.push(href({ dm: null, channel: null, thread: null, side: null, [t.kind]: t.id }));
+  // Switch in place: no page render, the conversation comes from memory and is re-read behind it.
+  const go = (t: ChatTarget) => {
+    window.history.pushState(null, "", href({ dm: null, channel: null, thread: null, side: null, [t.kind]: t.id }));
+    setReadAt((m) => ({ ...m, [targetKey(t)]: new Date().toISOString() }));
+    void loadPane(t);
+  };
+  const back = () => window.history.pushState(null, "", href({ dm: null, channel: null, thread: null, side: null }));
   // A reply thread opens beside the conversation where there is room, and in its place where there is not.
   const openThread = (t: ChatTarget) => {
     if (t.kind === "thread" && open && window.matchMedia("(min-width: 1280px)").matches) router.push(href({ side: t.id }));
     else go(t);
   };
-  const activeKey = open ? targetKey(open.target) : null;
-  const unreadCount = inbox.rows.filter((r) => r.unread > 0).length;
-  const rows = inbox.rows.filter((r) => (tab === "unread" ? r.unread > 0 || r.key === activeKey : true) && matchesRow(r, q));
+  const seen = inbox.rows.map((r) => (r.unread > 0 && readAt[r.key] && (r.lastAt ?? "") <= readAt[r.key] ? { ...r, unread: 0 } : r));
+  const unreadCount = seen.filter((r) => r.unread > 0).length;
+  const rows = seen.filter((r) => (tab === "unread" ? r.unread > 0 || r.key === activeKey : true) && matchesRow(r, q));
   const pick = (r: InboxRow) => go(r.target);
 
   function toggleInfo() {
@@ -80,7 +117,7 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
   return (
     <div data-full-bleed className="-mx-4 -mb-28 -mt-5 flex min-h-0 flex-1 gap-3 bg-[var(--imsg-stone)] p-2.5 md:-mx-8 md:-mt-6 md:gap-4 pb-[92px] md:p-4 md:pb-[88px]">
       {/* ---------------- 1. the rail ---------------- */}
-      <aside className={cx("min-h-0 w-full flex-col rounded-[18px] bg-white/85 shadow-[0_1px_3px_rgba(15,23,42,0.04)] backdrop-blur-md md:w-[292px] md:shrink-0", open ? "hidden md:flex" : "flex")}>
+      <aside className={cx("min-h-0 w-full flex-col rounded-[18px] bg-white/85 shadow-[0_1px_3px_rgba(15,23,42,0.04)] backdrop-blur-md md:w-[292px] md:shrink-0", current ? "hidden md:flex" : "flex")}>
         <div className="flex items-center justify-between px-5 pb-3 pt-5">
           <h1 className="!text-[20px] !leading-tight font-bold tracking-[-0.01em] text-[var(--imsg-ink)]">Messages</h1>
           <Popover open={newOpen} onOpenChange={setNewOpen}>
@@ -97,7 +134,7 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
         <div className="px-4">
           <div role="tablist" aria-label="Show" className="grid grid-cols-2 rounded-[10px] bg-[var(--imsg-stone)] p-[3px]">
             {(["all", "unread"] as const).map((t) => (
-              <button key={t} role="tab" aria-selected={tab === t} type="button" onClick={() => router.push(href({ tab: t === "all" ? null : "unread" }))}
+              <button key={t} role="tab" aria-selected={tab === t} type="button" onClick={() => window.history.pushState(null, "", href({ tab: t === "all" ? null : "unread" }))}
                 className={cx("h-7 rounded-[8px] text-[13px] font-medium", tab === t ? "bg-white text-[var(--imsg-ink)] shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-[var(--imsg-muted)] hover:text-[var(--imsg-ink)]")}>
                 {t === "all" ? "All" : `Unread (${unreadCount})`}
               </button>
@@ -112,17 +149,19 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-3">
           {!q && <PinnedCircles pins={inbox.pins} activeKey={activeKey} onPick={pick} />}
-          <InboxList rows={rows} now={inbox.now} activeKey={activeKey} onPick={pick} empty={q ? "Nothing matches." : tab === "unread" ? "You are all caught up." : "No conversations yet. Press ✎ to start one."} />
+          <InboxList rows={rows} now={inbox.now} activeKey={activeKey} onPick={pick} onWarm={(r) => warmPane(r.target)} empty={q ? "Nothing matches." : tab === "unread" ? "You are all caught up." : "No conversations yet. Press ✎ to start one."} />
         </div>
       </aside>
 
       {/* ---------------- 2. the conversation ---------------- */}
-      <section className={cx(card, "min-w-0 flex-1", open ? "flex" : "hidden md:flex")}>
-        {open ? (
+      <section className={cx(card, "min-w-0 flex-1", current ? "flex" : "hidden md:flex")}>
+        {loading ? (
+          <PaneLoading row={inbox.rows.find((r) => r.key === activeKey) ?? null} onBack={back} />
+        ) : open ? (
           <ConversationPane key={targetKey(open.target)} view={open} meId={inbox.meId} now={inbox.now}
             canSchedule={inbox.canSchedule} canSwap={inbox.canSwap} serverVoice={inbox.serverVoice} canTranslate={inbox.canTranslate}
             infoOpen={info} onToggleInfo={toggleInfo} onOpen={openThread}
-            onBack={() => router.push(href({ dm: null, channel: null, thread: null, side: null }))}
+            onBack={back}
             onChannelSettings={(c) => setDialog({ kind: "channel", channel: c })}
             onNewThread={(channelId) => setDialog({ kind: "thread", channelId })} />
         ) : (
@@ -137,7 +176,7 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
       </section>
 
       {/* A reply thread, beside the conversation on a wide screen. */}
-      {side && (
+      {side && open && params.get("side") === side.target.id && (
         <aside className={cx(card, "hidden w-[380px] shrink-0 xl:flex")}>
           <ConversationPane key={`side:${targetKey(side.target)}`} variant="side" view={side} meId={inbox.meId} now={inbox.now}
             canSchedule={inbox.canSchedule} canSwap={false} serverVoice={inbox.serverVoice} canTranslate={inbox.canTranslate} onOpen={go}
@@ -161,6 +200,31 @@ export function Messenger({ inbox, open, side, tab, contacts, channels, canCreat
       {dialog?.kind === "dm" && <NewMessageDialog contacts={contacts} onClose={() => setDialog(null)} onPick={(id) => { setDialog(null); go({ kind: "dm", id }); }} />}
       {dialog?.kind === "thread" && <NewThreadDialog channels={channels} channelId={dialog.channelId} onClose={() => setDialog(null)} onCreated={(id) => { setDialog(null); go({ kind: "thread", id }); }} />}
       {dialog?.kind === "channel" && <ChannelDialog channel={dialog.channel} contacts={contacts} meId={inbox.meId} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); router.refresh(); }} />}
+    </div>
+  );
+}
+
+function targetFromParams(p: URLSearchParams): ChatTarget | null {
+  const dm = p.get("dm") ?? p.get("with");
+  if (dm) return { kind: "dm", id: dm };
+  const thread = p.get("thread");
+  if (thread) return { kind: "thread", id: thread };
+  const channel = p.get("channel");
+  return channel ? { kind: "channel", id: channel } : null;
+}
+
+/** The first time a conversation is opened and nothing is in memory yet: its name, and a quiet wait. */
+function PaneLoading({ row, onBack }: { row: InboxRow | null; onBack: () => void }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" aria-busy="true">
+      <header className="flex shrink-0 items-center gap-3 px-6 pb-3 pt-5">
+        <button type="button" onClick={onBack} aria-label="Back to conversations" className="grid size-8 place-items-center rounded-full bg-[var(--imsg-stone)] md:hidden">‹</button>
+        <span className="size-9 shrink-0 rounded-full bg-[var(--imsg-stone)]" />
+        <span className="truncate text-[15px] font-semibold text-[var(--imsg-ink)]">{row?.title ?? ""}</span>
+      </header>
+      <div className="flex-1 space-y-3 px-6 pt-6">
+        {[56, 72, 40].map((w, i) => <div key={i} className={cx("h-9 animate-pulse rounded-[18px] bg-[var(--imsg-stone)]", i === 1 && "ml-auto")} style={{ width: `${w}%` }} />)}
+      </div>
     </div>
   );
 }

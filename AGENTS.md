@@ -882,6 +882,11 @@ Tycoon's "3 winners" step 2. A note that reports an incident opens an incident r
 - **No "245D", "§" or "subd." in this UI or the packet.** `incident-notices.test.ts` scans the files and fails if one appears.
 <!-- BEGIN:nextjs-agent-rules -->
 
+## Messages switch in place; translation on Gemini 3.8 (December 17, 2026)
+- **Switching conversations never renders the page.** `messenger.tsx` changes `?dm=/?thread=/?channel=` with `history.pushState` and reads the conversation from `messages/pane-cache.ts` (module memory only, 40 entries, never localStorage), filled by `GET /messages/pane?kind=&id=[&part=details]` (`private, no-store`; a route, not a server action, because actions run one at a time). Rows warm on hover and focus, and the first eight warm once the page is idle. Mark-read actions no longer `revalidatePath`; unread counts clear locally. Back and Forward work from the URL.
+- **Translation was failing because Google retired Gemini 2.5 on Vertex (Oct 20, 2026); every call answered 404.** `vertexGenerate` in `src/lib/transcribe.ts` is the one Vertex call for dictation and Messages translation: `gemini-3.8-flash`, then `gemini-3.5-flash`, in the configured region then `global`, moving on only on a 404. Gemini 3 takes `thinkingConfig.thinkingLevel`, not `thinkingBudget`; thought parts are filtered from the answer.
+- The composer's translate preview has a direction toggle: `EN → SO` (as before) or `SO → EN`, where the person writes in their language and the English is what is sent (`body`), with the original kept as `translatedBody`.
+
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
