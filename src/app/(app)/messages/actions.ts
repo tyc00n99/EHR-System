@@ -517,11 +517,11 @@ export async function previewDraftTranslation(draft: string, lang: string, direc
   if (!text) return { error: "Write the message first." };
   if (text.length > MAX_BODY) return { error: `Keep a message under ${MAX_BODY} characters.` };
   if (!isDictationLanguage(lang) || lang === "en") return { error: "Choose a language to translate into." };
-  const limited = await translationAllowed(user.id);
+  const [limited, names] = await Promise.all([translationAllowed(user.id), careNames()]);
   if (limited) return { error: limited };
   const r = direction === "in"
-    ? await translateMessage({ text, to: "en", from: lang, names: await careNames() })
-    : await translateMessage({ text, to: lang, from: "en", names: await careNames() });
+    ? await translateMessage({ text, to: "en", from: lang, names })
+    : await translateMessage({ text, to: lang, from: "en", names });
   if (r.status !== 200) return { error: r.error };
   return { text: r.text, terms: r.terms };
 }

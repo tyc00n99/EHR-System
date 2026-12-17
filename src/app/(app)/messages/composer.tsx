@@ -59,6 +59,10 @@ function Ring({ value }: { value: number }) {
   );
 }
 
+// Translations already made this session, so switching languages back and forth is instant.
+// Memory only: drafts can name a client.
+const TRANSLATIONS = new Map<string, { text: string; terms: string[] }>();
+
 export function Composer({ api, compact, to, thread, personId, audience, canSwap, serverVoice, canTranslate = false, defaultLang = null, placeholder, onNewThread }: {
   api: Ref<ComposerApi | null>;
   compact?: boolean;
@@ -185,16 +189,34 @@ export function Composer({ api, compact, to, thread, personId, audience, canSwap
     return form;
   }
 
-  function translateDraft(to: TranslateLang = lang, dir: Direction = direction) {
+  const asked = useRef(0);
+  function translateDraft(to: TranslateLang = lang, dir: Direction = direction, quiet = false) {
     const text = draft.trim();
-    if (!text) { setPreviewError(dir === "in" ? `Write the message in ${dictationLanguage(to).englishName} first.` : "Write the message in English first."); return; }
+    if (!text) { if (!quiet) setPreviewError(dir === "in" ? `Write the message in ${dictationLanguage(to).englishName} first.` : "Write the message in English first."); return; }
     setPreviewError(null);
+    const key = `${dir}|${to}|${text}`;
+    const hit = TRANSLATIONS.get(key);
+    if (hit) { setPreview({ draft: text, lang: to, direction: dir, ...hit }); return; }
+    const ask = ++asked.current;
     startTranslating(async () => {
       const r = await previewDraftTranslation(text, to, dir);
-      if ("error" in r) { setPreview(null); setPreviewError(r.error); return; }
-      setPreview({ draft: text, lang: to, direction: dir, text: r.text, terms: r.terms });
+      if ("error" in r) { if (ask === asked.current && !quiet) { setPreview(null); setPreviewError(r.error); } return; }
+      TRANSLATIONS.set(key, { text: r.text, terms: r.terms });
+      while (TRANSLATIONS.size > 60) TRANSLATIONS.delete(TRANSLATIONS.keys().next().value as string);
+      if (ask === asked.current) setPreview({ draft: text, lang: to, direction: dir, text: r.text, terms: r.terms });
     });
   }
+
+  // With the preview open, translate as the writer pauses, so the translation is usually ready
+  // by the time they look at it (Dec 17, 2026).
+  const trimmed = draft.trim();
+  useEffect(() => {
+    if (!bilingual || !trimmed || fresh) return;
+    const t = setTimeout(() => translateDraft(lang, direction, true), 700);
+    return () => clearTimeout(t);
+    // translateDraft reads the same draft, language and direction listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bilingual, trimmed, lang, direction, fresh]);
 
   function send() {
     if (pending || uploading || (!draft.trim() && files.length === 0)) return;

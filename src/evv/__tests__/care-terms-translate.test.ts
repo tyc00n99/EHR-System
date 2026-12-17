@@ -109,3 +109,23 @@ test("a draft can be translated into English from another language", async () =>
   if (r.status === 200) assert.equal(r.text, "I will be there at 2:00 PM.");
   assert.match(prompt, /from Somali into English/);
 });
+
+test("translation asks for minimal thinking, and retries at low when the model refuses minimal", async () => {
+  resetGcpTokenCache();
+  const levels: string[] = [];
+  const f = (async (url: string, init: { body: string }) => {
+    if (String(url).includes("oauth2")) return Response.json({ access_token: "tok", expires_in: 3600 });
+    const body = JSON.parse(init.body);
+    const level = body.generationConfig.thinkingConfig.thinkingLevel as string;
+    levels.push(level);
+    if (level === "minimal") return new Response("bad level", { status: 400 });
+    const locked = body.contents[0].parts[0].text.split("Message:\n")[1];
+    return Response.json({ candidates: [{ content: { parts: [{ text: `ES ${locked}` }] } }] });
+  }) as unknown as typeof fetch;
+  const r = await translateMessage({ text: "See you at the house.", to: "es", from: "en", env: ENV, fetchImpl: f });
+  assert.equal(r.status, 200);
+  assert.deepEqual(levels, ["minimal", "low"]);
+  levels.length = 0;
+  await translateMessage({ text: "See you at the house.", to: "hmn", from: "en", env: ENV, fetchImpl: f });
+  assert.deepEqual(levels, ["low"]);
+});
