@@ -649,6 +649,7 @@ Built to Tycoon's three mockups (directory, client overview, referral intake).
 
 ## Schedule: Point & Ask, drive time, shift offers (December 12, 2026)
 PR 97 rebuilt `/scheduling` (Day | Week, Point & Ask, DSP cover, live EVV lock; the office cannot clock a caregiver out of a live visit). The follow-up added:
+- Shift cards name the IHS kind (Dec 17, 2026, Tycoon): `serviceTypeLabel` gives IHS w/, IHS w/o or IHS family, because one client can hold both IHS authorizations. Other services keep their plain names.
 - Weekly hour bars are espresso `#231F1D`, amber `#B45309` at 38h or more. Card colours are untouched.
 - A card shows an amber "Nu left" pill and Point & Ask an amber renewal notice when its authorization has fewer than 4 units left (`LOW_UNITS`, `agreementUnitsLeft`).
 - Drive time is local and free: `people.lat/lng` and `staff.lat/lng` (migration `0055`) are filled lazily by `travelPoints` in `src/lib/travel-points.ts` (client = median of verified EVV clock-in GPS, else ZIP centroid; caregiver = home ZIP centroid) from the bundled `src/lib/mn-zip-centroids.ts`. `src/lib/travel.ts` is Haversine x 1.3, 30 mph up to 8 road miles, 40 beyond, at least 5 min (tested). Nothing about a client leaves the server. Day view draws "~Nm drive" between adjacent visits whose gap is shorter than the drive; DSP cover shows "~N min away" or an amber "Finishes 10 AM / Next at Noon, ~N min away" and ranks comfortable travel first. Travel only ever warns, never blocks.
