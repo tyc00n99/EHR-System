@@ -22,13 +22,14 @@ export async function buildTeamRows(): Promise<TeamRow[]> {
 
   const caseloadByStaff = new Map<
     string,
-    { clients: { id: string; name: string; oriented: boolean }[]; unoriented: number }
+    { clients: TeamRow["assignedClients"]; unoriented: number }
   >();
   for (const a of assignments) {
     const cur = caseloadByStaff.get(a.staffId) ?? { clients: [], unoriented: 0 };
     cur.clients.push({
       id: a.personId,
       name: `${a.personPreferred || a.personFirst} ${a.personLast}`,
+      detail: [a.personWaiver, a.personCounty].filter(Boolean).join(", "),
       oriented: Boolean(a.orientedOn),
     });
     if (!a.orientedOn) cur.unoriented += 1;

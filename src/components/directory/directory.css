@@ -224,7 +224,7 @@
   height: 36px;
   padding: 0 13px;
   border: 1px solid var(--dir-line);
-  border-radius: 9px;
+  border-radius: 999px;
   background: #fff;
   font-size: 13px;
   font-weight: 500;
@@ -271,42 +271,45 @@
 .ux-table tbody td:first-child { padding-left: 8px; }
 .ux-table tbody td:last-child { padding-right: 8px; }
 
-/* Named caregiver chips and monogram stacks */
-.ux-chip {
-  position: relative;
+/* PeopleChips: one shared people cell for Care team and Caseload */
+.ux-people {
   display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px 3px 3px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
+  gap: 8px;
+  margin-left: -6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  text-align: left;
+  cursor: default;
+  transition: background-color 140ms var(--dir-ease);
 }
-.ux-chip-badge {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.78);
-  font-size: 10px;
+.ux-people:hover, .ux-people[data-popup-open] { background: rgba(244, 243, 241, 0.7); }
+.ux-people:focus-visible { outline: 2px solid #1A1816; outline-offset: 2px; }
+.ux-people-pop {
+  width: auto !important;
+  min-width: 210px;
+  max-width: 280px;
+  gap: 0 !important;
+  padding: 8px 10px !important;
+  border: 1px solid var(--ux-border, #ECEBE9);
+  border-radius: 14px !important;
+  background: #FFFFFF !important;
+  color: #1A1816 !important;
+  color-scheme: light;
+  box-shadow: 0 12px 32px -10px rgba(26, 24, 22, 0.14), 0 2px 6px rgba(26, 24, 22, 0.05) !important;
+  --tw-ring-shadow: 0 0 #0000;
+}
+.ux-people-head {
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #F2F1F0;
+  font-size: 10.5px;
   font-weight: 600;
-}
-.ux-chip-warn { position: absolute; top: -2px; right: -2px; width: 7px; height: 7px; border-radius: 999px; background: #D97706; box-shadow: 0 0 0 1.5px #fff; }
-.ux-chip-more {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 8px;
-  border: 1px solid var(--dir-line);
-  border-radius: 999px;
-  background: var(--dir-soft);
-  font-size: 11.5px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--dir-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8C857D;
 }
 .ux-stack-av {
   display: grid;
@@ -338,16 +341,50 @@
   white-space: nowrap;
 }
 .ux-soft-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; }
-.ux-soft-ok { border-color: #B9E1CE; background: #ECF7F1; color: #156B45; }
-.ux-soft-warn { border-color: #F5D7A6; background: #FEF7EC; color: #B45309; }
-.ux-soft-danger { border-color: #FECACA; background: #FEF2F2; color: #B91C1C; }
+.ux-soft-ok { border-color: #CFE4D8; background: #EBF4EF; color: #2F6B4F; }
+.ux-soft-warn { border-color: #F2DFC0; background: #FCF6EC; color: #9A5B13; }
+.ux-soft-danger { border-color: #F2D5D5; background: #FBF1F1; color: #A62B2B; }
 
-/* Split compliance signal */
-.ux-signal { display: flex; width: 200px; max-width: 100%; height: 6px; align-items: center; gap: 3px; }
-.ux-signal-ok { flex: 1; height: 100%; border-radius: 999px; background: #156B45; }
-.ux-signal-gap { height: 100%; flex-shrink: 0; border-radius: 999px; }
-.ux-signal-warn { background: repeating-linear-gradient(-45deg, #D97706, #D97706 4px, #F59E0B 4px, #F59E0B 8px); box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.22); }
-.ux-signal-danger { background: repeating-linear-gradient(-45deg, #DC2626, #DC2626 4px, #EF4444 4px, #EF4444 8px); box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.22); }
+/* 4px semantic meters: authorization runway on Clients, compliance on Team. Full = healthy. */
+.ux-meter { display: flex; width: 208px; max-width: 100%; height: 4px; overflow: hidden; border-radius: 999px; background: #F2F1F0; }
+.ux-meter-fill { display: block; height: 100%; border-radius: 999px; }
+.ux-meter-ok { background: #2F6B4F; }
+.ux-meter-warn { background: #9A5B13; }
+.ux-meter-danger { background: #A62B2B; }
+.ux-stripe-warn { background: repeating-linear-gradient(-45deg, #9A5B13, #9A5B13 3px, #E4B878 3px, #E4B878 6px); }
+.ux-stripe-danger { background: repeating-linear-gradient(-45deg, #A62B2B, #A62B2B 3px, #E29B9B 3px, #E29B9B 6px); }
+
+/* Team status: the quiet Resend that turns into a green check + Sent */
+.ux-resend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #8F3F29;
+  transition: background-color 140ms var(--dir-ease), color 140ms var(--dir-ease), transform 140ms var(--dir-ease);
+}
+.ux-resend:hover { background: #FDF2EE; color: #6E2F1E; }
+.ux-resend:active:not(:disabled) { transform: scale(0.97); }
+.ux-resend:disabled { opacity: 0.6; }
+.ux-resend:focus-visible { outline: 2px solid #1A1816; outline-offset: 2px; }
+.ux-sent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid #CFE4D8;
+  border-radius: 999px;
+  background: #EBF4EF;
+  font-size: 12px;
+  font-weight: 500;
+  color: #2F6B4F;
+  animation: ux-sent-in 180ms var(--dir-ease) both;
+}
+@keyframes ux-sent-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 
 /* Hover-reveal row actions */
 .ux-row-actions { position: relative; display: flex; min-height: 30px; align-items: center; justify-content: flex-end; }
@@ -375,10 +412,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ux-seg-thumb, .ux-seg-btn, .ux-btn, .ux-row-bar, .ux-row-chevron, .ux-search input, .ux-table tbody tr {
+  .ux-seg-thumb, .ux-seg-btn, .ux-btn, .ux-row-bar, .ux-row-chevron, .ux-search input, .ux-table tbody tr, .ux-people, .ux-resend {
     transition: opacity 160ms ease;
   }
-  .ux-seg-btn:active, .ux-btn:active { transform: none; }
+  .ux-seg-btn:active, .ux-btn:active, .ux-resend:active:not(:disabled) { transform: none; }
+  .ux-sent { animation: none; }
   .ux-row-bar,
   .ux-table tbody tr:hover .ux-row-bar,
   .ux-table tbody tr:focus-within .ux-row-bar { transform: translateY(-50%); }

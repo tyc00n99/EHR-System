@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowRight, Plus, Upload } from "@keyline-icons/react";
 import { toast } from "sonner";
@@ -14,23 +14,25 @@ import {
   DirectoryToolbar,
   type FilterOption,
   InlineFilters,
-  MonogramStack,
+  PeopleChips,
   PersonAvatar,
   RowActions,
   rowButton,
   SignalBar,
   SoftPill,
   SortableTable,
-  StatusPill,
 } from "@/components/directory/directory-ui";
+import { cn } from "@/lib/utils";
 import { sendLoginReset } from "./actions";
 
 export type { TeamRow } from "@/lib/team-directory";
 
 /**
- * The Team directory (Dec 13, 2026), the sibling of Clients: same toolbar, same table. Three
- * columns say what a coordinator acts on: who the person is (and only if their invite is still
- * waiting, a quiet amber pill with Resend), their caseload, and the split compliance signal.
+ * The Team directory (Dec 13, 2026), the sibling of Clients: same toolbar, same table. Columns run
+ * Team member, Caseload, Compliance, Status (Dec 17, 2026): the first column is only who the
+ * person is, the caseload uses the same people cell as a client's care team, compliance sits in
+ * the same lane as a client's authorization meter, and Status holds Active, Inactive, an invite
+ * still waiting (with Resend) or no login yet, as Clients does.
  */
 
 export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: boolean; today: string }) {
@@ -52,7 +54,7 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
       {
         accessorKey: "name",
         header: "Team member",
-        meta: { width: "40%" } satisfies DirectoryColumnMeta,
+        meta: { width: "34%" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
           const sub = r.title ?? "Caregiver";
@@ -60,13 +62,9 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
             <div className="flex min-w-0 items-center gap-3">
               <PersonAvatar name={r.name} toneKey={r.id} size={34} />
               <div className="min-w-0">
-                <div className="flex min-w-0 flex-nowrap items-center gap-2">
-                  <Link href={`/staff/${r.id}`} className="truncate text-[14.5px] font-semibold text-[#1A1816] hover:underline">
-                    {r.name}
-                  </Link>
-                  {!r.active && <StatusPill tone="neutral">Inactive</StatusPill>}
-                  <InviteNote r={r} canAdd={canAdd} />
-                </div>
+                <Link href={`/staff/${r.id}`} className="block truncate text-[14.5px] font-semibold text-[#1A1816] hover:underline">
+                  {r.name}
+                </Link>
                 <div className="truncate text-[12.5px] text-[#68625A]" title={sub}>{sub}</div>
               </div>
             </div>
@@ -77,14 +75,14 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
         id: "caseload",
         accessorFn: (r) => r.assignedClients.length,
         header: "Caseload",
-        meta: { width: "22%", hideBelow: "md" } satisfies DirectoryColumnMeta,
+        meta: { width: "18%", hideBelow: "md" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => {
           const r = row.original;
           return (
             <div className="min-w-0">
-              <MonogramStack people={r.assignedClients.map((c) => ({ id: c.id, name: c.name, warning: !c.oriented }))} />
+              <PeopleChips heading="Assigned caseload" people={r.assignedClients.map((c) => ({ id: c.id, name: c.name, detail: c.detail, warning: !c.oriented }))} />
               {r.unorientedCount > 0 && (
-                <div className="mt-1 text-[12px] font-medium text-[#B45309] [font-variant-numeric:tabular-nums]">
+                <div className="mt-1 text-[12px] font-medium text-[#9A5B13] [font-variant-numeric:tabular-nums]">
                   {r.unorientedCount} orientation{r.unorientedCount === 1 ? "" : "s"} pending
                 </div>
               )}
@@ -96,8 +94,16 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
         id: "compliance",
         accessorFn: (r) => (r.overdue > 0 ? 0 : r.dueSoon > 0 ? 1 : 2),
         header: "Compliance",
-        meta: { width: "26%" } satisfies DirectoryColumnMeta,
+        meta: { width: "24%" } satisfies DirectoryColumnMeta,
         cell: ({ row }) => <ComplianceCell r={row.original} today={today} />,
+      },
+      {
+        id: "status",
+        accessorFn: (r) => (!r.active ? 3 : r.invite === "none" ? 0 : r.invite === "pending" ? 1 : 2),
+        header: "Status",
+        enableSorting: false,
+        meta: { width: "16%" } satisfies DirectoryColumnMeta,
+        cell: ({ row }) => <StatusCell r={row.original} canAdd={canAdd} />,
       },
       {
         id: "actions",
@@ -154,6 +160,7 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
           )
         }
         initialSorting={[{ id: "name", desc: false }]}
+        minWidth={1000}
         onRowClick={(r) => router.push(`/staff/${r.id}`)}
         emptyTitle={rows.length === 0 ? "No team members added yet" : search ? "Nobody matches that search" : "No team members here"}
         emptyHint={
@@ -175,39 +182,73 @@ export function TeamTable({ rows, canAdd, today }: { rows: TeamRow[]; canAdd: bo
   );
 }
 
-/** Only an exception shows: an invite nobody has used, or no login at all. A working login says nothing. */
-function InviteNote({ r, canAdd }: { r: TeamRow; canAdd: boolean }) {
+/** Status beside a dot, as on Clients: Active, Inactive, an invite nobody has used (with Resend), or no login yet. */
+function StatusCell({ r, canAdd }: { r: TeamRow; canAdd: boolean }) {
   const [pending, start] = useTransition();
-  if (r.invite === null) return null;
+  const [sent, setSent] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const line = (dot: string, text: string, label: string) => (
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium", text)}>
+      <span aria-hidden="true" className={cn("size-1.5 rounded-full", dot)} />
+      {label}
+    </span>
+  );
+  if (!r.active) return line("bg-[#8C857D]", "text-[#68625A]", "Inactive");
   if (r.invite === "none") {
     return (
-      <>
-        <SoftPill tone="warn" dot>No login yet</SoftPill>
-        {canAdd && <Link href={`/staff/${r.id}?tab=login`} className="whitespace-nowrap text-[12px] font-semibold text-[#B85A3F] hover:underline">Set up →</Link>}
-      </>
+      <div className="flex flex-col items-start gap-1">
+        {line("bg-[#9A5B13]", "text-[#9A5B13]", "No login yet")}
+        {canAdd && (
+          <Link href={`/staff/${r.id}?tab=login`} onClick={(e) => e.stopPropagation()} className="ux-resend">
+            Set up
+          </Link>
+        )}
+      </div>
     );
   }
+  if (r.invite === "pending") {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        {line("bg-[#9A5B13]", "text-[#9A5B13]", "Invite pending")}
+        {canAdd && (sent ? (
+          <span className="ux-sent" role="status">
+            <CheckGlyph />
+            Sent
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={(e) => {
+              e.stopPropagation();
+              start(async () => {
+                const res = await sendLoginReset(r.id);
+                if (!res.ok) {
+                  toast.error(res.message);
+                  return;
+                }
+                setSent(true);
+                if (timer.current) clearTimeout(timer.current);
+                timer.current = setTimeout(() => setSent(false), 1600);
+              });
+            }}
+            className="ux-resend"
+          >
+            {pending ? "Sending…" : "Resend"}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return line("bg-[#2F6B4F]", "text-[#1A1816]", "Active");
+}
+
+/** A crisp 12px check for "Sent". */
+function CheckGlyph() {
   return (
-    <>
-      <SoftPill tone="warn" dot>Invite pending</SoftPill>
-      {canAdd && (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={(e) => {
-            e.stopPropagation();
-            start(async () => {
-              const res = await sendLoginReset(r.id);
-              if (res.ok) toast.success(res.message);
-              else toast.error(res.message);
-            });
-          }}
-          className="whitespace-nowrap text-[12px] font-semibold text-[#B85A3F] hover:underline disabled:opacity-60"
-        >
-          {pending ? "Sending…" : "Resend →"}
-        </button>
-      )}
-    </>
+    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none">
+      <path d="M2.5 6.25 4.9 8.6 9.5 3.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
@@ -228,7 +269,7 @@ function ComplianceCell({ r, today }: { r: TeamRow; today: string }) {
       </div>
       <SignalBar ok={r.compliantCount} total={r.totalRequired} tone={s.tone} />
       {s.detail && (
-        <div className={s.tone === "danger" ? "truncate text-[12px] font-medium text-[#B91C1C]" : "truncate text-[12px] text-[#68625A]"} title={s.detail}>
+        <div className={s.tone === "danger" ? "truncate text-[12px] font-medium text-[#A62B2B]" : "truncate text-[12px] text-[#68625A]"} title={s.detail}>
           {s.detail}
         </div>
       )}

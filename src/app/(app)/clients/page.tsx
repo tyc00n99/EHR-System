@@ -37,8 +37,8 @@ export default async function ClientsPage() {
     const cur = auth.get(a.personId);
     if (!cur || left / Math.max(1, a.authorizedUnits) < cur.left / Math.max(1, cur.authorized)) auth.set(a.personId, { code: a.serviceCode, modifiers: a.modifiers, left, authorized: a.authorizedUnits, endDate: a.endDate });
   }
-  const team = new Map<string, { id: string; name: string; oriented: boolean }[]>();
-  for (const a of assignments) team.set(a.personId, [...(team.get(a.personId) ?? []), { id: a.staffId, name: `${a.staffFirst} ${a.staffLast}`, oriented: Boolean(a.orientedOn) }]);
+  const team = new Map<string, ClientRow["dsps"]>();
+  for (const a of assignments) team.set(a.personId, [...(team.get(a.personId) ?? []), { id: a.staffId, name: `${a.staffFirst} ${a.staffLast}`, role: a.staffTitle ?? null, oriented: Boolean(a.orientedOn) }]);
   const texting = smsConfigured();
   const holds = new Map<string, { n: number; cents: number }>();
   for (const q of billing?.ws.queue ?? []) {

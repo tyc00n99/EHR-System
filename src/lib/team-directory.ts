@@ -24,7 +24,8 @@ export interface TeamRow {
   nextRenewal: string | null;
   /** Every open required item, then everything due soon, for the quick view. */
   issues: { label: string; due: string | null; status: PersonnelStatus }[];
-  assignedClients: { id: string; name: string; oriented: boolean }[];
+  /** `detail` is "CADI, Hennepin" for the caseload popover. */
+  assignedClients: { id: string; name: string; oriented: boolean; detail?: string }[];
   unorientedCount: number;
   /** Null when the staff record has no login at all. */
   login: { active: boolean; lastLogin: string | null } | null;
