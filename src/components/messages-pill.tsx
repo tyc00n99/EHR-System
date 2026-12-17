@@ -7,7 +7,17 @@ import { cx } from "@/components/kit";
 import { MessagesBubbleIcon } from "@/components/pipeline-icons";
 
 // The sheet carries the whole conversation UI; load it the first time someone opens it.
-const ContinuitySheet = dynamic(() => import("@/app/(app)/messages/continuity-sheet").then((m) => m.ContinuitySheet), { ssr: false });
+const loadSheet = () => import("@/app/(app)/messages/continuity-sheet");
+const ContinuitySheet = dynamic(() => loadSheet().then((m) => m.ContinuitySheet), { ssr: false });
+
+// Hovering the pill fetches the sheet's code and the list, so the click opens a filled sheet.
+let warmed = 0;
+function warmSheet() {
+  if (Date.now() - warmed < 15000) return;
+  warmed = Date.now();
+  void loadSheet();
+  void import("@/app/(app)/messages/pane-cache").then((m) => m.loadInbox());
+}
 
 /**
  * The Messages door (Dec 12, 2026): a 48px white pill pinned bottom-right on every screen but
@@ -22,7 +32,7 @@ export function MessagesPill({ unread, side = "right" }: { unread: number; /** L
   const label = unread ? `Messages, ${unread} unread` : "Messages, all caught up";
   return (
     <>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-label={label} aria-expanded={open} title="Messages" data-messages-pill={side}
+      <button type="button" onClick={() => setOpen((o) => !o)} onPointerEnter={warmSheet} onFocus={warmSheet} aria-label={label} aria-expanded={open} title="Messages" data-messages-pill={side}
         className={cx(
           "fixed bottom-6 z-30 flex", side === "right" ? "right-6" : "left-[26px]", " h-12 items-center gap-2.5 rounded-full bg-white pl-[18px] pr-[14px]",
           "shadow-[0_0_0_1px_rgba(24,22,21,0.10),0_10px_28px_-8px_rgba(24,22,21,0.16)] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-[#FAFAFA] active:scale-[0.97]",
